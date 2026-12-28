@@ -74,7 +74,7 @@ void test('the Worker limits web login attempts and discards expired authorizati
   assert.equal(count(), 0);
 });
 
-async function web(t: TestContext) {
+async function web(t: TestContext, pending?: Promise<unknown>[]) {
   const id = randomBytes(10).toString('hex');
   const secret = randomBytes(24).toString('hex');
   const token = randomBytes(24).toString('hex');
@@ -82,6 +82,7 @@ async function web(t: TestContext) {
   const sent: string[] = [];
   const flow = { account: 472, scope: '', challenge: '' };
   const f = await setupConsole({
+    waitUntil: (task) => pending?.push(task),
     upstream: async (request) => {
       sent.push(new URL(request.url).pathname);
       assert.equal(request.redirect, 'error');
@@ -124,8 +125,8 @@ async function web(t: TestContext) {
     CREDITS_ENABLED: '1',
     MANAGED_BUYERS: JSON.stringify([listing()]),
   });
-  async function start() {
-    const response = await f.request(direct, {});
+  async function start(visit = '') {
+    const response = await f.request(direct, {}, visit);
     assert.equal(response.status, 200);
     const body = await asMap(response);
     assert.equal(typeof body.url, 'string');
@@ -145,7 +146,7 @@ async function web(t: TestContext) {
     const cookies = response.headers.getSetCookie();
     assert.ok(cookies.length);
     const cookie = cookies.map((line) => line.split(';')[0]).join('; ');
-    return { cookie, state };
+    return { cookie: visit ? visit + '; ' + cookie : cookie, state };
   }
   function finish(ticket: { cookie: string; state: string }, extra = '') {
     return f.app.request(
@@ -286,4 +287,42 @@ void test('GitHub callback consumes the browser state, rejects replay, unrelated
   Object.assign(f.env, { GITHUB_CLIENT_SECRET: undefined });
   assert.ok((await f.request(direct, {})).status >= 400);
   assert.equal(f.calls.length, 0);
+});
+
+void test('web OAuth attributes only completed consented flows and does not double count a callback', async (t) => {
+  const tasks: Promise<unknown>[] = [];
+  const f = await web(t, tasks);
+  Object.assign(f.env, {
+    PRODUCT_ANALYTICS: '1',
+    ANALYTICS_ACCOUNTS: '["472"]',
+    ANALYTICS_LIMITER: { limit: async () => ({ success: true }) },
+    ANALYTICS_EVENTS: { submit: async () => true },
+    ANALYTICS_FACTS: {
+      submitBatch: async () => true,
+      forget: async () => true,
+    },
+  });
+  const consent = await f.request('/api/console/analytics/consent', {
+    enabled: true,
+  });
+  const cookie = consent.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(cookie);
+  const abandoned = await f.start(cookie);
+  const ticket = await f.start(cookie);
+  await Promise.all(tasks);
+  assert.notEqual(abandoned.state, ticket.state);
+  assert.equal((await f.finish(ticket)).status, 302);
+  await f.finish(ticket);
+  await Promise.all(tasks);
+  const db = f.db.raw;
+  const completed = db
+    .prepare(
+      'SELECT count(*) attempts,count(completed) ok,sum(registered) added FROM product_logins',
+    )
+    .get();
+  assert.deepEqual({ ...completed }, { attempts: 2, ok: 1, added: 1 });
+  assert.equal(
+    db.prepare('SELECT count(*) n FROM product_deliveries').get()?.n,
+    1,
+  );
 });

@@ -18,7 +18,12 @@ export function loginOptions(value: unknown) {
   const web = config.github === true;
   const device = web ? config.device === true : config.device !== false;
   if (!web && !device) throw Error(ERRORS.CONFIG);
-  return { github: web, device, multiple: config.multiple };
+  return {
+    github: web,
+    device,
+    multiple: config.multiple,
+    ...(config.analytics && { analytics: config.analytics }),
+  };
 }
 
 export async function githubStart(signal: AbortSignal) {

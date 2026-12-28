@@ -1,12 +1,12 @@
 # Gateway analytics implementation and acceptance plan
 
 **Local SDK, private D1 receiver, daily cohorts, developer timings and a private
-operator dashboard implemented. Live collection and rollout pending.** This
-contributor plan describes three independent releases. It does not enable
-tracking, payments or a public API. A field in source is evidence of a
-capability only. Verify deployed versions, consent, collection coverage and
-actual retention before reporting live figures. No production data was used to
-prepare this plan.
+operator dashboard implemented, including consented gateway delivery. Live
+collection and rollout pending.** This contributor plan describes three
+independent releases. It does not enable tracking, payments or a public API. A
+field in source is evidence of a capability only. Verify deployed versions,
+consent, collection coverage and actual retention before reporting live figures.
+No production data was used to prepare this plan.
 
 Start with [phase 1](#phase-1-preserve-conversion-evidence). Keep the current
 developer console and public Explorer. Build private operator views only after
@@ -49,12 +49,15 @@ call them lifetime firsts.
 The private TypeScript package
 [@gyblos/sdk-analytics](../packages/sdk-analytics/package.json) has no workspace
 dependencies. The approved product consumers are the
-[offline gateway report](../apps/gateway/scripts/analytics.ts) and
+[offline gateway report](../apps/gateway/scripts/analytics.ts), the
+[console](../apps/gateway/src/web/interactions.ts), its
+[gateway adapter](../apps/gateway/src/edge/consent.ts) and
 [private analytics Worker](../apps/analytics/src/worker.ts). The browser entry
 exposes intent validation without the server factory. The root entry also
 exports the server factory and fact parser. Production callers must be
 registered explicitly in [boundary rules](../tooling/boundaries/config.ts) with
-positive and negative fixtures. There is no hosted collection endpoint.
+positive and negative fixtures. Only the console accepts browser intents over
+HTTP. The analytics Worker has no public ingestion route.
 
 | Export  | Responsibility                                                                                                                                                              |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -212,6 +215,63 @@ UI and server.
 | BYOK           | `provider_connect_started`                                                          | `provider_connected`, `provider_disconnected`, connection failure and first successful external-provider inference. Do not equate saving a connection with usage.                        |
 | Welcome        | `welcome_claim_clicked`                                                             | Distinguish a new grant, existing grant returned, refusal, expiry, pending reservation and reported consumption. Count a grant once.                                                     |
 | Purchases      | `topup_opened`, `topup_method_selected`, `topup_amount_selected` using amount bands | Order creation, confirmation when independently observable, accredited ledger entry, review and explicit expiry or failure. A pending order is not a failure.                            |
+
+### Consent and delivery
+
+The [browser adapter](../apps/gateway/src/web/interactions.ts) uses
+`@gyblos/sdk-analytics/browser`. The
+[catalog](../packages/sdk-analytics/src/constants.ts) is authoritative. The
+matrix above describes measurement goals. Console interactions use the closed
+`console_action` surface or typed login, copy and top-up events. Log successful
+clipboard writes only. Event payloads contain no copied value, prompt, username,
+URL, query, workspace, credential or precise purchase amount. Browser attempts
+are untrusted. A device has to opt in before it can record voluntary activity.
+Honor Global Privacy Control for opt-in and browser sends. The account-level
+choice persists until withdrawal. An authenticated owner can still inspect and
+revoke it while collection is paused. A different browser does not inherit
+permission to send clicks.
+
+The [auth hook](../apps/gateway/src/edge/consent.ts) runs after authentication.
+An HTTP-only token authorizes a visit. The analytics reference is a different
+random UUID. Separate short-lived flow cookies match GitHub web and device
+attempts. Replayed callbacks cannot create a second completed attempt. A
+returning session counts independently. A late opt-in does not manufacture an
+earlier signup. Login attribution can be missing if a browser blocks cookies, an
+attempt is interrupted, overlapping attempts overwrite a flow cookie or
+background writes fail. Count unmatched activity separately. An anonymous visit
+is a browser interval, never a distinct developer.
+
+The [synchronizer](../apps/gateway/src/edge/product-sync.ts) runs every five
+minutes outside inference. It reads committed rows since enrollment, requires a
+key policy and a first effective revocation, separates terminal Playground and
+API successes, and timestamps completion with start plus measured latency.
+Orders and ledger credits are distinct. Require matching order, owner,
+operation, proof and cents converted once to micros. A hold, launch of Checkout
+or HTTP 200 cannot prove payment or successful streaming. Store one random
+operation per source in the gateway. A linked visit uses its analytics UUID.
+Deliver up to eight groups of 16 facts per tick. Retry the same operations after
+an outage or lost acknowledgement. Use an independent queue for up to 16
+erasures per tick. The receiver rejects late replays using tombstones and
+invalidates affected daily projections. Keep optional data apart from the
+operational record.
+
+The current cap is 128 delivered facts per five minutes, shared across event
+types. The scanner rechecks recent source rows. This is a pilot limit. Check the
+backlog and recovery rate before enlarging the cohort. An unresolved outage past
+the 30-day source window can leave gaps. A disabled receiver still needs its
+erasure binding and maintenance schedule. An expired linked browser token is
+invalidated at day 30. Keep a deletion reference through day 60 plus the
+five-minute clock allowance. The receiver retains raw rows for 30 days from
+receipt and keeps daily projections through the 90-day observation horizon.
+
+Local evidence uses [journey fixtures](../tests/gateway-journey.test.ts),
+[GitHub web callbacks](../tests/gateway-web-auth.test.ts),
+[browser transport](../tests/gateway-interactions.test.ts) and
+[workerd bindings](../tests/analytics-worker.test.ts). These exercise a burst of
+65 completions, replay after a lost acknowledgement, withdrawal after cookie
+expiry, a paused rollout, blocked browsers, rejected policy insertion, pending
+and duplicate confirmations, signed-in selection and expiry. All identities,
+provider data and money are synthetic.
 
 ### Private D1 receiver
 
@@ -385,11 +445,11 @@ remain pending.
 
 ### Acceptance
 
-- [ ] A synthetic visit clicks login twice, completes OAuth once and returns
+- [x] A synthetic visit clicks login twice, completes OAuth once and returns
       later. Expect one visitor, two clicks, one signup and two successful
       sessions. Denial, invalid callback, failed invite and refresh do not add
       conversions.
-- [ ] Fail key policy insertion, then create and revoke a valid key twice.
+- [x] Fail key policy insertion, then create and revoke a valid key twice.
       Expect one creation and one effective revocation. A Playground response, a
       failed key request and a successful external call produce one activated
       developer and one first successful external use.
@@ -397,7 +457,7 @@ remain pending.
       projector between write and cursor advance and rerun. Counts stay stable,
       earliest trusted timestamp wins and late terminal states replace pending
       ones.
-- [ ] Synthetic secret canaries, oversized batches, forged principals and
+- [x] Synthetic secret canaries, oversized batches, forged principals and
       unknown versions are rejected. Denied consent produces no optional events.
       A failing sink or full buffer leaves the original response and ledger
       intact.
@@ -784,8 +844,9 @@ No deployment, live account data or funded transactions are needed for fixtures.
 - [x] Inject a failure before commit and lost acknowledgement after commit.
       Verify retry safety and prune 2,020 expired intents across pages while
       retaining the newer row. Check cleanup with ingestion disabled.
-- [ ] Verify a consented browser through an authorized Worker and persisted
-      facts. Confirm real collection coverage before interpreting conversion.
+- [x] Verify the SDK adapter, gateway authorization, private binding and
+      persisted facts in local fixtures.
+- [ ] Confirm live collection coverage before interpreting conversion.
 - [ ] Verify stream timing on live request boundaries and reconcile the
       protected dashboard with independent source queries.
 

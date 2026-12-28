@@ -1,4 +1,8 @@
 export const EVENT = {
+  VISIT: 'visit_linked',
+  ACTION: 'console_action',
+  PLAYED: 'playground_completed',
+  ORDER: 'topup_created',
   LOGIN: 'login_clicked',
   COPY: 'code_example_copied',
   TOPUP: 'topup_opened',
@@ -9,6 +13,21 @@ export const EVENT = {
   KEY: 'api_key_created',
   REVOKED: 'api_key_revoked',
 } as const;
+export const ACTION = {
+  VISIT: 'visit',
+  DASHBOARD: 'dashboard',
+  SELECT: 'model_select',
+  BASE: 'base_url_copy',
+  KEY: 'key_copy',
+  PLAY: 'playground_start',
+  CONNECT: 'provider_connect',
+  CLAIM: 'welcome_claim',
+  CARD: 'card_select',
+  USDC: 'usdc_select',
+  SMALL: 'amount_under_10',
+  MEDIUM: 'amount_10_to_49',
+  LARGE: 'amount_50_plus',
+} as const;
 export const RESULT = {
   DISABLED: 'disabled',
   QUEUED: 'queued',
@@ -17,6 +36,7 @@ export const RESULT = {
 } as const;
 export const LIMIT = {
   batch: 20,
+  facts: 16,
   bytes: 16384,
   capacity: 100,
   skew: 300000,

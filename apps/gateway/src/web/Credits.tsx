@@ -41,6 +41,7 @@ import {
   type Balance,
   type Topup,
 } from './data';
+import { useInteractions } from './interactions';
 import { TopupDialog } from './TopupDialog';
 import { creditAmount } from './view';
 import type { Props } from './Workspace';
@@ -274,9 +275,11 @@ export function Credits({
   refresh,
 }: Pick<Props, 'account' | 'refresh'>) {
   const { balance, error } = useBalance(account.workspace, account.now);
+  const activity = useInteractions();
   const [selected, show] = useState<Topup | null>();
   const [receipt, setReceipt] = useState('');
   function open(order: Topup | null) {
+    if (!order) activity?.topup();
     setReceipt('');
     show(order);
   }

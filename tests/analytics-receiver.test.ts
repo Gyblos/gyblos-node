@@ -244,3 +244,49 @@ void test('operation IDs are scoped to fact type and signup is unique within the
   );
   assert.equal(facts().length, 3);
 });
+
+void test('visits and batched committed transitions are replay-safe, deletable and protected from late reintroduction', async (t) => {
+  const { forget, receiveFacts, refresh } =
+    await import('@gyblos/analytics/app');
+  const { db, env, rows, facts } = fixture(t);
+  const click = (visit: string) =>
+    receiveBrowser(env, batch, origin, true, now, visit);
+  assert.ok(await click(id(10)));
+  assert.equal(rows()[0]?.visit, id(10));
+  assert.equal(await click(id(11)), false);
+  const registration = { ...fact, name: EVENT.SIGNUP };
+  const purchase = { ...fact, name: EVENT.CREDIT, operation: id(3) };
+  const submit = (items: unknown[]) =>
+    receiveFacts(env, JSON.stringify(items), now);
+  assert.equal(
+    await submit([registration, { ...purchase, owner: 'canary' }]),
+    false,
+  );
+  assert.equal(facts().length, 0);
+  assert.ok(await submit([registration, purchase]));
+  assert.ok(await submit([registration, purchase]));
+  assert.equal(facts().length, 2);
+  await refresh(env, now + day * 31);
+  assert.equal(
+    db.raw.prepare('SELECT paid FROM analytics_cohorts').get()?.paid,
+    1,
+  );
+  const disabled = { ...env, ANALYTICS_ENABLED: '0' };
+  assert.equal(await forget(disabled, 'invalid', now), false);
+  assert.ok(await forget(disabled, fact.owner, now));
+  assert.ok(await forget(disabled, id(10), now));
+  assert.ok(await forget(disabled, id(10), now));
+  assert.equal(rows().length, 0);
+  assert.equal(await click(id(10)), false);
+  assert.equal(await submit([registration, purchase]), false);
+  assert.equal(await receiveFact(env, body, now), false);
+  for (const table of [
+    'analytics_accounts',
+    'analytics_credits',
+    'analytics_activity',
+    'analytics_cohorts',
+    'analytics_facts',
+  ]) {
+    assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM ' + table).get()?.n, 0);
+  }
+});

@@ -12,7 +12,16 @@ import {
   type Funding,
 } from '../constants';
 import { limitedText, parseJson, record, selectModel } from '../contract';
-import { auth, begin, browser, complete, identify, type Scope } from './auth';
+import {
+  auth,
+  begin,
+  browser,
+  complete,
+  identify,
+  type GatewayContext,
+  type Scope,
+} from './auth';
+import { afterLogin, collect, consent, offered } from './consent';
 import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
 import { chat } from './inference';
@@ -133,8 +142,32 @@ function measureRequests(ports: GatewayPorts) {
     );
   };
 }
+function registerConsoleAuth(app: Hono<GatewayContext>, ports: GatewayPorts) {
+  app.get(PATHS.device, (context) =>
+    context.json({ ...accessOptions(context.env), ...offered(context.env) }),
+  );
+  app.on(['GET', 'POST'], PATHS.consent, consent);
+  app.post(PATHS.events, collect);
+  app.post(PATHS.github, startWeb);
+  app.get(PATHS.githubCallback, (context) => finishWeb(context, ports));
+  app.post(PATHS.device, (context) => begin(context, ports));
+  app.post(PATHS.login, (context) => complete(context, ports));
+  app.post(PATHS.signout, async (context) => {
+    await browser(context);
+    return auth(context.env).api.signOut({
+      headers: context.req.raw.headers,
+      asResponse: true,
+    });
+  });
+  app.get(PATHS.summary, async (context) =>
+    context.json({
+      ...(await summary(context.env, await browser(context))),
+      ...offered(context.env),
+    }),
+  );
+}
 export function createGateway(ports: GatewayPorts) {
-  const app = new Hono<{ Bindings: GatewayEnv }>();
+  const app = new Hono<GatewayContext>();
   app.use('*', async (context, next) => {
     const origin = new URL(context.req.url).origin;
     if (
@@ -156,6 +189,7 @@ export function createGateway(ports: GatewayPorts) {
     )
       return problem(ERRORS.DENIED, STATUS.FORBIDDEN);
     await next();
+    afterLogin(context, ports);
     context.header('cache-control', 'no-store');
     context.header('x-content-type-options', 'nosniff');
     context.header('referrer-policy', 'no-referrer');
@@ -163,21 +197,7 @@ export function createGateway(ports: GatewayPorts) {
   app.on('GET', [PATHS.health, PATHS.apiHealth], (context) =>
     context.json({ ok: true }),
   );
-  app.get(PATHS.device, (context) => context.json(accessOptions(context.env)));
-  app.post(PATHS.github, startWeb);
-  app.get(PATHS.githubCallback, (context) => finishWeb(context, ports));
-  app.post(PATHS.device, (context) => begin(context, ports));
-  app.post(PATHS.login, (context) => complete(context, ports));
-  app.post(PATHS.signout, async (context) => {
-    await browser(context);
-    return auth(context.env).api.signOut({
-      headers: context.req.raw.headers,
-      asResponse: true,
-    });
-  });
-  app.get(PATHS.summary, async (context) =>
-    context.json(await summary(context.env, await browser(context))),
-  );
+  registerConsoleAuth(app, ports);
   app.get(PATHS.credits, credits);
   app.post(PATHS.topups, (context) => createOrder(context, ports));
   app.post(PATHS.checkTopup, (context) => checkOrder(context, ports));

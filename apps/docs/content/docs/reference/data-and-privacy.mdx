@@ -30,6 +30,10 @@ The [hosted pilot](/en/buyers/gateway) processes requests on servers. The operat
 
 The gateway stores your numeric GitHub ID, a seven-day console session and key records including a digest, label, visible fragments, permissions and limits. It uses a short-lived login cookie and an HTTP-only session cookie. Signing out of the console leaves API keys active.
 
+The console can offer optional analytics. Opting in sets a secure, HTTP-only cookie for 30 days. A separate short-lived reference links an attempt to the GitHub callback. The gateway links a consenting visit to an eligible account after sign-in. It can record clicks, example language, amount ranges, key lifecycle, successful Playground and API calls, orders and credits. The analytics service receives random references and event times. It never receives the cookie, GitHub ID, API key, prompts or responses.
+
+Raw events are retained for 30 days after receipt. After cookie expiry, the gateway can retain the visit reference for another 30 days plus five minutes to locate recent clicks for erasure. Account preferences continue across sessions. Daily activity and conversion records cover 90 days, pending final aggregation. Use **Privacy** to stop sharing and queue erasure. Signing out only clears the browser cookie. Previously aggregated anonymous statistics, security records, account usage and billing history remain separate.
+
 The [sign-in method](/en/buyers/gateway#sign-in) determines what else the gateway needs.
 
 - **Web access.** The gateway reads your numeric ID from your GitHub public profile to check your invitation. It requests no email or private repository permissions. It discards the GitHub access token after checking your identity. You have no dedicated buyer or persistent buyer login.

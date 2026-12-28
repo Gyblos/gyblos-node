@@ -11,6 +11,7 @@
     "#hooks/*": "./src/web/hooks/*.ts"
   },
   "exports": {
+    "./interactions": "./src/web/interactions.ts",
     "./operator": "./src/edge/operator.ts",
     "./analytics": "./scripts/analytics.ts",
     "./merchant": "./src/merchant/service.ts",

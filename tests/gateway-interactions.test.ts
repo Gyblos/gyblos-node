@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { ACTION, createInteractions } from '@gyblos/gateway/interactions';
+import { EVENT, parseBatch } from '@gyblos/sdk-analytics/browser';
+
+void test('console emits only bounded dimensions after opt-in and aborts in-flight delivery on withdrawal', async () => {
+  const requests: Request[] = [];
+  const client = createInteractions(
+    'account-scope',
+    async (request) => {
+      requests.push(request);
+      return Response.json({ ok: true });
+    },
+    'https://console.example',
+  );
+  client.login();
+  await client.flush();
+  assert.equal(requests.length, 0);
+  client.allow();
+  client.action(ACTION.DASHBOARD);
+  client.copy('Python');
+  client.topup();
+  client.order('card', 2456);
+  await client.flush();
+  assert.equal(requests.length, 1);
+  const request = requests[0];
+  assert.ok(request);
+  assert.equal(request.headers.get('x-gyblos-workspace'), 'account-scope');
+  assert.equal(
+    request.url,
+    'https://console.example/api/console/analytics/events',
+  );
+  assert.equal(request.keepalive, true);
+  const body = await request.text();
+  assert.ok(!body.includes(':2456,') && !body.includes('account-scope'));
+  assert.deepEqual(
+    parseBatch(body, Date.now())?.map((item) => item.name),
+    [EVENT.ACTION, EVENT.COPY, EVENT.TOPUP, EVENT.ACTION, EVENT.ACTION],
+  );
+  client.withdraw();
+  client.login();
+  await client.flush();
+  assert.equal(requests.length, 1);
+});

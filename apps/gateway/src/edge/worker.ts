@@ -4,6 +4,7 @@ import {
   LIMITS,
   OBSERVATION,
   PATHS,
+  PRODUCT,
   STATUS,
   UPGRADE,
 } from '../constants';
@@ -13,6 +14,7 @@ import { createGateway, type GatewayEnv, type GatewayPorts } from './app';
 import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
 import { problem } from './http';
+import { syncProduct } from './product-sync';
 import { recheckReceipts } from './recheck';
 import { day, expire } from './store';
 
@@ -43,6 +45,7 @@ async function serve(
   request: Request,
   bindings: Bindings,
   metrics?: GatewayPorts['metrics'],
+  waitUntil?: GatewayPorts['waitUntil'],
 ) {
   const { origin, pathname } = new URL(request.url);
   if (pathname === PATHS.bridge && origin === bindings.ORIGIN) {
@@ -92,6 +95,7 @@ async function serve(
   }
   const app = createGateway({
     metrics,
+    waitUntil,
     bridge: bridgePort(bindings.HOSTS, bindings),
     upstream: (incoming) => fetch(incoming),
   });
@@ -121,13 +125,20 @@ export default {
   ) {
     try {
       const metrics = hooks(bindings, context);
-      return await serve(incoming, bindings, metrics);
+      return await serve(
+        incoming,
+        bindings,
+        metrics,
+        context ? (task) => context.waitUntil(task) : undefined,
+      );
     } catch {
       return problem(ERRORS.FAILED, STATUS.SERVER);
     }
   },
   async scheduled(event: unknown, bindings: Bindings) {
     const now = Date.now();
+    if (record(event) && event.cron === PRODUCT.cron)
+      return syncProduct(bindings, now);
     if (record(event) && event.cron === RECEIPT_RECOVERY.cron)
       return recheckReceipts(
         bindings,

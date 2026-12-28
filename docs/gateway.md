@@ -298,6 +298,26 @@ additional statements. An unavailable report must leave core usage accessible.
 Check coverage and D1 costs before expansion. The product analytics database and
 public receipts remain independent.
 
+### Optional product analytics
+
+The gateway starts with `PRODUCT_ANALYTICS=0`. Keep it independent of
+`INFERENCE_METRICS`, console usage, credit reconciliation and paid inference.
+The console can read or change a preference at
+`GET|POST /api/console/analytics/consent` and submit a validated intent batch at
+`POST /api/console/analytics/events`. These routes use the same site and console
+headers. Authenticated changes require the current workspace and browser
+session. Neither route accepts a developer API key or a caller-supplied owner.
+
+Configure two private service bindings to `gyblos-analytics`. Use
+`ANALYTICS_EVENTS` for the `BrowserEvents` entry point and `ANALYTICS_FACTS` for
+`ServerFacts`. The generated migrations, a nonempty `ANALYTICS_ACCOUNTS` JSON
+array of eligible invitation ID strings, an analytics rate limiter and explicit
+opt-in are required. Never put real IDs in a repository config. Exclude staff,
+testers and probes. Preserve the bindings and schedule during shutdown to finish
+erasures. See the
+[measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
+configuration order, retries and limitations.
+
 ## Operator reporting
 
 Apply the generated gateway migration before upgrading the scheduled Worker.

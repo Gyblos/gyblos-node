@@ -24,6 +24,7 @@ import {
   ServiceError,
   type Device,
 } from './data';
+import { PrivacyChoice, usePrivacy } from './Privacy';
 
 function useApproval(
   ticket: Device | undefined,
@@ -161,6 +162,7 @@ function Form({
   const [login, setLogin] = useState('');
   const [code, setCode] = useState(false);
   const { options, retry } = useOptions();
+  const privacy = usePrivacy(options?.analytics);
   if (options === undefined)
     return <Loading label="Checking sign-in options" />;
   if (!options)
@@ -178,6 +180,7 @@ function Form({
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        privacy.client.login();
         start(web, username ? login : undefined);
       }}
     >
@@ -188,6 +191,7 @@ function Form({
           : 'Try models, manage API keys and track your usage in one place.'}
       </p>
       {username && <Username login={login} change={setLogin} />}
+      {options.analytics && <PrivacyChoice value={privacy} />}
       <Button
         variant="github"
         size="signIn"

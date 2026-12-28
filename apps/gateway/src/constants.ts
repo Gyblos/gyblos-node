@@ -66,6 +66,8 @@ export const PATHS = {
   login: '/api/auth/device',
   signout: '/api/auth/sign-out',
   device: '/api/console/device',
+  consent: '/api/console/analytics/consent',
+  events: '/api/console/analytics/events',
   github: '/api/console/github',
   githubCallback: '/api/auth/github/callback',
   summary: '/api/console/summary',
@@ -274,4 +276,17 @@ export const OBSERVATION = {
   ranks: [50, 90, 95, 99],
 } as const;
 
+export const PRODUCT = {
+  enabled: '1',
+  cookie: '__Host-gyblos-stats',
+  web: '__Host-gyblos-web-journey',
+  device: '__Host-gyblos-device-journey',
+  cron: '*/5 * * * *',
+  retention: LIMITS.day * LIMITS.month,
+  flow: LIMITS.deviceExpires * LIMITS.second,
+  pages: 8,
+  erase: 16,
+  small: 10,
+  large: 50,
+} as const;
 export const REPORT_MINIMUM = 10;

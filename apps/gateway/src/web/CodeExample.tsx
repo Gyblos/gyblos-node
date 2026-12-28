@@ -8,6 +8,7 @@ import { Button } from './components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
 import { BRAND_NAMES, LANGUAGES } from './constants';
 import type { Catalog } from './data';
+import { useInteractions } from './interactions';
 import { Rates } from './ModelPrice';
 import { example } from './view';
 
@@ -48,6 +49,7 @@ export function CodeExample({
   origin: string;
 }) {
   const [show, open] = useState(false);
+  const activity = useInteractions();
 
   return (
     <>
@@ -84,6 +86,7 @@ export function CodeExample({
             {Object.values(LANGUAGES).map((language) => (
               <TabsContent className="min-w-0" key={language} value={language}>
                 <Snippet
+                  onCopied={() => activity?.copy(language)}
                   text={example(origin, model.id, language)}
                   label={language}
                 />

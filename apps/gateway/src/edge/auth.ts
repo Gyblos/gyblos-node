@@ -37,6 +37,7 @@ export function auth(
   bindings: GatewayEnv,
   verified?: Invitation,
   ports?: GatewayPorts,
+  source?: Scope,
 ) {
   const orm = createD1Orm(bindings.DB, schema, 'gateway');
   return betterAuth({
@@ -91,6 +92,14 @@ export function auth(
                 return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
               const session = await adapter.createSession(user.id);
               await setSessionCookie(ctx, { session, user });
+              if (session.createdAt instanceof Date)
+                source?.set('login', {
+                  owner: user.id,
+                  account: verified.id,
+                  session: session.id,
+                  created: session.createdAt.getTime(),
+                  registered: !existing,
+                });
               return ctx.json({ ok: true });
             },
           ),
@@ -99,7 +108,18 @@ export function auth(
     ],
   });
 }
-export type Scope = Context<{ Bindings: GatewayEnv }>;
+export interface VerifiedLogin {
+  owner: string;
+  account: string;
+  session: string;
+  created: number;
+  registered: boolean;
+}
+export type GatewayContext = {
+  Bindings: GatewayEnv;
+  Variables: { login?: VerifiedLogin };
+};
+export type Scope = Context<GatewayContext>;
 const cookie = {
   secure: true,
   httpOnly: true,
@@ -175,7 +195,12 @@ export async function complete(context: Scope, ports: GatewayPorts) {
   const data = parseJson(await limitedText(reply, LIMITS.console));
   if (!record(data) || data.accountId !== account.id)
     return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
-  const response = await auth(context.env, account).api.buyerSession({
+  const response = await auth(
+    context.env,
+    account,
+    undefined,
+    context,
+  ).api.buyerSession({
     headers: new Headers({ origin: context.env.ORIGIN }),
     asResponse: true,
   });

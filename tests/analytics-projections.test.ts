@@ -158,7 +158,12 @@ void test('failed projection rolls back ingestion and a lost commit can be safel
 void test('browser cannot assert an external success or an accredited order', async (t) => {
   const { bindings, emit, tick, cohort } = fixture(t);
   assert.ok(await emit(1, EVENT.SIGNUP, 0));
-  for (const name of [EVENT.EXTERNAL, EVENT.CREDIT]) {
+  for (const name of [
+    EVENT.EXTERNAL,
+    EVENT.CREDIT,
+    EVENT.PLAYED,
+    EVENT.ORDER,
+  ]) {
     assert.equal(
       await receiveBrowser(
         bindings,
@@ -178,8 +183,10 @@ void test('browser cannot assert an external success or an accredited order', as
       false,
     );
   }
+  assert.ok(await emit(1, EVENT.PLAYED, 1));
+  assert.ok(await emit(1, EVENT.ORDER, 1));
   for (const name of [
-    'playground_completed',
+    'playground_started',
     'order_created',
     'payment_pending',
     'inference_interrupted',

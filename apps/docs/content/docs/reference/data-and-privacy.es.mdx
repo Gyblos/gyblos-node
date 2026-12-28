@@ -30,6 +30,10 @@ En el [piloto alojado](/es/buyers/gateway), el operador y Cloudflare pueden leer
 
 El gateway guarda tu identificador numérico de GitHub, una sesión de consola de siete días y registros de las claves con su resumen criptográfico, nombre, fragmentos visibles, permisos y límites. Usa una cookie temporal durante el acceso y una cookie de sesión HTTP-only. Cerrar la sesión de la consola deja activas las claves de API.
 
+La consola puede ofrecer analítica opcional. Al aceptar, se guarda una cookie segura y HTTP-only durante 30 días. Una referencia temporal distinta vincula cada intento con el regreso desde GitHub. El gateway asocia una visita con consentimiento a una cuenta habilitada después de iniciar sesión. Puede registrar clics, el lenguaje del ejemplo, rangos de importes, creación y revocación de claves, solicitudes correctas del Playground y de la API, órdenes y acreditaciones. El servicio de analítica recibe referencias aleatorias y horas de los eventos. Nunca recibe la cookie, el identificador de GitHub, claves de API, mensajes ni respuestas.
+
+Los eventos originales se conservan 30 días desde su recepción. Una vez vencida la cookie, el gateway puede conservar la referencia de visita otros 30 días y cinco minutos para localizar y borrar clics recientes. La preferencia de la cuenta se mantiene entre sesiones. La actividad diaria y las conversiones abarcan 90 días, sujetos al cierre de los agregados. En **Privacy** puedes dejar de compartir y solicitar el borrado. Cerrar sesión solo elimina la cookie del navegador. Los agregados anónimos anteriores y los registros de seguridad, uso de cuenta y facturación se mantienen por separado.
+
 Los demás datos que necesita el gateway dependen del [método de acceso](/es/buyers/gateway#sign-in).
 
 - **Acceso web.** El gateway lee el identificador numérico de tu perfil público de GitHub para comprobar la invitación. No solicita permisos para acceder a tu correo ni a repositorios privados. Descarta el token de acceso de GitHub después de verificar tu identidad. No tienes un comprador exclusivo ni una sesión de comprador persistente.

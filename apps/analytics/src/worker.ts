@@ -3,19 +3,27 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import {
   closed,
   expire,
+  forget,
   readDashboard,
   receiveBrowser,
   receiveFact,
+  receiveFacts,
   refresh,
   type Bindings,
 } from './app';
 
 export class BrowserEvents extends WorkerEntrypoint<Bindings> {
-  submit(body: string, origin: string, consent: boolean) {
-    return receiveBrowser(this.env, body, origin, consent, Date.now());
+  submit(body: string, origin: string, consent: boolean, visit?: string) {
+    return receiveBrowser(this.env, body, origin, consent, Date.now(), visit);
   }
 }
 export class ServerFacts extends WorkerEntrypoint<Bindings> {
+  submitBatch(body: string) {
+    return receiveFacts(this.env, body, Date.now());
+  }
+  forget(reference: string) {
+    return forget(this.env, reference, Date.now());
+  }
   submit(body: string) {
     return receiveFact(this.env, body, Date.now());
   }

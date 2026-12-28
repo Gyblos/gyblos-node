@@ -9,11 +9,12 @@ import { useState } from 'react';
 import { LIMITS, PATHS } from '../constants';
 import { keyAccess, keyDescription } from './access';
 import {
+  BaseCopy,
   Confirmation,
-  Copy,
   date,
   Icon,
   IconAction,
+  KeyCopy,
   Modal,
   Notice,
   PageHeader,
@@ -68,7 +69,7 @@ function Created({ secret, close }: { secret: string; close: () => void }) {
         <code className="min-w-0 flex-1 basis-52 select-all break-all">
           {secret}
         </code>
-        <Copy text={secret} label="Copy key" />
+        <KeyCopy secret={secret} />
       </div>
       <p className="text-[13px]">
         Keep it on your server. Never put it in browser code or a public
@@ -350,7 +351,7 @@ export function Keys({ account, models, refresh }: Props) {
             <code className="select-all">{account.apiOrigin}/v1</code>
           </CardDescription>
           <CardAction>
-            <Copy text={account.apiOrigin + '/v1'} label="Copy URL" />
+            <BaseCopy origin={account.apiOrigin} />
           </CardAction>
         </CardHeader>
       </Card>

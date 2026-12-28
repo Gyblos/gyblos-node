@@ -179,3 +179,41 @@ void test('a stalled server sink releases the caller and receives cancellation',
   assert.equal(await done, false);
   assert.ok(signal.aborted);
 });
+
+void test('a flush requested during delivery drains the next interaction without waiting for a third action', async () => {
+  let calls = 0;
+  let next = 0;
+  const ui = createBrowser({
+    consent: () => true,
+    id: () => id(++next),
+    now,
+    send: async () => {
+      calls++;
+      return true;
+    },
+  });
+  ui.track(EVENT.LOGIN, login);
+  const first = ui.flush();
+  await Promise.resolve();
+  ui.track(EVENT.LOGIN, login);
+  await Promise.all([first, ui.flush()]);
+  assert.equal(calls, 2);
+});
+void test('consented console actions accept only catalog dimensions and never expose raw fields', async () => {
+  let payload = '';
+  const ui = createBrowser({
+    consent: () => true,
+    id: () => id(44),
+    now,
+    send: async (body) => {
+      payload = body;
+      return true;
+    },
+  });
+  assert.equal(ui.track(EVENT.ACTION, { surface: 'visit' }), RESULT.QUEUED);
+  const bad = { surface: 'visit', url: 'query-canary' } as const;
+  assert.equal(ui.track(EVENT.ACTION, bad), RESULT.INVALID);
+  await ui.flush();
+  assert.equal(parseBatch(payload, now())?.length, 1);
+  assert.ok(!payload.includes('canary'));
+});

@@ -56,9 +56,12 @@ import {
 import { BRAND, PAGES, type Page } from './constants';
 import { Credits } from './Credits';
 import type { Catalog, Summary, Trial } from './data';
+import { Interactions } from './interactions';
 import { Keys } from './Keys';
 import { Overview } from './Overview';
 import { Playground } from './Playground';
+import { usePrivacy } from './Privacy';
+import { PrivacyMenu } from './PrivacyMenu';
 import { Providers } from './Providers';
 import { visibleCatalog, workspacePage } from './view';
 
@@ -191,10 +194,14 @@ function BrandHeader() {
   );
 }
 function Navigation({
+  privacy,
   page,
   account,
   signout,
-}: Pick<Shell, 'account' | 'signout'> & { page: Page }) {
+}: Pick<Shell, 'account' | 'signout'> & {
+  page: Page;
+  privacy: ReturnType<typeof usePrivacy>;
+}) {
   const resources = [
     { label: 'Documentation', href: BRAND.docs, icon: BookOpen01Icon },
     {
@@ -226,6 +233,7 @@ function Navigation({
       </SidebarContent>
       <SidebarFooter className="gap-3 p-3">
         <SidebarMenu>
+          {account.analytics && <PrivacyMenu value={privacy} />}
           {resources.map(({ href, label, icon }) => (
             <SidebarMenuItem key={label}>
               <SidebarMenuButton
@@ -314,60 +322,68 @@ export function Workspace(props: Shell) {
     document.title = PAGES[page] + ' · Gyblos Gateway';
   }, [page]);
   const { models, account, loading, refresh, error, signout } = props;
+  const privacy = usePrivacy(account.analytics, account.workspace);
   const gatewayOnly = account.buyer === false || models?.buyer === false;
   const available =
     models &&
     visibleCatalog(models, account.creditsEnabled === true, account.buyer);
   return (
-    <SidebarProvider>
-      <Navigation account={account} page={page} signout={signout} />
-      <SidebarInset className={page === 'playground' ? 'h-dvh' : undefined}>
-        <div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <SidebarTrigger />
-            <Separator
-              orientation="vertical"
-              className="hidden data-[orientation=vertical]:h-4 sm:block"
-            />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden sm:inline-flex">
-                  <BreadcrumbLink href="#overview">Gateway</BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden sm:inline-flex" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{PAGES[page]}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+    <Interactions value={privacy.client}>
+      <SidebarProvider>
+        <Navigation
+          privacy={privacy}
+          account={account}
+          page={page}
+          signout={signout}
+        />
+        <SidebarInset className={page === 'playground' ? 'h-dvh' : undefined}>
+          <div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <SidebarTrigger />
+              <Separator
+                orientation="vertical"
+                className="hidden data-[orientation=vertical]:h-4 sm:block"
+              />
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem className="hidden sm:inline-flex">
+                    <BreadcrumbLink href="#overview">Gateway</BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage>{PAGES[page]}</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+              <GatewayStatus models={models} gatewayOnly={gatewayOnly} />
+              <IconAction
+                icon={RefreshIcon}
+                label="Refresh data"
+                pending={loading}
+                onClick={refresh}
+              />
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <GatewayStatus models={models} gatewayOnly={gatewayOnly} />
-            <IconAction
-              icon={RefreshIcon}
-              label="Refresh data"
-              pending={loading}
-              onClick={refresh}
+          <div className="page-main">
+            <Notice
+              text={
+                error ||
+                (!gatewayOnly && models?.loginRequired
+                  ? 'Your hosted buyer session expired. Sign out and sign in again to use Gyblos models.'
+                  : '')
+              }
+            />
+            <Panel
+              page={page}
+              {...props}
+              models={available}
+              credit={gatewayOnly ? undefined : props.credit}
             />
           </div>
-        </div>
-        <div className="page-main">
-          <Notice
-            text={
-              error ||
-              (!gatewayOnly && models?.loginRequired
-                ? 'Your hosted buyer session expired. Sign out and sign in again to use Gyblos models.'
-                : '')
-            }
-          />
-          <Panel
-            page={page}
-            {...props}
-            models={available}
-            credit={gatewayOnly ? undefined : props.credit}
-          />
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+        </SidebarInset>
+      </SidebarProvider>
+    </Interactions>
   );
 }

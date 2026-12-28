@@ -1,4 +1,5 @@
 import type { D1Database } from '@gyblos/worker/d1';
+import type { RateLimiter } from '@gyblos/worker/rate-limit';
 
 import type { Command } from '../constants';
 import type { Account, Invitation } from '../contract';
@@ -6,6 +7,21 @@ import type { Account, Invitation } from '../contract';
 export interface GatewayEnv {
   DB: D1Database;
   INFERENCE_METRICS?: string;
+  PRODUCT_ANALYTICS?: string;
+  ANALYTICS_ACCOUNTS?: string;
+  ANALYTICS_LIMITER?: RateLimiter;
+  ANALYTICS_EVENTS?: {
+    submit: (
+      body: string,
+      origin: string,
+      consent: boolean,
+      visit: string,
+    ) => Promise<boolean>;
+  };
+  ANALYTICS_FACTS?: {
+    submitBatch: (body: string) => Promise<boolean>;
+    forget: (reference: string) => Promise<boolean>;
+  };
   ORIGIN: string;
   API_ORIGIN: string;
   ACCOUNTS: string;
@@ -22,6 +38,7 @@ export interface GatewayEnv {
   USDC_RECIPIENT?: string;
 }
 export interface GatewayPorts {
+  waitUntil?: (task: Promise<unknown>) => void;
   metrics?: {
     now: () => number;
     arrived?: number;

@@ -114,9 +114,17 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'analytics-consumers',
       {
-        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|analytics/src)/)|lab/|tooling/)',
+        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|gateway/src/(?:edge|web)|analytics/src)/)|lab/|tooling/)',
       },
       { path: '^packages/sdk-analytics/' },
+    ),
+    rule(
+      'analytics-browser-entry',
+      { path: '^apps/gateway/src/web/' },
+      {
+        path: '^packages/sdk-analytics/',
+        pathNot: '^packages/sdk-analytics/src/browser[.]ts$',
+      },
     ),
     rule(
       'gateway-isolate-merchant',

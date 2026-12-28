@@ -284,3 +284,71 @@ export const accessCounts = table(
     index('access_expiry').on(fields.day),
   ],
 );
+
+export const participants = table('product_members', {
+  owner: owner().primaryKey(),
+  person: text('person').notNull().unique(),
+  since: int('since').notNull(),
+});
+export const visits = table(
+  'product_visits',
+  {
+    token: text('token').primaryKey(),
+    visit: text('visit').notNull().unique(),
+    started: int('started').notNull(),
+    person: text('person').references(() => participants.person, {
+      onDelete: 'cascade',
+    }),
+  },
+  (fields) => [
+    index('product_visit_age').on(fields.started),
+    index('product_visit_owner').on(fields.person),
+  ],
+);
+export const logins = table(
+  'product_logins',
+  {
+    id: id(),
+    visit: text('visit')
+      .notNull()
+      .references(() => visits.visit, { onDelete: 'cascade' }),
+    started: int('started').notNull(),
+    completed: int('completed'),
+    registered: int('registered'),
+  },
+  (fields) => [
+    index('product_login_visit').on(fields.visit),
+    index('product_login_age').on(fields.started),
+  ],
+);
+export const deliveries = table(
+  'product_deliveries',
+  {
+    person: text('person')
+      .notNull()
+      .references(() => participants.person, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    source: text('source').notNull(),
+    operation: text('operation').notNull().unique(),
+    occurred: int('occurred').notNull(),
+    sent: int('sent'),
+    attempted: int('attempted'),
+  },
+  (fields) => [
+    primaryKey({ columns: [fields.person, fields.name, fields.source] }),
+    index('product_dispatch').on(
+      fields.sent,
+      fields.attempted,
+      fields.occurred,
+    ),
+    index('product_expiry').on(fields.occurred),
+  ],
+);
+export const removals = table(
+  'product_removals',
+  {
+    reference: text('reference').primaryKey(),
+    requested: int('requested').notNull(),
+  },
+  (fields) => [index('product_erasure').on(fields.requested)],
+);

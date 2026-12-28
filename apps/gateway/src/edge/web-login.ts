@@ -51,7 +51,12 @@ export async function finishWeb(context: Scope, ports: GatewayPorts) {
     if (!record(data)) return failure();
     const invited = webInvitations(bindings).find((row) => row.id === data.id);
     if (!invited) return failure();
-    const login = await auth(bindings, invited).api.buyerSession({
+    const login = await auth(
+      bindings,
+      invited,
+      undefined,
+      context,
+    ).api.buyerSession({
       headers: new Headers({ origin: bindings.ORIGIN }),
       asResponse: true,
     });

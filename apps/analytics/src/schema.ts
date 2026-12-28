@@ -24,8 +24,10 @@ export const intents = sqliteTable(
     ...envelope(),
     id: text('id').primaryKey(),
     dimension: text('dimension').notNull(),
+    visit: text('visit'),
   },
   (table) => [
+    index('intents_visit').on(table.visit),
     index('intents_expiry').on(table.received),
     index('intents_window').on(table.occurred),
   ],
@@ -43,6 +45,7 @@ export const facts = sqliteTable(
     uniqueIndex('one_signup_per_owner')
       .on(table.owner)
       .where(sql`${table.name} = ${sql.raw("'" + EVENT.SIGNUP + "'")}`),
+    index('facts_owner').on(table.owner),
     index('facts_expiry').on(table.received),
     index('facts_window').on(table.occurred),
     index('credits_by_owner')
@@ -138,6 +141,14 @@ export const rates = sqliteView('analytics_cohort_rates', {
  1.0*retained_d30/nullif(eligible_d30,0) AS retention_d30
  FROM ${cohorts}`);
 
+export const forgotten = sqliteTable(
+  'analytics_forgotten',
+  {
+    reference: text('reference').primaryKey(),
+    removed: integer('removed').notNull(),
+  },
+  (table) => [index('forgotten_expiry').on(table.removed)],
+);
 export const reads = sqliteTable(
   'analytics_reads',
   {

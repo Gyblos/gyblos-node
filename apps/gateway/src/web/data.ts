@@ -107,6 +107,7 @@ const entry = z.object({
 });
 
 export const overview = z.object({
+  analytics: z.optional(z.literal(true)),
   performance: z.optional(z.nullable(performanceReport)),
   login: string,
   workspace: string,
@@ -152,6 +153,7 @@ export const device = z.object({
   expiresIn: number,
 });
 export const setup = z.object({
+  analytics: z.optional(z.literal(true)),
   multiple: z.boolean(),
   github: z.optional(z.literal(true)),
   device: z.optional(z.boolean()),

@@ -7,6 +7,7 @@ import { HOST, PATHS } from '../constants';
 import { Confirmation, date, Icon, useClient } from './common';
 import { Button } from './components/ui/button';
 import { errorText, trial } from './data';
+import { ACTION, useInteractions } from './interactions';
 import { creditAmount } from './view';
 import type { Props } from './Workspace';
 
@@ -19,11 +20,13 @@ const reasons: Record<string, string> = {
   [W.UNAVAILABLE]: 'The credit service is temporarily unavailable.',
 };
 function useClaim(refresh: Props['refresh']) {
+  const activity = useInteractions();
   const { call } = useClient();
   const [show, open] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function activate() {
+    activity?.action(ACTION.CLAIM);
     setBusy(true);
     setError('');
     try {

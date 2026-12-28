@@ -1,9 +1,9 @@
 import * as z from 'zod/mini';
 
-import { EVENT, LIMIT, RESULT, VERSION } from './constants';
+import { ACTION, EVENT, LIMIT, RESULT, VERSION } from './constants';
 import { deliver } from './delivery';
 
-export { EVENT, RESULT, VERSION } from './constants';
+export { ACTION, EVENT, LIMIT, RESULT, VERSION } from './constants';
 
 const base = {
   version: z.literal(VERSION),
@@ -11,6 +11,11 @@ const base = {
   time: z.int().check(z.nonnegative()),
 };
 const schema = z.discriminatedUnion('name', [
+  z.strictObject({
+    ...base,
+    name: z.literal(EVENT.ACTION),
+    properties: z.strictObject({ surface: z.enum(ACTION) }),
+  }),
   z.strictObject({
     ...base,
     name: z.literal(EVENT.LOGIN),
@@ -121,8 +126,9 @@ export function createBrowser(options?: BrowserOptions) {
       remaining -= group.length;
     }
   }
-  function flush() {
-    flight ??= Promise.resolve()
+  function flush(): Promise<void> {
+    if (flight) return flight.then(() => (queue.length ? flush() : undefined));
+    flight = Promise.resolve()
       .then(drain)
       .finally(() => {
         flight = undefined;

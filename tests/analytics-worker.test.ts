@@ -19,9 +19,18 @@ interface Writers {
     read: (operator: string) => Promise<{ cohorts: unknown[] } | null>;
   };
   CLICKS: {
-    submit(body: string, origin: string, consent: boolean): Promise<boolean>;
+    submit(
+      body: string,
+      origin: string,
+      consent: boolean,
+      visit?: string,
+    ): Promise<boolean>;
   };
-  FACTS: { submit(body: string): Promise<boolean> };
+  FACTS: {
+    submit(body: string): Promise<boolean>;
+    submitBatch(body: string): Promise<boolean>;
+    forget(reference: string): Promise<boolean>;
+  };
 }
 
 void test('workerd exposes only private service bindings and D1 rejects conflicting batches atomically', async (t) => {
@@ -164,6 +173,20 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
     await db.prepare('SELECT COUNT(*) AS n FROM analytics_intents').first('n'),
     1,
   );
+  const visit = crypto.randomUUID();
+  const owner = crypto.randomUUID();
+  const linked = JSON.stringify([
+    { ...event, owner, name: EVENT.VISIT, operation: visit },
+    { ...event, owner, operation: crypto.randomUUID() },
+  ]);
+  const click = JSON.stringify([{ ...item, id: crypto.randomUUID() }]);
+  assert.equal(await CLICKS.submit(click, origin, true, visit), true);
+  assert.equal(await FACTS.submitBatch(linked), true);
+  assert.equal(await FACTS.submitBatch(linked), true);
+  assert.equal(await FACTS.forget(owner), true);
+  assert.equal(await FACTS.forget(visit), true);
+  assert.equal(await FACTS.submitBatch(linked), false);
+  assert.equal(await CLICKS.submit(click, origin, true, visit), false);
   const owners = [event.owner, crypto.randomUUID()];
   const sessions = owners.map((owner) => ({
     owner,

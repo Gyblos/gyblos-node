@@ -5,6 +5,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { Counts } from '../usage';
 import { WorkspaceContext } from './common';
 import { errorText, type Catalog } from './data';
+import { ACTION, useInteractions } from './interactions';
 import {
   chatControls,
   playgroundRequest,
@@ -56,7 +57,11 @@ function controls(
     messageCount: state.messages.length,
   });
 }
+function nextMessages(previous: Message[], text: string): Message[] {
+  return [...previous, { role: FREE_CHAT_ROLES.USER, content: text }];
+}
 export function useChat(model: Model | undefined, refresh: () => void) {
+  const activity = useInteractions();
   const workspace = useContext(WorkspaceContext);
   const [state, set] = useState<Exchange>(empty);
   const [question, write] = useState('');
@@ -80,12 +85,10 @@ export function useChat(model: Model | undefined, refresh: () => void) {
       return;
     }
     confirm(undefined);
+    activity?.action(ACTION.PLAY);
     const session = new AbortController();
     request.current = session;
-    const messages: Message[] = [
-      ...state.messages,
-      { role: FREE_CHAT_ROLES.USER, content: text },
-    ];
+    const messages = nextMessages(state.messages, text);
     let response = '';
     const update = (error = '', usage = '') => {
       if (request.current !== session) return;
