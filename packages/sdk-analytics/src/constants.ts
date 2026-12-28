@@ -2,6 +2,8 @@ export const EVENT = {
   LOGIN: 'login_clicked',
   COPY: 'code_example_copied',
   TOPUP: 'topup_opened',
+  EXTERNAL: 'external_inference_completed',
+  CREDIT: 'topup_credited',
   SESSION: 'login_completed',
   SIGNUP: 'signup_completed',
   KEY: 'api_key_created',

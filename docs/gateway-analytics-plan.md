@@ -1,11 +1,11 @@
 # Gateway analytics implementation and acceptance plan
 
-**Local SDK, private D1 receiver and offline projections implemented. Live
-collection and dashboards pending.** This contributor plan describes three
-independent releases. It does not enable tracking, payments or a public API. A
-field in source is evidence of a capability only. Verify deployed versions,
-consent, collection coverage and actual retention before reporting live figures.
-No production data was used to prepare this plan.
+**Local SDK, private D1 receiver, daily cohort projections and offline report
+implemented. Live collection and dashboards pending.** This contributor plan
+describes three independent releases. It does not enable tracking, payments or a
+public API. A field in source is evidence of a capability only. Verify deployed
+versions, consent, collection coverage and actual retention before reporting
+live figures. No production data was used to prepare this plan.
 
 Start with [phase 1](#phase-1-preserve-conversion-evidence). Keep the current
 developer console and public Explorer. Build private operator views only after
@@ -98,10 +98,11 @@ await facts.record(EVENT.SESSION, operation);
 ```
 
 Version 1 accepts the three intents above and trusted signup, login, committed
-key creation and effective revocation. Financial and request activity come from
-their own projections. The receiver checks the forwarded origin and assigns
-receipt time. Gateway session verification, consent capture and visit linkage
-remain pending. A valid shape cannot establish authority on its own.
+key creation, effective revocation, successful external usage and accredited
+order facts. Financial amounts and per-request metrics still come from their
+owning sources. The receiver checks the forwarded origin and assigns receipt
+time. Gateway session verification, consent capture and visit linkage remain
+pending. A valid shape cannot establish authority on its own.
 
 - A UI call returns immediately with a bounded local result such as queued,
   disabled or dropped. This is never proof of delivery. A copy counts only after
@@ -266,10 +267,95 @@ wait cannot retract a committed RPC.
   milestones and longer-term daily activity must be projected before expiry. No
   operational gateway or Free Credits data is removed.
 
+### Persistent acquisition cohorts
+
+The [projector](../apps/analytics/src/projections.ts) runs only inside the
+analytics Worker. No new read endpoint or direct access to gateway databases is
+required. Apply the [numbered migrations](../apps/analytics/migrations/) in
+sequence before updating a local writer. No remote changes are implied.
+
+| Trusted SDK signal | Authority and occurrence time                                                                                | Persistent change                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `EVENT.SIGNUP`     | Persisted eligible account creation. Use the account creation instant.                                       | Register one pseudonymous account and enqueue its UTC signup day. Recover up to two qualifying credits that arrived before the signup. |
+| `EVENT.EXTERNAL`   | Terminal successful external API inference. Use request start time for parity with the offline report.       | Merge the earliest and latest successful timestamps per account and UTC day.                                                           |
+| `EVENT.CREDIT`     | Confirmed credit in the authoritative ledger. Use posting time and a stable opaque operation UUID per order. | Keep the two earliest distinct qualifying orders, ordered by timestamp then UUID, within the first 60 days from signup.                |
+
+The SDK encodes the name, version, opaque account and operation IDs, and UTC
+milliseconds. The trusted producer must exclude staff and probes, Playground,
+HTTP-only success, cancellations and interrupted streams. A checkout, hold,
+grant or seller payment cannot establish a credited order. The receiver
+validates shape and binding scope. It cannot independently verify source truth.
+The corresponding gateway producers remain disconnected. Deploy readers before
+sending new fact names. Keep the source outbox and feed reconciliation on the
+integration checklist. At the current limiter, forwarding every inference is
+unsuitable for a high-volume gateway. A source projection can use the first and
+last successful request per account and UTC day with stable operation IDs.
+
+A fact and its projection share a D1 batch. Retrying a committed write after a
+lost acknowledgement does not increment totals. An error before commit rolls
+back both. Pre-signup credits wait in raw history. The signup projection reads
+that indexed history, ignores orders before creation and never copies monetary
+amounts. The
+[data-only upgrade](../apps/analytics/migrations/0002_retained_signups.sql)
+marks retained old signups as incomplete. Their signup count is visible, but
+their windows do not enter denominators because earlier collectors did not
+observe usage or purchase events. Previously deleted signups cannot be inferred.
+The coverage flag identifies this migration gap only. It cannot detect future
+source outages or establish that delivery was complete.
+
+#### Reading the daily projections
+
+`analytics_cohorts` stores the version, UTC signup day, exclusive cutoff
+(`through`), signup and incomplete counts, numerators and denominators.
+`analytics_cohort_rates` derives fractions from these integers. It returns NULL
+for no eligible accounts, zero for a measured zero and never rounds the stored
+counts. Join on signup day, cutoff and version. For a multi-day rate, divide the
+sum of converted counts by the sum of eligible counts. Never average cohort
+percentages. Do not combine different definitions or treat stale cutoffs as
+current. The following query is for a private synthetic database.
+
+```sql
+SELECT signup_day, through, version, signups, incomplete,
+       activated, activation_eligible, activation_7d,
+       retention_d1, retention_d7, retention_d30,
+       paid, paid_eligible, paid_30d, repeated, repeat_eligible, repeat_30d
+FROM analytics_cohorts JOIN analytics_cohort_rates
+USING (signup_day, through, version)
+ORDER BY signup_day DESC LIMIT 30;
+```
+
+- Activation counts accounts with at least one external success from signup
+  inclusive to seven elapsed days exclusive. A day crossing midnight is
+  independent of elapsed time. A pre-signup call does not qualify.
+- Retention D1, D7 and D30 uses the exact UTC date following the signup date by
+  that offset. Only a complete target day is eligible. Consecutive calls on one
+  day count once. This denominator is covered signups, not only activations.
+- Paid conversion requires a first posted order within 30 elapsed days of
+  signup. Repeat conversion uses those first-time payers with a complete 30-day
+  window after the first credit. A second distinct order in that half-open
+  window qualifies even when both timestamps match. An order at the exact end of
+  either window is excluded.
+- The scheduled job runs every five minutes and processes up to four due signup
+  days per invocation, oldest deadline first. The current UTC day is excluded.
+  The replacement and the queue advance commit together. Late facts normally
+  appear at the next daily refresh. A backlog can delay them. This is a bound on
+  partitions, not on the number of accounts within one partition. Measure large
+  cohorts before enabling traffic.
+- The last refresh fixes the cutoff at signup midnight plus 90 days. The
+  identity-free counts survive subsequent cleanup. The raw 30-day receipt expiry
+  continues independently. Account and activity rows and credited references are
+  pruned by event date after the 90-day horizon, in bounded pages. Pending
+  partitions hold back linked cleanup until a successful refresh. Failed jobs
+  require monitoring for overdue rows. Aggregate deletion policy, suppression of
+  small groups, account erasure and missing-feed detection remain launch
+  prerequisites.
+
 ### Storage and counting rules
 
 The first migration covers raw intents and trusted transitions. The following
-projection keys describe the remaining target model:
+keys describe the target model. The implementation below covers daily
+acquisition cohorts. Cross-source reconciliation and general activity summaries
+remain pending.
 
 | Proposed projection | Unique identity                                                       | Update policy                                                                      |
 | ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -507,6 +593,34 @@ being reviewed.
       facts. Confirm real collection coverage before interpreting conversion.
 - [ ] Verify stream timing on live request boundaries and reconcile the
       protected dashboard with independent source queries.
+
+### Verify persistent cohorts
+
+- [x] [Projection fixtures](../tests/analytics-projections.test.ts) verify ten
+      mature accounts, six activations, three payers, separate immature
+      denominators, UTC boundaries, repeated calls and exact order deadlines. A
+      known empty numerator returns 0 and an unavailable rate returns NULL.
+- [x] Reorder usage and orders before signup, retry the same order, then replay
+      an interrupted batch and refresh. Verify stable counts and preservation of
+      the earliest qualifying orders. Reject browser submissions of the new
+      trusted events.
+- [x] Exercise the upgrade against the earlier schema. Verify incomplete history
+      is visible without entering the eligible population.
+- [x] Run nine overdue signup days through bounded jobs, preserve counts through
+      day 120 and verify the source rows are removed. Inject a projection
+      cleanup failure and verify raw expiry still runs.
+- [x] The [local D1 test](../tests/analytics-worker.test.ts) uses the real named
+      workerd binding and a local D1 database, sends duplicate and reordered
+      events, invokes refresh and cleanup with a controlled cutoff, and asserts
+      activation, D1 retention, paid and repeat counts after raw events expire.
+      This exercises the functions, not cron delivery.
+- [ ] Reconcile real gateway producers against the ledger and request store,
+      measure large-day refresh costs, simulate source gaps, test account
+      erasure and authorize the operator dashboard separately.
+
+```sh
+node --import tsx --test --test-concurrency=1 tests/analytics-projections.test.ts tests/analytics-worker.test.ts tests/drizzle-migrations.test.ts
+```
 
 ### Verify the private receiver
 

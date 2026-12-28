@@ -3,7 +3,9 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
+  sqliteView,
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
@@ -43,5 +45,95 @@ export const facts = sqliteTable(
       .where(sql`${table.name} = ${sql.raw("'" + EVENT.SIGNUP + "'")}`),
     index('facts_expiry').on(table.received),
     index('facts_window').on(table.occurred),
+    index('credits_by_owner')
+      .on(table.owner, table.occurred, table.operation)
+      .where(sql`${table.name} = ${EVENT.CREDIT}`.inlineParams()),
   ],
 );
+
+export const accounts = sqliteTable(
+  'analytics_accounts',
+  {
+    owner: text('owner').primaryKey(),
+    covered: integer('covered').notNull(),
+    signup: integer('signup').notNull(),
+    signupDay: integer('signup_day').notNull(),
+  },
+  (table) => [index('accounts_cohort').on(table.signupDay)],
+);
+
+export const activity = sqliteTable(
+  'analytics_activity',
+  {
+    owner: text('owner').notNull(),
+    day: integer('day').notNull(),
+    first: integer('first').notNull(),
+    last: integer('last').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.owner, table.day] }),
+    index('activity_expiry').on(table.day),
+  ],
+);
+
+export const credits = sqliteTable(
+  'analytics_credits',
+  {
+    operation: text('operation').primaryKey(),
+    owner: text('owner').notNull(),
+    credited: integer('credited').notNull(),
+  },
+  (table) => [
+    index('credits_order').on(table.owner, table.credited, table.operation),
+    index('credits_expiry').on(table.credited),
+  ],
+);
+
+const metric = (name: string) => integer(name).notNull();
+export const cohorts = sqliteTable('analytics_cohorts', {
+  signupDay: integer('signup_day').primaryKey(),
+  version: metric('version'),
+  through: metric('through'),
+  signups: metric('signups'),
+  incomplete: metric('incomplete'),
+  activated: metric('activated'),
+  activationEligible: metric('activation_eligible'),
+  paid: metric('paid'),
+  paidEligible: metric('paid_eligible'),
+  repeated: metric('repeated'),
+  repeatEligible: metric('repeat_eligible'),
+  retainedD1: metric('retained_d1'),
+  eligibleD1: metric('eligible_d1'),
+  retainedD7: metric('retained_d7'),
+  eligibleD7: metric('eligible_d7'),
+  retainedD30: metric('retained_d30'),
+  eligibleD30: metric('eligible_d30'),
+});
+
+export const pending = sqliteTable(
+  'analytics_pending',
+  {
+    signupDay: integer('signup_day').primaryKey(),
+    due: integer('due').notNull(),
+  },
+  (table) => [index('pending_deadline').on(table.due, table.signupDay)],
+);
+
+export const rates = sqliteView('analytics_cohort_rates', {
+  signupDay: integer('signup_day'),
+  version: integer('version'),
+  through: integer('through'),
+  activation7d: real('activation_7d'),
+  paid30d: real('paid_30d'),
+  repeat30d: real('repeat_30d'),
+  retentionD1: real('retention_d1'),
+  retentionD7: real('retention_d7'),
+  retentionD30: real('retention_d30'),
+}).as(sql`SELECT signup_day,version,through,
+ 1.0*activated/nullif(activation_eligible,0) AS activation_7d,
+ 1.0*paid/nullif(paid_eligible,0) AS paid_30d,
+ 1.0*repeated/nullif(repeat_eligible,0) AS repeat_30d,
+ 1.0*retained_d1/nullif(eligible_d1,0) AS retention_d1,
+ 1.0*retained_d7/nullif(eligible_d7,0) AS retention_d7,
+ 1.0*retained_d30/nullif(eligible_d30,0) AS retention_d30
+ FROM ${cohorts}`);

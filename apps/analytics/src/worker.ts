@@ -5,6 +5,7 @@ import {
   expire,
   receiveBrowser,
   receiveFact,
+  refresh,
   type Bindings,
 } from './app';
 
@@ -21,6 +22,12 @@ export class ServerFacts extends WorkerEntrypoint<Bindings> {
 export default {
   fetch: closed,
   async scheduled(_controller: unknown, bindings: Bindings) {
-    await expire(bindings, Date.now());
+    const now = Date.now();
+    const results = await Promise.allSettled([
+      refresh(bindings, now),
+      expire(bindings, now),
+    ]);
+    if (results.some((result) => result.status === 'rejected'))
+      throw Error('Analytics maintenance failed.');
   },
 };

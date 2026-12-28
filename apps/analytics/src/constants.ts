@@ -9,3 +9,12 @@ export const INGEST = {
   factBytes: 1024,
   future: 300000,
 } as const;
+
+export const COHORT = {
+  day: 86_400_000,
+  week: 7,
+  month: 30,
+  retention: 90,
+  partitions: 4,
+  version: 1,
+} as const;

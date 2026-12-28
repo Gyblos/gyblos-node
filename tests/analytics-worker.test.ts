@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 
+import { expire, refresh, type Bindings } from '@gyblos/analytics/app';
 import {
   createBrowser,
   createServer,
@@ -175,4 +176,53 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
       owner,
     );
   }
+
+  const analytics = await runtime.getBindings<Bindings>(name);
+  const day = 86400000;
+  for (const [kind, offset] of [
+    [EVENT.EXTERNAL, day],
+    [EVENT.CREDIT, 2 * day],
+    [EVENT.CREDIT, 3 * day],
+  ] as const) {
+    const data = JSON.stringify({
+      ...event,
+      name: kind,
+      time: time - 10 * day + offset,
+      owner: owners[1],
+      operation: crypto.randomUUID(),
+    });
+    assert.equal(await FACTS.submit(data), true);
+    assert.equal(await FACTS.submit(data), true);
+  }
+  assert.equal(
+    await FACTS.submit(
+      JSON.stringify({
+        ...event,
+        time: time - 10 * day,
+        owner: owners[1],
+        operation: crypto.randomUUID(),
+      }),
+    ),
+    true,
+  );
+  await refresh(analytics, time + 40 * day);
+  await expire(analytics, time + 40 * day);
+  const signupDay = Math.floor(time / day) * day - 10 * day;
+  const summary = await db
+    .prepare(
+      'SELECT signups,activated,retained_d1,paid,repeated FROM analytics_cohorts WHERE signup_day=?',
+    )
+    .bind(signupDay)
+    .first();
+  assert.deepEqual(summary, {
+    signups: 1,
+    activated: 1,
+    retained_d1: 1,
+    paid: 1,
+    repeated: 1,
+  });
+  assert.equal(
+    await db.prepare('SELECT COUNT(*) AS n FROM analytics_facts').first('n'),
+    0,
+  );
 });

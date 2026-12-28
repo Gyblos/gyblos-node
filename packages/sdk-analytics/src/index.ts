@@ -10,7 +10,14 @@ const fact = z.strictObject({
   owner: z.uuidv4(),
   operation: z.uuidv4(),
   time: z.int().check(z.nonnegative()),
-  name: z.enum([EVENT.SESSION, EVENT.KEY, EVENT.SIGNUP, EVENT.REVOKED]),
+  name: z.enum([
+    EVENT.SESSION,
+    EVENT.KEY,
+    EVENT.SIGNUP,
+    EVENT.REVOKED,
+    EVENT.EXTERNAL,
+    EVENT.CREDIT,
+  ]),
 });
 export type Fact = z.infer<typeof fact>;
 export function parseFact(input: unknown) {

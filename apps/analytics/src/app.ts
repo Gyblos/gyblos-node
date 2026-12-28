@@ -5,7 +5,10 @@ import type { D1Database } from '@gyblos/worker/d1';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
 import { INGEST } from './constants';
+import { project, prune, refresh } from './projections';
 import { facts, intents } from './schema';
+
+export { refresh };
 
 export interface Bindings {
   ANALYTICS_DB: D1Database;
@@ -106,7 +109,10 @@ export async function receiveFact(
       item.time,
       now,
     );
-    await bindings.ANALYTICS_DB.batch([statement]);
+    await bindings.ANALYTICS_DB.batch([
+      statement,
+      ...project(bindings.ANALYTICS_DB, item),
+    ]);
     return true;
   } catch {
     return false;
@@ -115,6 +121,14 @@ export async function receiveFact(
 
 export async function expire(bindings: Bindings, now: number) {
   const db = bindings.ANALYTICS_DB;
+  const results = await Promise.allSettled([
+    expireRaw(db, now),
+    prune(db, now),
+  ]);
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+async function expireRaw(db: D1Database, now: number) {
   for (let page = 0; page < INGEST.pages; page++) {
     const results = await db.batch(
       [clicks, operations].map((table) =>
