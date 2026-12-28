@@ -1,5 +1,6 @@
 import type { ChainFlow } from './chain-shape';
 import { chartSlots } from './chart-points';
+import type { PaymentSide } from './collector-shape';
 import type { CoverageState } from './constants';
 import { measured } from './overview-activity';
 import type { Slot } from './range';
@@ -19,7 +20,7 @@ export function statsRows(
   return chartSlots(slots)
     .map(({ id, label }, index) => {
       const row = usage?.[index];
-      const requests = (side: 'paid' | 'free') =>
+      const requests = (side: PaymentSide) =>
         row?.[side]?.requests.headline ?? (measured(row?.coverage) ? 0 : null);
       const flow = chain[index];
       return {

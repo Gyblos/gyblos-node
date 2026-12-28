@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { addressHref } from '../lib/config';
 import { DATED_NOTE, UNAVAILABLE } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
+import type { ModelIdentity } from '../lib/discovery-shape';
 import { uptimeFill } from '../lib/figures';
 import { short } from '../lib/format';
 import { modelView, type CatalogModels } from '../lib/model-catalog';
@@ -268,11 +269,8 @@ export function ModelName({
   variant,
   quantization,
   models,
-}: {
+}: ModelIdentity & {
   days?: RangeDays;
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
   models?: Readonly<CatalogModels>;
 }) {
   const detail = [variant, quantization].filter(Boolean).join(' ');

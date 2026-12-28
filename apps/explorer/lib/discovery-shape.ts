@@ -11,10 +11,12 @@ import {
   timestamp,
 } from './validate';
 
-export interface OfferedModel {
+export interface ModelIdentity {
   modelId: string;
   variant: string | null;
   quantization: string | null;
+}
+export interface OfferedModel extends ModelIdentity {
   contextTokens: number;
   pricing: { inputAtomicPerMtok: string; outputAtomicPerMtok: string };
 }

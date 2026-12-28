@@ -1,15 +1,13 @@
 import { PAGES, RANGE } from './constants';
 import type { DiscoverySnapshot, OfferedModel, Seller } from './discovery';
+import type { ModelIdentity } from './discovery-shape';
 import { rangeValue, type RangeDays } from './range';
 
 interface PaidPrice {
   lowest: bigint;
   above: boolean;
 }
-export interface ModelOffers {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
+export interface ModelOffers extends ModelIdentity {
   sellers: number;
   free: number;
   input: PaidPrice | null;
@@ -17,12 +15,8 @@ export interface ModelOffers {
   context: number;
 }
 // A model's identity as published: the same id with another variant or quantization is another model.
-export const modelKey = (model: {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
-}) => JSON.stringify([model.modelId, model.variant, model.quantization]);
-type ModelIdentity = Pick<OfferedModel, 'modelId' | 'variant' | 'quantization'>;
+export const modelKey = (model: ModelIdentity) =>
+  JSON.stringify([model.modelId, model.variant, model.quantization]);
 
 export function modelListed(
   snapshot: Pick<DiscoverySnapshot, 'error' | 'models' | 'sellers'>,

@@ -1,4 +1,9 @@
-import type { NetworkDay, Totals, WindowDay } from './collector-shape';
+import type {
+  NetworkDay,
+  PaymentSide,
+  Totals,
+  WindowDay,
+} from './collector-shape';
 import {
   COVERAGE_NOTES,
   COVERAGE_STATES,
@@ -63,7 +68,7 @@ export function summarizeUsage(snapshot: {
         (demand.get(model.modelId) ?? 0) + model.requests,
       );
   const series = dailyRequests(snapshot.days);
-  const summarizeSide = (side: 'free' | 'paid') => {
+  const summarizeSide = (side: PaymentSide) => {
     const totals = sideFigures(snapshot.days.map((day) => day[side]));
     const requests = observedSum(series.map((row) => row[side]));
     return {

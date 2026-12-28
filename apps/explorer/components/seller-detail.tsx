@@ -1,5 +1,6 @@
 import { getTransactionTable } from '../lib/chain-txs';
 import { sidePoints } from '../lib/chart-points';
+import type { PaymentSide } from '../lib/collector-shape';
 import { addressHref, gistUrl } from '../lib/config';
 import { DETAIL, PAGES, PRICE_UNIT, UNAVAILABLE } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
@@ -91,7 +92,7 @@ export async function SellerUsage({
   const { period, stats } = await readSeller(profile.nodeId, query.days);
   const { active } = sellerTotals(stats.days);
   const figures = sellerFigures(stats);
-  const latency = (name: 'paid' | 'free') =>
+  const latency = (name: PaymentSide) =>
     sumLatency(active.map((row) => row[name]?.sellerLatency.firstToken));
   return (
     <>

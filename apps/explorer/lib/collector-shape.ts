@@ -1,6 +1,7 @@
 // Owns the shape of the metrics collector's public stats answers (gyblos-node docs/metrics-collector.md,
 // Public stats API) and their checks at the boundary. Pure, no I/O.
 import { COVERAGE_STATES, type CoverageState } from './constants';
+import type { ModelIdentity } from './discovery-shape';
 import type { Latency } from './latency';
 import {
   flag,
@@ -55,10 +56,7 @@ export type ModelSide = Totals & {
   decode: Decode | null;
   firstText: Latency | null;
 };
-export interface ModelStat {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
+export interface ModelStat extends ModelIdentity {
   free: ModelSide | null;
   paid: ModelSide | null;
 }
@@ -71,6 +69,7 @@ export interface NetworkBuyers {
   free: BuyerTotals;
   paid: BuyerTotals;
 }
+export type PaymentSide = keyof NetworkBuyers;
 
 function latency(value: unknown, where: string): Latency {
   const source = record(value, where);
