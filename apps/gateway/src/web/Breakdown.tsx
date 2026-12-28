@@ -109,7 +109,8 @@ function GroupTable({ rows, keys }: { rows: Group[]; keys: boolean }) {
       </Table>
       <CardFooter className="flex-wrap justify-between gap-2 py-3">
         <p className="text-xs">
-          Token counts and averages use reported values only.
+          Token counts use reported values. Timing averages include successful
+          requests only.
         </p>
         {rows.length > UI.spark && (
           <Button

@@ -368,3 +368,33 @@ void test('billed tokens survive a lost metrics write without turning a failed d
     1,
   );
 });
+
+void test('failed cohort archival preserves expiring requests and still checks outstanding orders', async (t) => {
+  const f = await managedGateway(t);
+  const requests = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json(f.checkout),
+  );
+  assert.equal((await f.request(topupPath, order(), f.cookie)).status, 200);
+  f.db.raw
+    .prepare(
+      "INSERT INTO requests(id,owner,key_id,provider,model,status,started) SELECT 'old',id,'external','gyblos','example','ok',? FROM user LIMIT 1",
+    )
+    .run(Date.now() - 31 * 86400000);
+  f.db.raw.exec(
+    "CREATE TRIGGER reject_archive BEFORE INSERT ON gateway_cohorts BEGIN SELECT RAISE(ABORT,'fixture'); END",
+  );
+  const bridge = connect(f, () => null);
+  await assert.rejects(bridge.run(hourly));
+  assert.equal(
+    f.db.raw.prepare("SELECT COUNT(*) AS n FROM requests WHERE id='old'").get()
+      ?.n,
+    1,
+  );
+  assert.equal(requests.mock.callCount(), 1);
+  f.db.raw.exec('DROP TRIGGER reject_archive');
+  await bridge.run(hourly);
+  assert.equal(
+    f.db.raw.prepare('SELECT COUNT(*) AS n FROM gateway_cohorts').get()?.n,
+    1,
+  );
+});

@@ -197,6 +197,13 @@ before the first deploy.
 - `credit_reservations` stores use and grant ids, seller, model, rates, reserved
   and actual USD micros, state and timestamps.
 
+The operator-only view `credit_usage_totals` reports all grants in USD micros,
+including expired grants. It sums grant budgets and remaining amounts once per
+grant, pending reservation maxima separately, and only reported actual usage as
+consumed. A reservation without a report remains unavailable. Do not treat the
+difference between budget and remaining as confirmed spend, or the total
+remaining as an immediately spendable balance.
+
 The Worker stores no GitHub login, access token, email address or IP address.
 The authentication issuer only passes a signed assertion to this service.
 Invocation logs and traces are off in `wrangler.jsonc`.

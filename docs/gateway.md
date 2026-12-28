@@ -281,6 +281,34 @@ dedicated outbound connection. A web-only BYOK installation skips this host.
   Connector diagnostics use bounded codes. Do not enable request logging or
   trace payload capture.
 
+## Operator reporting
+
+Apply the generated gateway migration before upgrading the scheduled Worker.
+These aggregates are private to the operator. They add no public route.
+
+- Query `gateway_key_totals` for issued keys, distinct owners, revoked keys and
+  enabled non-revoked keys among retained records. Only keys with committed
+  policy rows qualify. A rejected creation or an orphan left during cleanup does
+  not count. Revoked keys age out. This snapshot cannot establish lifetime
+  creation counts.
+- The console groups by day, model and key. Timing averages use available
+  measurements from successful requests only. A stream can be interrupted after
+  HTTP 200. Its individual timing and terminal outcome remain in Activity. The
+  first delta can contain reasoning or tool calls. Token totals and billing
+  follow their own evidence.
+- Hourly cleanup writes `gateway_cohorts` and deletes expired request rows in
+  one transaction. It groups external API attempts by account creation day and
+  request start day, each UTC midnight in milliseconds. It counts distinct
+  accounts with success and successful calls, excluding Playground. A group
+  containing only failed attempts has zero successes. Read days 0 through 29
+  from requests and days 30 through 89 from the archive, relative to the last
+  successful cleanup. Never sum daily distinct accounts as monthly users.
+  Previously deleted requests cannot be backfilled. Absence of a row alone
+  cannot distinguish inactivity from missing history.
+- A failed archive rolls back pruning. Investigate a failed schedule promptly to
+  avoid retention overruns. The hourly order check runs independently. Keep
+  these counts private, especially for small signup groups.
+
 ## Managed inference
 
 The default installation needs no payment keys or balances. The managed option

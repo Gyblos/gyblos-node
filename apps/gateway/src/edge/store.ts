@@ -23,7 +23,8 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
   const usageRows =
     ' FROM requests r LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id ';
   const measures =
-    'COUNT(*) AS total, SUM(status=?) AS success, SUM(COALESCE(m.input,r.input)) AS input, SUM(COALESCE(m.output,r.output)) AS output, COUNT(COALESCE(m.input,r.input)) AS metered, ROUND(AVG(latency)) AS latency, ROUND(AVG(first_token)) AS ttft';
+    'COUNT(*) AS total, SUM(status=?) AS success, SUM(COALESCE(m.input,r.input)) AS input, SUM(COALESCE(m.output,r.output)) AS output, COUNT(COALESCE(m.input,r.input)) AS metered, ROUND(AVG(latency) FILTER (WHERE status=?)) AS latency, ROUND(AVG(first_token) FILTER (WHERE status=?)) AS ttft';
+  const successful = [RESULT.OK, RESULT.OK, RESULT.OK];
   const [keys, connections, recent, days, byModel, byKey] = await DB.batch([
     DB.prepare(
       'SELECT k.id,k.name,k.created_at AS created,p.daily,p.external,p.managed,p.tail,p.revoked, (SELECT count(*) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id AND r.started>=?) AS used, (SELECT max(started) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id) AS lastUsed FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.reference_id=? AND (p.revoked IS NULL OR p.revoked>=?) ORDER BY p.revoked IS NULL DESC,k.created_at DESC LIMIT ?',
@@ -41,19 +42,19 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
         measures +
         usageRows +
         'WHERE r.owner=? AND started>=? GROUP BY day ORDER BY day',
-    ).bind(LIMITS.day, LIMITS.day, RESULT.OK, owner, month),
+    ).bind(LIMITS.day, LIMITS.day, ...successful, owner, month),
     DB.prepare(
       'SELECT r.provider,r.model,' +
         measures +
         usageRows +
         'WHERE r.owner=? AND started>=? GROUP BY r.provider,r.model ORDER BY total DESC LIMIT ?',
-    ).bind(RESULT.OK, owner, month, LIMITS.history),
+    ).bind(...successful, owner, month, LIMITS.history),
     DB.prepare(
       'SELECT r.key_id AS keyId,k.name,p.tail,' +
         measures +
         usageRows +
         'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner LEFT JOIN key_policy p ON p.id=k.id WHERE r.owner=? AND r.started>=? GROUP BY r.key_id ORDER BY total DESC,r.key_id LIMIT ?',
-    ).bind(RESULT.OK, owner, month, LIMITS.history),
+    ).bind(...successful, owner, month, LIMITS.history),
   ]);
   return {
     login: account.login,
@@ -145,10 +146,33 @@ export async function finish(
 export async function expire(db: D1Database, now: number) {
   const stale = now - LIMITS.cliTimeout;
   const month = day(now) - (LIMITS.month - 1) * LIMITS.day;
+  const oldest = day(now) - (LIMITS.cohortDays - 1) * LIMITS.day;
   await db.batch([
     db
       .prepare('UPDATE requests SET status=? WHERE status=? AND started<?')
       .bind(RESULT.INTERRUPTED, RESULT.RUNNING, stale),
+    db
+      .prepare(
+        `INSERT INTO gateway_cohorts (signup_day,activity_day,active_owners,successful_requests)
+       SELECT (u.created_at / ?) * ?, (r.started / ?) * ?,
+         COUNT(DISTINCT r.owner) FILTER (WHERE r.status=?),
+         COUNT(*) FILTER (WHERE r.status=?)
+       FROM requests r JOIN user u ON u.id=r.owner
+       WHERE r.started>=? AND r.started<? AND r.key_id<>?
+       GROUP BY 1,2`,
+      )
+      .bind(
+        LIMITS.day,
+        LIMITS.day,
+        LIMITS.day,
+        LIMITS.day,
+        RESULT.OK,
+        RESULT.OK,
+        oldest,
+        month,
+        PLAYGROUND,
+      ),
+    db.prepare('DELETE FROM gateway_cohorts WHERE activity_day<?').bind(oldest),
     db.prepare('DELETE FROM requests WHERE started<?').bind(month),
     db.prepare('DELETE FROM session WHERE expires_at<=?').bind(now),
     db.prepare('DELETE FROM verification WHERE expires_at<=?').bind(now),

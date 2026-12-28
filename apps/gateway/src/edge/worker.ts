@@ -100,14 +100,17 @@ export default {
         bridgePort(bindings.HOSTS, bindings),
         now,
       );
-    await expire(bindings.DB, now);
-    await reconcileTopups(
-      bindings,
-      {
-        bridge: bridgePort(bindings.HOSTS, bindings),
-        upstream: (request) => fetch(request),
-      },
-      now,
-    );
+    const jobs = await Promise.allSettled([
+      expire(bindings.DB, now),
+      reconcileTopups(
+        bindings,
+        {
+          bridge: bridgePort(bindings.HOSTS, bindings),
+          upstream: (request) => fetch(request),
+        },
+        now,
+      ),
+    ]);
+    for (const job of jobs) if (job.status === 'rejected') throw job.reason;
   },
 };
