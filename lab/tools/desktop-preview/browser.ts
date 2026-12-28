@@ -34,6 +34,12 @@ declare global {
     previewNavigate?: (view: View) => void;
   }
 }
+function withoutMotion(run: () => void) {
+  const matchMedia = window.matchMedia.bind(window);
+  window.matchMedia = () => matchMedia('all');
+  run();
+  window.matchMedia = matchMedia;
+}
 export function startPreview() {
   const query = new URLSearchParams(location.search);
   const access = query.get('access');
@@ -154,13 +160,10 @@ export function startPreview() {
       const chat = document.querySelector<HTMLButtonElement>(
         '.side-nav [aria-label="Chat"]',
       );
-      if (!chat) return;
+      if (!chat && !window.previewNavigate) return;
       observer.disconnect();
-      if (chat.hasAttribute('aria-current')) return;
-      const matchMedia = window.matchMedia.bind(window);
-      window.matchMedia = () => matchMedia('all');
-      chat.click();
-      window.matchMedia = matchMedia;
+      if (chat && !chat.hasAttribute('aria-current'))
+        withoutMotion(() => chat.click());
       return;
     }
     if (!window.previewNavigate) return;
