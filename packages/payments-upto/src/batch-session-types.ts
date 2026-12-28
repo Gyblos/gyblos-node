@@ -1,6 +1,7 @@
 // Adapter-owned durable state and SDK ports; opaque payment credentials never cross into UI or logs.
 import type {
   MessagePartialSigner,
+  Signature,
   TransactionPartialSigner,
 } from '@solana/kit';
 import type {
@@ -32,11 +33,6 @@ import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import type { BatchStoredSession } from './batch-session-state';
 import type { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
 
-export type OpeningHints = Map<
-  string,
-  { readonly signature: string; readonly rpc?: symbol }
->;
-
 export interface UnconfirmedDeposit {
   channelId: string;
   depositAtomic: string;
@@ -54,13 +50,13 @@ export interface BatchBuyerBackend {
     channelId: string,
     signal?: AbortSignal,
   ): Promise<SessionSettlement | undefined>;
+  settledOnChain?(signal: AbortSignal): Promise<boolean>;
   renew?(
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     switchSeller?: boolean,
     retire?: boolean,
     pooled?: boolean,
-    hints?: OpeningHints,
   ): Promise<void>;
   admitRenewal?(terms: PaymentSessionTerms, retire: boolean): Promise<void>;
   topUp?(
@@ -82,7 +78,6 @@ export interface BatchSellerBackend {
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     payload: string,
-    hints?: OpeningHints,
   ): Promise<void>;
 }
 
@@ -195,8 +190,22 @@ export interface BatchFacilitator {
     payload: PaymentPayload,
     requirements: PaymentRequirements,
   ): Promise<SettleResponse>;
+  closeSettled(
+    channelId: string,
+    signedAtomic: string,
+    saving: {
+      settled(atomic: bigint): Promise<void>;
+      sending(transaction: string): Promise<void>;
+    },
+  ): Promise<{ transaction?: string } | undefined>;
   topUp?: BatchFacilitator['settle'];
 }
+export interface SellerChannels {
+  claim(channelId: string, write: () => Promise<void>): Promise<void>;
+  signed(channelId: string): Promise<SessionVoucher | undefined>;
+  contested(channelId: string): boolean;
+}
+
 export interface BatchSellerOptions extends BatchCommonOptions {
   authorizer: MessagePartialSigner;
   // Own SDK facilitator, with durable pending operations supplied through the construction port.
@@ -212,14 +221,25 @@ export interface BatchSellerOptions extends BatchCommonOptions {
   ) => Promise<BatchFacilitator>;
   // Trusted chain observation, not the remote buyer's claim or an HTTP success flag.
   observe: (channelId: string) => Promise<SessionSettlement | undefined>;
-  // True only for the finalized original opening message plus exact live channel bindings.
   observeOpening: (
     opening: BatchDepositPayload,
     terms: Readonly<PaymentSessionTerms>,
+    anyStatus?: boolean,
   ) => Promise<boolean>;
-  chainStatus: (
-    channelId: string,
-  ) => Promise<{ status: number; slot: bigint } | undefined>;
+  channels?: SellerChannels;
+  openingNeverLanded: (
+    opening: BatchDepositPayload,
+    sent: readonly Signature[],
+  ) => Promise<boolean>;
+  chainStatus: (channelId: string) => Promise<
+    | {
+        status: number;
+        settled: bigint;
+        slot: bigint;
+        graceEnds?: number;
+      }
+    | undefined
+  >;
   chainDeposit?: (channelId: string) => Promise<string | undefined>;
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
@@ -242,6 +262,7 @@ export interface BatchSellerContext {
   facilitator: BatchFacilitator;
   chainReadAt: number;
   chainSlot?: bigint;
+  ownsChannel?: boolean;
   topUp?: Promise<unknown>;
   disposed?: boolean;
   verifiedOpening?: BatchDepositPayload;

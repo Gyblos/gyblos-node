@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-18
 - Owners: Gyblos maintainers
+- Amended by: [ADR 0088](0088-full-seller-closes-a-quiet-channel.md), for its
+  seller idle close paragraph when every place of the seller is taken
 
 ## Context
 

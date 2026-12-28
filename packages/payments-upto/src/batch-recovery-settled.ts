@@ -1,9 +1,5 @@
-import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
-
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
-  PaymentSessionError,
-  SESSION_CODES,
   SESSION_STATES,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
@@ -12,18 +8,17 @@ import type {
   BatchRecoveryOptions,
   BatchRecoveryResult,
 } from './batch-recovery';
+import { readBatchScanCheckpoint } from './batch-session-scan';
 import type { BatchStore } from './batch-session-store';
 import {
   settlementLanded,
   untilFinal,
 } from './channel-reconcile-evidence-landed';
 import type { batchSessionObserver } from './channel-reconcile-evidence-observer';
-import {
-  acceptClosedSettlement,
-  checkClosedSettlement,
-} from './channel-reconcile-settlement';
+import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
   BATCH_BUYER_CHECKPOINTS,
+  BUYER_OBSERVATION,
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
 } from './constants';
@@ -48,38 +43,21 @@ export async function acceptRecoverySettlement(
   };
 }
 
-function provesClose(settled: SessionSettlement, store: BatchStore) {
-  try {
-    checkClosedSettlement(settled, store.read());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function closeToAccept(
+export async function scannedSettlement(
+  input: BatchRecoveryOptions,
   store: BatchStore,
-  observer: Pick<
-    ReturnType<typeof batchSessionObserver>,
-    'settlement' | 'bound'
-  >,
-  signal?: AbortSignal,
-): Promise<SessionSettlement | undefined> {
-  const { channelId } = store.read();
-  const { DISTRIBUTED } = UPTO_CHANNEL_ACCOUNT.statuses;
-  const settled = await observer.settlement(channelId, signal);
-  if (!settled || provesClose(settled, store)) return settled;
-  const status = await observer
-    .bound(channelId, signal)
-    .catch((error: unknown) => {
-      if (
-        error instanceof PaymentSessionError &&
-        error.code === SESSION_CODES.UNVERIFIED
-      )
-        return DISTRIBUTED;
-      throw error;
-    });
-  return status === DISTRIBUTED ? settled : undefined;
+  observer: Pick<ReturnType<typeof batchSessionObserver>, 'settlement'>,
+) {
+  const { channelId, terms } = store.read();
+  const read = () => readBatchScanCheckpoint(input.paths, terms, channelId);
+  let before = (await read())?.closeBefore;
+  for (let checks = 0; checks < BUYER_OBSERVATION.maxCloseChecks; checks++) {
+    const known = await observer.settlement(channelId, input.signal);
+    const after = (await read())?.closeBefore;
+    if (known || !after || after === before) return known;
+    before = after;
+  }
+  return undefined;
 }
 
 export async function landedRecovery(

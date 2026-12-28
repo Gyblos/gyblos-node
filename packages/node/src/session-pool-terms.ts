@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   batchSessionTerminal,
   entryDeposit,
@@ -87,10 +88,22 @@ async function fundedTerms<Remote extends BatchDestination>(
   return fundedTerms(state, quote, signal, true);
 }
 
+function heldOpening<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  stored: BatchPoolEntry['stored'],
+) {
+  const openingHeld =
+    !!stored?.notCreated &&
+    state.options.now() - stored.lastActivity <
+      BATCH_SESSION_DEFAULTS.openingHeldMs;
+  return { openingHeld };
+}
+
 interface QuotedTerms {
   terms: PaymentSessionTerms;
   fresh: boolean;
   quoted: PaymentSessionTerms;
+  openingHeld: boolean;
 }
 
 function reach(entry: BatchPoolEntry, { depositAtomic }: PaymentSessionTerms) {
@@ -123,12 +136,12 @@ async function quotedTerms<Remote extends BatchDestination>(
       !!existing &&
       stored?.empty === true &&
       state.options.now() >= existing.terms.expiresAt;
-    if (lapsed) await closeCached(state.managers, quote.offer.nodeId);
+    const unopened =
+      lapsed || !!stored?.notCreated || !!stored?.openingReturned;
+    if (unopened) await closeCached(state.managers, quote.offer.nodeId);
     const fresh =
       !existing ||
-      !!stored?.notCreated ||
-      !!stored?.openingReturned ||
-      lapsed ||
+      unopened ||
       (returnable &&
         (await admitReturningSeller(state.options, quote, state.managers)));
     if (
@@ -177,6 +190,6 @@ async function quotedTerms<Remote extends BatchDestination>(
       terms,
       signal,
     );
-    return { terms, fresh, quoted };
+    return { terms, fresh, quoted, ...heldOpening(state, stored) };
   }, signal);
 }

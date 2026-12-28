@@ -93,7 +93,7 @@ function reviewContext(buyerNodeId: string) {
   } as unknown as Parameters<typeof makeManager>[0];
 }
 
-void test('key reviews reuse the same opening proof only for the current buyer manager', async (t) => {
+void test('key reviews take a proven charge from the close and never read the opening', async (t) => {
   const rig = await sessionRig();
   t.after(rig.dispose);
   const old = process.env.GYBLOS_HOME;
@@ -148,7 +148,7 @@ void test('key reviews reuse the same opening proof only for the current buyer m
       assert.equal(charge, '40');
     }
     assert.equal(listings, 2 * expected);
-    assert.equal(reads, expected);
+    assert.equal(reads, 0);
   }
 });
 

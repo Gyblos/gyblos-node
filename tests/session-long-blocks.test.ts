@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
@@ -201,7 +201,7 @@ void test('long answers published before an invalid engine answer count toward t
   );
 });
 
-void test('a recovered checkpoint approval reconciles its failed unpaid cut', async (t) => {
+async function recoveredApproval(t: TestContext, replyLost: boolean) {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -303,50 +303,67 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
   );
   assert.equal(checkpoints, 1);
   const prepare = async () =>
-    parseBatchChannelRequest({
-      version: BATCH_CHANNEL.version,
-      requestId: '78'.repeat(16),
-      method: BATCH_METHODS.PREPARE,
-      params: {
-        terms: rig.terms,
-        quote: await offers.quote(2),
-        agentLimits: true,
-      },
-    });
-  await assert.rejects(
     host.service.exchange(
-      await prepare(),
+      parseBatchChannelRequest({
+        version: BATCH_CHANNEL.version,
+        requestId: '78'.repeat(16),
+        method: BATCH_METHODS.PREPARE,
+        params: {
+          terms: rig.terms,
+          quote: await offers.quote(2),
+          agentLimits: true,
+        },
+      }),
       rig.terms.buyerNodeId,
       new AbortController().signal,
-    ),
-    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
-  );
+    );
+  await assert.rejects(prepare(), {
+    code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
+  });
   const recovered = await rig.buyer.recoverBlockApproval();
   assert.ok(recovered);
-  const ack = await host.service.resumeBlock?.(
-    {
-      version: SESSION_BLOCKS.version,
-      kind: SESSION_BLOCK_KINDS.APPROVAL,
-      channelId: execution.channelId,
-      requestId: execution.requestId,
-      requestDigest: pending.requestDigest,
-      index: recovered.intent.index,
-      blockDigest: recovered.intent.digest,
-      voucher: recovered.voucher,
-    },
-    rig.terms.buyerNodeId,
-    new AbortController().signal,
-  );
+  const resend = async (signal: AbortSignal) =>
+    host.service.resumeBlock?.(
+      {
+        version: SESSION_BLOCKS.version,
+        kind: SESSION_BLOCK_KINDS.APPROVAL,
+        channelId: execution.channelId,
+        requestId: execution.requestId,
+        requestDigest: pending.requestDigest,
+        index: recovered.intent.index,
+        blockDigest: recovered.intent.digest,
+        voucher: recovered.voucher,
+      },
+      rig.terms.buyerNodeId,
+      signal,
+    );
+  if (replyLost) {
+    const seller = rig.seller();
+    const resume = seller.resumeBlock.bind(seller);
+    const lost = new AbortController();
+    t.mock.method(
+      seller,
+      'resumeBlock',
+      async (...args: Parameters<typeof resume>) => {
+        const intent = await resume(...args);
+        lost.abort();
+        return intent;
+      },
+    );
+    await assert.rejects(resend(lost.signal), {
+      code: PAID_EXECUTION_CODES.CANCELLED,
+    });
+  }
+  const ack = await resend(new AbortController().signal);
   assert.equal(ack?.kind, SESSION_BLOCK_KINDS.ACK);
-  assert.ok(
-    'terms' in
-      (await host.service.exchange(
-        await prepare(),
-        rig.terms.buyerNodeId,
-        new AbortController().signal,
-      )),
-  );
-});
+  assert.ok('terms' in (await prepare()));
+}
+
+void test('a recovered checkpoint approval reconciles its failed unpaid cut', (t) =>
+  recoveredApproval(t, false));
+
+void test('an approval that the seller took before its reply was lost reconciles the cut too', (t) =>
+  recoveredApproval(t, true));
 
 void test('a long EXECUTE outside block mode never reaches the engine when the model can checkpoint', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });

@@ -9,6 +9,13 @@ export const CLI_E2E_SENDING = {
 } as const;
 type CliE2eSending = (typeof CLI_E2E_SENDING)[keyof typeof CLI_E2E_SENDING];
 
+const signatureOf = (wire: string) =>
+  String(
+    getSignatureFromTransaction(
+      getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
+    ),
+  );
+
 export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   const sent: string[] = [];
   const failures: string[] = [];
@@ -27,17 +34,14 @@ export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   };
   return {
     sent: () => [...sent],
+    landed: (wire: string) => sent.find((id) => id === signatureOf(wire)),
     failures: () => [...failures],
     after: (ms: number) => (landMs = ms),
     delayed: () => landMs > 0,
     sending: (next: CliE2eSending) => (sending = next),
     async send(wire: string) {
       if (sending === CLI_E2E_SENDING.LANDS && landMs === 0) return now(wire);
-      const id = String(
-        getSignatureFromTransaction(
-          getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
-        ),
-      );
+      const id = signatureOf(wire);
       const timer = setTimeout(() => {
         waiting.delete(timer);
         now(wire).catch(() => undefined);

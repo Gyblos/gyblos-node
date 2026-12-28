@@ -325,9 +325,9 @@ export function X402History({ buyer }: { buyer: X402View }) {
               <strong>
                 {record.free
                   ? 'Free response'
-                  : record.sessionApproval
-                    ? 'Channel approval'
-                    : 'Confirmed payment'}
+                  : record.transaction
+                    ? 'Confirmed payment'
+                    : 'Channel approval'}
               </strong>
               <span className="ui-muted">
                 {record.selectedModel ?? record.policy.model}

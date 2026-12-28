@@ -64,28 +64,21 @@ void test('the beta.19 notes keep a beta.18 Windows home, state the wallet and C
   );
 });
 
-void test('the going-back notes name the beta.19 keys that beta.18 and older releases refuse', () => {
+void test('the going-back notes only say not to go back', () => {
   const publish = read('scripts/publish-installer.sh');
-  const notes = publish.slice(
-    publish.indexOf('cat >"$out/notes.md" <<EOF'),
-    publish.indexOf('\nEOF\n'),
+  const back = publish.slice(
+    publish.indexOf('## Going back'),
+    publish.indexOf('## Verify a download'),
   );
-  const back = notes.slice(
-    notes.indexOf('## Going back'),
-    notes.indexOf('## Verify a download'),
+  assert.equal(
+    back.trim(),
+    [
+      '## Going back',
+      '',
+      'Do not go back to an earlier version of the app after updating to beta.20.',
+      'Do not go back to beta.19 after updating.',
+    ].join('\n'),
   );
-  assert.ok(back.length > 0, 'going back section');
-  assert.match(
-    back,
-    /disable_thinking/,
-    'beta.18 sellers refuse disable_thinking',
-  );
-  assert.match(
-    back,
-    /confirmed_listings/,
-    'beta.18 buyers refuse confirmed_listings',
-  );
-  assert.match(back, /catalog_models/, 'beta.18 buyers refuse catalog_models');
 });
 
 void test('both publishing stages check the release notes before producing artifacts', () => {
@@ -139,35 +132,31 @@ void test('the current release notes cover the upgrade and known limits', () => 
   assert.doesNotMatch(changes, /less than one second old/);
 });
 
-void test('the beta.20 notes tell a seller what to change before updating and before going back', () => {
+void test('the beta.20 notes tell people what to prepare before updating', () => {
   const publish = read('scripts/publish-installer.sh');
+  const buyers = publish.slice(
+    publish.indexOf('### For buyers'),
+    publish.indexOf('### For sellers'),
+  );
   const sellers = publish.slice(
     publish.indexOf('### For sellers'),
     publish.indexOf('### Known limits'),
   );
   for (const expected of [
     'gyblos tokenizer --model <model>',
+    'qwen3.6-35b-a3b',
+    'qwen4-35b-a3b',
+    'deepseek-v4.1-flash-1214',
+  ]) {
+    assert.ok(buyers.includes(expected), expected);
+    assert.ok(sellers.includes(expected), expected);
+  }
+  for (const expected of [
     'docker compose run --rm seller tokenizer --model <model>',
     'TOKENIZER_UNAVAILABLE',
-    'deepseek-v4.1-flash-1214',
     'UNKNOWN_MODEL',
     'max_concurrent_requests',
+    'After you update, stay online so that existing channels can settle.',
   ])
     assert.ok(sellers.includes(expected), expected);
-  const back = publish.slice(
-    publish.indexOf('## Going back'),
-    publish.indexOf('## Verify a download'),
-  );
-  assert.match(back, /Going back to beta\.19 is not supported/);
-  for (const expected of [
-    '128 questions',
-    'recharge was tried',
-    'many closed channels',
-    'thinking',
-    'max_concurrent_requests',
-    'options',
-    'deepseek-v4.1-flash-1214',
-    'continue_budget_usdc',
-  ])
-    assert.ok(back.includes(expected), expected);
 });

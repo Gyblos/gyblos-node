@@ -206,7 +206,11 @@ export async function cliE2eChain(now = Date.now) {
     },
     getTransaction: (params) => {
       const id: Signature = signature(text(params[0]));
-      if (!finality.visible(id, option(params, 1).get('commitment')))
+      const commitment = option(params, 1).get('commitment');
+      if (
+        !finality.visible(id, commitment) ||
+        !finality.readable(id, commitment)
+      )
         return null;
       const found = vm.history.transaction(id);
       const status = vm.history.status(id);
@@ -220,7 +224,6 @@ export async function cliE2eChain(now = Date.now) {
           fee: SIGNATURE_FEE,
           preBalances: [],
           postBalances: [],
-          innerInstructions: [],
           logMessages: [],
           rewards: [],
           loadedAddresses: { readonly: [], writable: [] },
@@ -272,11 +275,11 @@ export async function cliE2eChain(now = Date.now) {
     sendTransaction: async (params) => {
       await beforeSend();
       const wire = text(params[0]);
+      const preflight = option(params, 1).get('skipPreflight') !== true;
+      const again = preflight ? undefined : landing.landed(wire);
+      if (again) return again;
       try {
-        if (
-          landing.delayed() &&
-          option(params, 1).get('skipPreflight') !== true
-        )
+        if (landing.delayed() && preflight)
           await vm.signer.simulateTransaction(wire, vm.network, {
             sigVerify: true,
           });
@@ -327,6 +330,8 @@ export async function cliE2eChain(now = Date.now) {
     beforeSend: (hook: () => Promise<void>) => (beforeSend = hook),
     landAfter: landing.after,
     finalAfter: finality.after,
+    readAfter: finality.readAfter,
+    final: finality.final,
     sending: landing.sending,
     replyAfter: rpc.replyAfter,
     close: async () => {

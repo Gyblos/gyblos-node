@@ -7,6 +7,7 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  settledAmounts,
   UnsentChannelLimitError,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
@@ -133,7 +134,7 @@ async function retireLegacy(
     row.requestId !== null ||
     row.uncertain ||
     !legacyWithdrawable(record) ||
-    row.refundedAtomic !== record.settlement!.refundedAtomic
+    row.refundedAtomic !== (record.settlement!.refundedAtomic ?? '0')
   )
     return false;
   await context.store.update((next: PoolRecord) => {
@@ -156,10 +157,7 @@ export async function retiredLegacyTotal(paths: BatchPoolPaths) {
   if (!record?.settlement || !legacyWithdrawable(record)) return undefined;
   if (listedIn((await readPool(paths)).entries, record.terms.sellerNodeId))
     return undefined;
-  return {
-    chargedAtomic: record.settlement.chargedAtomic,
-    refundedAtomic: record.settlement.refundedAtomic,
-  };
+  return settledAmounts(record.settlement);
 }
 export async function readoptRow(
   context: PoolContext,
@@ -195,7 +193,7 @@ export async function readoptRow(
     ready: true,
     requestId: null,
     uncertain: false,
-    refundedAtomic: closed ? record.settlement!.refundedAtomic : '0',
+    refundedAtomic: (closed && record.settlement!.refundedAtomic) || '0',
   };
   withPrior(row, priorBatchSpent(record));
   await addRow(context, row, freed);

@@ -1,6 +1,7 @@
 import {
   batchSessionTerminal,
   type BatchSellerRegistry,
+  type BatchSellerRegistryEntry,
 } from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_METHODS,
@@ -14,8 +15,10 @@ import type { SessionBlockApproval } from '@gyblos/protocol/session-blocks';
 import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
 import { OPERATIONS_PER_SLOT } from './constants';
+import { createIdlePlaces } from './idle-place';
 import {
   createLongRequestBudget,
+  cutToolCall,
   mayRunLong,
   observeOutput,
 } from './seller-long-requests';
@@ -47,6 +50,7 @@ interface State {
   closed: boolean;
   long: ReturnType<typeof createLongRequestBudget>;
   stops: ReturnType<typeof createSellerStops>;
+  idlePlaces: ReturnType<typeof createIdlePlaces>;
 }
 async function host(state: State, peer: string) {
   await state.retiring.get(peer);
@@ -72,7 +76,9 @@ async function admit(state: State, peer: string) {
   // The host calls this only after checking the signed quote. Timers can settle
   // channels while a buyer is offline; release those handles before admitting more.
   const retired: Promise<void>[] = [];
+  let held: readonly BatchSellerRegistryEntry[] = [];
   const allowed = await state.options.registry.permits(peer, (entries) => {
+    held = entries;
     const retained = new Set(entries.map((entry) => entry.buyerNodeId));
     for (const [buyer, current] of state.hosts) {
       if (
@@ -85,7 +91,23 @@ async function admit(state: State, peer: string) {
     }
   });
   await Promise.all(retired);
-  if (!allowed) return batchFail(SESSION_CODES.BUSY);
+  if (allowed) return;
+  state.idlePlaces.request(held, () => whileFull(state, peer));
+  return batchFail(SESSION_CODES.BUSY);
+}
+async function whileFull({ options }: State, peer: string) {
+  let held: readonly BatchSellerRegistryEntry[] = [];
+  const allowed = await options.registry.permits(peer, (entries) => {
+    held = entries;
+  });
+  return allowed ? [] : held;
+}
+function closeQuiet(state: State, buyer: string, starting: () => boolean) {
+  return state.hosts
+    .get(buyer)
+    ?.closeQuiet?.(
+      () => !state.turns.has(buyer) && !state.openings.has(buyer) && starting(),
+    );
 }
 const operations = (state: State) => state.options.maxOperations ?? 1;
 const places = (state: State) =>
@@ -160,7 +182,8 @@ async function approve(
 ) {
   const reply = await current.service.exchange(request, peer, signal);
   const { bill, voucher } = request.params;
-  state.long.approved(peer, bill.requestId, voucher.channelId);
+  if (bill.chargedAtomic !== '0')
+    state.long.approved(peer, bill.requestId, voucher.channelId);
   return reply;
 }
 async function resumeBlock(
@@ -171,9 +194,13 @@ async function resumeBlock(
   signal: AbortSignal,
 ) {
   if (!current.service.resumeBlock) return batchFail(SESSION_CODES.UNAVAILABLE);
-  const ack = await current.service.resumeBlock(approval, peer, signal);
-  state.long.approved(peer, approval.requestId, approval.channelId);
-  return ack;
+  const charged = current.chargedAtomic?.();
+  try {
+    return await current.service.resumeBlock(approval, peer, signal);
+  } finally {
+    if (current.chargedAtomic?.() !== charged)
+      state.long.approved(peer, approval.requestId, approval.channelId);
+  }
 }
 function exchange(
   state: State,
@@ -203,6 +230,7 @@ function exchange(
     const charged = current.chargedAtomic?.();
     const output = observeOutput(onDelta, blocks, mayRunLong(request));
     let halted: AbortSignal | undefined;
+    let failed = false;
     try {
       const reply = await state.stops.run(request, peer, (halt) => {
         halted = halt;
@@ -218,22 +246,28 @@ function exchange(
           halt,
         );
       });
-      if (cut && current.chargedAtomic?.() === charged)
-        cut.unpaid(output.unpaidTokens(reply));
+      if (cut && current.chargedAtomic?.() === charged) {
+        if (cutToolCall(request, reply)) cut.toolCallCut();
+        else cut.unpaid(output.unpaidTokens(reply));
+      }
       return reply;
     } catch (error) {
+      failed = true;
       if (
         cut &&
         current.chargedAtomic?.() === charged &&
         output.cut(error, signal, halted)
       )
         cut.unpaid(output.unpaidTokens());
+      else if (output.stopped(error, halted)) cut?.stopped();
       throw error;
     } finally {
       // An OPEN with a lost acknowledgement still owns its live recovery timer.
       if (!current.ownsSession?.()) {
         state.hosts.delete(peer);
-        await current.close();
+        await current.close().catch((error: unknown) => {
+          if (!failed) throw error;
+        });
       }
     }
   };
@@ -254,6 +288,9 @@ export async function startSellerSessionHost(
     closed: false,
     long: createLongRequestBudget(options.longRequests ?? true, options.now),
     stops: createSellerStops(),
+    idlePlaces: createIdlePlaces(options.now, (buyer, starting) =>
+      closeQuiet(state, buyer, starting),
+    ),
   };
   try {
     // Recovery does not depend on the newly configured capacity.
@@ -268,6 +305,9 @@ export async function startSellerSessionHost(
     service: {
       channelOpen: (peer) => state.hosts.get(peer)?.channelOpen?.() ?? false,
       stop: state.stops.stop,
+      running: state.stops.running,
+      awaitsApproval: (approval, peer) =>
+        state.hosts.get(peer)?.service.awaitsApproval?.(approval, peer),
       topUp: async (request, peer) => {
         const own = state.closed ? undefined : state.hosts.get(peer);
         if (!own?.service.topUp) return batchFail(SESSION_CODES.UNAVAILABLE);

@@ -7,6 +7,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { openingClaimed, unfundedOpening } from './batch-opening-proof';
 import type { BatchPoolEntry } from './batch-pool-types';
 import { recordLandedOpening } from './batch-session-common';
+import { readBatchRecord } from './batch-session-state';
 import type { BatchStore } from './batch-session-store';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import {
@@ -59,6 +60,15 @@ export async function settlementLanded(
     },
   });
   return !found || found.status === UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED;
+}
+
+export async function storedSettlementLanded(
+  options: Omit<BatchObserverOptions, 'terms'>,
+  signal: AbortSignal,
+) {
+  const record = await readBatchRecord(options.paths);
+  if (!record?.opening) return false;
+  return settlementLanded({ ...options, terms: record.terms }, record, signal);
 }
 
 export async function untilFinal<T>(

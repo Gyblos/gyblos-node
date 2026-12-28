@@ -101,6 +101,12 @@ async function forgetFinished(
       .catch(() => undefined);
 }
 
+export const topUpInDoubt = (record: BatchRecord, now: number) =>
+  now < topUpsOf(record).sentAt + topUpExpiryMs &&
+  Object.keys(record.pending).some((key) =>
+    key.startsWith(BATCH_TOP_UP_PENDING),
+  );
+
 function admitTopUp(
   { store, options }: BatchSellerContext,
   transaction: string,
@@ -110,12 +116,8 @@ function admitTopUp(
     active(state, now);
     const pending = Object.keys(state.pending);
     if (pending.some((key) => isTopUpOf(key, transaction))) return;
-    const { depositedAtomic, sent, sentAt } = topUpsOf(state);
-    if (
-      pending.some((key) => key.startsWith(BATCH_TOP_UP_PENDING)) &&
-      now < sentAt + topUpExpiryMs
-    )
-      sessionFail(SESSION_CODES.BUSY);
+    const { depositedAtomic, sent } = topUpsOf(state);
+    if (topUpInDoubt(state, now)) sessionFail(SESSION_CODES.BUSY);
     if (sent >= maxChannelTopUps) sessionFail(SESSION_CODES.LIMIT);
     forgetTopUps(state);
     state.topUps = { depositedAtomic, sent: sent + 1, sentAt: now };

@@ -73,10 +73,6 @@ For seller fees and channel closure, see
 
 **Local state**
 
-- A close or withdrawal works whatever the length of a channel's history, but a
-  side that did not send it may never record it when the history is too long. No
-  money moves, and the channel stays in that side's journal
-  ([ADR 0066](adr/0066-long-channel-history.md)).
 - Recovery covers same-host process crashes. It doesn't cover power loss, other
   PID namespaces or a restored older backup; restoring an old journal can lose
   later checkpoints.
@@ -99,7 +95,9 @@ For seller fees and channel closure, see
 
 - A priced seller accepts authenticated buyers up to its configured capacity of
   1–16 unfinished sessions. Verified closed journals remain available after
-  leaving the active index.
+  leaving the active index. A full seller makes room by closing channels that
+  had no use for 10 minutes; otherwise a new buyer gets the busy answer
+  ([ADR 0088](adr/0088-full-seller-closes-a-quiet-channel.md)).
 - Windows validates access to payment folders, locks and journals using ACLs.
 - A buyer's catalog holds at most 16 seller rows, and at most `max_channels` (5
   by default) channels are open at once. A row whose channel is closed and
@@ -128,6 +126,27 @@ For seller fees and channel closure, see
   and recovers only current generations, so a retired generation is recovered by
   `gyblos buyer withdraw`. Proving partial settlements so the same channel can
   be reused is not supported.
+- A side that did not send a channel's close reads its amounts from the channel
+  account. The program deletes that account when it closes a channel more than
+  about ten minutes old, and the side then looks for the close in the channel's
+  history, from the newest transaction back, a bounded part per check. Later
+  transactions that name the channel delay it. When the history ends without
+  showing it, or can't be read, for about ten minutes, the channel is recorded
+  as closed with an unknown refund. The buyer then counts everything it signed
+  as spent, and the seller records no charge
+  ([ADR 0085](adr/0085-channel-close-from-account-state.md)). The money has
+  already moved on chain. While the account is still there, its charge is exact,
+  but the buyer records the refund only from the transaction that paid it. When
+  the network answers without showing it for about twenty seconds, or its reads
+  keep failing for about ten minutes, the buyer records an unknown refund for
+  good, even if the network shows the transaction later.
+- A seller that let the withdrawal grace period pass without collecting records
+  what the account settled, which is less than the signed total, and frees the
+  channel's place. When the buyer had no token account at that moment, the
+  program sends the refund to its own treasury. The buyer records it as not
+  returned when the closing transaction proves that, and as unknown otherwise.
+  The seller records it as unknown. A buyer that returns to a channel recreates
+  a missing account when it has SOL.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling. After the seller accepts the
@@ -145,17 +164,21 @@ For seller fees and channel closure, see
   ordinary text between `<|` and `|>`, such as F# pipes, while newer sellers
   accept it. Such an answer is not charged, but it leaves that seller's channel
   in doubt until it is reconciled. Updating the buyer avoids it.
+- The Qwen4 recount accepts control markers in any text and counts them as
+  ordinary text, as the model's reference encoder does. A server that uses the
+  model's compatibility tokenizer instead can count such text differently, and
+  can read the markers in it as real turn boundaries.
 - The Qwen3.6 recount writes tool calls as the model's chat template does, and
-  the DeepSeek V4.1 recount as its reference encoding does. A server that
-  renders tools in another way, or keeps the offered tools under tool choice
-  `none`, can use more or fewer tokens than are billed. An answer whose tool
-  call has a control marker in its arguments, or JSON nested deeper than 512
-  levels, fails. A paid channel is not charged for it, though it counts toward
-  the buyer's unpaid budget once text was sent; welcome credit is charged for
-  the text already streamed, as for any cut answer.
-- The Qwen3.6 and DeepSeek V4.1 tokenizers have no certified output boundaries,
-  so their recounted answers use whole-response execution even when they offer
-  no tools. The pinned recount is a metering compatibility boundary:
+  the Qwen4 and DeepSeek V4.1 recounts as their reference encoders do. A server
+  that renders tools in another way, or keeps the offered tools under tool
+  choice `none`, can use more or fewer tokens than are billed. An answer whose
+  tool call has JSON nested deeper than 128 levels, or outside Qwen4 a control
+  marker in its arguments, fails. A paid channel is not charged for it, though
+  it counts toward the buyer's unpaid budget once text was sent; welcome credit
+  is charged for the text already streamed, as for any cut answer.
+- The Qwen3.6, Qwen4 and DeepSeek V4.1 tokenizers have no certified output
+  boundaries, so their recounted answers use whole-response execution even when
+  they offer no tools. The pinned recount is a metering compatibility boundary:
   mixed-version buyer and seller software rejects the quote rather than changing
   metering modes, so both sides need the release that pins it.
 - A recounted paid request that offers callable tools uses whole-response
@@ -197,18 +220,19 @@ For seller fees and channel closure, see
   seller's model or the correctness of an answer.
 - Only the pinned Qwen3 0.6B engine is validated end to end. Any model can be
   priced, but only the Qwen3 family, which shares one pinned public tokenizer,
-  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`, which have their own pinned
-  tokenizers, are recounted. Other models bill the provider's declared usage,
-  which the buyer bounds by bytes and does not verify per seller. Declared input
-  may not exceed the UTF-8 bytes of the prompt and tool definitions plus 64
-  tokens per message. A larger count is refused and not paid, and paid requests
-  stop routing to that seller for an hour. Within that ceiling, the declared
-  input is checked against the text that was sent: the most tokens the
-  conversation and its tools can credibly hold, plus a margin for the chat
-  template. The Gyblos seller cuts its own declared input to the lower of both,
-  so an honest seller whose provider adds more than that is billed at the limit.
-  Declared input above it is still paid, up to the byte ceiling. Declared output
-  above the most tokens the answer can credibly hold (counted by kind of text,
+  `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and `deepseek-v4.1-flash-1214`, which have
+  their own pinned tokenizers, are recounted. Other models bill the provider's
+  declared usage, which the buyer bounds by bytes and does not verify per
+  seller. Declared input may not exceed the UTF-8 bytes of the prompt and tool
+  definitions plus 64 tokens per message. A larger count is refused and not
+  paid, and paid requests stop routing to that seller for an hour. Within that
+  ceiling, the declared input is checked against the text that was sent: the
+  most tokens the conversation and its tools can credibly hold, plus a margin
+  for the chat template. The Gyblos seller cuts its own declared input to the
+  lower of both, so an honest seller whose provider adds more than that is
+  billed at the limit. Declared input above it is still paid, up to the byte
+  ceiling. Declared output above the most tokens the answer can credibly hold
+  (counted by kind of text,
   [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
   answer and per tool call) is still paid, up to the answer's byte bound (the
   UTF-8 bytes of its text, streamed reasoning and tool calls, plus 64 tokens for
@@ -321,6 +345,11 @@ defaults below are configurable within hard ceilings
   and one active request per NodeId, two active requests globally, eight pending
   handshakes (two per source address), and 30 requests per NodeId, or 120 when
   they are answered and paid, within a shared 330-request minute.
+- A stop connection and a recharge connection take none of those eight places.
+  The seller accepts a stop only while it answers that buyer, and a recharge
+  only from a buyer with an open channel. When the eight are taken, a new
+  connection takes the place of the one that has been quiet longest, so a quiet
+  buyer can lose its connection and has to connect again.
 - A buyer that ends abruptly while a seller is still serving its paid request
   cannot connect to that seller again until the dead connection times out, about
   30 seconds. When nothing was being served, the first request on the new paid

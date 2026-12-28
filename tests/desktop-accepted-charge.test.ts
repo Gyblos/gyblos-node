@@ -23,6 +23,7 @@ import { FailedTurn } from '@gyblos/desktop/failed-turn';
 import { chatSpentAtomic } from '@gyblos/desktop/spent-detail';
 import { CHAT_ROLE, MESSAGE_STATE } from '@gyblos/desktop/ui-constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
+import { chargeCost, chargeStatus } from '@gyblos/desktop/x402-cost';
 import {
   emptyX402,
   parseX402Summary,
@@ -220,6 +221,28 @@ void test('a charge the chain already settled is recorded with its transaction, 
   assert.equal(records[0]?.chargeAtomic, '10');
   assert.equal(records[0]?.transaction, transaction);
   assert.equal(records[0]?.sessionApproval, undefined);
+});
+
+void test('a charge of a closed channel is recorded when the chain names no transaction, and the file opens again', async (t) => {
+  const chat = await stoppedChat(t);
+  await chat.rig.serve(1, '10');
+  await chat.stop('cut', 1, '0');
+  const closed = { chargeAtomic: '10', transaction: null };
+  assert.equal(await chat.budget.review(async () => closed), true);
+  assert.equal(await chat.spent(), 10n);
+  const { records, uncertain, blocked } = await chat.reopened().summary();
+  assert.equal(uncertain, undefined);
+  assert.equal(blocked, false);
+  assert.equal(records.length, 1);
+  const [saved] = records;
+  assert.ok(saved);
+  assert.equal(saved.transaction, null);
+  assert.equal(chargeCost(saved, saved.policy).kind, 'recorded');
+  assert.equal(chargeStatus(saved), 'Channel approval');
+  assert.equal(
+    chargeStatus({ ...saved, transaction: '2'.repeat(88) }),
+    'Confirmed',
+  );
 });
 
 const record = {

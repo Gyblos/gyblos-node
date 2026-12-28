@@ -27,6 +27,11 @@ import {
 } from './deepseek-v41-encoding';
 import { renderChat } from './model';
 import {
+  renderQwen4Conversation,
+  renderQwen4Output,
+  type Qwen4TemplateSegment,
+} from './qwen4-template';
+import {
   renderQwen36Conversation,
   renderQwen36Output,
 } from './qwen36-template';
@@ -40,14 +45,16 @@ import {
 
 export type ModelTokenizer = ChatTokenizer;
 
+type RenderedTokens = string | readonly Qwen4TemplateSegment[];
+
 interface TokenizerRenderer {
-  input(prompt: string): string;
+  input(prompt: string): RenderedTokens;
   chat(
     messages: readonly ToolChatMessage[],
     tools?: readonly ToolDefinition[],
     toolChoice?: ToolChoice,
-  ): string;
-  output(text: string, toolCalls?: readonly ToolCall[]): string;
+  ): RenderedTokens;
+  output(text: string, toolCalls?: readonly ToolCall[]): RenderedTokens;
   stablePrefix?: NonNullable<ChatTokenizer['stablePrefix']>;
   stablePrefixTracker?: NonNullable<ChatTokenizer['stablePrefixTracker']>;
   streamCounter?: NonNullable<ChatTokenizer['streamCounter']>;
@@ -81,6 +88,13 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       output: renderDeepSeekV41Output,
       streamCounter: () => qwenStreamCounter(count),
     }),
+    [TOKENIZER_PROFILES.QWEN4]: (count) => ({
+      input: (prompt) =>
+        renderQwen4Conversation([{ role: 'user', content: prompt }]),
+      chat: renderQwen4Conversation,
+      output: renderQwen4Output,
+      streamCounter: () => qwenStreamCounter(count),
+    }),
   });
 
 function verifiedTokenizer(
@@ -108,10 +122,10 @@ function verifiedTokenizer(
       );
     }
   }
-  return new Tokenizer(
-    JSON.parse(artifacts.tokenizer),
-    JSON.parse(artifacts.config),
-  );
+  const tokenizer = JSON.parse(artifacts.tokenizer);
+  if (tokenizerProfileSpec(pin.meteringProfile).controlSegments)
+    tokenizer.added_tokens = [];
+  return new Tokenizer(tokenizer, JSON.parse(artifacts.config));
 }
 
 function requiredCapability<T>(value: T | undefined): T {
@@ -142,6 +156,14 @@ export function createModelTokenizer(
       'Unsupported tokenizer metering profile.',
     );
   const renderer = factory(count);
+  const countRendered = (rendered: RenderedTokens) =>
+    typeof rendered === 'string'
+      ? count(rendered)
+      : rendered.reduce(
+          (total, { text, controlToken }) =>
+            total + (controlToken ? 1 : count(text)),
+          0,
+        );
   const stablePrefix = spec.output.certifiedPrefix
     ? requiredCapability(renderer.stablePrefix)
     : undefined;
@@ -153,10 +175,11 @@ export function createModelTokenizer(
     : undefined;
   return {
     count,
-    input: (prompt) => count(renderer.input(prompt)),
+    input: (prompt) => countRendered(renderer.input(prompt)),
     chat: (messages, tools, choice) =>
-      count(renderer.chat(messages, tools, choice)),
-    output: (text, toolCalls) => count(renderer.output(text, toolCalls)),
+      countRendered(renderer.chat(messages, tools, choice)),
+    output: (text, toolCalls) =>
+      countRendered(renderer.output(text, toolCalls)),
     ...(stablePrefix ? { stablePrefix } : {}),
     ...(stablePrefixTracker ? { stablePrefixTracker } : {}),
     ...(streamCounter ? { streamCounter } : {}),

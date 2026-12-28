@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DEVNET } from '@gyblos/config/network';
+import type { DesktopChannelList } from '@gyblos/desktop/channels-model';
 import { FUNDING, type BuyerFunding } from '@gyblos/desktop/funding-model';
 import { unofficialAuthor } from '@gyblos/desktop/model-author';
 import {
@@ -87,11 +88,13 @@ const renewal = (fields: Partial<BuyerFunding> = {}) =>
     renewalDepositAtomic: '1000000',
     ...fields,
   });
-const channel = (returnsAtomic: string) => ({
+const channel = (
+  returnsAtomic: string,
+): DesktopChannelList['channels'][number] => ({
   sellerNodeId: 'b'.repeat(64),
   seller: 'seller',
   channelId: payer,
-  state: 'open' as const,
+  state: 'open',
   usedAtomic: '0',
   depositAtomic: returnsAtomic,
   depositPending: false,
@@ -110,7 +113,7 @@ const notice = (
   observations: Refusal['observations'],
   {
     partial = false,
-    channels = [] as ReturnType<typeof channel>[] | null,
+    channels = [] as DesktopChannelList['channels'] | null,
     policy: terms = auto as Refusal['policy'],
   } = {},
 ) =>
@@ -169,6 +172,12 @@ void test('Auto asks for USDC only when closing every channel would not be enoug
   assert.equal(
     await notice(false, short, { channels: [channel('5000')] }),
     undefined,
+  );
+  assert.equal(
+    await notice(false, short, {
+      channels: [{ ...channel('5000'), state: 'closed', returnsAtomic: null }],
+    }),
+    PICK_NOTICE.AUTO_FUNDS,
   );
   assert.equal(await notice(false, short, { channels: null }), undefined);
   assert.equal(

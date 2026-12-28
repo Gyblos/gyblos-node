@@ -46,7 +46,7 @@ for (const [charged, seller, gyblos, residual, refunded] of [
     assert.ok(settled);
     assert.equal(settled.chargedAtomic, charged);
     assert.equal(settled.refundedAtomic, refunded);
-    assert.equal(financial.vm.signatureSucceeded(settled.transaction), true);
+    assert.equal(financial.vm.signatureSucceeded(settled.transaction!), true);
     const sellerReceived =
       (await financial.vm.balance(financial.vm.seller.address)) -
       financial.before.seller;

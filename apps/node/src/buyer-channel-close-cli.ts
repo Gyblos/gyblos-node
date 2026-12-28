@@ -20,13 +20,13 @@ import {
   createLocalDiagnostics,
   loadLocalDiagnostics,
 } from '@gyblos/node/diagnostics-startup';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { loadRole, roleSigner } from '@gyblos/node/roles';
 import type { BatchRecoveryResult } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
+  settledAmounts,
 } from '@gyblos/protocol/payment-session';
 import {
   createDiagnostics,
@@ -39,8 +39,12 @@ import {
   withdrawOne,
 } from './buyer-channel-close-host';
 import {
+  closedText,
   closeFailure,
   closeSuccess,
+  unknownRefund,
+  usdc,
+  withdrawnText,
   type CloseReport,
 } from './buyer-channel-close-json';
 import { startupFailure } from './buyer-free-main';
@@ -101,8 +105,6 @@ type CloseFail = (code: string, message: string, exit?: number) => number;
 
 export const closeExplanation = (withdrawDelaySeconds: number) =>
   `The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has ${Math.ceil(withdrawDelaySeconds / SECONDS_PER_MINUTE)} minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.\n`;
-
-const usdc = (atomic: string) => atomicToUsdc(BigInt(atomic));
 
 async function startOwnBuyer(): Promise<CloseHost> {
   const { startBuyer } = await import('@gyblos/buyer/buyer-main');
@@ -231,13 +233,8 @@ async function fallback(
   }
   if (result?.settlement) {
     report.outcome = 'settled';
-    report.settlement = {
-      chargedAtomic: result.settlement.chargedAtomic,
-      refundedAtomic: result.settlement.refundedAtomic,
-    };
-    io.out(
-      `Returned to the wallet: ${usdc(result.settlement.refundedAtomic)} USDC; the seller received ${usdc(result.settlement.chargedAtomic)} USDC.\n`,
-    );
+    report.settlement = settledAmounts(result.settlement);
+    io.out(withdrawnText(result.settlement));
     return undefined;
   }
   if (
@@ -333,9 +330,11 @@ export async function closeMain(
   report.seller = seller;
   if (row.state === BUYER_CHANNEL_STATES.CLOSED) {
     report.outcome = 'closed';
-    report.returnsAtomic = row.returnsAtomic ?? '0';
+    report.returnsAtomic = row.returnsAtomic;
     io.out(
-      `The channel with seller ${seller} is already closed; ${usdc(row.returnsAtomic ?? '0')} USDC returned to the wallet.\n`,
+      row.returnsAtomic === null
+        ? `The channel with seller ${seller} is already closed.\n${unknownRefund(row.usedAtomic, row.refundLost)}`
+        : `The channel with seller ${seller} is already closed; ${usdc(row.returnsAtomic)} USDC returned to the wallet.\n`,
     );
     return succeed(undefined);
   }
@@ -387,12 +386,10 @@ async function closeRow(
       report,
     );
   report.outcome = 'settled';
-  report.settlement = {
-    chargedAtomic: closed.settlement.chargedAtomic,
-    refundedAtomic: closed.settlement.refundedAtomic,
-  };
+  report.settlement = settledAmounts(closed.settlement);
   io.out(
-    `Closed the channel with seller ${seller}.\nSpent: ${usdc(closed.settlement.chargedAtomic)} USDC (paid to the seller)\nReturned to the wallet: ${usdc(closed.settlement.refundedAtomic)} USDC (final on chain)\n`,
+    `Closed the channel with seller ${seller}.\n` +
+      closedText(closed.settlement),
   );
   return undefined;
 }

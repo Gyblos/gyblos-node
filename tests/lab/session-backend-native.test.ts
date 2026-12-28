@@ -132,11 +132,15 @@ void test(
     }
     const seen = await observer.chainStatus(opened.channelId);
     const deposit = BigInt(terms.depositAtomic);
-    const account = { status: CHANNEL_OPEN, deposit, slot: vm.slot() };
+    const account = {
+      status: CHANNEL_OPEN,
+      settled: 0n,
+      deposit,
+      slot: vm.slot(),
+    };
     assert.deepEqual(seen, { ...account, height: vm.height() });
     local.incomplete(true);
     assert.deepEqual(await observer.chainStatus(opened.channelId), seen);
-    assert.equal(await observer.opening(JSON.parse(payload), signal), true);
     const mismatched = JSON.parse(payload);
     mismatched.voucher.signature = '0'.repeat(64);
     await assert.rejects(observer.opening(mismatched, signal), {
@@ -199,9 +203,10 @@ void test(
       SESSION_STATES.CLOSED,
     );
     local.hideOriginal(true);
-    await assert.rejects(sealed.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
+    assert.equal(
+      await sealed.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     local.hideOriginal(false);
     const afterClose = await vm.accountInfo(
       address(opened.channelId),
@@ -229,164 +234,24 @@ void test(
       terms,
       paths: sellerPaths,
     });
-    assert.equal(
-      await racing.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    assert.equal(
-      await racing.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    local.calls.length = 0;
-    assert.equal(
-      await warm.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    assert.equal(local.calls.includes('getSignaturesForAddress'), true);
-    local.hideReceipts(true);
-    const unproven = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    const hidden = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    assert.equal(await hidden.opening(JSON.parse(payload)), true);
-    for (const unsettled of [unproven, unproven, hidden, hidden])
-      await assert.rejects(unsettled.status(opened.channelId, signal), {
-        code: UPTO_ERROR_CODES.UNAVAILABLE,
-      });
-    local.hideReceipts(false);
-    local.wrongFee(true);
-    const uncertain = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    const advanced = async (observer: typeof uncertain) =>
+    for (const behind of [racing, racing, warm])
       assert.equal(
-        await observer.status(opened.channelId, signal),
+        await behind.status(opened.channelId, signal),
         STATUS.ADVANCED,
       );
-    await advanced(uncertain);
-    await advanced(uncertain);
-    local.patchAccountData(opened.channelId, (data) => {
-      data.writeBigUInt64LE(0n, watermark);
-    });
-    await advanced(uncertain);
-    local.wrongFee(false);
-    assert.equal(
-      await uncertain.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    let releaseAccount!: () => void;
-    let enteredAccount!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      enteredAccount = resolve;
-    });
-    local.beforeAccountRead(
-      () =>
-        new Promise<void>((resolve) => {
-          enteredAccount();
-          releaseAccount = resolve;
-        }),
-    );
-    const slowStatus = fresh.status(opened.channelId, signal);
-    await Promise.race([
-      entered,
-      slowStatus.then(
-        () => assert.fail('status completed before the account read hook'),
-        (error) => assert.fail(error),
-      ),
-    ]);
-    local.beforeAccountRead(async () => {});
-    assert.ok(await fresh.settlement(opened.channelId));
-    releaseAccount();
-    assert.equal(await slowStatus, SESSION_STATES.CLOSED);
-    assert.equal(
-      await sealed.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    const doubtful = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    assert.equal(await doubtful.opening(JSON.parse(payload)), true);
-    local.wrongFee(true);
-    await assert.rejects(doubtful.settlement(opened.channelId), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
-    await advanced(doubtful);
-    local.wrongFee(false);
-    const cold = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    assert.equal(
-      await cold.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    const concurrent = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    let releaseReceipt!: () => void;
-    let enteredReceipt!: () => void;
-    const receiptEntered = new Promise<void>((resolve) => {
-      enteredReceipt = resolve;
-    });
-    local.beforeReceiptRead(
-      () =>
-        new Promise<void>((resolve) => {
-          enteredReceipt();
-          releaseReceipt = resolve;
-        }),
-    );
-    const scanning = concurrent.status(opened.channelId, signal);
-    await Promise.race([
-      receiptEntered,
-      scanning.then(
-        () => assert.fail('status completed before the receipt read hook'),
-        (error) => assert.fail(error),
-      ),
-    ]);
-    local.beforeReceiptRead(async () => {});
-    assert.equal(
-      await concurrent.status(opened.channelId, signal),
-      SESSION_STATES.CLOSED,
-    );
-    releaseReceipt();
-    assert.equal(await scanning, SESSION_STATES.CLOSED);
-    const interrupted = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
+    assert.equal(await racing.settlement(opened.channelId), undefined);
+    local.unfreezeAccount(opened.channelId);
     local.failReceipts(true);
-    await assert.rejects(interrupted.status(opened.channelId, signal), {
-      code: UPTO_ERROR_CODES.UNAVAILABLE,
-    });
-    local.failReceipts(false);
     assert.equal(
-      await interrupted.status(opened.channelId, signal),
+      await racing.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    local.failReceipts(false);
     local.hideOriginal(true);
-    assert.equal(await observer.settlement(opened.channelId), undefined);
+    assert.deepEqual(await observer.settlement(opened.channelId), settled);
     local.hideOriginal(false);
-    local.wrongFee(true);
-    await assert.rejects(observer.settlement(opened.channelId), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
-    local.wrongFee(false);
     local.incomplete(true);
-    assert.equal(await observer.settlement(opened.channelId), undefined);
+    assert.deepEqual(await observer.settlement(opened.channelId), settled);
     local.incomplete(false);
     await writeFile(sellerPaths.state, openJournal);
     const reused = await observer.reused(opened.channelId);

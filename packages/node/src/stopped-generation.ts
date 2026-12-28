@@ -256,11 +256,13 @@ const keyOf = (peer: string, { channelId, requestId }: SessionStopTarget) =>
   canonicalJson([peer, channelId, requestId]);
 
 export function createSellerStops() {
-  const running = new Map<string, AbortController>();
+  const running = new Map<string, { peer: string; halt: AbortController }>();
   return {
+    running: (peer: string) =>
+      [...running.values()].some((current) => current.peer === peer),
     stop(target: SessionStopTarget, peer: string) {
       const current = running.get(keyOf(peer, target));
-      current?.abort();
+      current?.halt.abort();
       return current !== undefined;
     },
     async run<T>(
@@ -270,10 +272,10 @@ export function createSellerStops() {
     ) {
       if (request.method !== BATCH_METHODS.EXECUTE) return work();
       const key = keyOf(peer, request.params);
-      const controller = new AbortController();
-      running.set(key, controller);
+      const halt = new AbortController();
+      running.set(key, { peer, halt });
       try {
-        return await work(controller.signal);
+        return await work(halt.signal);
       } finally {
         running.delete(key);
       }

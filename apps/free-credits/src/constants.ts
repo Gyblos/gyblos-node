@@ -4,7 +4,7 @@ import { CLAIM_ERRORS } from '@gyblos/protocol/free-credit';
 export const CREDIT_MODELS = {
   QWEN3_8_FLASH: 'qwen3.8-flash',
   DEEPSEEK_V4_1_FLASH_1214: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
-  QWEN4_35B_A3B: 'qwen4-35b-a3b',
+  QWEN4_35B_A3B: MODEL_IDS.QWEN4_35B_A3B,
   GLM_5_2: 'glm-5.2',
   DEEPSEEK_V4_PRO_0813: 'deepseek-v4-pro-0813',
 } as const;

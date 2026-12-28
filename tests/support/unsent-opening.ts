@@ -27,6 +27,7 @@ import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { batchNativeFinancial } from './batch-native';
+import { withOpenAccount } from './open-channel-account';
 import { sessionNativeRpc } from './session-native-rpc';
 
 export type Rig = Awaited<ReturnType<typeof batchNativeFinancial>>;
@@ -292,6 +293,7 @@ export function withLaterTopUp(
     | 'secondarySignature'
     | 'absentSignature',
   replayed?: (signature: string) => void,
+  held = true,
 ): SettlementRpc {
   let close: Parameters<SettlementRpc['getTransaction']>[0] | undefined;
   const topUp = {
@@ -319,7 +321,7 @@ export function withLaterTopUp(
       message: { accountKeys: [channelId] },
     },
   };
-  return new Proxy(rpc, {
+  return new Proxy(held ? withOpenAccount(rpc, channelId) : rpc, {
     get: (target, name) => {
       if (name === 'getSignaturesForAddress')
         return (

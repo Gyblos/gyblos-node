@@ -32,9 +32,11 @@ void test('HTTP-over-Iroh wire limits and internal deadlines keep their values',
   assert.deepEqual(IROH_DEADLINES, {
     engineProgressMs: 10000,
     ingressMs: 5000,
+    turnWaitMs: 2500,
     egressMs: 5000,
     topUpMs: 100_000,
     connectionIdleMs: 30000,
+    yieldPlaceMs: 1000,
     connectionLifetimeMs: 900000,
     routePollMs: 100,
   });

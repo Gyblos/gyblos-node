@@ -8,7 +8,11 @@ import {
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_STATES,
+  sessionFail,
+  type SettledAmounts,
+} from '@gyblos/protocol/payment-session';
 
 import {
   readChannelUsage,
@@ -35,6 +39,7 @@ export interface BuyerChannelRow {
   refundSettled: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
+  refundLost?: true;
   withdrawDelaySeconds: number;
   legacy: boolean;
 }
@@ -46,7 +51,7 @@ interface BuyerChannelListing extends BuyerChannelRow {
 
 export interface BuyerChannelClose {
   channelId: string;
-  settlement?: { chargedAtomic: string; refundedAtomic: string };
+  settlement?: SettledAmounts;
 }
 
 function depositPending(entry: BatchPoolEntry) {
@@ -115,8 +120,7 @@ function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
   if (state === BUYER_CHANNEL_STATES.UNCERTAIN) return null;
   if (state === BUYER_CHANNEL_STATES.CLOSED && entry.refundedAtomic !== '0')
     return entry.refundedAtomic;
-  if (entry.stored?.settlementRefundAtomic !== undefined)
-    return entry.stored.settlementRefundAtomic;
+  if (entry.stored?.settled) return entry.stored.settlementRefundAtomic ?? null;
   return String(BigInt(entryHeld(entry)) - BigInt(used(entry)));
 }
 
@@ -139,6 +143,7 @@ export function buyerChannelRows(
         refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
+        ...(entry.stored?.refundLost && { refundLost: true as const }),
         withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,
         legacy: entry.legacy,
       },

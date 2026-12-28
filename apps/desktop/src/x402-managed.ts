@@ -92,6 +92,11 @@ interface Running {
   stop(): void;
   stopWhenIdle(recover?: () => void): Promise<boolean>;
 }
+const agreedToStop = (message: unknown) =>
+  typeof message === 'object' &&
+  message !== null &&
+  'kind' in message &&
+  message.kind === BUYER_SIDECAR.IDLE;
 function idleStop(worker: BuyerWorker, exit: Promise<void>, timeout: number) {
   let pending: ((ok: boolean) => void) | undefined;
   worker.on('message', (message) => {
@@ -228,6 +233,7 @@ function supervise(
 }
 export class ManagedBuyer {
   private running: Running | null = null;
+  private leaving = false;
   private closed = false;
   private readonly listeners = new Set<(message: unknown) => void>();
   constructor(
@@ -247,12 +253,18 @@ export class ManagedBuyer {
     maxAtomic?: string,
     autoPrices?: TokenPricesV2 | null,
   ) {
+    if (this.leaving) await this.stop();
     if (this.closed || this.running)
       throw new Error('A buyer is already running');
     const worker = this.fork(home, relayToken, maxAtomic, autoPrices);
     worker.on('message', (message) => {
-      if (this.running === operation)
-        for (const listener of this.listeners) listener(message);
+      if (this.running !== operation) return;
+      if (agreedToStop(message)) {
+        this.leaving = true;
+        this.onExit();
+        send(worker, BUYER_SIDECAR.STOP);
+      }
+      for (const listener of this.listeners) listener(message);
     });
     const operation = supervise(
       worker,
@@ -264,6 +276,7 @@ export class ManagedBuyer {
       this.stopMs,
     );
     this.running = operation;
+    this.leaving = false;
     return operation.ready;
   }
   async stopWhenIdle(recover?: () => void) {

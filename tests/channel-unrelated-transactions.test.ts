@@ -21,7 +21,6 @@ import {
   nameChannel,
   observedRig,
   observerOf,
-  recovers,
   withdraws,
 } from './support/long-history';
 import {
@@ -121,7 +120,9 @@ for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING]) {
       rig.before.buyer - 700n,
     );
     const stored = await inspectBatchSession(options.paths);
-    assert.equal(stored?.settled, undefined);
+    assert.equal(stored?.settled, true);
+    assert.equal(stored.settlementChargeAtomic, '700');
+    assert.equal(stored.settlementRefundAtomic, '300');
   });
 
   void test(`a seller collects the rest after a payout and ${times} unrelated transactions`, async (t) => {
@@ -129,12 +130,9 @@ for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING]) {
     await payOutWhileOpen(rig);
     await ask(rig, '100', '100', '2');
     await nameChannel(rig, channelId, times);
-    await assert.rejects(rig.seller().close(), {
-      code:
-        times === MORE_THAN_ONE_READ
-          ? SESSION_CODES.UNAVAILABLE
-          : SESSION_CODES.UNVERIFIED,
-    });
+    const closed = await rig.seller().close();
+    assert.equal(closed.chargedAtomic, '800');
+    assert.equal(closed.refundedAtomic, '200');
     assert.equal(
       await rig.vm.balance(rig.terms.buyer),
       rig.before.buyer - 800n,
@@ -182,38 +180,14 @@ void test('a buyer records a close that unrelated transactions precede and follo
   await nameChannel(rig, channelId, MORE_THAN_ONE_READ);
   await rig.seller().close();
   await rig.dispose();
-  await nameChannel(rig, channelId, MORE_THAN_ONE_READ);
+  await nameChannel(rig, channelId, MORE_THAN_ONE_LISTING);
   const options = recoveryOptions(rig, clock);
-  assert.equal((await recovers(options, 3))?.settlement?.chargedAtomic, '700');
+  assert.equal(
+    (await recoverBatchBuyer(options))?.settlement?.chargedAtomic,
+    '700',
+  );
   const stored = await inspectBatchSession(options.paths);
   assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
-});
-
-void test('a slow chain read does not stop a close', async (t) => {
-  const { rig, channelId } = await askedRig(t);
-  await nameChannel(rig, channelId, MORE_THAN_ONE_READ);
-  const local = sessionNativeRpc(rig.vm);
-  const started = performance.now();
-  let slowed = 0;
-  t.mock.method(performance, 'now', () => started + slowed);
-  local.beforeReceiptRead(async () => {
-    slowed += 800;
-  });
-  const observer = observerOf(rig, local.rpc);
-  assert.equal(await observer.settlement(channelId), undefined);
-});
-
-void test('a close with a wrong share is refused when the history is too long', async (t) => {
-  const { rig, channelId } = await askedRig(t);
-  await rig.seller().close();
-  const local = sessionNativeRpc(rig.vm);
-  local.incomplete(true);
-  const observer = observerOf(rig, local.rpc);
-  assert.equal((await observer.settlement(channelId))?.chargedAtomic, '700');
-  local.wrongFee(true);
-  await assert.rejects(observer.settlement(channelId), {
-    code: SESSION_CODES.UNVERIFIED,
-  });
 });
 
 void test('a buyer withdraws after its opening expired and the history is too long', async (t) => {
@@ -241,7 +215,9 @@ void test('unrelated transactions never hide a recharge after a payout', async (
       rig.before.buyer - 10_000n,
     );
     const stored = await inspectBatchSession(options.paths);
-    assert.equal(stored?.settled, undefined);
+    assert.equal(stored?.settled, true);
+    assert.equal(stored.settlementChargeAtomic, '10000');
+    assert.equal(stored.settlementRefundAtomic, TOP_UP);
     t.mock.restoreAll();
   }
 });

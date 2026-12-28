@@ -157,7 +157,12 @@ export function channelTag(
   const returns = channelReturnsAtomic(row);
   return {
     tone: TONES[view],
-    text: tagText(view, returns, minutes),
+    text:
+      view === CHANNEL_VIEW.CLOSED && row.returnsAtomic === null
+        ? row.refundLost
+          ? CHANNEL_COPY.refundLost
+          : CHANNEL_COPY.returnedUnknown
+        : tagText(view, returns, minutes),
     busy: BUSY.has(view),
   };
 }
