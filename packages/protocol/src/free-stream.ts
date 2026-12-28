@@ -22,16 +22,14 @@ import {
   type FreeExecutionResponse,
   type FreeExecutionResult,
 } from './free-execution';
+import type { FreeExecutionReply } from './free-execution-types';
 import {
   freeExecutionBoundary,
   freeExecutionFail,
   freeExecutionText,
 } from './free-execution-validation';
 
-interface FreeStreamHeader extends Pick<
-  FreeExecutionResponse,
-  'version' | 'requestId' | 'requestDigest'
-> {
+interface FreeStreamHeader extends FreeExecutionReply {
   sequence: number;
 }
 export type FreeStreamEvent = FreeStreamHeader &

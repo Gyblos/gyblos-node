@@ -11,6 +11,7 @@ import {
   sessionFail,
   type PaymentSessionTerms,
   type SessionBuyer,
+  type SettledAmounts,
 } from '@gyblos/protocol/payment-session';
 import type {
   BatchClientOptions,
@@ -30,7 +31,6 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
-import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { refundableDeposit, spendableTerms } from './buyer-session-consent';
 import {
@@ -89,7 +89,7 @@ interface BuyerSessionOptionsBase<Remote extends BatchDestination> {
   channelCurrent?(quote: SignedOfferV2, signal: AbortSignal): Promise<boolean>;
   retired?(channelId: string): boolean;
   idleSellers?(requestId: string): ReadonlySet<string> | undefined;
-  retiredTotals?(): Promise<SummaryResult | undefined>;
+  retiredTotals?(): Promise<SettledAmounts | undefined>;
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;

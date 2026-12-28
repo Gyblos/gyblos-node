@@ -12,10 +12,7 @@ import {
   PUBLIC_CLAIMS,
 } from './constants';
 
-export interface CreditConfig extends Omit<
-  CreditOfferTerms,
-  'designatedSellers'
-> {
+export interface CreditConfig extends CreditOfferTerms {
   allowsClaim: (account: number) => boolean;
   authPublicKey: string;
   grantPublicKey: string;

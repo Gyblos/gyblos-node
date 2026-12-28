@@ -14,7 +14,16 @@ import type {
   UnconfirmedDeposit,
 } from './batch-session-types';
 
-export interface BatchPoolEntry extends Omit<PoolRow, 'replacing'> {
+export interface BatchPoolEntry extends Pick<
+  PoolRow,
+  | 'terms'
+  | 'legacy'
+  | 'ready'
+  | 'requestId'
+  | 'uncertain'
+  | 'refundedAtomic'
+  | 'priorSpentAtomic'
+> {
   stored: BatchStoredSession | undefined;
 }
 export interface BatchPoolOptions {

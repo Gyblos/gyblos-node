@@ -3,7 +3,11 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  sessionFail,
+  type SettledAmounts,
+} from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerChannelClose } from './buyer-channels';
@@ -11,17 +15,13 @@ import type { PoolTouch } from './buyer-pool-admission';
 import { bounded, disposeWhenReady } from './operation';
 import type { PoolState } from './session-pool-state';
 
-export interface SummaryResult {
-  chargedAtomic: string;
-  refundedAtomic: string;
-}
 interface SummaryHost {
   settle(
     signal: AbortSignal,
     closeMs?: number,
     byOwner?: boolean,
-  ): Promise<SummaryResult | undefined>;
-  reconcile(signal: AbortSignal): Promise<SummaryResult | undefined>;
+  ): Promise<SettledAmounts | undefined>;
+  reconcile(signal: AbortSignal): Promise<SettledAmounts | undefined>;
   checkOpening(signal: AbortSignal): Promise<boolean>;
   recordLanded(): Promise<void>;
 }
@@ -32,7 +32,7 @@ interface SummaryPorts {
   touch: PoolTouch;
   lifetime: AbortSignal;
   operationMs: number;
-  retiredTotals?(): Promise<SummaryResult | undefined>;
+  retiredTotals?(): Promise<SettledAmounts | undefined>;
 }
 
 export async function summarizePool(
@@ -160,7 +160,7 @@ export function closeSeller(
       ports.lifetime,
       AbortSignal.timeout(BATCH_SESSION_DEFAULTS.closeMs + ports.operationMs),
     ]);
-    let settled: SummaryResult | undefined;
+    let settled: SettledAmounts | undefined;
     try {
       settled = await bounded(
         ports.host(entry).settle(peer, BATCH_SESSION_DEFAULTS.closeMs, byOwner),

@@ -32,7 +32,7 @@ export interface InferenceBuildInput extends ToolInput {
   maxTokens: number;
   options?: RequestOptions;
 }
-export interface InferenceInput extends Omit<InferenceBuildInput, 'messages'> {
+export interface InferenceInput extends InferenceBuildInput {
   messages: ToolChatMessage[];
   selection: ModelSelection;
   reasoning: ReasoningLevel;
