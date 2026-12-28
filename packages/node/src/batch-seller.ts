@@ -332,8 +332,12 @@ async function exchange(
     await session.accept(request.params.bill, request.params.voucher, peer);
     return { snapshot: session.snapshot() };
   }
-  if (request.method === BATCH_METHODS.CLOSE)
-    return { settlement: await session.close() };
+  if (request.method === BATCH_METHODS.CLOSE) {
+    const { refundedAtomic, transaction, ...settled } = await session.close();
+    if (refundedAtomic === null || transaction === null)
+      return batchFail(SESSION_CODES.UNVERIFIED);
+    return { settlement: { ...settled, refundedAtomic, transaction } };
+  }
   return { snapshot: session.snapshot() };
 }
 export function createSellerBatchSession(
@@ -360,14 +364,18 @@ export function createSellerBatchSession(
       active = false;
     }
   };
+  const { session } = options;
   return {
+    awaitsApproval: (approval, peer) =>
+      isBlockSeller(session)
+        ? session.awaitsApproval?.(approval, peer)
+        : undefined,
     exchange: (request, peer, signal, ...tail) =>
       run(peer, signal, () =>
         exchange(request, peer, signal, options, ...tail),
       ),
     resumeBlock: (approval, peer, signal) =>
       run(peer, signal, async (): Promise<SessionBlockAck> => {
-        const session = options.session;
         if (!isBlockSeller(session))
           return batchFail(SESSION_CODES.UNAVAILABLE);
         const intent = await session.resumeBlock(approval, peer);

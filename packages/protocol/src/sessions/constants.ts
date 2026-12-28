@@ -40,3 +40,8 @@ export const PAYMENT_SESSION = {
   domain: 'gyblos/payment-session/v1\n',
   voucherExpiry: 0,
 } as const;
+
+export const SESSION_REFUND_TEXT = {
+  NOT_SHOWN: 'Closed: the network no longer shows if your refund came back.',
+  LOST: 'Not returned: your USDC account was closed when the channel ended.',
+} as const;

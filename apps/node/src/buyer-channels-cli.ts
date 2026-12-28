@@ -4,7 +4,9 @@ import {
   listBuyerChannels,
   type BuyerChannelRow,
 } from '@gyblos/node/buyer-channels';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { SESSION_REFUND_TEXT } from '@gyblos/protocol/payment-session';
 
 import { closeMain, type CloseDeps } from './buyer-channel-close-cli';
 import { missingBuyer, UNREADABLE_RECORDS } from './buyer-home-state';
@@ -15,7 +17,7 @@ import { BUYER_CHANNELS_COMMANDS, EXIT, ID_PREFIX_CHARS } from './constants';
 
 const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 
-function textRows(rows: readonly BuyerChannelRow[]): string {
+export function channelListText(rows: readonly BuyerChannelRow[]): string {
   if (rows.length === 0) return 'No payment channels.\n';
   const lines = [
     'nodeId    owner     state  used/deposit USDC  ends at  returns USDC',
@@ -23,9 +25,15 @@ function textRows(rows: readonly BuyerChannelRow[]): string {
   for (const row of rows) {
     const used = atomicToUsdc(BigInt(row.usedAtomic));
     const deposit = atomicToUsdc(BigInt(row.depositAtomic));
+    const missing =
+      row.state !== BUYER_CHANNEL_STATES.CLOSED
+        ? 'unknown'
+        : row.refundLost
+          ? SESSION_REFUND_TEXT.LOST
+          : SESSION_REFUND_TEXT.NOT_SHOWN;
     const returns =
       row.returnsAtomic === null
-        ? 'unknown'
+        ? missing
         : atomicToUsdc(BigInt(row.returnsAtomic));
     lines.push(
       `${row.sellerNodeId.slice(0, ID_PREFIX_CHARS)}  ${row.seller.slice(0, ID_PREFIX_CHARS)}  ${row.state}${row.legacy ? ' (legacy)' : ''}  ${used}/${deposit}  ${new Date(row.expiresAt).toISOString()}  ${returns}`,
@@ -89,6 +97,6 @@ export async function main(
     return EXIT.failure;
   }
   if (json) return jsonSuccess(output, { channels: rows });
-  out(textRows(rows));
+  out(channelListText(rows));
   return undefined;
 }

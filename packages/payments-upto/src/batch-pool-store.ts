@@ -18,6 +18,7 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  settledAmounts,
 } from '@gyblos/protocol/payment-session';
 import {
   acquireProcessLock,
@@ -235,10 +236,7 @@ export async function retiredLegacy(
     return undefined;
   return {
     channelId: record.channelId,
-    settlement: {
-      chargedAtomic: record.settlement.chargedAtomic,
-      refundedAtomic: record.settlement.refundedAtomic,
-    },
+    settlement: settledAmounts(record.settlement),
   };
 }
 export function withPrior(entry: PoolRow, prior: bigint) {

@@ -17,7 +17,6 @@ import {
   MORE_THAN_ONE_READ,
   nameChannel,
   observedRig,
-  recovers,
   withdraws,
 } from './support/long-history';
 import { ask, recoveryOptions } from './support/recharged-channel';
@@ -112,7 +111,7 @@ for (const settledAfter of [LAST, EARLY])
     assert.equal(closed.refundedAtomic, String(DEPOSIT - total));
     await rig.dispose();
     await nameChannel(rig, channelId, MORE_THAN_ONE_READ);
-    await recovers(recoveryOptions(rig, clock), 3);
+    await recoverBatchBuyer(recoveryOptions(rig, clock));
     await recorded(rig, settledAfter);
   });
 

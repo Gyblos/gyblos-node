@@ -39,9 +39,8 @@ void test('released openings free their slot and leave the index; their buyers r
     await assert.rejects(failed.open(row.payload));
     await failed.dispose();
     assert.equal(
-      (await registry.backend(row.terms.buyerNodeId).inspect())?.snapshot
-        .channelId,
-      '',
+      await registry.backend(row.terms.buyerNodeId).inspect(),
+      undefined,
     );
   }
   assert.equal(rig.vm.sends(), before, 'nothing was sent');

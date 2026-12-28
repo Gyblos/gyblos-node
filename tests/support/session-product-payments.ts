@@ -27,7 +27,11 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
-import { CHANNEL_OPEN, channelReads } from './channel-status';
+import {
+  CHANNEL_DISTRIBUTED,
+  CHANNEL_OPEN,
+  channelReads,
+} from './channel-status';
 import type { paidAcceptanceRoles } from './paid-acceptance-config';
 import { observedSettlement } from './settlement-observation';
 import { singleBuyerRegistry } from './single-buyer-registry';
@@ -122,10 +126,14 @@ export async function sessionProductPayments(
         now,
         pollMs: 20,
         observe,
+        openingNeverLanded: async () => false,
         observeOpening: async (opening) =>
           opened.has(opening.voucher!.channelId),
-        chainStatus: channelReads(() => CHANNEL_OPEN).read,
+        chainStatus: channelReads((id) =>
+          settled.has(id) ? CHANNEL_DISTRIBUTED : CHANNEL_OPEN,
+        ).read,
         facilitator: async () => ({
+          closeSettled: async () => undefined,
           async verify(payment) {
             const raw = payment.payload.voucher;
             assert.ok(raw && typeof raw === 'object');

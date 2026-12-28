@@ -10,6 +10,7 @@ export {
   UPTO_SOLANA_NAMESPACE,
   UPTO_SOLANA_REFERENCE_LENGTH,
   UPTO_TOKEN_ACCOUNT,
+  UPTO_TOKEN_INSTRUCTIONS,
   UPTO_WITHDRAW,
   UPTO_WITHDRAW_STEPS,
   type UptoWithdrawStep,
@@ -25,10 +26,10 @@ export {
   hasUptoTokenAttribution,
   hasUptoTokenAmount,
   type UptoReceiptQuery,
-  type UptoSettlementShown,
   type UptoChannelTransfer,
   type UptoTransactionRpc,
 } from './receipt';
+export type { UptoEscrowRelease, UptoReleaseQuery } from './escrow-release';
 export {
   createUptoWithdrawal,
   type UptoWithdrawalAttempt,

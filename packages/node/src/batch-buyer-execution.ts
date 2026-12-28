@@ -32,7 +32,10 @@ import {
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
-import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+import {
+  BatchClientError,
+  type BatchDestination,
+} from '@gyblos/transport-iroh/batch-client';
 
 import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
@@ -46,7 +49,6 @@ import {
 } from './batch-receipts';
 import {
   recountForModel,
-  RefusedChannelPreparation,
   rejectRefusedQuestion,
   rejectUnreached,
   routedBuyerContext,
@@ -61,7 +63,7 @@ import {
   rejectUnopenedQuote,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
-import { remoteBusy } from './buyer-paid-error';
+import { RefusedChannelPreparation, remoteBusy } from './buyer-paid-error';
 import {
   BUYER_OVERBILLED_DIAGNOSTICS,
   OVERBILLED_KINDS,
@@ -183,6 +185,8 @@ export async function verifyPreparation<Remote extends BatchDestination>(
       !options.buyer.openingRecovery?.pending()
     )
       throw new RefusedChannelPreparation(batchError(error).code, true);
+    if (error instanceof BatchClientError && !error.remote && !signal.aborted)
+      throw new UnsentChannelRequestError(terms.sellerNodeId, error);
     throw error;
   }
 }

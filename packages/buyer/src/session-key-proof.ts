@@ -9,7 +9,7 @@ import {
   acceptedKeyCharge,
   declinedKeyCharge,
   finalizedKeyCharge,
-  historicalSettlementReader,
+  historicalSettlement,
   inspectBatchPool,
   inspectBatchSession,
   unrecordedKeyCharge,
@@ -34,7 +34,6 @@ function keyProof(
   release?: SellerReconcile,
   followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
-  const historicalSettlement = historicalSettlementReader();
   return async (ref, scope, deadline, earlierRun) => {
     const pool = batchPoolPathsIn(process.env);
     const entries = await inspectBatchPool(pool, { includeLegacy: false });

@@ -45,6 +45,7 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
+  refundLost?: true;
   settlementChargeAtomic?: string;
   settling?: true;
   closedByOwner?: true;
@@ -125,11 +126,14 @@ export async function inspectBatchSession(
   if (!read) return undefined;
   return storedBatchSession(read.record);
 }
+const settledAbove = ({ cumulativeAtomic, settlement }: Generation) =>
+  !!settlement && BigInt(settlement.chargedAtomic) > BigInt(cumulativeAtomic);
 function owesNoPart(record: Generation) {
+  if (settledAbove(record)) return true;
   const parts = unfinishedParts(record);
   return (
     record.state === SESSION_STATES.CLOSED &&
-    !!record.settlement?.transaction &&
+    !!record.settlement &&
     parts?.questionDigest !== undefined &&
     parts.pending !== null &&
     record.settlement.chargedAtomic ===
@@ -189,8 +193,11 @@ function settledAmounts({ state, settlement }: BatchRecord) {
     state === SESSION_STATES.CLOSED &&
     settlement !== null && {
       settled: true as const,
-      settlementRefundAtomic: settlement.refundedAtomic,
+      ...(settlement.refundedAtomic !== null && {
+        settlementRefundAtomic: settlement.refundedAtomic,
+      }),
       settlementChargeAtomic: settlement.chargedAtomic,
+      ...(settlement.refundLost && { refundLost: true as const }),
     }
   );
 }
@@ -255,8 +262,9 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   // and outstanding delivery recovery in the active registry.
   const archivedProof =
     record.state === SESSION_STATES.CLOSED &&
-    !!record.settlement?.transaction &&
+    !!record.settlement &&
     (nothingOwed ||
+      record.settlement.refundedAtomic === null ||
       record.settlement.chargedAtomic === record.cumulativeAtomic) &&
     !recoverable;
   return {

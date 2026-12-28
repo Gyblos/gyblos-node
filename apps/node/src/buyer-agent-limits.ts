@@ -1,3 +1,4 @@
+import { buyerKnowsToken } from '@gyblos/buyer/buyer-proof';
 import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
 import { rolePathIn } from '@gyblos/config';
 import { boundedText } from '@gyblos/core/engine-http';
@@ -42,15 +43,18 @@ export async function runningBuyerLimits(
   environment: NodeJS.ProcessEnv,
 ): Promise<ReadonlyMap<string, Limits>> {
   try {
-    const token = await readPrivateFile(
+    const text = await readPrivateFile(
       rolePathIn(environment, P2P_ROLES.BUYER, PAID_BUYER.tokenFile),
       PAID_BUYER.tokenFileBytes,
     );
-    if (token === undefined) return new Map();
+    if (text === undefined) return new Map();
+    const token = text.trimEnd();
+    const signal = AbortSignal.timeout(MODELS.timeoutMs);
+    if (!(await buyerKnowsToken(origin, token, signal))) return new Map();
     const response = await fetch(origin + CHAT_ROUTES.models, {
-      headers: { authorization: `${PAID_BUYER.authScheme} ${token.trimEnd()}` },
+      headers: { authorization: `${PAID_BUYER.authScheme} ${token}` },
       redirect: 'error',
-      signal: AbortSignal.timeout(MODELS.timeoutMs),
+      signal,
     });
     if (!response.ok) return new Map();
     const list: unknown = JSON.parse(

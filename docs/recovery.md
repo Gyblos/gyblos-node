@@ -50,17 +50,18 @@ The buyer can request closure without the seller. Further invocations wait for
 the program's grace period, then seal and distribute to the original payer,
 seller and treasury accounts. No channel, recipient or split comes from a seller
 reply or a modified checkpoint. A confirmed control operation alone does not
-release the deposit reservation. Recovery independently verifies the original
-opening and final token transfers, checks the charge against the buyer's
-cumulative authorization and checks that charge plus refund cover the deposit.
-The refund can be larger when the payer raised the deposit after opening
-([ADR 0065](adr/0065-recharge-an-open-channel.md)). Only then does it persist
-`closed`, clear uncertainty and credit the verified refund in the catalog. For
-an interrupted request, the background job can start this process ten minutes
-after expiry if the request matches the journal and the seller has no live
-lease. The buyer pays network fees in SOL and the seller retains its grace
-period. For a retired generation, the
-[committed amount](payment-sessions.md#multiple-sellers) counts against the
+release the deposit reservation. Recovery reads the close and its amounts from
+the final channel account, or from the distribution once the program deleted it
+([ADR 0085](adr/0085-channel-close-from-account-state.md)), and checks the
+charge against the buyer's cumulative authorization. The refund can be larger
+when the payer raised the deposit after opening
+([ADR 0065](adr/0065-recharge-an-open-channel.md)), and unknown when nothing on
+chain shows it any more. Only then does it persist `closed`, clear uncertainty
+and credit the verified refund in the catalog. For an interrupted request, the
+background job can start this process ten minutes after expiry if the request
+matches the journal and the seller has no live lease. The buyer pays network
+fees in SOL and the seller retains its grace period. For a retired generation,
+the [committed amount](payment-sessions.md#multiple-sellers) counts against the
 continue limit and the signed watermark stays recorded until that proof; the
 proven settled charge then replaces the watermark in the catalog and the retired
 deposit stops counting. A seller close is reconciled without sending another

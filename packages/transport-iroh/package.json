@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./batch-admission": "./src/batch-admission.ts",
     ".": "./src/types.ts",
     "./admission": "./src/admission.ts",
     "./constants": "./src/constants.ts",

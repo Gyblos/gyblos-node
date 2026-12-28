@@ -29,6 +29,29 @@ export type CrashCallPort = (
   method: CrashCall,
   args: readonly unknown[],
 ) => Promise<unknown>;
+function innerInstructions(value: unknown) {
+  assert.ok(Array.isArray(value));
+  return value.map((group) => {
+    const { instructions } = crashObject(group);
+    assert.ok(Array.isArray(instructions));
+    return {
+      instructions: instructions.map((raw) => {
+        const instruction = crashObject(raw);
+        const { programIdIndex, accounts, data } = instruction;
+        assert.ok(typeof programIdIndex === 'number');
+        assert.ok(Array.isArray(accounts));
+        return {
+          programIdIndex,
+          accounts: accounts.map((account) => {
+            assert.ok(typeof account === 'number');
+            return account;
+          }),
+          data: string(data),
+        };
+      }),
+    };
+  });
+}
 export function childCrashPort(): CrashCallPort {
   let sequence = 0;
   const pending = new Map<
@@ -188,6 +211,7 @@ export function crashRpc(call: CrashCallPort) {
             err: meta.err,
             preTokenBalances: tokenBalances(meta.preTokenBalances),
             postTokenBalances: tokenBalances(meta.postTokenBalances),
+            innerInstructions: innerInstructions(meta.innerInstructions),
           },
           transaction: {
             signatures: transaction.signatures.map((key) =>

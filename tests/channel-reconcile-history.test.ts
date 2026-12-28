@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+
+import { UPTO_CHANNEL_ACCOUNT, UPTO_ERROR_CODES } from 'x402-upto-metered';
 
 import {
   batchSessionObserver,
   finalizedRequestCharge,
-  historicalSettlementReader,
+  historicalSettlement,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
@@ -26,7 +29,7 @@ import {
 } from './support/unsent-opening';
 import { signatureOf } from './support/upto-chain-history';
 
-void test('request review stops at the historical distribution and reads no later receipts', async (t) => {
+void test('request review finds the historical distribution behind a later transaction', async (t) => {
   const rig = await sessionRig();
   t.after(rig.dispose);
   await rig.open();
@@ -65,32 +68,22 @@ void test('request review stops at the historical distribution and reads no late
     t.signal,
   );
   assert.equal(charge?.chargeAtomic, '40');
-  assert.equal(later, 0);
+  assert.equal(later, 1);
   assert.equal(fetch.mock.callCount(), 6);
   const observer = batchSessionObserver({
     paths: buyerOptions.paths,
     terms,
     rpcUrl: 'http://127.0.0.1:9',
   });
-  const read = historicalSettlementReader();
   const historical = (channelId: string) =>
-    read(
+    historicalSettlement(
       { terms, paths: buyerOptions.paths, rpcUrl: 'http://127.0.0.1:9' },
       channelId,
       t.signal,
     );
-  await assert.rejects(rig.buyer.reconcile(historical), {
-    code: SESSION_CODES.UNVERIFIED,
-  });
-  assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
-  assert.equal(later, 0);
-  assert.equal(fetch.mock.callCount(), 12);
   assert.ok(await historical(settlement.channelId));
-  assert.equal(fetch.mock.callCount(), 17);
   const observed = await rig.buyer.reconcile(observer.settlement);
-  assert.equal(fetch.mock.callCount(), 24);
   assert.deepEqual(observed, settlement);
-  assert.equal(later, 1);
 });
 
 void test('distinct synthetic closes preserve their signatures and cannot settle a different channel', async (t) => {
@@ -123,49 +116,79 @@ void test('distinct synthetic closes preserve their signatures and cannot settle
   assert.deepEqual(await a.buyer.reconcile(async () => own), own);
 });
 
-void test('an opening scan stops at the finalized RPC budget without granting a close', async (t) => {
-  const rig = await sessionRig();
-  t.after(rig.dispose);
-  await rig.open();
-  const {
-    terms,
-    buyerOptions: { paths },
-  } = rig;
-  const channelId = rig.buyer.snapshot().channelId;
-  let calls = 0;
-  t.mock.method(
-    globalThis,
-    'fetch',
-    async (_url: string, init: RequestInit) => {
-      calls++;
-      const { id, method } = JSON.parse(String(init.body));
-      const result =
-        method === 'getGenesisHash'
-          ? terms.network.split(':')[1]
-          : method === 'getEpochInfo'
-            ? { absoluteSlot: 10, blockHeight: 10 }
-            : method === 'getSignaturesForAddress'
-              ? Array.from({ length: 31 }, (_, i) => ({
-                  signature: signatureOf(i),
-                  err: null,
-                }))
-              : null;
-      return Response.json({ jsonrpc: '2.0', id, result });
-    },
-  );
-  const observer = batchSessionObserver({
-    terms,
-    paths,
-    rpcUrl: 'http://127.0.0.1:9',
+for (const readable of [false, true])
+  void test(`an unproven opening ${readable ? 'stops at the RPC budget and keeps its place' : 'with an unreadable receipt'} without granting a close`, async (t) => {
+    const rig = await sessionRig();
+    t.after(rig.dispose);
+    await rig.open();
+    const {
+      terms,
+      buyerOptions: { paths },
+    } = rig;
+    const channelId = rig.buyer.snapshot().channelId;
+    const { opening } = JSON.parse(await readFile(paths.state, 'utf8'));
+    const slot =
+      Number(opening.channelConfig.openSlot) +
+      UPTO_CHANNEL_ACCOUNT.openSlotWindow +
+      1;
+    const listed = Array.from({ length: 40 }, (_, i) => signatureOf(40 - i));
+    let calls = 0;
+    const receipts: string[] = [];
+    t.mock.method(
+      globalThis,
+      'fetch',
+      async (_url: string, init: RequestInit) => {
+        calls++;
+        const { id, method, params } = JSON.parse(String(init.body));
+        const answers: Record<string, () => unknown> = {
+          getGenesisHash: () => terms.network.split(':')[1],
+          getEpochInfo: () => ({ absoluteSlot: slot, blockHeight: 10 }),
+          getAccountInfo: () => ({ context: { slot }, value: null }),
+          getSignaturesForAddress: () =>
+            listed
+              .slice(listed.indexOf(params[1].before) + 1)
+              .map((signature) => ({ signature, err: null })),
+          getTransaction: () => {
+            if (!readable || params[1].encoding === 'base64') return null;
+            receipts.push(params[0]);
+            return {
+              meta: { err: null, preTokenBalances: [], postTokenBalances: [] },
+              transaction: {
+                signatures: [params[0]],
+                message: { accountKeys: [channelId] },
+              },
+            };
+          },
+        };
+        return Response.json({
+          jsonrpc: '2.0',
+          id,
+          result: answers[method]!(),
+        });
+      },
+    );
+    const observe = () =>
+      batchSessionObserver({
+        terms,
+        paths,
+        rpcUrl: 'http://127.0.0.1:9',
+      }).settlement(channelId, t.signal);
+    if (!readable) {
+      await assert.rejects(observe(), { code: UPTO_ERROR_CODES.UNAVAILABLE });
+      assert.equal(calls, 30);
+    } else {
+      assert.equal(await observe(), undefined);
+      assert.equal(calls, 30);
+      const first = receipts.splice(0);
+      assert.equal(first[0], listed[0]);
+      assert.equal(await observe(), undefined);
+      assert.equal(receipts[0], listed[first.length]);
+      assert.equal(new Set([...first, ...receipts]).size, 40);
+    }
+    assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
   });
-  await assert.rejects(observer.settlement(channelId, t.signal), {
-    code: SESSION_CODES.UNVERIFIED,
-  });
-  assert.equal(calls, 33);
-  assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
-});
 
-void test('a cached opening never hides new funding after an observed distribution', async (t) => {
+void test('a close seen before is not recorded when the account can no longer be read', async (t) => {
   const rig = await sessionRig();
   t.after(rig.dispose);
   await rig.open();
@@ -177,13 +200,13 @@ void test('a cached opening never hides new funding after an observed distributi
   const initial = await settlementHistory(paths, close);
   const later = await settlementHistory(paths, close, () => {});
   assert.ok(initial && later);
-  let reads = 0;
   let changed = false;
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    const { method, params } = JSON.parse(String(init.body));
+    const { method } = JSON.parse(String(init.body));
+    if (changed && method === 'getAccountInfo')
+      throw new Error('Synthetic account read lost');
     const response = await (changed ? later : initial).fetcher(url, init);
     if (method !== 'getTransaction') return response;
-    if (params[1].encoding === 'base64') reads++;
     const answer = await response.json();
     if (
       changed &&
@@ -202,17 +225,14 @@ void test('a cached opening never hides new funding after an observed distributi
     paths,
     rpcUrl: 'http://127.0.0.1:9',
   });
-  const read = historicalSettlementReader();
   const options = { terms, paths, rpcUrl: 'http://127.0.0.1:9' };
-  assert.ok(await read(options, close.channelId, t.signal));
-  assert.ok(await read(options, close.channelId, t.signal));
-  assert.equal(reads, 1);
+  assert.ok(await historicalSettlement(options, close.channelId, t.signal));
+  assert.ok(await historicalSettlement(options, close.channelId, t.signal));
   changed = true;
   await assert.rejects(rig.buyer.reconcile(observer.settlement), {
-    code: SESSION_CODES.UNVERIFIED,
+    code: SESSION_CODES.UNAVAILABLE,
   });
   assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
-  assert.equal(reads, 2);
 });
 
 void test('failed opening lookups respect the same observation budget', async (t) => {

@@ -172,7 +172,7 @@ for (const [name, sends, options, tools, refused] of CASES) {
     );
   });
 
-  void test(`an offer ${refused ? 'stays ready' : 'is in doubt'} after its engine refuses a field that was ${name}`, async () => {
+  void test(`an offer stays ready after its engine refuses a field that was ${name}`, async () => {
     const observed = observeControlReadiness(
       readingSpeedEngine(refusing(sends)).engine,
       2_000,
@@ -185,6 +185,6 @@ for (const [name, sends, options, tools, refused] of CASES) {
       held.engine.generate({ prompt: 'x', maxTokens: 1, ...asked }),
       { code: ENGINE_ERROR_CODES.REJECTED },
     );
-    assert.equal(observed.readiness().validUntil > 1_000, refused);
+    assert.ok(observed.readiness().validUntil > 1_000);
   });
 }

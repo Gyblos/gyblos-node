@@ -78,3 +78,30 @@ export function openBuyerBatch<Remote extends BatchDestination>(
     BATCH_SESSION_DEFAULTS.openMs + BATCH_SESSION_DEFAULTS.operationMs,
   );
 }
+
+export type ResendSignals = [signal: AbortSignal, enough: AbortSignal];
+
+export function resendBuyerOpening<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  quote: SignedOfferV2,
+  [signal, enough]: ResendSignals,
+  lock: ExclusiveLock,
+) {
+  const { buyer } = context.options;
+  const { channelId } = buyer.snapshot();
+  return lock(
+    context,
+    async (current) => {
+      const payload = await buyer.open();
+      return openBuyerChannel(
+        context,
+        { quote, channelId },
+        AbortSignal.any([current, enough]),
+        payload,
+      );
+    },
+    signal,
+    true,
+    BATCH_SESSION_DEFAULTS.openMs,
+  );
+}

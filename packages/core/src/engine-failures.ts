@@ -30,6 +30,7 @@ const STATUS_CODES: Readonly<Partial<Record<number, EngineErrorCode>>> = {
   [HTTP_STATUS.paymentRequired]: ENGINE_ERROR_CODES.QUOTA_EXHAUSTED,
   [HTTP_STATUS.tooManyRequests]: ENGINE_ERROR_CODES.RATE_LIMITED,
   [HTTP_STATUS.badRequest]: ENGINE_ERROR_CODES.REJECTED,
+  [HTTP_STATUS.payloadTooLarge]: ENGINE_ERROR_CODES.REJECTED,
   [HTTP_STATUS.unprocessableContent]: ENGINE_ERROR_CODES.REJECTED,
 };
 export function statusFailure(status: number) {

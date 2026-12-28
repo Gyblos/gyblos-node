@@ -167,7 +167,10 @@ void test('a schema nested too deep for JSON is refused as that tool, not as an 
     });
     const body = await response.json();
     assert.equal(response.status, 400);
-    assert.match(body.error.message, /^tools\[0\]: the input schema/);
+    assert.equal(
+      body.error.message,
+      'tools[0]: the input schema must be a JSON object of at most 65536 bytes and 128 levels',
+    );
   } finally {
     await server.close();
   }

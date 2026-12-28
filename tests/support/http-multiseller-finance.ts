@@ -268,6 +268,7 @@ export async function httpMultiSellerPayments(
         paths,
         authorizer,
         now: Date.now,
+        openingNeverLanded: async () => false,
         observeOpening: async (opening) =>
           (await ipc.call(
             HTTP_MULTI_METHODS.OPENED,
@@ -276,6 +277,7 @@ export async function httpMultiSellerPayments(
         observe,
         chainStatus: channelReads(() => CHANNEL_OPEN).read,
         facilitator: async () => ({
+          closeSettled: async () => undefined,
           verify: async (payment) => {
             const value = controlObject(
               await ipc.call(HTTP_MULTI_METHODS.VERIFY, {

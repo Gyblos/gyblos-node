@@ -1,8 +1,5 @@
-import { createHash } from 'node:crypto';
-
 import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
@@ -11,10 +8,9 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { readBatchRecord } from './batch-session-state';
-import type { BatchRecord, OpeningHints } from './batch-session-types';
+import type { BatchRecord } from './batch-session-types';
 import { beforeAbort, readTogether } from './buyer-observation-rpc';
 import type {
-  BatchObserverOptions,
   channel,
   ObserverState,
 } from './channel-reconcile-evidence-observer';
@@ -93,6 +89,11 @@ export async function unchangedStatus(
   });
   return untouchedChannel(found) && typeof slot === 'bigint' ? slot : undefined;
 }
+export function holdsFunds(status: number | undefined) {
+  return (
+    status !== undefined && status !== UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED
+  );
+}
 export function untouchedChannel(
   found: { status: number; settlement: { settled: bigint } } | undefined,
 ) {
@@ -100,62 +101,4 @@ export function untouchedChannel(
     found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN &&
     found.settlement.settled === 0n
   );
-}
-
-let rpcIdentities: WeakMap<object, symbol> | undefined;
-function rpcIdentity(rpc: BatchObserverOptions['rpc']) {
-  if (!rpc) return undefined;
-  rpcIdentities ??= new WeakMap();
-  const previous = rpcIdentities.get(rpc);
-  if (previous) return previous;
-  const identity = Symbol();
-  rpcIdentities.set(rpc, identity);
-  return identity;
-}
-
-export function openingCache(proofs: OpeningHints = new Map()) {
-  return (options: BatchObserverOptions, record: BatchRecord) => {
-    const scope = createHash('sha256')
-      .update(
-        canonicalJson([
-          options.rpcUrl,
-          options.paths.state,
-          options.generationChannelId ?? null,
-          record.terms,
-          record.channelId,
-          record.opening,
-        ]),
-      )
-      .digest('hex');
-    const rpc = rpcIdentity(options.rpc);
-    const prior = proofs.get(scope);
-    let fresh: string | undefined;
-    const invalidate = () => {
-      if (prior && proofs.get(scope) === prior) proofs.delete(scope);
-    };
-    return {
-      fresh: () => fresh,
-      invalidate,
-      listed(transactions: readonly string[]) {
-        if (
-          prior &&
-          proofs.get(scope) === prior &&
-          prior.rpc === rpc &&
-          transactions.includes(prior.signature)
-        )
-          return prior.signature;
-        invalidate();
-        return undefined;
-      },
-      verified(transaction: string) {
-        fresh = transaction;
-        proofs.delete(scope);
-        if (proofs.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
-          const oldest = proofs.keys().next();
-          if (!oldest.done) proofs.delete(oldest.value);
-        }
-        proofs.set(scope, { signature: transaction, rpc });
-      },
-    };
-  };
 }

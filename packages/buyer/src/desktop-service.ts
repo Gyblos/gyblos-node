@@ -4,7 +4,11 @@ import {
   channelCloseFailure,
   isBuyerSessionConfigFailure,
 } from '@gyblos/protocol/buyer-api';
-import { PaymentSessionError } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  settledAmounts,
+  type SettledAmounts,
+} from '@gyblos/protocol/payment-session';
 
 interface ParentPort {
   on(event: 'message', listener: (event: { data: unknown }) => void): unknown;
@@ -18,7 +22,7 @@ interface Host {
     signal: AbortSignal,
   ): Promise<{
     channelId: string;
-    settlement?: { chargedAtomic: string; refundedAtomic: string };
+    settlement?: SettledAmounts;
   }>;
   close(): Promise<void>;
 }
@@ -57,12 +61,7 @@ async function closeChannel(
     const closed = await host.closeChannel(request.nodeId, lifetime.signal);
     send({
       channelId: closed.channelId,
-      settlement: closed.settlement
-        ? {
-            chargedAtomic: closed.settlement.chargedAtomic,
-            refundedAtomic: closed.settlement.refundedAtomic,
-          }
-        : null,
+      settlement: closed.settlement ? settledAmounts(closed.settlement) : null,
     });
   } catch (error) {
     send({
@@ -115,8 +114,9 @@ export async function runBuyerSidecar(
       port.postMessage({
         kind: idle ? BUYER_SIDECAR.IDLE : BUYER_SIDECAR.BUSY,
       });
-      if (!idle) return;
-    } else if (event.data !== BUYER_SIDECAR.STOP) return;
+      return;
+    }
+    if (event.data !== BUYER_SIDECAR.STOP) return;
     stopping = true;
     lifetime.abort();
     stop();

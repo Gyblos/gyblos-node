@@ -10,8 +10,8 @@ import {
 import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
+  engineAnswered,
   EngineError,
-  refusesOptions,
   type Engine,
   type EngineDescription,
   type EngineInput,
@@ -137,9 +137,9 @@ class SellerReadiness {
   private changed() {
     if (!this.parallel) this.generation++;
   }
-  private doubt() {
+  private doubt(answered = false) {
     this.evidence.forget();
-    if (this.parallel) this.suspected = true;
+    if (this.parallel || answered) this.suspected = true;
     else this.validUntil = 0;
   }
   private ending(now: number) {
@@ -159,12 +159,9 @@ class SellerReadiness {
     const now = this.now();
     const idle = this.reserved + this.active === 0;
     const tickMs = this.renewal?.tickMs ?? SELLER_READINESS.tickMs;
-    if (
-      this.parallel
-        ? this.due(now) && now - this.checkedAt >= tickMs
-        : idle && this.validUntil <= now
-    )
-      this.retry();
+    const lapsed = !this.parallel && idle && this.validUntil <= now;
+    const doubted = (this.parallel || this.suspected) && this.due(now);
+    if (lapsed || (doubted && now - this.checkedAt >= tickMs)) this.retry();
     else if (idle) void this.available?.();
   }
   private async generate(input: EngineInput) {
@@ -189,9 +186,8 @@ class SellerReadiness {
         this.evidence.worked();
       return result;
     } catch (error) {
-      const kept =
-        isTransportReset(error) || refusesOptions(input, error, this.source);
-      if (!signal?.aborted && !kept) this.doubt();
+      if (!signal?.aborted && !isTransportReset(error))
+        this.doubt(engineAnswered(error));
       throw error;
     } finally {
       listener?.[Symbol.dispose]();
