@@ -259,3 +259,16 @@ export const MANAGED_POLICY = {
   nextCheck: 60000,
   recoverPerSweep: 12,
 } as const;
+
+export const OBSERVATION = {
+  enabled: '1',
+  version: 1,
+  scale: 1000,
+  hour: 3600000,
+  small: 100,
+  groups: 25,
+  models: 'models',
+  refusal: 'refusal',
+  bounds: [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000],
+  ranks: [50, 90, 95, 99],
+} as const;

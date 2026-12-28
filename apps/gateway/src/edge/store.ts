@@ -3,12 +3,14 @@ import type { D1Database } from '@gyblos/worker/d1';
 import {
   CREDITS,
   LIMITS,
+  OBSERVATION,
   PLAYGROUND,
   RESULT,
   type Outcome,
   type Provider,
 } from '../constants';
 import type { Counts } from '../usage';
+import { performanceFor } from './performance';
 import type { GatewayEnv, Principal } from './types';
 
 export function day(now: number) {
@@ -57,6 +59,11 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
     ).bind(...successful, owner, month, LIMITS.history),
   ]);
   return {
+    ...(bindings.INFERENCE_METRICS === OBSERVATION.enabled && {
+      performance: await performanceFor(bindings, owner, month, now).catch(
+        () => null,
+      ),
+    }),
     login: account.login,
     ...(!('secret' in account) && { buyer: false }),
     workspace: account.id,
@@ -126,7 +133,7 @@ export async function finish(
   tokens: Counts | null,
   firstToken: number | null = null,
 ) {
-  await db
+  const write = await db
     .prepare(
       'UPDATE requests SET status=?,code=?,latency=?,input=?,output=?,first_token=? WHERE owner=? AND id=? AND status=?',
     )
@@ -142,6 +149,7 @@ export async function finish(
       RESULT.RUNNING,
     )
     .run();
+  return write.meta.changes === 1;
 }
 export async function expire(db: D1Database, now: number) {
   const stale = now - LIMITS.cliTimeout;

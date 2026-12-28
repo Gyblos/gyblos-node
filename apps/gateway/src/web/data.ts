@@ -20,6 +20,7 @@ import {
   WORKSPACE_HEADER,
 } from '../constants';
 import { limitedText, parseJson, record } from '../contract';
+import { performanceReport } from '../performance';
 
 const string = z.string();
 const number = z.number();
@@ -104,7 +105,9 @@ const entry = z.object({
   input: maybe,
   output: maybe,
 });
+
 export const overview = z.object({
+  performance: z.optional(z.nullable(performanceReport)),
   login: string,
   workspace: string,
   creditsEnabled: z.optional(z.boolean()),

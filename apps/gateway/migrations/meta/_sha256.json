@@ -3,5 +3,6 @@
   "0001_flat_zuras.sql": "41f5364128bd58289ca029409f3a39bd11524d1d37b0374450015f39092a88ce",
   "0002_managed_inference.sql": "a9dc164f8efee490b04cd6c1cd2d8c6a4a065696a230240c518cf10b052e0da8",
   "0003_managed_receipt_checks.sql": "e05eb08089f058b014f5cc2a486f5bf6ab0b3b841a1a0708457397dc7a9abe05",
-  "0004_gateway_cohorts.sql": "f1a8c3dd1db4078804d816b35a2caae642b9af5a60ffa50d25476213edd011bd"
+  "0004_gateway_cohorts.sql": "f1a8c3dd1db4078804d816b35a2caae642b9af5a60ffa50d25476213edd011bd",
+  "0005_inference_timings.sql": "f430a84e3b530ff490b8c83ee34a633950ef6b95f4a973edcd3f9a8409600ec9"
 }

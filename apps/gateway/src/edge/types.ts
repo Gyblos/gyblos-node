@@ -5,6 +5,7 @@ import type { Account, Invitation } from '../contract';
 
 export interface GatewayEnv {
   DB: D1Database;
+  INFERENCE_METRICS?: string;
   ORIGIN: string;
   API_ORIGIN: string;
   ACCOUNTS: string;
@@ -21,6 +22,11 @@ export interface GatewayEnv {
   USDC_RECIPIENT?: string;
 }
 export interface GatewayPorts {
+  metrics?: {
+    now: () => number;
+    arrived?: number;
+    waitUntil: (task: Promise<unknown>) => void;
+  };
   bridge: (
     account: Account,
     command: Command,

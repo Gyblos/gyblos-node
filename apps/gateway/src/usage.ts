@@ -1,6 +1,6 @@
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
-import { ERRORS, LIMITS } from './constants';
+import { ERRORS, LIMITS, OBSERVATION } from './constants';
 import { parseJson, record } from './contract';
 
 export interface Counts {
@@ -27,6 +27,7 @@ export class StreamMeter {
   tokens: Counts | null = null;
   visible = false;
   private pending = '';
+  constructor(private readonly clock?: OutputClock) {}
   add(
     text: string,
     filter?: (frame: Record<string, unknown>) => Record<string, unknown>,
@@ -60,6 +61,7 @@ export class StreamMeter {
       frames.push(
         'data: ' + JSON.stringify(filter ? filter(frame) : frame) + '\n\n',
       );
+      this.clock?.observe(frame);
       this.tokens = usage(frame) ?? this.tokens;
       const first: unknown = Array.isArray(frame.choices)
         ? frame.choices[0]
@@ -75,5 +77,108 @@ export class StreamMeter {
         this.visible = true;
     }
     return frames.join('');
+  }
+}
+
+function nonempty(value: unknown) {
+  return typeof value === 'string' && value.length > 0;
+}
+function toolDelta(value: unknown) {
+  if (!record(value)) return false;
+  if (nonempty(value.id)) return true;
+  const fn = value.function;
+  return record(fn) && (nonempty(fn.name) || nonempty(fn.arguments));
+}
+function subset(value: unknown, limit: number) {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= limit
+    ? value
+    : null;
+}
+export class OutputClock {
+  private first: number | null = null;
+  private text: number | null = null;
+  private last: number | null = null;
+  private reasoning: number | null = null;
+  private tool: number | null = null;
+  private cached: number | null = null;
+  private reasoningTokens: number | null = null;
+  private multiple = false;
+  private invalidDetails = false;
+  private unreliable = false;
+  constructor(private readonly elapsed: () => number | null) {}
+  observe(frame: Record<string, unknown>) {
+    const counts = usage(frame);
+    if (counts && record(frame.usage)) {
+      const prompt = frame.usage.prompt_tokens_details;
+      const completion = frame.usage.completion_tokens_details;
+      this.cached = record(prompt)
+        ? subset(prompt.cached_tokens, counts.input)
+        : null;
+      this.reasoningTokens = record(completion)
+        ? subset(completion.reasoning_tokens, counts.output)
+        : null;
+      this.invalidDetails =
+        completion !== undefined &&
+        (!record(completion) ||
+          (completion.reasoning_tokens !== undefined &&
+            this.reasoningTokens === null));
+    }
+    if (!Array.isArray(frame.choices)) return;
+    if (frame.choices.length > 1) this.multiple = true;
+    for (const choice of frame.choices) {
+      if (!record(choice) || !record(choice.delta)) continue;
+      if (choice.index !== undefined && choice.index !== 0)
+        this.multiple = true;
+      const delta = choice.delta;
+      const text = nonempty(delta.content);
+      const reasoning =
+        nonempty(delta.reasoning) || nonempty(delta.reasoning_content);
+      const tool =
+        Array.isArray(delta.tool_calls) && delta.tool_calls.some(toolDelta);
+      if (!text && !reasoning && !tool) continue;
+      const time = this.elapsed();
+      if (time === null || time < (this.last ?? this.first ?? 0))
+        this.unreliable = true;
+      this.first ??= time;
+      if (text) {
+        this.text ??= time;
+        this.last = time;
+      }
+      if (reasoning) this.reasoning ??= time;
+      if (tool) this.tool ??= time;
+    }
+  }
+  values(tokens: Counts | null) {
+    const { first, text, reasoning, tool, last, cached, reasoningTokens } =
+      this;
+    const measurable =
+      tokens &&
+      tokens.output > 1 &&
+      text !== null &&
+      last !== null &&
+      last > text &&
+      reasoning === null &&
+      tool === null &&
+      !this.multiple &&
+      !this.invalidDetails &&
+      !this.unreliable &&
+      !reasoningTokens;
+    const tps = measurable
+      ? ((tokens.output - 1) * OBSERVATION.scale) / (last - text)
+      : null;
+    if (this.unreliable)
+      return {
+        first: null,
+        text: null,
+        reasoning: null,
+        tool: null,
+        tps: null,
+        cached,
+        reasoningTokens,
+      };
+    return { first, text, reasoning, tool, tps, cached, reasoningTokens };
   }
 }

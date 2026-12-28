@@ -411,15 +411,15 @@ distributions, outcomes and measurement coverage. Keep old averages labeled.
 Never claim that network observations, Worker measurements and the user's device
 share a clock.
 
-| Measurement                  | Start and end                                                                                                                     | Historical availability                                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Seller first token and total | Seller receipt clock                                                                                                              | Collector p50/p95 bucket upper bounds. Preserve free and paid sides.                                                             |
-| Buyer first token            | Buyer observation associated with a receipt                                                                                       | Collector histograms where the observation exists.                                                                               |
-| Buyer first text             | Buyer HTTP entry through seller selection, quote, opening, chain reads and dispatch to first answer text                          | Available for qualifying streaming observations. Distinct from seller time and from external SDK latency.                        |
-| Gateway legacy first delta   | After route selection to the first recognized content, reasoning or tool delta                                                    | Nullable per stream. Current averages include any recorded sample, including interrupted streams. Preserve its original meaning. |
-| Gateway legacy total         | Same post-route start until request finalization                                                                                  | Includes terminal processing. Missing finalization may leave gaps.                                                               |
-| New gateway times            | Worker HTTP entry to first eligible output delta, first answer text, first reasoning delta, first tool delta and terminal outcome | New versioned fields. Keep all absent measurements null. Never inspect or retain content beyond existing parsing.                |
-| Client-visible first text    | External client send to first text delivered to application code                                                                  | Requires opt-in client instrumentation. A Worker cannot prove this observation.                                                  |
+| Measurement                  | Start and end                                                                                                                     | Historical availability                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Seller first token and total | Seller receipt clock                                                                                                              | Collector p50/p95 bucket upper bounds. Preserve free and paid sides.                                              |
+| Buyer first token            | Buyer observation associated with a receipt                                                                                       | Collector histograms where the observation exists.                                                                |
+| Buyer first text             | Buyer HTTP entry through seller selection, quote, opening, chain reads and dispatch to first answer text                          | Available for qualifying streaming observations. Distinct from seller time and from external SDK latency.         |
+| Gateway legacy first delta   | After route selection to the first recognized content, reasoning or tool delta                                                    | Nullable per stream. Legacy averages filter for successful requests. Preserve its original meaning.               |
+| Gateway legacy total         | Same post-route start until request finalization                                                                                  | Includes terminal processing. Missing finalization may leave gaps.                                                |
+| New gateway times            | Worker HTTP entry to first eligible output delta, first answer text, first reasoning delta, first tool delta and terminal outcome | New versioned fields. Keep all absent measurements null. Never inspect or retain content beyond existing parsing. |
+| Client-visible first text    | External client send to first text delivered to application code                                                                  | Requires opt-in client instrumentation. A Worker cannot prove this observation.                                   |
 
 ### Implementation sequence
 
@@ -461,17 +461,17 @@ share a clock.
 
 ### Acceptance
 
-- [ ] For the ordered samples 1 through 100 ms expect 50, 90, 95 and 99 ms. Test
+- [x] For the ordered samples 1 through 100 ms expect 50, 90, 95 and 99 ms. Test
       empty, one sample, duplicates, zero, exact boundaries, overflow and
       unequal hourly sample counts. Compare merged counts with a raw reference.
-- [ ] Inject deterministic fragments at 20 ms for role, 60 ms for reasoning, 90
+- [x] Inject deterministic fragments at 20 ms for role, 60 ms for reasoning, 90
       ms for a tool and 150 ms for text. Expect first output at 60 ms and first
       text at 150 ms. Split frames across chunks. A usage trailer must not reset
       the clock. Repeat with a tool-only stream and a non-streaming reply.
-- [ ] Cancel before text, cancel after text, send an error after HTTP 200 and
+- [x] Cancel before text, cancel after text, send an error after HTTP 200 and
       force a finalization write failure. No false successes or zero-filled
       latencies. Verify coverage and the incomplete-data indicator.
-- [ ] Use two tenants with identical model labels. Check ownership, Playground
+- [x] Use two tenants with identical model labels. Check ownership, Playground
       separation, revoked keys, timezone boundaries and the difference between a
       summary over all rows and a truncated activity list.
 - [ ] Compare disabled and enabled collection with the same synthetic requests,
@@ -565,8 +565,92 @@ being reviewed.
 | Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                   | Still required                                                                                                                                                                   |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway binding, consent UI, real auth and key hooks, first-use milestones, recovery and privacy review.                                                                         |
-| 2     | [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                                                                                                                                                       | HTTP ingress clocks, parser-level text, reasoning and tools, comparable TPS, source coverage, histogram merging, segmented load and overhead.                                    |
+| 2     | [Inference tests](../tests/gateway-performance.test.ts) cover ingestion, segmentation, failure isolation and histograms. [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                              | Approve overhead budget and validate on Workers before rollout. See the local evidence below.                                                                                    |
 | 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested.                                                                                               | Authorized source projections, independent reconciliation against real stores, Free Credits reporting, restricted operator UI, small cohort protection and tenant authorization. |
+
+### Phase 2 local evidence and rollout limits
+
+The [Worker](../apps/gateway/src/edge/worker.ts) supplies the ingress timestamp
+and background execution context. The [parser](../apps/gateway/src/usage.ts)
+keeps numeric observations only. The
+[writer](../apps/gateway/src/edge/observation.ts) uses the operational gateway
+D1 database. Migration `0005_inference_timings` adds one row per observed
+request and separate daily access counters. No event goes to the product SDK or
+public collector. See
+[operator controls](gateway.md#optional-inference-performance). Turning
+collection off hides the report without changing legacy summaries.
+
+The [account report](../apps/gateway/src/edge/performance.ts) uses the current
+UTC day and 29 preceding days by request start. It caps the scan at 7,500
+requests plus an overflow check. Overflow or a storage error makes the report
+unavailable. It returns the 25 largest segments and flags truncation. Segment
+totals overlap. Key and seller numbers are local to one report. Seller and
+transport require an owned managed call. Network free and welcome routes stay
+combined when the source cannot distinguish them. Provider and model identify
+the route selected by the gateway. They cannot establish hardware performance.
+Access counts require verified identity and carry an HTTP status. Refusals
+without a managed call cannot inflate admitted inference totals.
+
+Version 1 ends total duration after terminal bookkeeping. The first output clock
+accepts text, reasoning or a meaningful tool delta. Missing writes, ongoing
+requests and unsuccessful finalization are disclosed separately. These
+indicators can overlap. A successful percentile requires confirmed finalization.
+Coverage counts known values among observed eligible requests. Missing timing
+rows have unknown stream type and are reported separately. The
+[Activity panel](../apps/gateway/src/web/InferencePerformance.tsx) marks tails
+below 100 samples. Exact ranks use raw samples. First-output hourly and daily
+histograms use inclusive upper bounds in milliseconds of 100, 200, 500, 1,000,
+2,000, 5,000, 10,000, 20,000, 30,000 and 60,000. Overflow ranks are null. These
+histograms are derived on read and expire with source observations.
+
+Text speed estimates
+`(completion_tokens - 1) × 1000 / (last_text_ms - first_text_ms)`. Chunking can
+distort it. Missing usage, multiple choices, mixed outputs, invalid reasoning
+details, unreliable clocks or zero intervals suppress it. Cached input and
+reasoning output are validated subsets. Never add them to total tokens. Reported
+sums can be partial.
+
+Run `node --import tsx --test tests/gateway-performance.test.ts` with temporary
+homes. The fixtures verify 60/90/150 ms reasoning/tool/text, 50 tokens/s for 11
+tokens over 200 ms, unequal hour weights, a UTC rollover, two owners, 81
+in-window requests versus 80 recent rows, key revocation, failed finalization
+and cancellation on both sides of first output. A synthetic denied hold counts
+only as a 402 refusal. Two subsequent synthetic captures leave 4,999,600 micros
+available and zero held even with the second timing insert rejected.
+
+The Worker fixture checks that an invalid credential schedules no account write,
+a valid credential with a malformed request records a 400, and scheduled cleanup
+after opt-out removes both expired counters and timing rows. Run the gateway
+build and render the panel with absent, unavailable and populated reports.
+Expect no panel, an unavailable message and a table with p99, first answer text,
+the 402 counter and a low-sample warning, respectively. Static rendering does
+not verify browser interaction or layout.
+
+Focused regression coverage includes all `tests/gateway-*.test.ts`, Drizzle
+migrations, Worker entrypoints and observability, collector first text, buyer
+telemetry, documentation links, content and PR-number checks. Also run
+`pnpm typecheck`, `pnpm --filter @gyblos/gateway db:check`, the gateway build,
+the gateway, analytics, worker-layer and reachability boundary tests, scoped
+ESLint, comment budgets, boundaries and reachability checks.
+
+For a local comparison use the SQLite D1 console fixture and a synthetic
+Playground stream of two text frames, usage (4 input, 2 output) and DONE. Warm
+each arm with 16 calls. Alternate order over six pairs of 16 calls at
+concurrency two, recording a 5 s deadline violation as an error. Await
+background tasks at each block boundary. Count logged SELECT and mutation
+statements. This excludes dashboard reads and counts statements, not billed D1
+rows.
+
+| Collection | Requests | p50 / p95 / p99 ms   | Requests/s | Process CPU ms | Reads / writes | Drops / errors |
+| ---------- | -------: | -------------------- | ---------: | -------------: | -------------- | -------------- |
+| Off        |       96 | 2.96 / 11.36 / 17.40 |        400 |         175.61 | 192 / 192      | n/a / 0        |
+| On         |       96 | 2.48 / 4.67 / 5.46   |        641 |         138.74 | 192 / 288      | 0 / 0          |
+
+All 112 enabled observations including warmup persisted. The small shared-host
+sample establishes one extra mutation per completion. Scheduling noise prevents
+a speedup claim. Keep the rollout box open pending an agreed budget, repeated
+Worker and D1 measurements, production-like streaming and large summary reads.
+No deployment, live account data or funded transactions are needed for fixtures.
 
 ### Local acceptance checklist
 

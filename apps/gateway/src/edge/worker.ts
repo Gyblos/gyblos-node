@@ -1,12 +1,20 @@
-import { BUS, ERRORS, PATHS, STATUS, UPGRADE } from '../constants';
+import {
+  BUS,
+  ERRORS,
+  LIMITS,
+  OBSERVATION,
+  PATHS,
+  STATUS,
+  UPGRADE,
+} from '../constants';
 import { record } from '../contract';
 import { RECEIPT_RECOVERY } from '../managed-constants';
-import { createGateway, type GatewayEnv } from './app';
+import { createGateway, type GatewayEnv, type GatewayPorts } from './app';
 import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
 import { problem } from './http';
 import { recheckReceipts } from './recheck';
-import { expire } from './store';
+import { day, expire } from './store';
 
 export { BuyerBridge } from './durable';
 
@@ -31,7 +39,11 @@ async function assets(incoming: Request, bindings: Bindings) {
   headers.set('cache-control', html ? 'no-cache, no-transform' : 'no-cache');
   return new Response(response.body, { status: response.status, headers });
 }
-async function serve(request: Request, bindings: Bindings) {
+async function serve(
+  request: Request,
+  bindings: Bindings,
+  metrics?: GatewayPorts['metrics'],
+) {
   const { origin, pathname } = new URL(request.url);
   if (pathname === PATHS.bridge && origin === bindings.ORIGIN) {
     const capacity = request.headers.get(BUS.CAPACITY);
@@ -79,15 +91,37 @@ async function serve(request: Request, bindings: Bindings) {
       return problem(ERRORS.RATE, STATUS.BUSY);
   }
   const app = createGateway({
+    metrics,
     bridge: bridgePort(bindings.HOSTS, bindings),
     upstream: (incoming) => fetch(incoming),
   });
   return app.fetch(request, bindings);
 }
+function hooks(
+  bindings: Bindings,
+  context?: { waitUntil: (task: Promise<unknown>) => void },
+) {
+  if (bindings.INFERENCE_METRICS !== OBSERVATION.enabled || !context)
+    return undefined;
+  try {
+    return {
+      arrived: performance.now(),
+      now: () => performance.now(),
+      waitUntil: (task: Promise<unknown>) => context.waitUntil(task),
+    };
+  } catch {
+    return undefined;
+  }
+}
 export default {
-  async fetch(incoming: Request, bindings: Bindings) {
+  async fetch(
+    incoming: Request,
+    bindings: Bindings,
+    context?: { waitUntil: (task: Promise<unknown>) => void },
+  ) {
     try {
-      return await serve(incoming, bindings);
+      const metrics = hooks(bindings, context);
+      return await serve(incoming, bindings, metrics);
     } catch {
       return problem(ERRORS.FAILED, STATUS.SERVER);
     }
@@ -102,6 +136,13 @@ export default {
       );
     const jobs = await Promise.allSettled([
       expire(bindings.DB, now),
+      Promise.resolve()
+        .then(() =>
+          bindings.DB.prepare('DELETE FROM inference_access WHERE day<?')
+            .bind(day(now) - (LIMITS.month - 1) * LIMITS.day)
+            .run(),
+        )
+        .catch(() => undefined),
       reconcileTopups(
         bindings,
         {

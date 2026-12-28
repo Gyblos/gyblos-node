@@ -281,6 +281,23 @@ dedicated outbound connection. A web-only BYOK installation skips this host.
   Connector diagnostics use bounded codes. Do not enable request logging or
   trace payload capture.
 
+### Optional inference performance
+
+Keep `INFERENCE_METRICS` unset by default. After an approved gateway D1
+migration through `0005_inference_timings`, set it to `1` on the Worker to
+collect and show the account report. Unset it to stop collection and hide the
+panel. Existing rows age out with the 30 UTC day request window. The scheduled
+cleanup also prunes daily access counters. Verify both tables after cleanup.
+
+The
+[measurement contract](gateway-analytics-plan.md#phase-2-measure-inference-consistently)
+describes version 1. Each admitted completion schedules one best-effort write.
+Authenticated model lists and pre-admission refusals increment separate daily
+counters. The console summary reads the account window and access totals in two
+additional statements. An unavailable report must leave core usage accessible.
+Check coverage and D1 costs before expansion. The product analytics database and
+public receipts remain independent.
+
 ## Operator reporting
 
 Apply the generated gateway migration before upgrading the scheduled Worker.

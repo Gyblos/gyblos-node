@@ -62,6 +62,7 @@ import {
 } from './components/ui/table';
 import { BRAND_NAMES, UI } from './constants';
 import type { Hit, Summary } from './data';
+import { InferencePerformance } from './InferencePerformance';
 import { creditAmount } from './view';
 
 const labels = {
@@ -310,6 +311,7 @@ export function Activity({ account }: { account: Summary }) {
         title="Activity"
         description="Inspect recent requests without storing prompts or responses."
       />
+      <InferencePerformance report={account.performance} />
       <Breakdown account={account} />
       <section className="grid min-w-0 gap-3" aria-label="Request history">
         <div className="flex flex-wrap items-center gap-3">

@@ -45,6 +45,8 @@ A connected provider key is encrypted in the gateway database. The operator cont
 
 The gateway stores request identifiers, key references, provider, model, times, result, HTTP status and reported token counts. The dashboard covers 30 UTC days. Hourly cleanup removes older usage rows and expired sessions. For 90 UTC days from activity, the operator retains counts of accounts with successful API calls and the number of successful calls outside Playground, grouped by signup day and activity day. These counts contain no account, key or request identifiers. The usage database excludes prompts, responses and tool contents. A seller can still publish the usual [receipt metadata](#receipts). Infrastructure backups and provider retention are separate.
 
+When inference metrics are enabled, the gateway keeps timing and outcome metadata for 30 UTC days. This includes the first text, reasoning and tool timings, estimated text speed, reported cached and reasoning token counts, and daily counts of authenticated model lists and refusals by HTTP status. The private report uses your account’s requests. It stores no text fragments, reasoning content or tool arguments.
+
 ## What stays on a local buyer or seller [#never-sent]
 
 - **Private keys.** The owner, node and payment keys of a seller, the buyer key and the desktop wallet

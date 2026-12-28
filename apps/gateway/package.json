@@ -26,6 +26,7 @@
     "./merchant-transport": "./src/merchant/transport.ts",
     "./schema": "./src/edge/schema.ts",
     "./contract": "./src/contract.ts",
+    "./performance": "./src/performance.ts",
     "./usage": "./src/usage.ts",
     "./managed-pricing": "./src/managed-pricing.ts",
     "./merchant-batch": "./src/merchant/batch.ts",

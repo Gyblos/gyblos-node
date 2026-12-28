@@ -250,3 +250,37 @@ export const cohorts = table(
   },
   (t) => [primaryKey({ columns: [t.activityDay, t.signupDay] })],
 );
+
+export const inferenceTimings = table('inference_timings', {
+  id: text('id')
+    .primaryKey()
+    .references(() => requests.id, { onDelete: 'cascade' }),
+  version: int('version').notNull(),
+  streamed: int('streamed').notNull(),
+  duration: int('duration'),
+  first: int('first_output'),
+  text: int('first_text'),
+  reasoning: int('first_reasoning'),
+  tool: int('first_tool'),
+  tps: int('milli_tps'),
+  cached: int('cached'),
+  reasoningTokens: int('reasoning_tokens'),
+  finalized: int('finalized').notNull(),
+  outcome: text('outcome').notNull(),
+});
+export const accessCounts = table(
+  'inference_access',
+  {
+    owner: owner(),
+    day: int('day').notNull(),
+    kind: text('kind').notNull(),
+    code: int('code').notNull(),
+    total: int('total').notNull(),
+  },
+  (fields) => [
+    primaryKey({
+      columns: [fields.owner, fields.day, fields.kind, fields.code],
+    }),
+    index('access_expiry').on(fields.day),
+  ],
+);

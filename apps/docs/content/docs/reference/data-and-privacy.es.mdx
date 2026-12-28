@@ -45,6 +45,8 @@ El gateway cifra la clave del proveedor conectado en la base de datos. El operad
 
 El gateway registra identificadores de solicitud, referencias a claves, proveedor, modelo, tiempos, resultado, estado HTTP y tokens informados. El panel cubre 30 días en UTC. Una limpieza cada hora elimina los registros de uso antiguos y las sesiones caducadas. El operador conserva durante 90 días UTC desde la actividad los recuentos de cuentas y solicitudes exitosas de API externas al Playground, agrupados por día de registro y día de uso. Estos recuentos no incluyen identificadores de cuenta, de clave ni de solicitud. La base de uso excluye prompts, respuestas y contenido de herramientas. El vendedor puede publicar los [metadatos habituales del recibo](#recibos). Las copias de seguridad y la retención del proveedor se gestionan por separado.
 
+Al activar las métricas de inferencia, el gateway conserva datos de tiempos y resultados durante 30 días UTC. Incluyen los tiempos hasta el primer texto, razonamiento y uso de herramientas, la velocidad estimada de texto, los recuentos informados de tokens en caché y de razonamiento y los totales diarios de consultas de modelos y rechazos autenticados por estado HTTP. El informe privado usa las solicitudes de tu cuenta. No almacena fragmentos de texto, contenido de razonamiento ni argumentos de herramientas.
+
 ## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 
 - **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la

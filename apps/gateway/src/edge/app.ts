@@ -17,6 +17,7 @@ import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
 import { chat } from './inference';
 import { connect, disconnect, issue, revoke } from './manage';
+import { beginObservation, observed } from './observation';
 import { managedCatalog } from './pool';
 import { summary } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
@@ -117,6 +118,21 @@ async function trial(context: Scope, ports: GatewayPorts, claim: boolean) {
     models: body.models,
   });
 }
+function measureRequests(ports: GatewayPorts) {
+  return async function measured(context: Scope) {
+    const observation = beginObservation(context.env, ports);
+    const actor =
+      context.req.path === PATHS.play
+        ? await browser(context)
+        : await identify(context);
+    const models = context.req.path === PATHS.models;
+    return observed(observation, actor, models, () =>
+      models
+        ? catalog(context, actor, ports)
+        : chat(context, actor, ports, observation),
+    );
+  };
+}
 export function createGateway(ports: GatewayPorts) {
   const app = new Hono<{ Bindings: GatewayEnv }>();
   app.use('*', async (context, next) => {
@@ -183,15 +199,10 @@ export function createGateway(ports: GatewayPorts) {
   app.post(PATHS.connect + '/delete', async (context) =>
     disconnect(context, await browser(context)),
   );
-  app.post(PATHS.play, async (context) =>
-    chat(context, await browser(context), ports),
-  );
-  app.get(PATHS.models, async (context) =>
-    catalog(context, await identify(context), ports),
-  );
-  app.post(PATHS.chat, async (context) =>
-    chat(context, await identify(context), ports),
-  );
+  const measured = measureRequests(ports);
+  app.post(PATHS.play, measured);
+  app.get(PATHS.models, measured);
+  app.post(PATHS.chat, measured);
   app.notFound(() => problem(ERRORS.MISSING, STATUS.MISSING));
   app.onError((error) => responseError(error));
   return app;
