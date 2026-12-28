@@ -235,17 +235,16 @@ function summarizeStatus(input: {
   return { lines, failure: input.failure, failureLine, next };
 }
 
-interface StatusJsonInput extends Pick<
+interface StatusJsonInput extends Omit<
   StatusDocumentInput,
-  | 'legacyService'
-  | 'daemon'
-  | 'daemonStatus'
-  | 'listing'
-  | 'online'
-  | 'receipts'
-  | 'activity'
-  | 'cachedInput'
-  | 'result'
+  | 'nodeId'
+  | 'owner'
+  | 'service'
+  | 'container'
+  | 'failure'
+  | 'failureLine'
+  | 'next'
+  | 'update'
 > {
   output: StatusOutput;
   identity: { nodeId: string; owner: string };
