@@ -43,7 +43,7 @@ El gateway conserva las órdenes, las referencias de pago, los movimientos de sa
 
 El gateway cifra la clave del proveedor conectado en la base de datos. El operador controla el secreto de descifrado. El gateway la descifra para comunicarse con ese proveedor y nunca la envía al vendedor. Desconectar elimina la conexión activa. Para invalidar otras copias, revoca la clave en el proveedor.
 
-El gateway registra identificadores de solicitud, referencias a claves, proveedor, modelo, tiempos, resultado, estado HTTP y tokens informados. El panel cubre 30 días en UTC. Una limpieza cada hora elimina los registros de uso antiguos y las sesiones caducadas. La base de uso excluye prompts, respuestas y contenido de herramientas. El vendedor puede publicar los [metadatos habituales del recibo](#recibos). Las copias de seguridad y la retención del proveedor se gestionan por separado.
+El gateway registra identificadores de solicitud, referencias a claves, proveedor, modelo, tiempos, resultado, estado HTTP y tokens informados. El panel cubre 30 días en UTC. Una limpieza cada hora elimina los registros de uso antiguos y las sesiones caducadas. El operador conserva durante 90 días UTC desde la actividad los recuentos de cuentas y solicitudes exitosas de API externas al Playground, agrupados por día de registro y día de uso. Estos recuentos no incluyen identificadores de cuenta, de clave ni de solicitud. La base de uso excluye prompts, respuestas y contenido de herramientas. El vendedor puede publicar los [metadatos habituales del recibo](#recibos). Las copias de seguridad y la retención del proveedor se gestionan por separado.
 
 ## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 

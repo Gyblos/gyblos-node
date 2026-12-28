@@ -367,3 +367,30 @@ void test('welcome credit is one time-limited USD balance across four models at 
     assert.equal(remaining(credit), balance);
   }
 });
+
+void test('welcome totals distinguish open reservations and actual spend without duplicating the grant', async (t) => {
+  const { credit, grant } = await claimedFixture();
+  t.after(() => credit.sqlite.raw.close());
+  const snapshot = () => ({ ...credit.dump('credit_usage_totals')[0] });
+  for (const useId of [USE_A, USE_B]) {
+    const body = await reserveBody(grant, { useId });
+    const result = await credit.post('/v1/grants/reserve', body);
+    assert.equal(result.status, 200);
+  }
+  assert.deepEqual(snapshot(), {
+    budget: BUDGET,
+    remaining: BUDGET - 8192,
+    reserved: 8192,
+    consumed: 0,
+  });
+  const report = async () =>
+    credit.post('/v1/grants/report', await reportBody(USE_A, 1000));
+  assert.equal((await report()).status, 200);
+  assert.equal((await report()).status, 409);
+  assert.deepEqual(snapshot(), {
+    budget: BUDGET,
+    remaining: BUDGET - 5096,
+    reserved: 4096,
+    consumed: 1000,
+  });
+});

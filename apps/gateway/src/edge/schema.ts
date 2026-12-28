@@ -1,7 +1,9 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer as int,
   primaryKey,
+  sqliteView,
   sqliteTable as table,
   text,
 } from 'drizzle-orm/sqlite-core';
@@ -227,4 +229,24 @@ export const managedCalls = table(
     ),
     index('managed_owner').on(t.owner, t.created),
   ],
+);
+
+export const keyTotals = sqliteView('gateway_key_totals', {
+  issued: int('issued'),
+  owners: int('owners'),
+  revoked: int('revoked'),
+  active: int('active'),
+}).as(sql`SELECT COUNT(*) AS issued, COUNT(DISTINCT k.reference_id) AS owners,
+ COUNT(p.revoked) AS revoked, COUNT(*) FILTER (WHERE p.revoked IS NULL AND k.enabled=1) AS active
+ FROM ${apikey} k JOIN ${policies} p ON p.id=k.id`);
+
+export const cohorts = table(
+  'gateway_cohorts',
+  {
+    signupDay: int('signup_day').notNull(),
+    activityDay: int('activity_day').notNull(),
+    activeOwners: int('active_owners').notNull(),
+    successfulRequests: int('successful_requests').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.activityDay, t.signupDay] })],
 );

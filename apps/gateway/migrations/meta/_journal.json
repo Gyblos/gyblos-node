@@ -29,6 +29,13 @@
       "when": 1798314919650,
       "tag": "0003_managed_receipt_checks",
       "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798482160616,
+      "tag": "0004_gateway_cohorts",
+      "breakpoints": false
     }
   ]
 }

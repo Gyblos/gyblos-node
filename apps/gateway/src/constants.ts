@@ -38,6 +38,7 @@ export const LIMITS = {
   session: 604800,
   day: 86400000,
   month: 30,
+  cohortDays: 90,
   second: 1000,
   prefix: 'gyb_',
   preview: 4,

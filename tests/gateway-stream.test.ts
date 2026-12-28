@@ -32,6 +32,8 @@ async function playground(upstream: (request: Request) => Promise<Response>) {
         { ...sampleChat, model: 'openai/test', stream: true },
         cookie,
       ),
+    usage: async () =>
+      asMap(await request('/api/console/summary', undefined, cookie)),
     summary: async () => {
       const stats = await asMap(
         await request('/api/console/summary', undefined, cookie),
@@ -58,6 +60,15 @@ void test('a split provider error cannot expose diagnostic data or lose a comple
   assert.equal(row.status, 'interrupted');
   assert.equal(row.output, null);
   assert.equal(typeof row.ttft, 'number');
+  assert.equal(row.code, 200);
+  const stats = await sample.usage();
+  for (const rows of [stats.days, stats.byKey, stats.byModel]) {
+    assert.ok(Array.isArray(rows));
+    assert.equal(rows[0].success, 0);
+    assert.equal(rows[0].total, 1);
+    assert.equal(rows[0].ttft, null);
+    assert.equal(rows[0].latency, null);
+  }
 });
 void test('streams only release complete data frames and finish exactly once, including the usage trailer', async (t) => {
   const sample = await playground(async () =>
