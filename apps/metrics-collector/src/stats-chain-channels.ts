@@ -30,19 +30,14 @@ export interface ChainChannelReader {
     rows: ChainChannelRow[];
   }>;
 }
-export interface ChainChannel {
-  channel: string;
-  payee: string | null;
+export type ChainChannel = Omit<
+  ChainChannelRow,
+  'recipientsJson' | 'requested'
+> & {
   recipients: string[];
-  openedAt: number | null;
   state: ChainChannelState;
-  depositAtomic: string;
-  spentAtomic: string;
   refundAtomic: string | null;
-  closedAt: number | null;
-  closeKind: ChainChannelCloseKind | null;
-  closeSignature: string | null;
-}
+};
 export interface ChainChannelPage {
   network: string;
   programId: string;

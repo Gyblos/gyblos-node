@@ -13,6 +13,7 @@ import {
   GITHUB_CLAIM_REASONS,
   type GithubClaimReason,
 } from './constants';
+import type { VerifiedGithubClaim } from './github-claim-store';
 
 export type GistFetch = (url: string, init: RequestInit) => Promise<Response>;
 // Null when the proof was found.
@@ -29,7 +30,7 @@ const inconclusive = (status: number) =>
 // whitespace ignored); otherwise the static reason. Never throws.
 export async function checkGist(
   fetcher: GistFetch,
-  claim: { nodeId: string; account: string; gist: string },
+  claim: VerifiedGithubClaim,
 ): Promise<GistOutcome> {
   const url = `${GITHUB_CLAIM.gistOrigin}/${claim.account}/${claim.gist}/raw/${IDENTITY_CLAIM.proofFile}`;
   try {

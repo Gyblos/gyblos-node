@@ -12,6 +12,7 @@ import {
   type ModelEntry,
   type ProbeEntry,
   type SellerSide,
+  type StatsEnvelope,
 } from './stats';
 import { captureStartDay } from './stats-coverage';
 import { bySide, type FreeSection, type PaidSection } from './stats-shape';
@@ -23,11 +24,10 @@ import {
   type StatsWindow,
 } from './windows';
 
-export interface WindowEnvelope extends Bucket {
-  range?: typeof AGGREGATES.allTimeRange;
-  formulaVersion: number | null;
-  aggregatedAt: number | null;
-}
+export interface WindowEnvelope
+  extends
+    Bucket,
+    Pick<StatsEnvelope, 'range' | 'formulaVersion' | 'aggregatedAt'> {}
 export interface TotalsBucket extends Bucket {
   coverage: CoverageState;
   free: FreeSection | null;

@@ -1,4 +1,8 @@
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import type {
+  ModelSelection,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import { controlIdentifier } from '@gyblos/protocol/control-validation';
 
 import {
@@ -12,15 +16,10 @@ import {
 import { indexFail, protocolStep } from './errors';
 import type { StoredEntry } from './storage';
 
-export interface HistoryOffer {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
+export interface HistoryOffer extends ModelSelection {
   contextTokens: number;
   reasoning: string[];
-  pricing: {
-    inputAtomicPerMtok: string;
-    outputAtomicPerMtok: string;
+  pricing: TokenPricesV2 & {
     unit: string;
     network: string;
     asset: string;

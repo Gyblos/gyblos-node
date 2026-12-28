@@ -1,9 +1,9 @@
 // Owns the discovery index storage contract and its in-process adapter for tests and local runs.
 // Entries hold only signed public data; callers never pass IPs, headers or request metadata.
+import type { PublicRecordHeader } from '@gyblos/protocol';
 import {
   CONTROL_LIMITS,
   PUBLIC_RECORD_KINDS,
-  type PublicRecordKind,
 } from '@gyblos/protocol/constants';
 
 import { INDEX_ERRORS, NODE_PUBLISH_QUOTA } from './constants';
@@ -29,15 +29,9 @@ export interface NodeState {
   catalog: StoredCatalog | null;
 }
 
-export interface StoredEntry {
+export interface StoredEntry extends Omit<PublicRecordHeader, 'schemaVersion'> {
   // Admission is checked with the write, never against an earlier storage snapshot.
   admission: { now: number; maxNodes: number; maxPublications: number };
-  kind: PublicRecordKind;
-  nodeId: string;
-  owner: string;
-  sequence: number;
-  issuedAt: number;
-  expiresAt: number;
   // Catalog digest: its own for a catalog, the referenced one for presence and withdrawal.
   digest: string;
   // Distinct model ids of a catalog; empty for other kinds.
@@ -118,15 +112,16 @@ interface MemoryNode {
   publishCount: number;
 }
 
-interface MemoryRecord {
-  version?: string | null;
-  sequence: number;
-  issuedAt: number;
-  expiresAt: number;
-  digest: string;
-  models: string[];
-  json: string;
-}
+type MemoryRecord = Pick<
+  StoredEntry,
+  | 'version'
+  | 'sequence'
+  | 'issuedAt'
+  | 'expiresAt'
+  | 'digest'
+  | 'models'
+  | 'json'
+>;
 
 const compareRows = (left: SellerRow, right: SellerRow) =>
   left.nodeId < right.nodeId ? -1 : left.nodeId > right.nodeId ? 1 : 0;

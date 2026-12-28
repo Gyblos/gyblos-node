@@ -1,20 +1,22 @@
 // Owns the public shape of the network breakdowns: requests by the buyer application that reported
 // them, and failures by side, application, event and reason. A row with fewer distinct buyers than
 // AGGREGATES.minPublicBuyers is withheld: its label stays, every number is null.
-import { publicBuyers } from './stats-shape';
+import {
+  publicBuyers,
+  type PublicBuyers,
+  type TotalsSection,
+} from './stats-shape';
 import type { FailureRow, OriginRow } from './stats-store';
 
-export interface OriginEntry {
+export interface OriginEntry extends PublicBuyers {
   // buyer-desktop, buyer-cli, or unknown (only the seller reported the request).
   client: string;
   paid: boolean;
-  buyers: number | null;
-  withheld: boolean;
   // Headline requests (bilateral plus seller-only); null when withheld.
   requests: number | null;
-  outcomes: { completed: number; failed: number; cancelled: number } | null;
+  outcomes: TotalsSection['outcomes'] | null;
 }
-export interface FailureEntry {
+export interface FailureEntry extends PublicBuyers {
   // The side that reported it (buyer or seller) and its application.
   side: string;
   client: string;
@@ -22,8 +24,6 @@ export interface FailureEntry {
   event: string;
   // A failure's stop reason or code, a refusal's kind, or none.
   reason: string;
-  buyers: number | null;
-  withheld: boolean;
   events: number | null;
 }
 

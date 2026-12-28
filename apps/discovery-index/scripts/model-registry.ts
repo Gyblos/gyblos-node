@@ -20,6 +20,7 @@ import {
   runForNetwork,
   wranglerD1,
   wranglerQuery,
+  type D1ScriptIo,
 } from './wrangler-d1';
 
 const USAGE =
@@ -27,13 +28,7 @@ const USAGE =
 const D1_FAILED = 'The model registry command could not reach D1.\n';
 const { exitPending, exitFailure } = MODEL_REGISTRY;
 
-export interface ModelRegistryIo {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  query: (sql: string, remote: boolean) => unknown[];
-  execute: (sql: string, remote: boolean) => void;
-  now: () => number;
-}
+export type ModelRegistryIo = D1ScriptIo;
 
 interface SetEntry {
   modelId: string;
