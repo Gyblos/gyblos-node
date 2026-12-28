@@ -126,7 +126,6 @@ function KeyDetail({
 
 type Created = {
   id: string;
-  policyId: string | null;
   tool: ToolChoice;
   first: boolean;
 };
@@ -140,8 +139,7 @@ function useKeyCreation({
   const replaced =
     !!made &&
     !!state.snapshot &&
-    (made.policyId !== state.policyId ||
-      !state.snapshot.keys.some((key) => key.id === made.id));
+    !state.snapshot.keys.some((key) => key.id === made.id);
   if (replaced) setCreated(undefined);
   const created = replaced ? undefined : made;
   useEffect(() => {
@@ -173,7 +171,6 @@ function useKeyCreation({
     if (!mounted.current) return void dismissCreated(key.id);
     setCreated({
       id: key.id,
-      policyId: result.policyId,
       tool,
       first: !old.length,
     });
@@ -239,7 +236,7 @@ function KeyStep({
     );
   return (
     <KeyMaker
-      key={api.state.policyId}
+      key={snapshot.scope.network + snapshot.scope.mint}
       snapshot={snapshot}
       initialTool={initialTool}
       disabled={blocked}

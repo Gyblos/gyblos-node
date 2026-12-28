@@ -58,6 +58,9 @@ export async function checkKeyEdges() {
     await press('API keys');
   };
 
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: () => Promise.resolve() },
+  });
   const listeners = new Set<(state: Login) => void>();
   let welcome = 'eligible';
   const announce = () => {
@@ -117,13 +120,20 @@ export async function checkKeyEdges() {
   await press('Create API key');
   await submit();
   await button('Copy API key');
+  const before = finished.length;
+  const restarted = (id: string | null) => id && id.replace(/.$/, '0');
+  change = (state) => ({ ...state, policyId: restarted(state.policyId) });
+  await press('Copy API key');
+  await button('Copied');
+  if (finished.length !== before)
+    throw new Error('A buyer restart ends the copy step');
   change = (state) => ({
     ...state,
     snapshot: state.snapshot && { ...state.snapshot, keys: [] },
-    policyId: state.policyId && state.policyId.replace(/.$/, '0'),
+    policyId: restarted(state.policyId),
     copyable: [],
   });
-  await press('Copy API key');
+  await press('Copied');
   await until(() => document.querySelector('.key-maker [type=submit]'));
   change = undefined;
   await reopen();
