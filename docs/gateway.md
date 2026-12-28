@@ -308,14 +308,18 @@ The console can read or change a preference at
 headers. Authenticated changes require the current workspace and browser
 session. Neither route accepts a developer API key or a caller-supplied owner.
 
-Configure two private service bindings to `gyblos-analytics`. Use
-`ANALYTICS_EVENTS` for the `BrowserEvents` entry point and `ANALYTICS_FACTS` for
-`ServerFacts`. The generated migrations, a nonempty `ANALYTICS_ACCOUNTS` JSON
-array of eligible invitation ID strings, an analytics rate limiter and explicit
-opt-in are required. Never put real IDs in a repository config. Exclude staff,
-testers and probes. Preserve the bindings and schedule during shutdown to finish
-erasures. See the
-[measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
+When generating a fresh local configuration, set the optional `analyticsService`
+in `gateway.private.json` to the name of your private analytics Worker. The
+generator preserves independent login and event rate limits, adds two named
+bindings and leaves all collection flags off. Omit the field to run the gateway
+independently. For an existing private configuration, add the same bindings
+explicitly and preserve its other settings. Use `ANALYTICS_EVENTS` for the
+`BrowserEvents` entry point and `ANALYTICS_FACTS` for `ServerFacts`. The
+generated migrations, a nonempty `ANALYTICS_ACCOUNTS` JSON array of eligible
+invitation ID strings, an analytics rate limiter and explicit opt-in are
+required. Never put real IDs in a repository config. Exclude staff, testers and
+probes. Preserve the bindings and schedule during shutdown to finish erasures.
+See the [measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
 configuration order, retries and limitations.
 
 ## Operator reporting

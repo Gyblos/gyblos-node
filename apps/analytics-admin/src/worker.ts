@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import { page } from './page';
-import { gateway, grants, parseReport, RULES } from './report';
+import { filters, gateway, grants, parseReport, RULES } from './report';
 
 interface Config {
   ADMIN_ENABLED?: string;
@@ -9,9 +9,9 @@ interface Config {
   ACCESS_ISSUER?: string;
   ACCESS_AUDIENCE?: string;
   ADMIN_READERS?: string;
-  GATEWAY?: { read: () => Promise<unknown> };
+  GATEWAY?: { read: (days: number) => Promise<unknown> };
   GRANTS?: { read: () => Promise<unknown> };
-  REPORTS: { read: (operator: string) => Promise<unknown> };
+  REPORTS: { read: (operator: string, days: number) => Promise<unknown> };
 }
 const headers = {
   'content-type': 'text/html; charset=utf-8',
@@ -47,7 +47,7 @@ async function authorize(
     url.protocol !== 'https:' ||
     url.origin !== bindings.ADMIN_ORIGIN ||
     url.pathname !== '/' ||
-    url.search ||
+    !filters(url) ||
     !issuer ||
     !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/u.test(issuer) ||
     !audience ||
@@ -84,7 +84,8 @@ export function createAdmin(keys: (issuer: string) => JWTVerifyGetKey) {
       const operator = await authorize(request, bindings, keys).catch(
         () => undefined,
       );
-      if (!operator)
+      const filter = filters(new URL(request.url));
+      if (!operator || !filter)
         return new Response(null, { status: RULES.denied, headers });
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -92,14 +93,17 @@ export function createAdmin(keys: (issuer: string) => JWTVerifyGetKey) {
           timer = setTimeout(() => reject(Error()), RULES.timeout);
         });
         const data = await Promise.race([
-          bindings.REPORTS.read(operator),
+          bindings.REPORTS.read(operator, filter.days),
           timeout,
         ]);
         const now = Date.now();
         const report = parseReport(data, now);
+        if ((report.period?.days ?? RULES.week) !== filter.days) throw Error();
         const [network, welcome] = await Promise.all([
           Promise.resolve()
-            .then(() => Promise.race([bindings.GATEWAY?.read(), timeout]))
+            .then(() =>
+              Promise.race([bindings.GATEWAY?.read(filter.days), timeout]),
+            )
             .then((value) => gateway.parse(value))
             .catch(() => null),
           Promise.resolve()
@@ -108,10 +112,20 @@ export function createAdmin(keys: (issuer: string) => JWTVerifyGetKey) {
             .catch(() => null),
         ]);
         return new Response(
-          page(report, now, {
-            network: network && network.asOf <= Date.now() ? network : null,
-            welcome: welcome && welcome.asOf <= Date.now() ? welcome : null,
-          }),
+          page(
+            report,
+            now,
+            {
+              network:
+                network &&
+                network.asOf <= Date.now() &&
+                (network.days ?? RULES.week) === filter.days
+                  ? network
+                  : null,
+              welcome: welcome && welcome.asOf <= Date.now() ? welcome : null,
+            },
+            filter,
+          ),
           {
             headers,
           },

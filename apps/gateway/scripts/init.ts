@@ -37,6 +37,9 @@ const hostname = z
 const deployment = z.strictObject({
   name: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/)),
   databaseId: z.uuid(),
+  analyticsService: z.optional(
+    z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/u)),
+  ),
   consoleHost: hostname,
   apiHost: hostname,
   accounts: z.array(
@@ -67,7 +70,7 @@ function template() {
   return raw;
 }
 function worker(plan: Plan) {
-  const { name, databaseId, consoleHost, apiHost } = plan;
+  const { name, databaseId, consoleHost, apiHost, analyticsService } = plan;
   const defaults = template();
   const databases = defaults.d1_databases;
   const limits = defaults.ratelimits;
@@ -79,18 +82,31 @@ function worker(plan: Plan) {
     !record(defaults.vars)
   )
     return invalid();
+  const first = randomInt(namespaceMin, namespaceLimit - limits.length);
   return {
     ...defaults,
     name,
     d1_databases: [
       { ...databases[0], database_name: name, database_id: databaseId },
     ],
-    ratelimits: [
-      {
-        ...limits[0],
-        namespace_id: String(randomInt(namespaceMin, namespaceLimit)),
-      },
-    ],
+    ratelimits: limits.map((limit: unknown, i: number) => {
+      if (!record(limit)) return invalid();
+      return { ...limit, namespace_id: String(first + i) };
+    }),
+    ...(analyticsService && {
+      services: [
+        {
+          binding: 'ANALYTICS_EVENTS',
+          entrypoint: 'BrowserEvents',
+          service: analyticsService,
+        },
+        {
+          binding: 'ANALYTICS_FACTS',
+          entrypoint: 'ServerFacts',
+          service: analyticsService,
+        },
+      ],
+    }),
     vars: {
       ...defaults.vars,
       ORIGIN: 'https://' + consoleHost,

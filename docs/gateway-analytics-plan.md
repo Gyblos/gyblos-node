@@ -625,7 +625,7 @@ being reviewed.
 
 | Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                   | Still required                                                                                                                                       |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway binding, consent UI, real auth and key hooks, first-use milestones, recovery and privacy review.                                             |
+| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway bindings and opt-in verified locally. Confirm live coverage and privacy review.                                                              |
 | 2     | [Inference tests](../tests/gateway-performance.test.ts) cover ingestion, segmentation, failure isolation and histograms. [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                              | Approve overhead budget and validate on Workers before rollout. See the local evidence below.                                                        |
 | 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested.                                                                                               | Private operator views and source projections verified locally below. Validate live coverage, source reconciliation, scale and roles before release. |
 
@@ -641,12 +641,12 @@ that deployment. Do not use this role for customer or tenant-specific access.
 **Configuration for a later approved rollout**
 
 1. Apply the generated analytics migration through
-   [operator reads](../apps/analytics/migrations/0004_operator_reads.sql) before
-   updating the analytics Worker. Keep its scheduled cleanup running. Each read
-   records an opaque operator alias and time in the same batch as the product
-   queries. Remove records after 30 days even if collection is paused. Failed or
-   denied authentication does not write to D1. Use Access audit records for
-   access policy denials.
+   [visit attribution](../apps/analytics/migrations/0005_consented_visits.sql)
+   before updating the analytics Worker. Keep its scheduled cleanup running.
+   Each read records an opaque operator alias and time in the same batch as the
+   product queries. Remove records after 30 days even if collection is paused.
+   Failed or denied authentication does not write to D1. Use Access audit
+   records for access policy denials.
 2. Keep the dashboard's workers.dev endpoint, previews, logs and routes off.
    Protect its eventual hostname with Cloudflare Access before assigning any
    route. Set `ADMIN_ORIGIN` to the exact HTTPS origin without a trailing slash,
@@ -667,10 +667,52 @@ that deployment. Do not use this role for customer or tenant-specific access.
    and collection checks in phase 1. Enable `ADMIN_ENABLED=1` last. Unset it
    first to roll back.
 4. Verify anonymous, unlisted and expired access returns 404. Only GET of the
-   root without query parameters is supported. A missing audit store, disabled
-   product source or malformed product report returns 503. Additional source
-   failures hide their own section. The read deadline is five seconds after
-   authorization. Verify that cache policy is private and no-store.
+   root is supported. Optional query parameters are `days=7|14` and
+   `provider=all|gyblos|managed|openrouter|openai|anthropic`. Reject other
+   parameters, repeats and unknown values before any report reads. A missing
+   audit store, disabled product source or malformed product report returns 503.
+   Additional source failures hide their own section. The read deadline is five
+   seconds after authorization. Verify that cache policy is private and
+   no-store.
+
+**Local pilot rehearsal**
+
+The [admin configuration](../apps/analytics-admin/wrangler.jsonc) contains an
+explicitly selected `pilot` environment for `analytics.gyblos.com`. It leaves
+`ADMIN_ENABLED=0`. The default environment has no routes. Do not deploy the
+pilot or edit DNS until Access, reader mapping and service identities have been
+reviewed and the founder approves. The three source names are examples for a
+single environment. Map them to that environment's exact Worker names before
+enabling any reads. Never copy a gateway secret, database ID or payment
+credential into the dashboard.
+
+1. Apply the generated migrations to local test databases. Execute the
+   [four-Worker rehearsal](../tests/analytics-pilot.test.ts) with
+   `node --import tsx --test tests/analytics-pilot.test.ts`. It bundles the
+   actual Worker entry points, checks the named service graph, intercepts the
+   key service with a temporary key, rejects all other outbound calls, submits
+   an opted-in visit, reads three isolated D1 sources under a signed operator
+   assertion, checks the audit record and runs a scheduled withdrawal.
+2. Run
+   `pnpm --filter @gyblos/analytics-admin exec wrangler deploy --env pilot --dry-run`
+   with a temporary output directory and telemetry disabled. Check the custom
+   origin, the three named read-only bindings and the disabled admin flag. A dry
+   run cannot confirm DNS, Cloudflare Access policy or live traffic.
+3. Use the [window tests](../tests/analytics-windows.test.ts) for rolling
+   comparisons and the [gateway generator test](../tests/gateway-init.test.ts)
+   to verify that both rate limiters remain independent. The selected window
+   affects product activity, daily series, sign-in attempts and provider
+   traffic. The prior comparison uses the immediately preceding equal-length
+   interval. Both intervals fit in the raw retention horizon. The provider
+   filter only narrows the already suppressed provider table. Recurrence always
+   compares two seven-day windows. Lifetime balances use their own snapshot
+   time. UTC days without enough observations are gaps.
+4. A clicked visit is a browser reference with a visit and at least one login
+   intent in the interval. Linked visits also have a trusted visit fact.
+   Separately, completed sign-ins count server starts with a matching, verified
+   finish. Unmatched attempts can include abandoned or interrupted flows. Check
+   queue warnings for erasures or undelivered events older than an hour, and
+   reconcile the source counts before interpreting the comparison.
 
 **Measurement coverage**
 
@@ -682,13 +724,14 @@ that deployment. Do not use this role for customer or tenant-specific access.
   linked conversion. Daily signup cohorts cover 90 days with activation, first
   paid credit, repeat purchase and exact D1, D7 and D30 retention. Each ratio
   uses its own denominator and cutoff. A lagging projection displays its cutoff.
-- The provisional reporting floor is ten owners per group and ten eligible
-  accounts per rate. Anonymous clicks use ten events. Free Credits uses ten
+- The reporting floor is ten owners per segment and ten eligible accounts per
+  rate. Visit and login totals require ten linked accounts with a click. Action
+  breakdowns need ten linked accounts in each action. Free Credits uses ten
   distinct buyer identifiers. The threshold protects small groups only. It does
   not guarantee anonymity or protect every small numerator. A dash can indicate
   missing data, immature cohorts or suppression.
 - [Gateway](../apps/gateway/src/edge/operator.ts) counts retained committed keys
-  and distinct owners, plus seven complete UTC days of admitted external
+  and distinct owners, plus 7 or 14 complete UTC days of admitted external
   requests by provider. Exclude Playground and unfunded managed attempts. Count
   distinct models and managed sellers without exporting their identifiers.
   Balance uses the latest ledger sequence per account. Compare lifetime credits
@@ -734,10 +777,8 @@ that deployment. Do not use this role for customer or tenant-specific access.
       and latency at scale. The lifetime ledger and grant scans run on each
       read. Check freshness against producer delivery before interpreting any
       figure.
-- [ ] Remaining product work includes consented live hooks, attribution across
-      login attempts, time to value, key non-use, BYOK transitions, latency
-      versus retention, per-model profitability and matched seller costs.
-      Current figures cannot establish causal impact or lifetime value.
+- [ ] Confirm production coverage and unit economics with independent settlement
+      evidence before drawing business conclusions.
 
 ### Phase 2 local evidence and rollout limits
 

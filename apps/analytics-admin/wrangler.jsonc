@@ -28,4 +28,31 @@
       "entrypoint": "OperatorReports",
     },
   ],
+  "env": {
+    "pilot": {
+      "name": "gyblos-analytics-admin-pilot",
+      "routes": [{ "pattern": "analytics.gyblos.com", "custom_domain": true }],
+      "vars": {
+        "ADMIN_ENABLED": "0",
+        "ADMIN_ORIGIN": "https://analytics.gyblos.com",
+      },
+      "services": [
+        {
+          "binding": "GATEWAY",
+          "service": "gyblos-gateway",
+          "entrypoint": "GatewayReports",
+        },
+        {
+          "binding": "GRANTS",
+          "service": "gyblos-credits",
+          "entrypoint": "GrantReports",
+        },
+        {
+          "binding": "REPORTS",
+          "service": "gyblos-analytics",
+          "entrypoint": "OperatorReports",
+        },
+      ],
+    },
+  },
 }

@@ -29,8 +29,8 @@ export class ServerFacts extends WorkerEntrypoint<Bindings> {
   }
 }
 export class OperatorReports extends WorkerEntrypoint<Bindings> {
-  read(operator: string) {
-    return readDashboard(this.env, operator, Date.now());
+  read(operator: string, days?: number) {
+    return readDashboard(this.env, operator, Date.now(), days);
   }
 }
 export default {

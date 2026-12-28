@@ -238,3 +238,42 @@ void test('setup rejects ambiguous and duplicate managed invitations before stor
     assert.equal(existsSync(file('wrangler.private.jsonc')), false);
   }
 });
+
+void test('gateway pilot generation preserves login throttling and keeps optional analytics bindings separate and off', (t) => {
+  for (const analyticsService of [undefined, 'gyblos-analytics-sandbox']) {
+    const { file, run, read } = fixture({ ...setup, analyticsService });
+    t.after(() => rmSync(file(''), { recursive: true, force: true }));
+    const output = run();
+    assert.equal(output.status, 0);
+    const worker = JSON.parse(read('wrangler.private.jsonc'));
+    assert.deepEqual(
+      worker.ratelimits.map((r: { name: string }) => r.name).sort(),
+      ['ANALYTICS_LIMITER', 'LOGIN_LIMITER'],
+    );
+    assert.equal(
+      new Set(
+        worker.ratelimits.map((r: { namespace_id: string }) => r.namespace_id),
+      ).size,
+      2,
+    );
+    assert.equal(worker.vars.PRODUCT_ANALYTICS, '0');
+    assert.equal(worker.vars.ANALYTICS_ACCOUNTS, undefined);
+    assert.deepEqual(
+      worker.services,
+      analyticsService
+        ? [
+            {
+              binding: 'ANALYTICS_EVENTS',
+              entrypoint: 'BrowserEvents',
+              service: analyticsService,
+            },
+            {
+              binding: 'ANALYTICS_FACTS',
+              entrypoint: 'ServerFacts',
+              service: analyticsService,
+            },
+          ]
+        : undefined,
+    );
+  }
+});

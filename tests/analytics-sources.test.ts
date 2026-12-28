@@ -106,3 +106,41 @@ void test('operational totals use the latest balance per owner, suppress rare ro
   assert.equal(result.routes[0]?.accounts, 10);
   assert.doesNotMatch(JSON.stringify(result), /private-|secret|hidden/);
 });
+
+void test('verified login completions require ten distinct members and a matching lookback, never consumer identifiers', async (t) => {
+  const db = createSqliteCreditsD1(
+    new URL('../apps/gateway/migrations/', import.meta.url),
+  );
+  t.after(() => db.raw.close());
+  const day = 86400000;
+  const through = Date.UTC(2026, 11, 28);
+  const pre = through - 10 * day;
+  for (let i = 0; i < 10; i++) {
+    const id = 'sensitive-' + i;
+    db.raw.prepare('INSERT INTO user VALUES(?,?,?,1,NULL,0,0)').run(id, id, id);
+    db.raw
+      .prepare('INSERT INTO product_members VALUES(?,?,?)')
+      .run(id, id, pre);
+    db.raw
+      .prepare('INSERT INTO product_visits VALUES(?,?,?,?)')
+      .run(id, id, pre, id);
+    db.raw
+      .prepare('INSERT INTO product_logins VALUES(?,?,?,?,?)')
+      .run(id, id, pre, pre + 250, 1);
+    db.raw
+      .prepare('INSERT INTO product_logins VALUES(?,?,?,NULL,NULL)')
+      .run('drop-' + id, id, pre);
+  }
+  const recent = await gatewayTotals(db, through);
+  assert.equal(recent.logins, null);
+  const report = await gatewayTotals(db, through, 14);
+  assert.equal(report.days, 14);
+  assert.deepEqual(
+    { ...report.logins },
+    { attempts: 20, completed: 10, accounts: 10, registered: 10 },
+  );
+  assert.doesNotMatch(JSON.stringify(report), /sensitive-/);
+  db.raw.prepare("DELETE FROM product_members WHERE owner='sensitive-0'").run();
+  assert.equal((await gatewayTotals(db, through, 14)).logins, null);
+  await assert.rejects(gatewayTotals(db, through, 30));
+});

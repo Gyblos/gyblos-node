@@ -3,7 +3,20 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Sources } from './operations';
-import { metrics, RULES, stages, type Operations, type Report } from './report';
+import {
+  metrics,
+  RULES,
+  type Filter,
+  type Operations,
+  type Report,
+} from './report';
+import {
+  Acquisition,
+  Activity,
+  Range,
+  Recurrence,
+  trendStyles,
+} from './trends';
 import {
   Card,
   Table,
@@ -35,70 +48,6 @@ strong{display:block;overflow-wrap:anywhere;font-size:24px;letter-spacing:-.03em
 const date = (time: number) => new Date(time).toISOString().split('T')[0];
 const number = (value: number | null | undefined) =>
   value?.toLocaleString('en-US') ?? '—';
-function Accounts({ active }: Report) {
-  const cards = [
-    ['Daily', active?.daily],
-    ['7 days', active?.weekly],
-    ['30 days', active?.monthly],
-    ['2+ of last 7 days', active?.core],
-  ] as const;
-  return (
-    <section id="usage">
-      <h2>Active developers</h2>
-      <p>
-        Distinct accounts with successful external API calls. Rolling windows
-        use complete UTC days.
-      </p>
-      <div className="grid">
-        {cards.map(([label, count]) => (
-          <Card key={label}>
-            {label}
-            <strong>{number(count)}</strong>
-          </Card>
-        ))}
-      </div>
-    </section>
-  );
-}
-function Funnel({ events, loginClicks }: Report) {
-  return (
-    <section id="events">
-      <Card>
-        <h2>Product activity</h2>
-        <p>
-          Last 7 complete days · actions may overlap. Clicks are consented
-          events without account attribution.
-        </p>
-        <Table label="Product activity">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Event</TableHead>
-              <TableHead>Actions</TableHead>
-              <TableHead>Accounts</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow>
-              <TableCell>Login clicks</TableCell>
-              <TableCell>{number(loginClicks)}</TableCell>
-              <TableCell>—</TableCell>
-            </TableRow>
-            {Object.entries(stages).map(([stage, label]) => {
-              const row = events.find((item) => item.stage === stage);
-              return (
-                <TableRow key={stage}>
-                  <TableCell>{label}</TableCell>
-                  <TableCell>{number(row?.attempts)}</TableCell>
-                  <TableCell>{number(row?.people)}</TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </Card>
-    </section>
-  );
-}
 const headings = [
   'Activated · 7d',
   'Paid · 30d',
@@ -162,7 +111,12 @@ function Cohorts({ cohorts, through }: Report) {
     </section>
   );
 }
-export function page(report: Report, now: number, sources: Operations) {
+export function page(
+  report: Report,
+  now: number,
+  sources: Operations,
+  filter: Filter = { days: RULES.week, provider: 'all' },
+) {
   return (
     '<!doctype html>' +
     renderToStaticMarkup(
@@ -171,7 +125,7 @@ export function page(report: Report, now: number, sources: Operations) {
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <title>Gyblos · Analytics</title>
-          <style>{styles}</style>
+          <style>{styles + trendStyles}</style>
         </head>
         <body>
           <main>
@@ -179,10 +133,24 @@ export function page(report: Report, now: number, sources: Operations) {
               <HugeiconsIcon icon={Activity01Icon} />
               Gyblos Analytics<small>Operator · Read only</small>
             </header>
-            <h1>Developer activity</h1>
-            <p>
-              Product analytics D1 · before {date(report.through)} 00:00 UTC
-            </p>
+            <div className="tools">
+              <div>
+                <h1>Developer activity</h1>
+                <p>Complete days before {date(report.through)} 00:00 UTC</p>
+              </div>
+              <Range filter={filter} />
+            </div>
+            {sources.network?.queue?.lagging && (
+              <mark>
+                Gateway events have been waiting over an hour. Recent results
+                may be incomplete.
+              </mark>
+            )}
+            {sources.network?.queue?.erasing && (
+              <mark>
+                Analytics deletion requests have been waiting over an hour.
+              </mark>
+            )}
             {now - report.through >= RULES.day && (
               <mark>
                 Stale report. Check the source before making decisions.
@@ -190,15 +158,17 @@ export function page(report: Report, now: number, sources: Operations) {
             )}
             <nav>
               <a href="#usage">Usage</a>
+              <a href="#acquisition">Sign-in</a>
               <a href="#events">Product activity</a>
               <a href="#cohorts">Cohorts</a>
               <a href="#credits">Credits</a>
               <a href="#routes">Providers</a>
             </nav>
-            <Accounts {...report} />
-            <Funnel {...report} />
+            <Recurrence {...report} />
+            <Acquisition report={report} network={sources.network} />
+            <Activity {...report} />
             <Cohorts {...report} />
-            <Sources {...sources} now={now} />
+            <Sources {...sources} now={now} filter={filter} />
             <footer>
               — Missing, immature or below the reporting minimum of{' '}
               {RULES.minimum}. The cutoff does not guarantee complete

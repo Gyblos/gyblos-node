@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { builtinModules } from 'node:module';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { build } from 'esbuild';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
+import ts from 'typescript';
+
+import { record } from '@gyblos/gateway/contract';
+import { ACTION, EVENT, VERSION } from '@gyblos/sdk-analytics';
+
+const origin = 'https://analytics.gyblos.com';
+const issuer = 'https://synthetic.cloudflareaccess.com';
+const site = 'https://console.example';
+const date = '2026-10-01';
+const gateway = 'gyblos-gateway';
+const grants = 'gyblos-credits';
+const analytics = 'gyblos-analytics';
+function services() {
+  const path = new URL(
+    '../apps/analytics-admin/wrangler.jsonc',
+    import.meta.url,
+  );
+  const data = ts.parseConfigFileTextToJson(
+    path.pathname,
+    readFileSync(path, 'utf8'),
+  );
+  assert.equal(data.error, undefined);
+  const raw: unknown = data.config;
+  assert.ok(record(raw) && record(raw.env) && record(raw.env.pilot));
+  const pilot = raw.env.pilot;
+  assert.equal(raw.workers_dev, false);
+  assert.equal(raw.preview_urls, false);
+  assert.deepEqual(raw.vars, { ADMIN_ENABLED: '0' });
+  assert.deepEqual(pilot.vars, { ADMIN_ENABLED: '0', ADMIN_ORIGIN: origin });
+  assert.deepEqual(pilot.routes, [
+    { pattern: new URL(origin).hostname, custom_domain: true },
+  ]);
+  const services = {
+    GATEWAY: { name: gateway, entrypoint: 'GatewayReports' },
+    GRANTS: { name: grants, entrypoint: 'GrantReports' },
+    REPORTS: { name: analytics, entrypoint: 'OperatorReports' },
+  };
+  const bindings = Object.entries(services).map(
+    ([binding, { name, entrypoint }]) => ({
+      binding,
+      service: name,
+      entrypoint,
+    }),
+  );
+  assert.deepEqual(raw.services, bindings);
+  assert.deepEqual(pilot.services, bindings);
+  return services;
+}
+async function bundle(path: string) {
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL('../apps/' + path, import.meta.url))],
+    bundle: true,
+    write: false,
+    external: ['cloudflare:*', 'node:*', ...builtinModules],
+    platform: 'browser',
+    conditions: ['workerd', 'worker', 'browser'],
+    jsx: 'automatic',
+    format: 'esm',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const out = result.outputFiles[0];
+  assert.ok(out);
+  return out.text;
+}
+async function migrate(
+  runtime: Miniflare,
+  app: string,
+  name: string,
+  binding: string,
+) {
+  const db = await runtime.getD1Database(binding, name);
+  const dir = new URL('../apps/' + app + '/migrations/', import.meta.url);
+  for (const filename of readdirSync(dir)
+    .filter((path) => path.endsWith('.sql'))
+    .sort()) {
+    for (const sql of readFileSync(new URL(filename, dir), 'utf8')
+      .split(';')
+      .filter((value) => value.trim()))
+      await db.prepare(sql).run();
+  }
+  return db;
+}
+async function runtimeFor(publicKey: CryptoKey) {
+  const jwk = await exportJWK(publicKey);
+  const [admin, source, consoleScript, credit] = await Promise.all(
+    [
+      'analytics-admin/src/worker.ts',
+      'analytics/src/worker.ts',
+      'gateway/src/edge/entry.ts',
+      'free-credits/src/entry.ts',
+    ].map(bundle),
+  );
+  assert.ok(admin && source && consoleScript && credit);
+  const blocked = async (): Promise<Response> =>
+    assert.fail('No provider or network calls');
+  const shared = {
+    modules: true,
+    compatibilityDate: date,
+    compatibilityFlags: ['nodejs_compat'],
+    outboundService: blocked,
+  };
+  const limiter = {
+    namespace_id: '7',
+    simple: { limit: 300, period: 60 },
+  } as const;
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      host: '127.0.0.1',
+      cf: false,
+      workers: [
+        {
+          ...shared,
+          name: 'admin',
+          script: admin,
+          bindings: {
+            ADMIN_ENABLED: '1',
+            ADMIN_ORIGIN: origin,
+            ACCESS_ISSUER: issuer,
+            ACCESS_AUDIENCE: 'local',
+            ADMIN_READERS: '{"operator":"reader-42"}',
+          },
+          serviceBindings: services(),
+          outboundService: async (request) => {
+            assert.equal(request.url, issuer + '/cdn-cgi/access/certs');
+            return Response.json({ keys: [jwk] });
+          },
+        },
+        {
+          ...shared,
+          name: analytics,
+          script: source,
+          d1Databases: ['ANALYTICS_DB'],
+          bindings: {
+            ANALYTICS_ORIGIN: site,
+            ANALYTICS_ENABLED: '1',
+            REPORTS_ENABLED: '1',
+          },
+          ratelimits: { ANALYTICS_LIMITER: limiter },
+        },
+        {
+          ...shared,
+          name: gateway,
+          routes: ['console.example/*'],
+          script: consoleScript,
+          d1Databases: ['DB'],
+          bindings: {
+            ORIGIN: site,
+            API_ORIGIN: site,
+            STRIPE_ENABLED: '0',
+            CREDITS_ENABLED: '0',
+            PRODUCT_ANALYTICS: '1',
+            ANALYTICS_ACCOUNTS: '["7"]',
+            REPORTS_ENABLED: '1',
+          },
+          ratelimits: { ANALYTICS_LIMITER: { ...limiter, namespace_id: '12' } },
+          serviceBindings: {
+            ANALYTICS_EVENTS: { name: analytics, entrypoint: 'BrowserEvents' },
+            ANALYTICS_FACTS: { name: analytics, entrypoint: 'ServerFacts' },
+          },
+        },
+        {
+          ...shared,
+          name: grants,
+          script: credit,
+          d1Databases: ['CREDITS_DB'],
+          bindings: { REPORTS_ENABLED: '1' },
+        },
+      ],
+    }),
+  );
+}
+
+void test('private pilot runs four product Workers over isolated local D1 stores, closed routes and audited reads', async (t) => {
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const runtime = await runtimeFor(publicKey);
+  t.after(() => runtime.dispose());
+  const db = await migrate(runtime, 'analytics', analytics, 'ANALYTICS_DB');
+  const gatewayDb = await migrate(runtime, 'gateway', gateway, 'DB');
+  const free = await migrate(runtime, 'free-credits', grants, 'CREDITS_DB');
+  const worker = await runtime.getWorker(gateway);
+  const headers = {
+    origin: site,
+    'content-type': 'application/json',
+    'x-gyblos-console': '1',
+  };
+  const url = site + '/api/console/analytics/';
+  const consent = await runtime.dispatchFetch(url + 'consent', {
+    method: 'POST',
+    headers,
+    body: '{"enabled":true}',
+  });
+  assert.equal(consent.status, 200, await consent.text());
+  const cookie = consent.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(cookie);
+  const body = JSON.stringify([
+    {
+      version: VERSION,
+      id: crypto.randomUUID(),
+      time: Date.now(),
+      name: EVENT.ACTION,
+      properties: { surface: ACTION.VISIT },
+    },
+  ]);
+  assert.equal(
+    (
+      await runtime.dispatchFetch(url + 'events', {
+        method: 'POST',
+        headers: { ...headers, cookie },
+        body,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    await db.prepare('SELECT count(*) n FROM analytics_intents').first('n'),
+    1,
+  );
+  const now = Date.now();
+  for (let i = 0; i < 10; i++) {
+    const id = 'isolated-' + i;
+    await gatewayDb
+      .prepare('INSERT INTO user VALUES(?,?,?,1,NULL,0,0)')
+      .bind(id, id, id)
+      .run();
+    await gatewayDb
+      .prepare(
+        "INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) VALUES(?,?,'api','openai','private','ok',?,5)",
+      )
+      .bind(id, id, now - 86400000)
+      .run();
+    await free
+      .prepare(
+        'INSERT INTO credit_grants(id,buyer,budget_usd_micros,remaining_usd_micros,expires_at,created_at) VALUES(?,?,5000000,5000000,?,0)',
+      )
+      .bind(id, id, now + 86400000)
+      .run();
+  }
+  const sign = await new SignJWT({ type: 'app' })
+    .setSubject('operator')
+    .setIssuer(issuer)
+    .setAudience('local')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .setProtectedHeader({ alg: 'RS256' })
+    .sign(privateKey);
+  assert.equal((await runtime.dispatchFetch(origin)).status, 404);
+  const result = await runtime.dispatchFetch(
+    origin + '/?days=14&provider=openai',
+    { headers: { 'Cf-Access-Jwt-Assertion': sign } },
+  );
+  assert.equal(result.status, 200);
+  const html = await result.text();
+  assert.match(html, /14 complete/);
+  assert.match(html, />openai<\/td>/);
+  assert.match(html, /\$50\.00/);
+  assert.doesNotMatch(html, /isolated-|reader-42|>private</);
+  assert.equal(
+    await db.prepare('SELECT count(*) n FROM analytics_reads').first('n'),
+    1,
+  );
+  assert.equal(
+    (
+      await runtime.dispatchFetch(url + 'consent', {
+        method: 'POST',
+        headers: { ...headers, cookie },
+        body: '{"enabled":false}',
+      })
+    ).status,
+    200,
+  );
+  await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: new Date() });
+  assert.equal(
+    await db.prepare('SELECT count(*) n FROM analytics_intents').first('n'),
+    0,
+  );
+});

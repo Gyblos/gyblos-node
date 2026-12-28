@@ -1,7 +1,6 @@
-import { EVENT } from '@gyblos/sdk-analytics';
-
 import type { Bindings } from './app';
 import { COHORT, INGEST } from './constants';
+import { windowQueries, windowResults } from './windows';
 
 const { day, week, month, retention, version, minimum } = COHORT;
 const pairs = [
@@ -20,17 +19,6 @@ const columns = pairs
     ),
   )
   .join(',');
-const names = {
-  sessions: EVENT.SESSION,
-  created: EVENT.KEY,
-  revoked: EVENT.REVOKED,
-  external: EVENT.EXTERNAL,
-  credited: EVENT.CREDIT,
-} as const;
-const stages = Object.values(names);
-const activity = `SELECT name,COUNT(*) attempts,COUNT(DISTINCT owner) people
- FROM analytics_facts WHERE occurred>=? AND occurred<? AND name IN (${stages.map(() => '?').join(',')})
- GROUP BY name HAVING COUNT(DISTINCT owner)>=${minimum}`;
 const usage = `SELECT COUNT(*) monthly,
  CASE WHEN SUM(last_day>=?)>=${minimum} THEN SUM(last_day>=?) END weekly,
  CASE WHEN SUM(last_day>=?)>=${minimum} THEN SUM(last_day>=?) END daily,
@@ -44,8 +32,10 @@ export async function readDashboard(
   >,
   operator: unknown,
   now: number,
+  days: number = week,
 ) {
   if (
+    (days !== week && days !== 2 * week) ||
     bindings.REPORTS_ENABLED !== INGEST.enabled ||
     bindings.ANALYTICS_ENABLED !== INGEST.enabled ||
     typeof operator !== 'string' ||
@@ -56,7 +46,7 @@ export async function readDashboard(
   const through = Math.floor(now / day) * day;
   const start = through - week * day;
   const yesterday = through - day;
-  const [audit, cohorts, events, active, clicks] = await db.batch([
+  const [audit, cohorts, active, ...windows] = await db.batch([
     db
       .prepare('INSERT INTO analytics_reads(operator,accessed) VALUES(?,?)')
       .bind(operator, now),
@@ -66,7 +56,7 @@ export async function readDashboard(
  WHERE version=? AND signup_day>=? AND signup_day<? AND signups>=? ORDER BY signup_day DESC`,
       )
       .bind(version, through - retention * day, through, minimum),
-    db.prepare(activity).bind(start, through, ...stages),
+
     db
       .prepare(usage)
       .bind(
@@ -78,29 +68,14 @@ export async function readDashboard(
         through - month * day,
         through,
       ),
-    db
-      .prepare(
-        `SELECT COUNT(*) total FROM analytics_intents WHERE name=? AND occurred>=? AND occurred<? HAVING COUNT(*)>=${minimum}`,
-      )
-      .bind(EVENT.LOGIN, start, through),
+    ...windowQueries(db, through, days),
   ]);
-  if (
-    audit?.meta.changes !== 1 ||
-    !cohorts?.results ||
-    !events?.results ||
-    !active?.results ||
-    !clicks?.results
-  )
+  if (audit?.meta.changes !== 1 || !cohorts?.results || !active?.results)
     throw Error('Report unavailable');
   return {
     through,
     cohorts: cohorts.results,
-    events: events.results.map((row) => ({
-      stage: Object.entries(names).find(([, name]) => name === row.name)?.[0],
-      attempts: row.attempts,
-      people: row.people,
-    })),
     active: active.results[0] ?? null,
-    loginClicks: clicks.results[0]?.total ?? null,
+    ...windowResults(windows, days),
   };
 }

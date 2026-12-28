@@ -1,4 +1,5 @@
-import { RULES, type Operations } from './report';
+import { RULES, type Filter, type Operations } from './report';
+import { Routes } from './trends';
 import {
   Card,
   Table,
@@ -38,7 +39,8 @@ export function Sources({
   network,
   welcome,
   now,
-}: Operations & { now: number }) {
+  filter,
+}: Operations & { now: number; filter: Filter }) {
   const balance = network?.money;
 
   return (
@@ -77,17 +79,22 @@ export function Sources({
           <p>Grant totals unavailable</p>
         )}
       </section>
-      <Traffic network={network} now={now} />
+      <Traffic network={network} now={now} filter={filter} />
     </>
   );
 }
 function Traffic({
   network,
+  filter,
   now,
 }: {
   network: Operations['network'];
+  filter: Filter;
   now: number;
 }) {
+  const rows = network?.routes.filter(
+    (row) => filter.provider === 'all' || row.provider === filter.provider,
+  );
   const keys = network?.keys;
   return (
     <section id="routes">
@@ -101,10 +108,11 @@ function Traffic({
           </p>
         )}
         <p>
-          Previous 7 complete UTC days · accounts may use several providers.
-          Sellers count managed routes only.
+          Last {filter.days} complete UTC days · accounts may use several
+          providers. Sellers count managed routes only.
         </p>
-        {network?.routes.length ? (
+        <Routes filter={filter} />
+        {rows?.length ? (
           <Table label="Provider outcomes">
             <TableHeader>
               <TableRow>
@@ -124,7 +132,7 @@ function Traffic({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {network.routes.map((row) => (
+              {rows.map((row) => (
                 <TableRow key={row.provider}>
                   <TableCell>{row.provider}</TableCell>
                   <TableCell>{row.accounts}</TableCell>

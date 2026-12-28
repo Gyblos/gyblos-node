@@ -1,6 +1,7 @@
 import { z } from 'zod/mini';
 
 export const RULES = {
+  week: 7,
   micros: 1000000,
   percent: 100,
   day: 86400000,
@@ -34,13 +35,118 @@ const cohort = z.strictObject({
   eligible_d30: small,
 });
 export const stages = {
+  signup: 'New accounts',
   sessions: 'Successful logins',
   created: 'API keys issued',
-  revoked: 'API keys revoked',
+  played: 'Successful Playground calls',
   external: 'Successful external calls',
+  revoked: 'API keys revoked',
+  ordered: 'Top-ups started',
   credited: 'Credited top-ups',
 } as const;
+export const providers = [
+  'all',
+  'gyblos',
+  'managed',
+  'openrouter',
+  'openai',
+  'anthropic',
+] as const;
+const days = z.union([z.literal(RULES.week), z.literal(RULES.week * 2)]);
+export type Filter = { days: number; provider: (typeof providers)[number] };
+export function filters(url: URL): Filter | undefined {
+  const params = url.searchParams;
+  for (const key of params.keys())
+    if (
+      (key !== 'days' && key !== 'provider') ||
+      params.getAll(key).length !== 1
+    )
+      return;
+  const period = params.get('days') ?? String(RULES.week);
+  const provider = providers.find(
+    (value) => value === (params.get('provider') ?? 'all'),
+  );
+  if (
+    !provider ||
+    ![String(RULES.week), String(RULES.week * 2)].includes(period)
+  )
+    return;
+  return { days: Number(period), provider };
+}
+export const labels = {
+  visit: 'Login page view',
+  dashboard: 'Dashboard view',
+  model_select: 'Model selection',
+  base_url_copy: 'Base URL copied',
+  key_copy: 'Key copied',
+  playground_start: 'Playground submitted',
+  provider_connect: 'Connect provider',
+  welcome_claim: 'Welcome credit requested',
+  card_select: 'Card selected',
+  usdc_select: 'USDC selected',
+  amount_under_10: 'Less than $10',
+  amount_10_to_49: '$10 to $49.99',
+  amount_50_plus: '$50 or more',
+  topup_opened: 'Add credits opened',
+  curl: 'cURL example',
+  python: 'Python example',
+  typescript: 'TypeScript example',
+} as const;
+const catalog = <T extends object>(source: T) =>
+  z.custom<keyof T>(
+    (key) => typeof key === 'string' && Object.hasOwn(source, key),
+  );
+const activities = z
+  .array(
+    z.strictObject({
+      stage: catalog(stages),
+      attempts: eligible,
+      people: eligible,
+    }),
+  )
+  .check(
+    z.maxLength(Object.keys(stages).length),
+    z.refine(
+      (rows) =>
+        new Set(rows.map((row) => row.stage)).size === rows.length &&
+        rows.every((row) => row.attempts >= row.people),
+    ),
+  );
+const period = z.strictObject({
+  days,
+  previous: activities,
+  previousCore: small,
+  visits: z.nullable(
+    z
+      .strictObject({ visits: eligible, clicked: eligible, linked: eligible })
+      .check(
+        z.refine(
+          (row) => row.visits >= row.clicked && row.clicked >= row.linked,
+        ),
+      ),
+  ),
+  actions: z
+    .array(
+      z.strictObject({
+        action: catalog(labels),
+        accounts: eligible,
+        attempts: eligible,
+      }),
+    )
+    .check(
+      z.maxLength(Object.keys(labels).length),
+      z.refine(
+        (rows) =>
+          new Set(rows.map((row) => row.action)).size === rows.length &&
+          rows.every((row) => row.attempts >= row.accounts),
+      ),
+    ),
+  series: z
+    .array(z.strictObject({ day: count, accounts: eligible }))
+    .check(z.maxLength(RULES.week * 2)),
+});
 const shape = z.strictObject({
+  period: z.optional(period),
   through: count,
   loginClicks: small,
   active: z.nullable(
@@ -51,23 +157,7 @@ const shape = z.strictObject({
       core: small,
     }),
   ),
-  events: z
-    .array(
-      z.strictObject({
-        stage: z.keyof(
-          z.object({
-            sessions: count,
-            created: count,
-            revoked: count,
-            external: count,
-            credited: count,
-          }),
-        ),
-        attempts: eligible,
-        people: eligible,
-      }),
-    )
-    .check(z.maxLength(Object.keys(stages).length)),
+  events: activities,
   cohorts: z.array(cohort).check(z.maxLength(RULES.days)),
 });
 export type Report = z.infer<typeof shape>;
@@ -104,11 +194,20 @@ export function parseReport(input: unknown, now: number) {
       if (n === null ? d !== null : d === null || n > d || d > row.signups)
         throw Error();
   }
-  if (
-    report.events.some((row) => row.people > row.attempts) ||
-    new Set(report.events.map((row) => row.stage)).size !== report.events.length
-  )
-    throw Error();
+  if (report.period) {
+    const { days, series, visits } = report.period;
+    if (
+      series.some(
+        (point, i) =>
+          point.day % RULES.day ||
+          point.day >= report.through ||
+          point.day < report.through - days * RULES.day ||
+          (i > 0 && point.day <= (series[i - 1]?.day ?? 0)),
+      ) ||
+      (visits && (!report.loginClicks || report.loginClicks < visits.clicked))
+    )
+      throw Error();
+  }
   return report;
 }
 const money = z.strictObject({
@@ -139,6 +238,29 @@ const route = z.strictObject({
 export const gateway = z
   .strictObject({
     asOf: count,
+    days: z.optional(days),
+    logins: z.optional(
+      z.nullable(
+        z
+          .strictObject({
+            attempts: eligible,
+            completed: eligible,
+            accounts: eligible,
+            registered: count,
+          })
+          .check(
+            z.refine(
+              (row) =>
+                row.attempts >= row.completed &&
+                row.completed >= row.accounts &&
+                row.registered <= row.accounts,
+            ),
+          ),
+      ),
+    ),
+    queue: z.optional(
+      z.strictObject({ lagging: z.boolean(), erasing: z.boolean() }),
+    ),
     money: z.nullable(money),
     keys: z.nullable(keys),
     routes: z.array(route).check(z.maxLength(RULES.providers)),
