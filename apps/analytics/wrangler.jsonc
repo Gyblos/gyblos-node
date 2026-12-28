@@ -1,0 +1,28 @@
+{
+  "name": "gyblos-analytics",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+  "vars": { "ANALYTICS_ENABLED": "0" },
+  "ratelimits": [
+    {
+      "name": "ANALYTICS_LIMITER",
+      "namespace_id": "42621049",
+      "simple": { "limit": 300, "period": 60 },
+    },
+  ],
+  "d1_databases": [
+    {
+      "binding": "ANALYTICS_DB",
+      "database_name": "gyblos-analytics-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+  "triggers": { "crons": ["*/5 * * * *"] },
+}

@@ -7,6 +7,7 @@ import { recordMigrationHashes } from './d1-migration-hashes';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const D1_APPS = [
+  'apps/analytics',
   'apps/discovery-index',
   'apps/metrics-collector',
   'apps/buyer-auth',

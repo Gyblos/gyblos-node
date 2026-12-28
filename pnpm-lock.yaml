@@ -27,6 +27,9 @@ importers:
 
   .:
     dependencies:
+      '@gyblos/analytics':
+        specifier: workspace:*
+        version: link:apps/analytics
       '@gyblos/buyer':
         specifier: workspace:*
         version: link:packages/buyer
@@ -196,6 +199,9 @@ importers:
       litesvm:
         specifier: 1.6.4
         version: 1.6.4(typescript@6.0.3)
+      miniflare:
+        specifier: 5.20261216.0
+        version: 5.20261216.0(@types/node@26.6.12)
       prettier:
         specifier: 3.10.3
         version: 3.10.3
@@ -217,6 +223,25 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+
+  apps/analytics:
+    dependencies:
+      '@gyblos/sdk-analytics':
+        specifier: workspace:*
+        version: link:../../packages/sdk-analytics
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.10.0)(kysely@0.29.10)
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261216.1
+        version: 5.20261216.1
+      wrangler:
+        specifier: 4.176.0
+        version: 4.176.0(@types/node@26.6.12)
 
   apps/buyer:
     dependencies:

@@ -1,11 +1,11 @@
 # Gateway analytics implementation and acceptance plan
 
-**Local SDK and offline projections implemented. Live collection and dashboards
-pending.** This contributor plan describes three independent releases. It does
-not enable tracking, payments or a public API. A field in source is evidence of
-a capability only. Verify deployed versions, consent, collection coverage and
-actual retention before reporting live figures. No production data was used to
-prepare this plan.
+**Local SDK, private D1 receiver and offline projections implemented. Live
+collection and dashboards pending.** This contributor plan describes three
+independent releases. It does not enable tracking, payments or a public API. A
+field in source is evidence of a capability only. Verify deployed versions,
+consent, collection coverage and actual retention before reporting live figures.
+No production data was used to prepare this plan.
 
 Start with [phase 1](#phase-1-preserve-conversion-evidence). Keep the current
 developer console and public Explorer. Build private operator views only after
@@ -47,9 +47,10 @@ call them lifetime firsts.
 
 The private TypeScript package
 [@gyblos/sdk-analytics](../packages/sdk-analytics/package.json) has no workspace
-dependencies. The only approved product consumer is the
-[offline gateway report](../apps/gateway/scripts/analytics.ts). The browser
-entry exposes intent validation without the server factory. The root entry also
+dependencies. The approved product consumers are the
+[offline gateway report](../apps/gateway/scripts/analytics.ts) and
+[private analytics Worker](../apps/analytics/src/worker.ts). The browser entry
+exposes intent validation without the server factory. The root entry also
 exports the server factory and fact parser. Production callers must be
 registered explicitly in [boundary rules](../tooling/boundaries/config.ts) with
 positive and negative fixtures. There is no hosted collection endpoint.
@@ -98,17 +99,18 @@ await facts.record(EVENT.SESSION, operation);
 
 Version 1 accepts the three intents above and trusted signup, login, committed
 key creation and effective revocation. Financial and request activity come from
-their own projections. Server metadata, origin enforcement and visit linkage in
-the rollout requirements below are pending. A valid shape cannot establish
-authority on its own.
+their own projections. The receiver checks the forwarded origin and assigns
+receipt time. Gateway session verification, consent capture and visit linkage
+remain pending. A valid shape cannot establish authority on its own.
 
 - A UI call returns immediately with a bounded local result such as queued,
   disabled or dropped. This is never proof of delivery. A copy counts only after
   the clipboard operation succeeds. Send the action label only.
-- Inject the sender at app composition. The gateway UI uses a same-origin Worker
-  handler. The Worker validates origin, session when applicable, body size,
-  rate, schema and source. Reject attempts to provide an owner, trusted outcome
-  or financial fact. A browser cannot submit server events.
+- Inject the sender at app composition. The future gateway UI integration
+  requires a same-origin Worker handler. The Worker validates origin, session
+  when applicable, body size, rate, schema and source. Reject attempts to
+  provide an owner, trusted outcome or financial fact. A browser cannot submit
+  server events.
 - Start with explicit events in the gateway. Reuse the contract in other
   authorized surfaces through public package exports. The landing lives in
   another repo. Use the versioned wire contract and matching fixtures there
@@ -209,10 +211,65 @@ UI and server.
 | Welcome        | `welcome_claim_clicked`                                                             | Distinguish a new grant, existing grant returned, refusal, expiry, pending reservation and reported consumption. Count a grant once.                                                     |
 | Purchases      | `topup_opened`, `topup_method_selected`, `topup_amount_selected` using amount bands | Order creation, confirmation when independently observable, accredited ledger entry, review and explicit expiry or failure. A pending order is not a failure.                            |
 
+### Private D1 receiver
+
+[Worker configuration](../apps/analytics/wrangler.jsonc) ships with collection
+disabled, an unassigned local D1 identifier, no routes, no workers.dev or
+preview URLs, and logs and traces disabled. The default fetch handler always
+returns an empty 404. The Worker exposes no read, export or administration
+methods. Never give the browser either binding. No gateway route, service
+binding, account or remote database is configured by this change.
+
+Use one dedicated database per environment and gateway deployment. The named
+entrypoint identifies the source. Do not share this database across issuers or
+tenants. A binding grants write authority to the service that holds it. The
+allowed origin is a consistency check, never proof of identity. Grant the
+following capabilities separately and only to approved server code.
+
+| Named service binding | RPC contract                    | Required caller behavior                                                                                                                                                                                                                   |
+| --------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `BrowserEvents`       | `submit(body, origin, consent)` | Read a bounded same-origin JSON request. Derive the original Origin header from the request, check session eligibility where required and determine consent independently. Never forward caller-supplied consent or an account identifier. |
+| `ServerFacts`         | `submit(body)`                  | Construct the fact from committed backend state with a pseudonymous owner and stable operation UUID. Never proxy a browser body to this binding.                                                                                           |
+
+Both methods return a boolean promise. True acknowledges a committed insert or
+identical replay. False includes denied, throttled, invalid, conflicting and
+uncertain writes. Keep the same IDs and occurrence times on retries. Never retry
+the underlying login, key, credit or inference operation on that basis.
+Host-side timeouts and failures must stay outside the primary path. The
+[SDK](../packages/sdk-analytics/src/index.ts) bounds caller waiting. An aborted
+wait cannot retract a committed RPC.
+
+- Local test bindings set `ANALYTICS_ENABLED` to the exact string `1`. Browser
+  events additionally require the exact canonical HTTPS origin in
+  `ANALYTICS_ORIGIN` and boolean consent. Unknown or absent values fail closed.
+  A shared limiter uses separate gateway browser and server keys. A missing or
+  failing limiter denies writes. The 300 calls per minute configuration limits
+  each stream locally. The future gateway must enforce per-client limits and cap
+  the body before forwarding.
+- The [schema](../apps/analytics/src/schema.ts) stores only projected fields.
+  Browser batches use the SDK limit of 20 items, 16 KiB and five-minute skew.
+  Rows contain a lowercase UUIDv4, version, name, permitted dimension and
+  occurrence and receipt timestamps. There is no arbitrary payload or owner.
+  Trusted facts accept one JSON string up to 1 KiB, at most five minutes ahead
+  and less than 30 days old. Raw credentials, prompts, headers, financial
+  values, IPs and provider account IDs have no columns.
+- Event ID identifies a click. Fact name and operation identify a trusted
+  transition. The partial unique index allows one retained signup per owner. An
+  exact replay does no update and retains the original receipt timestamp. When
+  an ID is reused with different fields, the conditional upsert violates a
+  required column deliberately. D1 rolls the whole transaction back, including
+  earlier rows in that batch. No exception text is sent to callers.
+- Every five minutes cleanup removes records received at least 30 days ago,
+  including while collection is disabled. Each run processes at most 16 pages of
+  2,000 rows per table. Larger backlogs roll forward. This is a bounded cleanup
+  target, not a hard deletion deadline or lifetime deduplication. Persistent
+  milestones and longer-term daily activity must be projected before expiry. No
+  operational gateway or Free Credits data is removed.
+
 ### Storage and counting rules
 
-Suggested D1 keys for the first migration, subject to the approved retention and
-access model:
+The first migration covers raw intents and trusted transitions. The following
+projection keys describe the remaining target model:
 
 | Proposed projection | Unique identity                                                       | Update policy                                                                      |
 | ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -419,11 +476,11 @@ Update this table with each behavioral change. Keep live acceptance boxes open
 until their complete assertions pass. Repeat focused checks on the exact tree
 being reviewed.
 
-| Phase | Verified locally                                                                                                                                                                                                                                                                                                                     | Still required                                                                                                                                                                   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports.                                          | Deployment checks, consent UI, authenticated ingestion, persistent deduplication, real auth and key hooks, first-use milestones, recovery and privacy review.                    |
-| 2     | [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                                                         | HTTP ingress clocks, parser-level text, reasoning and tools, comparable TPS, source coverage, histogram merging, segmented load and overhead.                                    |
-| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested. | Authorized source projections, independent reconciliation against real stores, Free Credits reporting, restricted operator UI, small cohort protection and tenant authorization. |
+| Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                   | Still required                                                                                                                                                                   |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway binding, consent UI, real auth and key hooks, first-use milestones, recovery and privacy review.                                                                         |
+| 2     | [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                                                                                                                                                       | HTTP ingress clocks, parser-level text, reasoning and tools, comparable TPS, source coverage, histogram merging, segmented load and overhead.                                    |
+| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested.                                                                                               | Authorized source projections, independent reconciliation against real stores, Free Credits reporting, restricted operator UI, small cohort protection and tenant authorization. |
 
 ### Local acceptance checklist
 
@@ -436,10 +493,40 @@ being reviewed.
       root server module is absent.
 - [x] Verify the offline fixtures for nearest rank, mature cohorts, replay,
       order counts, captures, unresolved holds and release.
+- [x] Test default denial, exact origin and consent, limiter errors, invalid
+      envelopes, wrong writer, concurrent retries and conflict rollback.
+- [x] Apply the generated migration to local Miniflare D1 and run both named
+      service bindings in workerd. Confirm a repeated signup with a different
+      operation fails and HTTP receives an empty 404. Replay the browser fixture
+      through the SDK and verify the two concurrently recorded SDK sessions map
+      to their own owners.
+- [x] Inject a failure before commit and lost acknowledgement after commit.
+      Verify retry safety and prune 2,020 expired intents across pages while
+      retaining the newer row. Check cleanup with ingestion disabled.
 - [ ] Verify a consented browser through an authorized Worker and persisted
       facts. Confirm real collection coverage before interpreting conversion.
 - [ ] Verify stream timing on live request boundaries and reconcile the
       protected dashboard with independent source queries.
+
+### Verify the private receiver
+
+Use temporary homes and Node 24.22.1. The workerd test uses an ephemeral
+loopback port, synthetic inputs, in-memory D1 and automatic disposal. It
+requires no account, wallet, API token or remote migration. The SQLite fixtures
+inject storage failures separately. The Drizzle suite checks the generated
+snapshot, migration hashes and schema drift. Use the repository
+[database workflow](code-standards.md#d1-migrations) for future changes.
+
+```sh
+pnpm --filter @gyblos/analytics db:check
+node --import tsx --test --test-concurrency=1 tests/analytics-receiver.test.ts tests/analytics-worker.test.ts tests/drizzle-migrations.test.ts
+node --import tsx --test tests/worker-entrypoints.test.ts tests/worker-observability.test.ts
+```
+
+Before enabling any traffic, review the host consent and session checks,
+service-binding grants, environment isolation, replay recovery, deletion
+backlog, data disclosure and capacity. A local Worker test does not measure
+production D1 costs, availability or global throttling.
 
 ### Run the offline projection
 

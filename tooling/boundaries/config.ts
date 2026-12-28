@@ -25,7 +25,7 @@ export const PRODUCT_PATH = '^(?:packages/|apps/)';
 const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
 const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
 const BUNDLED_APP_PATH =
-  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|buyer-auth/|free-credits/|metrics-collector/|gateway/src/(?:edge|web)/|explorer/)';
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|analytics/|buyer-auth/|free-credits/|metrics-collector/|gateway/src/(?:edge|web)/|explorer/)';
 const OUTSIDE_BUYERS =
   '^apps/(?!buyer/|seller-probe/|gateway/src/host/|node/src/buyer-)';
 const SDK_PATH =
@@ -114,7 +114,7 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'analytics-consumers',
       {
-        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!gateway/scripts/)|lab/|tooling/)',
+        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|analytics/src)/)|lab/|tooling/)',
       },
       { path: '^packages/sdk-analytics/' },
     ),
@@ -140,7 +140,7 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'only-apps-import-the-worker',
       {
-        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits|rpc-proxy|gateway/src/edge)/)|lab/|tests/|tooling/)',
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|analytics|buyer-auth|free-credits|rpc-proxy|gateway/src/edge)/)|lab/|tests/|tooling/)',
       },
       { path: '^packages/worker/' },
     ),
