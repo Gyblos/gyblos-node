@@ -137,3 +137,13 @@ export const rates = sqliteView('analytics_cohort_rates', {
  1.0*retained_d7/nullif(eligible_d7,0) AS retention_d7,
  1.0*retained_d30/nullif(eligible_d30,0) AS retention_d30
  FROM ${cohorts}`);
+
+export const reads = sqliteTable(
+  'analytics_reads',
+  {
+    id: integer('id').primaryKey(),
+    operator: text('operator').notNull(),
+    accessed: integer('accessed').notNull(),
+  },
+  (table) => [index('reads_expiry').on(table.accessed)],
+);

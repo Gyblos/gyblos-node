@@ -15,6 +15,9 @@ import {
 } from '@gyblos/sdk-analytics';
 
 interface Writers {
+  REPORTS: {
+    read: (operator: string) => Promise<{ cohorts: unknown[] } | null>;
+  };
   CLICKS: {
     submit(body: string, origin: string, consent: boolean): Promise<boolean>;
   };
@@ -48,7 +51,11 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
           script: file.text,
           compatibilityDate: '2026-10-01',
           d1Databases: ['ANALYTICS_DB'],
-          bindings: { ANALYTICS_ENABLED: '1', ANALYTICS_ORIGIN: origin },
+          bindings: {
+            REPORTS_ENABLED: '1',
+            ANALYTICS_ENABLED: '1',
+            ANALYTICS_ORIGIN: origin,
+          },
           ratelimits: {
             ANALYTICS_LIMITER: {
               namespace_id: '1',
@@ -62,6 +69,7 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
           script: 'export default {}',
           compatibilityDate: '2026-10-01',
           serviceBindings: {
+            REPORTS: { name, entrypoint: 'OperatorReports' },
             CLICKS: { name, entrypoint: 'BrowserEvents' },
             FACTS: { name, entrypoint: 'ServerFacts' },
           },
@@ -80,7 +88,13 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
       .filter((statement) => statement.trim()))
       await db.prepare(sql).run();
   }
-  const { CLICKS, FACTS } = await runtime.getBindings<Writers>('host');
+  const { REPORTS, CLICKS, FACTS } = await runtime.getBindings<Writers>('host');
+  assert.equal(await REPORTS.read('invalid'), null);
+  assert.deepEqual((await REPORTS.read('reader-01'))?.cohorts, []);
+  assert.equal(
+    await db.prepare('SELECT count(*) n FROM analytics_reads').first('n'),
+    1,
+  );
   const time = Date.now();
   const item = {
     version: VERSION,
@@ -207,6 +221,10 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
   );
   await refresh(analytics, time + 40 * day);
   await expire(analytics, time + 40 * day);
+  assert.equal(
+    await db.prepare('SELECT count(*) n FROM analytics_reads').first('n'),
+    0,
+  );
   const signupDay = Math.floor(time / day) * day - 10 * day;
   const summary = await db
     .prepare(

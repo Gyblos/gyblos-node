@@ -8,11 +8,13 @@ import { INGEST } from './constants';
 import { project, prune, refresh } from './projections';
 import { facts, intents } from './schema';
 
+export { readDashboard } from './dashboard';
 export { refresh };
 
 export interface Bindings {
   ANALYTICS_DB: D1Database;
   ANALYTICS_LIMITER: RateLimiter;
+  REPORTS_ENABLED?: string;
   ANALYTICS_ENABLED?: string;
   ANALYTICS_ORIGIN?: string;
 }
@@ -123,6 +125,10 @@ export async function expire(bindings: Bindings, now: number) {
   const db = bindings.ANALYTICS_DB;
   const results = await Promise.allSettled([
     expireRaw(db, now),
+    db
+      .prepare('DELETE FROM analytics_reads WHERE accessed<=?')
+      .bind(now - INGEST.retention)
+      .run(),
     prune(db, now),
   ]);
   const failed = results.find((result) => result.status === 'rejected');

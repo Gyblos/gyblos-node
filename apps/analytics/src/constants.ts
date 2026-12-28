@@ -15,6 +15,7 @@ export const COHORT = {
   week: 7,
   month: 30,
   retention: 90,
+  minimum: 10,
   partitions: 4,
   version: 1,
 } as const;

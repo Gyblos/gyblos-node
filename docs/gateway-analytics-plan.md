@@ -1,11 +1,12 @@
 # Gateway analytics implementation and acceptance plan
 
-**Local SDK, private D1 receiver, daily cohort projections and offline report
-implemented. Live collection and dashboards pending.** This contributor plan
-describes three independent releases. It does not enable tracking, payments or a
-public API. A field in source is evidence of a capability only. Verify deployed
-versions, consent, collection coverage and actual retention before reporting
-live figures. No production data was used to prepare this plan.
+**Local SDK, private D1 receiver, daily cohorts, developer timings and a private
+operator dashboard implemented. Live collection and rollout pending.** This
+contributor plan describes three independent releases. It does not enable
+tracking, payments or a public API. A field in source is evidence of a
+capability only. Verify deployed versions, consent, collection coverage and
+actual retention before reporting live figures. No production data was used to
+prepare this plan.
 
 Start with [phase 1](#phase-1-preserve-conversion-evidence). Keep the current
 developer console and public Explorer. Build private operator views only after
@@ -534,16 +535,16 @@ immature cohorts or zero denominators.
 
 ### Acceptance
 
-- [ ] With ten eligible signups, six external activations and three first
+- [x] With ten eligible signups, six external activations and three first
       accredited top-ups, expect 60% activation and 30% signup-to-paid. Add an
       immature cohort and a Playground-only account. Verify denominator rules,
       overlapping routes, UTC midnight and exact-day retention.
-- [ ] Credit 1,000 cents once, replay confirmation, hold 2,000,000 micros and
+- [x] Credit 1,000 cents once, replay confirmation, hold 2,000,000 micros and
       capture 1,250,000. Expect 8,750,000 available and zero held. A second hold
       of 500,000 under review leaves 8,250,000 available and 500,000 held. Full
       release restores 8,750,000. Expect one credited order and one paying
       owner.
-- [ ] On a synthetic 5,000,000-micro grant reserve 500,000 and report 200,000.
+- [x] On a synthetic 5,000,000-micro grant reserve 500,000 and report 200,000.
       Check the intermediate 4,500,000 remaining with zero reported spend and
       final 4,800,000 remaining. Replay, expiry and concurrent reservations must
       not inflate spend or paying-user counts.
@@ -562,11 +563,121 @@ Update this table with each behavioral change. Keep live acceptance boxes open
 until their complete assertions pass. Repeat focused checks on the exact tree
 being reviewed.
 
-| Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                   | Still required                                                                                                                                                                   |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway binding, consent UI, real auth and key hooks, first-use milestones, recovery and privacy review.                                                                         |
-| 2     | [Inference tests](../tests/gateway-performance.test.ts) cover ingestion, segmentation, failure isolation and histograms. [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                              | Approve overhead budget and validate on Workers before rollout. See the local evidence below.                                                                                    |
-| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested.                                                                                               | Authorized source projections, independent reconciliation against real stores, Free Credits reporting, restricted operator UI, small cohort protection and tenant authorization. |
+| Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                   | Still required                                                                                                                                       |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway binding, consent UI, real auth and key hooks, first-use milestones, recovery and privacy review.                                             |
+| 2     | [Inference tests](../tests/gateway-performance.test.ts) cover ingestion, segmentation, failure isolation and histograms. [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                              | Approve overhead budget and validate on Workers before rollout. See the local evidence below.                                                        |
+| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested.                                                                                               | Private operator views and source projections verified locally below. Validate live coverage, source reconciliation, scale and roles before release. |
+
+### Phase 3 private operator dashboard
+
+[Gyblos Analytics](../apps/analytics-admin/src/worker.ts) serves a single
+server-rendered page at the configured HTTPS origin. It has no client scripts,
+download endpoint, raw row drill-down, database credentials or billing actions.
+The scope is one deployment. Separate deployments must use separate Access
+audiences, reader mappings and service bindings. A reader sees the population of
+that deployment. Do not use this role for customer or tenant-specific access.
+
+**Configuration for a later approved rollout**
+
+1. Apply the generated analytics migration through
+   [operator reads](../apps/analytics/migrations/0004_operator_reads.sql) before
+   updating the analytics Worker. Keep its scheduled cleanup running. Each read
+   records an opaque operator alias and time in the same batch as the product
+   queries. Remove records after 30 days even if collection is paused. Failed or
+   denied authentication does not write to D1. Use Access audit records for
+   access policy denials.
+2. Keep the dashboard's workers.dev endpoint, previews, logs and routes off.
+   Protect its eventual hostname with Cloudflare Access before assigning any
+   route. Set `ADMIN_ORIGIN` to the exact HTTPS origin without a trailing slash,
+   `ACCESS_ISSUER` to the team HTTPS origin, and `ACCESS_AUDIENCE` to the
+   application audience. Store `ADMIN_READERS` as a secret JSON object mapping
+   each approved Access subject to a unique alias such as `reader-01`. Never
+   reuse a subject mapping across teams. Remove it to revoke dashboard access.
+   The Worker checks the Access application assertion against rotating public
+   keys, issuer, audience, subject and expiration. See
+   [Cloudflare validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
+3. Bind only the named read entrypoints in
+   [the admin configuration](../apps/analytics-admin/wrangler.jsonc). Verify the
+   exact environment of all three services, especially Free Credits. The named
+   services trust their binding. Restrict binding administration to operators.
+   Do not bind the default fetch handler, browser or server writer entrypoints
+   to the reader. Enable `REPORTS_ENABLED=1` separately on each approved source.
+   Product reports also require `ANALYTICS_ENABLED=1`, subject to the consent
+   and collection checks in phase 1. Enable `ADMIN_ENABLED=1` last. Unset it
+   first to roll back.
+4. Verify anonymous, unlisted and expired access returns 404. Only GET of the
+   root without query parameters is supported. A missing audit store, disabled
+   product source or malformed product report returns 503. Additional source
+   failures hide their own section. The read deadline is five seconds after
+   authorization. Verify that cache policy is private and no-store.
+
+**Measurement coverage**
+
+- [Product](../apps/analytics/src/dashboard.ts) uses complete UTC days. Activity
+  counts unique observed external owners over 1, 7 and 30 days and owners active
+  on two or more of the last seven days. Count login clicks separately from
+  successful sessions. Event totals and unique owners are independent stages. A
+  click has no person identifier. Never divide sessions by clicks to infer
+  linked conversion. Daily signup cohorts cover 90 days with activation, first
+  paid credit, repeat purchase and exact D1, D7 and D30 retention. Each ratio
+  uses its own denominator and cutoff. A lagging projection displays its cutoff.
+- The provisional reporting floor is ten owners per group and ten eligible
+  accounts per rate. Anonymous clicks use ten events. Free Credits uses ten
+  distinct buyer identifiers. The threshold protects small groups only. It does
+  not guarantee anonymity or protect every small numerator. A dash can indicate
+  missing data, immature cohorts or suppression.
+- [Gateway](../apps/gateway/src/edge/operator.ts) counts retained committed keys
+  and distinct owners, plus seven complete UTC days of admitted external
+  requests by provider. Exclude Playground and unfunded managed attempts. Count
+  distinct models and managed sellers without exporting their identifiers.
+  Balance uses the latest ledger sequence per account. Compare lifetime credits
+  with available plus held plus captured micros. Duplicate posted order
+  references or inconsistent totals hide the money section. Credited orders
+  require ledger entries. Open orders, deposits and cumulative authorizations
+  have no weight. The panel reports credit consumption, not margin.
+- [Free Credits](../apps/free-credits/src/operator.ts) independently reconciles
+  grants against reported use, pending maxima and remaining spendable or expired
+  amounts. There is no identity join to gateway accounts. Financial snapshots
+  show their own timestamps and warn after one day. The admin repeats the
+  arithmetic checks before rendering.
+
+**Local evidence**
+
+- [x] [Authorization and dashboard tests](../tests/analytics-admin.test.ts)
+      verify role checks before reads, wrong issuer and audience, expired
+      assertion, disabled and empty states, source outages, missing audits,
+      small denominators, stale balances and a mismatched financial total. Ten
+      accounts generate 20 successful events over two days. Calls exactly at the
+      cutoff are excluded. The panel renders 6/10 and 3/10 as 60.0% and 30.0%.
+- [x] [Source fixtures](../tests/analytics-sources.test.ts) apply real
+      migrations to temporary SQLite stores. Ten accounts yield 82,500,000
+      available, 5,000,000 held and 12,500,000 consumed micros. A one-owner
+      provider is hidden. Ten 5,000,000-micro grants include one expired grant.
+      A 500,000 reservation followed by 200,000 reported leaves 44,800,000
+      spendable across nine grants.
+      [Reservation tests](../tests/free-credits-usage.test.ts) cover parallel
+      open reservations and replay rejection.
+- [x] [Admin workerd](../tests/analytics-admin-worker.test.ts) uses an ephemeral
+      signing key, an intercepted public key request and a stub RPC. The
+      separate [analytics workerd test](../tests/analytics-worker.test.ts)
+      executes the named report binding against local D1, verifies audit and
+      expiry and preserves closed HTTP. Run these with the source fixtures and
+      the prior phase suites.
+- [x] Firefox at 390 and 1440 CSS pixels kept the document within the viewport
+      and accepted focus on the cohort region. The activity table used 326 and
+      1,082 pixels respectively. Wider cohort and provider tables scroll
+      locally. Server rendering uses browser navigation while awaiting the
+      response.
+- [ ] Verify full keyboard traversal, independent source reconciliation and
+      service isolation in an authorized staging deployment. Review query plans
+      and latency at scale. The lifetime ledger and grant scans run on each
+      read. Check freshness against producer delivery before interpreting any
+      figure.
+- [ ] Remaining product work includes consented live hooks, attribution across
+      login attempts, time to value, key non-use, BYOK transitions, latency
+      versus retention, per-model profitability and matched seller costs.
+      Current figures cannot establish causal impact or lifetime value.
 
 ### Phase 2 local evidence and rollout limits
 

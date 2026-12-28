@@ -3,6 +3,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import {
   closed,
   expire,
+  readDashboard,
   receiveBrowser,
   receiveFact,
   refresh,
@@ -17,6 +18,11 @@ export class BrowserEvents extends WorkerEntrypoint<Bindings> {
 export class ServerFacts extends WorkerEntrypoint<Bindings> {
   submit(body: string) {
     return receiveFact(this.env, body, Date.now());
+  }
+}
+export class OperatorReports extends WorkerEntrypoint<Bindings> {
+  read(operator: string) {
+    return readDashboard(this.env, operator, Date.now());
   }
 }
 export default {

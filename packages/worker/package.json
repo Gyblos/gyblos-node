@@ -11,6 +11,9 @@
     "./rate-limit": "./src/rate-limit.ts",
     "./secure-request": "./src/secure-request.ts"
   },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261216.1"
+  },
   "dependencies": {
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23"

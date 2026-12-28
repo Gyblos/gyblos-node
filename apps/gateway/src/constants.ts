@@ -37,6 +37,7 @@ export const LIMITS = {
   fragment: 1024 * 1024,
   session: 604800,
   day: 86400000,
+  week: 7,
   month: 30,
   cohortDays: 90,
   second: 1000,
@@ -272,3 +273,5 @@ export const OBSERVATION = {
   bounds: [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000],
   ranks: [50, 90, 95, 99],
 } as const;
+
+export const REPORT_MINIMUM = 10;

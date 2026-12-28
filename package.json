@@ -99,6 +99,8 @@
   },
   "dependencies": {
     "@gyblos/analytics": "workspace:*",
+    "@gyblos/analytics-admin": "workspace:*",
+    "jose": "6.2.18",
     "@gyblos/buyer": "workspace:*",
     "@gyblos/config": "workspace:*",
     "@gyblos/core": "workspace:*",

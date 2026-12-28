@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { grantTotals } from '@gyblos/free-credits/operator';
+import { gatewayTotals } from '@gyblos/gateway/operator';
+
+import { createSqliteCreditsD1 } from './support/free-credits-d1';
+
+const now = 21000 * 86400000;
+void test('welcome usage separates reservations from consumption, spendable and expired balances', async (t) => {
+  const db = createSqliteCreditsD1();
+  t.after(() => db.raw.close());
+  const insert = db.raw.prepare(
+    'INSERT INTO credit_grants(id,buyer,budget_usd_micros,remaining_usd_micros,expires_at,created_at) VALUES(?,?,5000000,5000000,?,0)',
+  );
+  for (let i = 0; i < 9; i++)
+    insert.run(String(i), 'buyer-' + i, i === 0 ? now : now + 1);
+  assert.equal(await grantTotals(db, now), null);
+  insert.run('9', 'buyer-9', now + 1);
+  db.raw.exec(
+    "UPDATE credit_grants SET remaining_usd_micros=4500000 WHERE id='1'; INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES('r','1','seller','model',1,1,500000,NULL,'reserved',0,0)",
+  );
+  const held = await grantTotals(db, now);
+  assert.equal(held?.reserved, 500000);
+  assert.equal(held?.consumed, 0);
+  assert.equal(held?.spendable, 44500000);
+  assert.equal(held?.expired, 5000000);
+  db.raw.exec(
+    "UPDATE credit_grants SET remaining_usd_micros=4800000 WHERE id='1';UPDATE credit_reservations SET state='reported',actual_usd_micros=200000",
+  );
+  const spent = await grantTotals(db, now);
+  assert.equal(spent?.consumed, 200000);
+  assert.equal(spent?.spendable, 44800000);
+  assert.equal(spent?.reserved, 0);
+});
+void test('operational totals use the latest balance per owner, suppress rare routes and skip order starts', async (t) => {
+  const db = createSqliteCreditsD1(
+    new URL('../apps/gateway/migrations/', import.meta.url),
+  );
+  t.after(() => db.raw.close());
+  const user = db.raw.prepare('INSERT INTO user VALUES(?,?,?,1,NULL,0,0)');
+  const ledger = db.raw.prepare(
+    'INSERT INTO credit_ledger(operation,owner,kind,ref,amount,available,held,created) VALUES(?,?,?,?,?,?,?,?)',
+  );
+  for (let i = 0; i < 10; i++) {
+    const id = 'private-' + i;
+    user.run(id, id, id);
+    ledger.run(
+      't' + i,
+      id,
+      'topup',
+      'order' + i,
+      10000000,
+      10000000,
+      0,
+      now - 10,
+    );
+    ledger.run(
+      'h' + i,
+      id,
+      'hold',
+      'call' + i,
+      2000000,
+      8000000,
+      2000000,
+      now - 9,
+    );
+    ledger.run(
+      'c' + i,
+      id,
+      'capture',
+      'call' + i,
+      1250000,
+      8750000,
+      0,
+      now - 8,
+    );
+    ledger.run(
+      'p' + i,
+      id,
+      'hold',
+      'open' + i,
+      500000,
+      8250000,
+      500000,
+      now - 7,
+    );
+    db.raw
+      .prepare(
+        "INSERT INTO requests(id,owner,key_id,provider,model,status,started) VALUES(?,?,'key','openai','hidden','ok',?)",
+      )
+      .run(id, id, now - 1);
+  }
+  db.raw.exec(
+    "INSERT INTO requests(id,owner,key_id,provider,model,status,started) VALUES('extra','private-0','key','openrouter','secret','ok'," +
+      (now - 1) +
+      ')',
+  );
+  const result = await gatewayTotals(db, now);
+  assert.equal(result.money?.available, 82500000);
+  assert.equal(result.money?.held, 5000000);
+  assert.equal(result.money?.consumed, 12500000);
+  assert.equal(result.money?.orders, 10);
+  assert.equal(result.money?.payers, 10);
+  assert.equal(result.routes.length, 1);
+  assert.equal(result.routes[0]?.accounts, 10);
+  assert.doesNotMatch(JSON.stringify(result), /private-|secret|hidden/);
+});
