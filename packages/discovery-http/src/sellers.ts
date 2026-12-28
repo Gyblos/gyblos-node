@@ -24,6 +24,7 @@ import {
   timeoutOf,
   withDeadline,
   type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
 // Shaped for selectSellers: the caller adds `badge` and `openChannel` to form a KnownSeller.
@@ -32,14 +33,10 @@ export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   withdrawal: null;
 };
 
-export interface FetchSellersInput {
-  baseUrl: string;
+export interface FetchSellersInput extends IndexRequest {
   model: string;
-  fetch: DiscoveryFetch;
   // Clock used to check record lifetimes once the response has been read.
   now: () => number;
-  timeoutMs?: number;
-  signal?: AbortSignal;
   limit?: number;
   cursor?: string;
   // The caller's persisted high-water sequence for a NodeId (shared by all record kinds), if any.

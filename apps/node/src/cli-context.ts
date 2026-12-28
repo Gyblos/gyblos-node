@@ -6,8 +6,8 @@ import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 import type { Prompt } from './cli-init';
 import type { FundsWait } from './cli-register';
 import type { ServiceSystem } from './cli-service';
-import type { VerifyOptions } from './cli-verify-github';
 import type { StatusSystem } from './status-system';
+import type { VerifyOptions } from './verify-github-index';
 
 export interface CliContext {
   env: HomeEnvironment;

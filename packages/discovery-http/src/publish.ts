@@ -22,15 +22,12 @@ import {
   timeoutOf,
   withDeadline,
   type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
-export interface PublishRecordInput {
-  baseUrl: string;
+export interface PublishRecordInput extends IndexRequest {
   record: SignedPublicV2;
   versionProof?: string;
-  fetch: DiscoveryFetch;
-  timeoutMs?: number;
-  signal?: AbortSignal;
 }
 
 export interface PublishRecordResult {

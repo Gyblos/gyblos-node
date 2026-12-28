@@ -49,7 +49,7 @@ import {
   sellerIdentity,
   type SellerOutput,
 } from './seller-home';
-import type { DaemonStatus } from './status';
+import type { DaemonStatus, StatusOffer } from './status';
 import {
   defaultStatusSystem,
   inContainer,
@@ -127,7 +127,7 @@ interface StatusHeaderInput {
   identity: { nodeId: string; owner: string };
   service: ServiceState;
   daemon: DaemonFile;
-  offers: readonly { modelId: string; engine: string; listed: boolean }[];
+  offers: readonly StatusOffer[];
   requests: number | undefined;
   listing: DiscoveryDocument;
   legacy: boolean;
@@ -235,19 +235,21 @@ function summarizeStatus(input: {
   return { lines, failure: input.failure, failureLine, next };
 }
 
-interface StatusJsonInput {
+interface StatusJsonInput extends Pick<
+  StatusDocumentInput,
+  | 'legacyService'
+  | 'daemon'
+  | 'daemonStatus'
+  | 'listing'
+  | 'online'
+  | 'receipts'
+  | 'activity'
+  | 'cachedInput'
+  | 'result'
+> {
   output: StatusOutput;
-  legacyService: boolean;
   identity: { nodeId: string; owner: string };
   service: ServiceState;
-  daemon: DaemonFile;
-  daemonStatus: DaemonStatus | undefined;
-  listing: DiscoveryDocument;
-  online: boolean;
-  receipts: { data: Record<string, unknown> };
-  activity: { data: Record<string, unknown> };
-  cachedInput: StatusDocumentInput['cachedInput'];
-  result: StatusResult;
   summary: ReturnType<typeof summarizeStatus>;
   available: string | undefined;
 }

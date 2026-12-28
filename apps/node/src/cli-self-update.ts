@@ -36,7 +36,11 @@ import {
   SERVICE_STATES,
   type ServiceState,
 } from './constants';
-import { discoverySettings, homeEnvironmentOf } from './seller-home';
+import {
+  discoverySettings,
+  homeEnvironmentOf,
+  type SellerOutput,
+} from './seller-home';
 import {
   defaultStatusSystem,
   legacyService,
@@ -56,12 +60,7 @@ export interface UpdateSystem {
   serviceOutdated: () => Promise<boolean>;
 }
 
-interface UpdateOutput {
-  env: HomeEnvironment;
-  cwd: string;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-}
+type UpdateOutput = Pick<SellerOutput, 'env' | 'cwd' | 'stdout' | 'stderr'>;
 
 const INSTALLER_ENVIRONMENT = {
   mode: 'GYBLOS_MODE',

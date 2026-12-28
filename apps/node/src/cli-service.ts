@@ -32,6 +32,7 @@ import {
   type ServiceErrorCode,
   type ServiceKind,
 } from './constants';
+import type { SellerOutput } from './seller-home';
 import {
   DEFAULT_MEMORY_MAX,
   ServiceError,
@@ -83,13 +84,8 @@ export interface ServiceOptions {
   dryRun: boolean;
 }
 
-interface ServiceOutput {
-  env: HomeEnvironment;
-  cwd: string;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
+interface ServiceOutput extends Omit<SellerOutput, 'document'> {
   doctor?: DoctorProbes;
-  json?: boolean;
 }
 
 // The installing account, never root: doctor checks that the keys belong to the account running it.

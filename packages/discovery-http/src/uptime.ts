@@ -19,14 +19,11 @@ import {
   timeoutOf,
   withDeadline,
   type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
-export interface FetchUptimeInput {
-  baseUrl: string;
+export interface FetchUptimeInput extends IndexRequest {
   nodeId: string;
-  fetch: DiscoveryFetch;
-  timeoutMs?: number;
-  signal?: AbortSignal;
 }
 export interface SellerUptime {
   firstSeenAt: number;

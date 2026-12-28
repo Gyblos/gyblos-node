@@ -19,6 +19,7 @@ import {
 } from '@gyblos/protocol/profile-claim';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
+import type { CliContext } from './cli-context';
 import { failureEntry } from './cli-failure';
 import { URL_HIDDEN } from './cli-format';
 import { documents, jsonFailure, jsonSuccess } from './cli-json';
@@ -43,15 +44,10 @@ import {
 } from './seller-home';
 import { fail, RETRY_LATER } from './verify-github-index';
 
-export interface NameContext {
-  env: SellerOutput['env'];
-  cwd?: string;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  fetch?: DiscoveryFetch;
-  interrupt?: AbortSignal;
-  json?: boolean;
-}
+export type NameContext = Pick<
+  CliContext,
+  'env' | 'cwd' | 'stdout' | 'stderr' | 'fetch' | 'interrupt' | 'json'
+>;
 
 interface NameSession {
   output: SellerOutput;
