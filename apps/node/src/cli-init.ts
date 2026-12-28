@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
 import { FILE_MODES, RUN_MODES, runMode } from '@gyblos/config';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';
@@ -49,7 +50,7 @@ export interface InitOptions {
 }
 
 interface InitOutput {
-  env: Readonly<Record<string, string | undefined>>;
+  env: HomeEnvironment;
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;

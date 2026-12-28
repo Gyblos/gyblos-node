@@ -6,6 +6,7 @@ import {
   BUYER_SESSION_DEFAULT_POLICY,
   BUYER_SESSION_RETIRED_DEFAULT_LIFETIME_MS,
 } from '@gyblos/config/batch-session';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { readBuyerConfigFile } from '@gyblos/node/buyer-config-file';
 import {
@@ -31,7 +32,7 @@ import {
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export function desktopBuyerNetwork(
-  environment: Readonly<Record<string, string | undefined>>,
+  environment: HomeEnvironment,
 ): SolanaNetwork {
   const value = environment[BUYER_SIDECAR.NETWORK_ENVIRONMENT];
   if (value === SOLANA_NETWORKS.DEVNET) return SOLANA_NETWORKS.DEVNET;

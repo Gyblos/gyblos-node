@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { resolve, sep } from 'node:path';
 
 import { NODE_ENVIRONMENT, RUN_MODES, runMode } from '@gyblos/config';
+import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { EXIT } from './constants';
 import { launchAgentLoaded } from './service-restart';
@@ -34,7 +35,7 @@ function runCommand(argv: readonly string[], options?: { quiet?: boolean }) {
 }
 
 export function defaultServiceSystem(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: HomeEnvironment = process.env,
 ): ServiceSystem {
   const packaged = runMode(environment) === RUN_MODES.PACKAGED;
   return {

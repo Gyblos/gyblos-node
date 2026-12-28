@@ -5,6 +5,7 @@ import {
   NODE_ENVIRONMENT,
   SELLER_DISCOVERY,
 } from '@gyblos/config';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   DiscoveryError,
   publishRecord,
@@ -29,7 +30,7 @@ import type { SellerPublicRecords } from './public-records';
 
 export async function publishSellerRecord(
   input: Omit<PublishRecordInput, 'versionProof'>,
-  environment: Readonly<Record<string, string | undefined>>,
+  environment: HomeEnvironment,
   signer: Signer,
 ) {
   // Version metadata is optional. A signer failure must not hide an already signed presence.

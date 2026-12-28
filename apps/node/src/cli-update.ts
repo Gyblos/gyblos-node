@@ -1,5 +1,9 @@
 import { NODE_ENVIRONMENT, RUN_MODES, type RunMode } from '@gyblos/config';
-import { ROLE_DIRECTORIES, type HomeRole } from '@gyblos/config/home';
+import {
+  ROLE_DIRECTORIES,
+  type HomeEnvironment,
+  type HomeRole,
+} from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { boundedText } from '@gyblos/core/engine-http';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
@@ -95,7 +99,7 @@ export async function latestRelease(fetch: DiscoveryFetch) {
 
 // The line to show when a newer release exists, or undefined.
 export async function updateNotice(
-  environment: Readonly<Record<string, string | undefined>>,
+  environment: HomeEnvironment,
   fetch: DiscoveryFetch,
   mode: RunMode,
   platform: NodeJS.Platform = process.platform,

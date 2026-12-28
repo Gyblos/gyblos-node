@@ -9,7 +9,7 @@ import {
   RUN_MODES,
   runMode,
 } from '@gyblos/config';
-import { homeLayout } from '@gyblos/config/home';
+import { homeLayout, type HomeEnvironment } from '@gyblos/config/home';
 import { nodeConfigPath } from '@gyblos/node/node-config-file';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
@@ -84,7 +84,7 @@ export interface ServiceOptions {
 }
 
 interface ServiceOutput {
-  env: Readonly<Record<string, string | undefined>>;
+  env: HomeEnvironment;
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
