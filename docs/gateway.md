@@ -306,7 +306,11 @@ The console can read or change a preference at
 `GET|POST /api/console/analytics/consent` and submit a validated intent batch at
 `POST /api/console/analytics/events`. These routes use the same site and console
 headers. Authenticated changes require the current workspace and browser
-session. Neither route accepts a developer API key or a caller-supplied owner.
+session. An older login tab can withdraw a visit linked in a different tab only
+if the active browser session still matches the owner. Without that match, the
+user must reload and verify the preference in the right account. Signing out
+clears the analytics cookies even while collection is paused. Neither route
+accepts a developer API key or a caller-supplied owner.
 
 The Playground reader and the performance observer recognize plain strings and
 lists of text and thinking blocks in OpenAI-compatible answers. Display and time
@@ -316,9 +320,11 @@ observation separately and never stores the contents in timing records.
 With workspace consent, Playground can also submit `playground_response` through
 this route. It contains the streaming flag, outcome, first accepted text time
 and total duration in milliseconds. The private dashboard shows a separate
-client distribution for completed streams from at least ten linked accounts.
-Only server records determine successful API activity and billing. Deploy the
-receiver and report readers before updating the console.
+client distribution for completed streams from at least ten linked accounts. The
+streaming delivery rate separately requires ten accounts with streams. A
+cancelled stream can end before the provider sends response headers. Only server
+records determine successful API activity and billing. Deploy the receiver and
+report readers before updating the console.
 
 When generating a fresh local configuration, set the optional `analyticsService`
 in `gateway.private.json` to the name of your private analytics Worker. The
@@ -408,13 +414,14 @@ These aggregates are private to the operator. They add no public route.
   follow their own evidence.
 - Hourly cleanup writes `gateway_cohorts` and deletes expired request rows in
   one transaction. It groups external API attempts by account creation day and
-  request start day, each UTC midnight in milliseconds. It counts distinct
-  accounts with success and successful calls, excluding Playground. A group
-  containing only failed attempts has zero successes. Read days 0 through 29
-  from requests and days 30 through 89 from the archive, relative to the last
-  successful cleanup. Never sum daily distinct accounts as monthly users.
-  Previously deleted requests cannot be backfilled. Absence of a row alone
-  cannot distinguish inactivity from missing history.
+  request start day, each UTC midnight in milliseconds. This operational archive
+  is separate from opt-in retention, which uses terminal completion day. The
+  archive counts distinct accounts with success and successful calls, excluding
+  Playground. A group containing only failed attempts has zero successes. Read
+  days 0 through 29 from requests and days 30 through 89 from the archive,
+  relative to the last successful cleanup. Never sum daily distinct accounts as
+  monthly users. Previously deleted requests cannot be backfilled. Absence of a
+  row alone cannot distinguish inactivity from missing history.
 - A failed archive rolls back pruning. Investigate a failed schedule promptly to
   avoid retention overruns. The hourly order check runs independently. Keep
   these counts private, especially for small signup groups.

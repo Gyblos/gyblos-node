@@ -73,18 +73,18 @@ dependencies. The approved product consumers are the
 [CLI adapter](../apps/node/src/buyer-client-analytics.ts) and
 [Desktop adapter](../apps/desktop/src/client-analytics.ts) may import only the
 [client timing entry](../packages/sdk-analytics/src/client.ts). The browser
-entry exposes intent validation without the server factory. The root entry also
-exports the server factory and fact parser. Production callers must be
-registered explicitly in [boundary rules](../tooling/boundaries/config.ts) with
-positive and negative fixtures. Only the console accepts browser intents over
-HTTP. The analytics Worker has no public ingestion route.
+entry exposes intent validation. The root entry adds fact validation, bounded
+batch delivery and erasure. Production callers must be registered explicitly in
+[boundary rules](../tooling/boundaries/config.ts) with positive and negative
+fixtures. Only the console accepts browser intents over HTTP. The analytics
+Worker has no public ingestion route.
 
-| Export  | Responsibility                                                                                                                                                              |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Root    | One event catalog, version, exact payload type per event, runtime parser, result codes and synthetic fixtures in tests. Reject unknown fields and incompatible versions.    |
-| Browser | A small factory with an injected consent check, clock, ID generator and bounded transport. No automatic page capture or import-time listeners.                              |
-| Client  | A monotonic span and a bounded local summary. No HTTP transport, identifiers, platform configuration or import-time side effects.                                           |
-| Server  | A factory for trusted facts, injected sink and request-local scope. Each app derives the principal, outcome and source identity internally. No mutable global user context. |
+| Export  | Responsibility                                                                                                                                                                |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Root    | One event catalog, version, exact payload type per event, runtime parser, result codes and synthetic fixtures in tests. Reject unknown fields and incompatible versions.      |
+| Browser | A small factory with an injected consent check, clock, ID generator and bounded transport. No automatic page capture or import-time listeners.                                |
+| Client  | A monotonic span and a bounded local summary. No HTTP transport, identifiers, platform configuration or import-time side effects.                                             |
+| Server  | The root entry validates trusted batches and calls the injected sink. Each app derives the principal, outcome and source identity internally. No mutable global user context. |
 
 Example for a future host after consent and boundary review. Supply a fresh
 lowercase UUIDv4 per intent, a UTC millisecond clock, and a sender returning a
@@ -108,26 +108,36 @@ ui.track(EVENT.TOPUP, { surface: 'balance' });
 await ui.flush();
 ```
 
-Create one trusted recorder per request with an opaque internal account
-reference, never an OAuth ID, API key, wallet or session token. The stable
-operation UUID and original occurrence time must be reused on replay. Schedule
-the returned promise outside the product path. Sinks must be asynchronous,
-respect abort and enforce uniqueness independently. The three-second timeout
-bounds waiting for asynchronous delivery. It cannot interrupt synchronous work.
+Use the same server path for one fact and a batch. Pass one to 64 facts from a
+committed source. Derive the opaque owner from enrollment and use lowercase
+UUIDv4 references. Keep the original operation and occurrence time on retry.
+Schedule delivery outside inference. The gateway rechecks membership before each
+batch. Its durable outbox owns retries. An asynchronous sink can observe the
+abort signal. The SDK bounds the wait to three seconds. The receiver enforces
+uniqueness even if an acknowledgement is lost.
 
 ```ts
-import { createServer, EVENT } from '@gyblos/sdk-analytics';
+import { deliverFacts, EVENT, VERSION } from '@gyblos/sdk-analytics';
 
-const facts = createServer({ owner, now: () => occurredAt, sink });
-await facts.record(EVENT.SESSION, operation);
+const session = {
+  version: VERSION,
+  name: EVENT.SESSION,
+  owner,
+  operation,
+  time: occurredAt,
+};
+const accepted = await deliverFacts([session], (body) =>
+  writer.submitBatch(body),
+);
 ```
 
-Version 1 accepts the three intents above and trusted signup, login, committed
-key creation, effective revocation, successful external usage and accredited
-order facts. Financial amounts and per-request metrics still come from their
-owning sources. The receiver checks the forwarded origin and assigns receipt
-time. Gateway session verification, consent capture and visit linkage remain
-pending. A valid shape cannot establish authority on its own.
+The [catalog](../packages/sdk-analytics/src/constants.ts) separates browser
+intents from verified signup, session, visit linkage, key issuance and
+revocation, successful API or Playground use, checkout and posted credit.
+Financial amounts and inference metrics remain with their owning services. The
+gateway verifies session and consent. The private receiver validates the
+forwarded origin and assigns receipt time. A valid shape alone cannot establish
+authority.
 
 - A UI call returns immediately with a bounded local result such as queued,
   disabled or dropped. This is never proof of delivery. A copy counts only after
@@ -175,9 +185,9 @@ pending. A valid shape cannot establish authority on its own.
 
 ### First integration and adoption
 
-1. Introduce the catalog, browser and server factories with a disabled sink and
-   deterministic memory sink for tests. Export only the public contract. Use one
-   generic event-to-properties map derived from runtime schemas. Reject an
+1. Use the catalog, browser factory and server batch writer with a disabled sink
+   and deterministic memory sink for tests. Export only the public contract. Use
+   one generic event-to-properties map derived from runtime schemas. Reject an
    unknown event, a known name with the wrong payload and a trusted event passed
    to the browser factory in compile-time fixtures.
 2. Pilot the SDK on the sign-in button and the authoritative session creation
@@ -272,7 +282,9 @@ Orders and ledger credits are distinct. Require matching order, owner,
 operation, proof and cents converted once to micros. A hold, launch of Checkout
 or HTTP 200 cannot prove payment or successful streaming. Store one random
 operation per source in the gateway. A linked visit uses its analytics UUID.
-Deliver up to sixteen groups of 64 facts per invocation. Retry the same
+Read current membership and pending operations before each of up to sixteen
+groups of 64 facts per invocation. A withdrawal can overlap one batch already in
+flight. Erasure covers that batch and rejects late replays. Retry the same
 operations after an outage or lost acknowledgement. Use an independent queue for
 up to 16 erasures per tick. The receiver rejects late replays using tombstones
 and invalidates affected daily projections. Keep optional data apart from the
@@ -429,7 +441,7 @@ sequence before updating a local writer. No remote changes are implied.
 | Trusted SDK signal | Authority and occurrence time                                                                                | Persistent change                                                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `EVENT.SIGNUP`     | Persisted eligible account creation. Use the account creation instant.                                       | Register one pseudonymous account and enqueue its UTC signup day. Recover up to two qualifying credits that arrived before the signup. |
-| `EVENT.EXTERNAL`   | Terminal successful external API inference. Use request start time for parity with the offline report.       | Merge the earliest and latest successful timestamps per account and UTC day.                                                           |
+| `EVENT.EXTERNAL`   | Terminal successful external API inference. Use completion time in both the persistent and offline reports.  | Merge the earliest and latest successful timestamps per account and UTC day.                                                           |
 | `EVENT.CREDIT`     | Confirmed credit in the authoritative ledger. Use posting time and a stable opaque operation UUID per order. | Keep the two earliest distinct qualifying orders, ordered by timestamp then UUID, within the first 60 days from signup.                |
 
 The SDK encodes the name, version, opaque account and operation IDs, and UTC
@@ -922,7 +934,9 @@ assignments. Free Credits owns reported promotional spend.
   failure rate and the number of issued keys with no success use different
   denominators. One owner with two new keys and one success contributes one
   unsuccessful key and zero unsuccessful owners. A key with no admitted request
-  is unused.
+  is unused. A managed attempt rejected before the seller reservation counts as
+  attempted and stays unused. The managed call must match the same owner,
+  request and key to count as an admission.
 - Measure return to each approved public model on a second UTC day of the
   selected period. For latency, take the first valid, finalized successful
   external stream per owner with a full following UTC day available. Compare a
@@ -1045,14 +1059,17 @@ assignments. Free Credits owns reported promotional spend.
   ranks across all matches, never averages of page ranks.
 - [Free Credits](../apps/free-credits/src/attribution.ts) considers signups in
   the last 90 complete days with consent from signup and a subsequent claim. The
-  subsidy is all reported grant spend in the linked cohort divided by the
-  accounts activated within seven days. Both the cohort and activated group must
-  qualify. This excludes marketing and infrastructure costs. Exhaustion requires
-  fully reported spend equal to budget, no pending reservation and 30 days of
-  follow-up from the last positive report. Count a first credit before
-  exhaustion separately. Conversion uses the first credit at or after exhaustion
-  and strictly before day 30 among all mature exhausted grants. Report p50 and
-  p95 delay only for ten or more converters.
+  subsidy is reported grant spend before the UTC cutoff in the linked cohort
+  divided by the accounts activated within seven days. Reconcile the current
+  balance against all reports and open reservations separately. Later reports
+  cannot change the previously closed subsidy or exhaustion date. Both the
+  cohort and activated group must qualify. This excludes marketing and
+  infrastructure costs. Exhaustion requires fully reported spend equal to
+  budget, no pending reservation and 30 days of follow-up from the last positive
+  report. Count a first credit before exhaustion separately. Conversion uses the
+  first credit at or after exhaustion and strictly before day 30 among all
+  mature exhausted grants. Report p50 and p95 delay only for ten or more
+  converters.
 
 #### Internal alerts
 
@@ -1378,14 +1395,56 @@ No deployment, live account data or funded transactions are needed for fixtures.
 
 ### Local acceptance checklist
 
+#### Consent, time boundaries and financial reconciliation
+
+- [x] [Linked visits and shared devices](../tests/analytics-consent.test.ts). A
+      stale tab with a matching session can withdraw account consent. A visit
+      token alone and a different account cannot. Assert zero memberships and
+      deliveries plus two erasures. A linked visit accepts no new anonymous
+      attempts or exits. Sign-out clears visit and login references even during
+      a pause or with Global Privacy Control. A returning account links a fresh
+      visit at successful sign-in.
+- [x] [Withdrawal during delivery](../tests/analytics-throughput.test.ts).
+      Withdraw while receiving the first batch for 130 calls. Only the first 64
+      facts reach the receiver. The next maintenance pass erases them.
+- [x] [Daily projections](../tests/analytics-projections.test.ts). Removing one
+      of eleven participants requeues the signup partition, including after the
+      final refresh on day 90. Day zero stays open until the next UTC day.
+      [Visit counts](../tests/analytics-windows.test.ts) exclude links at or
+      after the cutoff. [First successes](../tests/analytics-signals.test.ts)
+      survive the complete last UTC cohort day.
+- [x] [Streaming privacy](../tests/analytics-client.test.ts). Ten linked
+      accounts with zero through nine distinct streaming participants retain the
+      overall response results. Withhold streaming counts, rates and timing
+      until their respective denominators qualify. Ten streams from one person
+      still count as one participant.
+- [x] [Key usage](../tests/analytics-friction.test.ts). Ten attempts rejected
+      for insufficient credits leave ten keys unused. A subsequent admission
+      changes that count even if inference fails.
+- [x] [Credit cutoff](../tests/analytics-grants.test.ts). Ten activated accounts
+      retain the same 2,000,000 micros of subsidy after a later report for
+      100,000 micros. An unused grant contributes zero and stays in the cohort.
+      Inconsistent current balances suppress attribution.
+      [Reconciliation](../tests/analytics-economy.test.ts) rejects fractional
+      rows that sum to an integer and reservations dated after their capture.
+- [x] [Inference](../tests/analytics-inference.test.ts). Separate cancelled
+      streams before headers from cancelled buffered calls. Omitted details in a
+      later usage frame cannot restore a generation rate after reasoning.
+      [Desktop](../tests/desktop-stop-in-pause.test.ts) counts a requested stop
+      during a pause as a local cancellation while retaining the original
+      uncharged result. [Offline cohorts](../tests/gateway-analytics.test.ts)
+      count a successful midnight crossing on the completion day.
+
+#### SDK, receiver and integration checks
+
 - [x] Versioned browser payloads reject trusted outcomes, extra properties,
       unknown versions, excessive skew and repeated identifiers within a batch.
 - [x] Test type exclusions, disabled collection, withdrawal during delivery,
       bounded retries, full queue, failed sink and interleaved request scopes.
 - [x] Bundle the browser entry in memory with esbuild (browser platform,
-      minified ESM). The SDK inputs include browser, client timing, constants
-      and delivery. The root server module is absent. The local entry includes
-      only client timing and constants.
+      minified ESM). The SDK inputs include browser, reference validation,
+      client timing, constants and delivery. The root server module is absent.
+      The local entry includes only client timing and constants.
 - [x] Verify the offline fixtures for nearest rank, mature cohorts, replay,
       order counts, captures, unresolved holds and release.
 - [x] Test default denial, exact origin and consent, limiter errors, invalid
@@ -1480,8 +1539,10 @@ snapshot. The CLI emits a generic error and exits unsuccessfully. See the
   and nullable first and total milliseconds. Supply the stream flag explicitly.
   The legacy first delta may be reasoning or a tool. Avoid labeling it first
   text. Timing combines successful Playground and external calls. Activation and
-  retention count only external successes by start time. Report samples and
-  eligible counts together. A missing percentile or rate is null.
+  retention use external successes at completion, computed as started plus
+  total. A missing total cannot prove the completion time. A call completing on
+  the cutoff belongs to the next window. Report samples and eligible counts
+  together. A missing percentile or rate is null.
 - Supply the entire ledger from inception through the cutoff in USD micros.
   Include seq, owner, ref, kind, amount, time, available and held. Use a common
   opaque reference for a hold and its resolution. Replay by sequence and
