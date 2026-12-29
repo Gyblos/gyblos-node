@@ -1,4 +1,5 @@
 import {
+  getCompiledTransactionMessageDecoder,
   getSignatureFromTransaction,
   getTransactionDecoder,
 } from '@solana/kit';
@@ -16,9 +17,17 @@ const signatureOf = (wire: string) =>
     ),
   );
 
+const accountsOf = (wire: string) =>
+  getCompiledTransactionMessageDecoder()
+    .decode(
+      getTransactionDecoder().decode(Buffer.from(wire, 'base64')).messageBytes,
+    )
+    .staticAccounts.map(String);
+
 export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   const sent: string[] = [];
   const failures: string[] = [];
+  const touched = new Set<string>();
   const waiting = new Set<ReturnType<typeof setTimeout>>();
   let sending: CliE2eSending = CLI_E2E_SENDING.LANDS;
   let landMs = 0;
@@ -26,6 +35,7 @@ export function cliE2eLanding(land: (wire: string) => Promise<string>) {
     try {
       const id = await land(wire);
       sent.push(id);
+      for (const key of accountsOf(wire)) touched.add(key);
       return id;
     } catch (error) {
       failures.push(wire);
@@ -34,6 +44,7 @@ export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   };
   return {
     sent: () => [...sent],
+    touched: () => [...touched],
     landed: (wire: string) => sent.find((id) => id === signatureOf(wire)),
     failures: () => [...failures],
     after: (ms: number) => (landMs = ms),
