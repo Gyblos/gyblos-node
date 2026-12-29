@@ -54,6 +54,7 @@ import {
   OPENAI_TIMEOUTS,
   type OpenAiThinkingSwitch,
 } from './constants';
+import { contentOf } from './content';
 import { completionRequest } from './request';
 import { applyToolDeltas } from './tools';
 import {
@@ -176,12 +177,10 @@ function applyEvent(
   if (choice === undefined) return NO_FRAGMENTS;
   if (!isJsonFields(choice)) throw new FrameFailure();
   const delta = isJsonFields(choice.delta) ? choice.delta : {};
-  const content = delta.content;
-  const text =
-    content === undefined || content === null
-      ? ''
-      : visibleFragment(content, !!completion.finish);
-  const thought = delta.reasoning_content ?? delta.reasoning ?? '';
+  const content = contentOf(delta.content);
+  const text = visibleFragment(content.text, !!completion.finish);
+  const thought =
+    content.thought || (delta.reasoning_content ?? delta.reasoning ?? '');
   const reasoning = thinks ? visibleFragment(thought, !!completion.finish) : '';
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
   completion.hidden ||= !thinks && !!thought;

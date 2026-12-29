@@ -523,6 +523,9 @@ OpenAI-compatible APIs):
   llama.cpp honor, and `reasoning: { effort: "none" }`, which Ollama's `/v1`
   honors. LM Studio honors neither, so turn thinking off on the server there. An
   answer whose whole budget went to hidden reasoning is refused as invalid.
+- Some hosted APIs, such as Mistral's, stream a model's thinking as parts of the
+  answer's content. For `off` the seller drops those parts, and the buyer gets
+  only the answer. The provider still counts them against the answer limit.
 - A hosted model that thinks by default can be told to stop with
   `thinking = "enable_thinking"` on its `openai` engine. For `off` the seller
   then adds `enable_thinking: false` at the top level of each request; a
