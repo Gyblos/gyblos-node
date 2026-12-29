@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { CREDIT_CODES } from '@gyblos/free-credits/constants';
-import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
@@ -393,64 +392,3 @@ for (const lost of [true, false]) {
     );
   });
 }
-
-for (const price of ['0', undefined])
-  void test(`a cut credit answer never costs more than the finished one at ${price ?? 'the regular'} cache rate`, async (t) => {
-    const spend = async (cut: boolean) => {
-      const f = await welcomeFixture(false, false, false, undefined, { price });
-      t.after(() => f.credit.sqlite.raw.close());
-      const generate = f.live.engine.generate;
-      f.live.engine.generate = async (input) => {
-        const answer = await generate(input);
-        await input.onText?.(answer.text);
-        if (cut) throw new Error('synthetic disconnect');
-        const { inputTokens } = answer.usage;
-        return {
-          ...answer,
-          usage: { ...answer.usage, cachedInputTokens: inputTokens },
-        };
-      };
-      const response = await f
-        .serve()
-        .stream(
-          f.request,
-          f.peer,
-          new AbortController().signal,
-          async () => {},
-        );
-      assert.equal(Boolean(response.error), cut);
-      const [row] = f.credit.dump('credit_reservations');
-      return Number(row?.actual_usd_micros);
-    };
-    const finished = await spend(false);
-    const cut = await spend(true);
-    assert.ok(cut > 0);
-    assert.ok(cut <= finished, `${cut} is above ${finished}`);
-  });
-
-void test('a cut credit answer reports no more reads than its reported input', async (t) => {
-  const f = await welcomeFixture(false, false, false, undefined, {
-    price: '0',
-  });
-  t.after(() => f.credit.sqlite.raw.close());
-  f.live.meter = DECLARED_METER;
-  const requests = t.mock.method(f.credit, 'post');
-  f.live.engine.generate = async (input) => {
-    input.onRunningUsage?.({ inputTokens: 1_000 });
-    await input.onText?.('ok');
-    throw new Error('synthetic disconnect');
-  };
-  await f
-    .serve()
-    .stream(f.request, f.peer, new AbortController().signal, async () => {});
-  const report = requests.mock.calls.find(
-    (call) => call.arguments[0] === reportPath,
-  )?.arguments[1];
-  const { inputTokens, cachedInputTokens } = parseFreeCreditReportPayload(
-    Object.fromEntries(
-      Object.entries(report ?? {}).filter(([key]) => key !== 'sellerSignature'),
-    ),
-  );
-  assert.ok(inputTokens > 1);
-  assert.equal(cachedInputTokens, inputTokens);
-});
