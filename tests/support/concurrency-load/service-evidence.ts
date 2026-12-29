@@ -74,7 +74,7 @@ function terminals(events: readonly TelemetryEvent[]) {
     const done = event.type === TELEMETRY_EVENTS.COMPLETED;
     const cancelled = !done && event.code === FREE_EXECUTION_CODES.CANCELLED;
     const previous = rows.get(key);
-    if (previous) {
+    if (previous && (!done || previous.inputTokens !== null)) {
       if (cancelled) previous.cancelledAfterMs ??= event.totalMs;
       if (done && previous.inputTokens === event.usage.inputTokens) {
         const current = counts(event.usage);
@@ -89,7 +89,8 @@ function terminals(events: readonly TelemetryEvent[]) {
           ? RECEIPT_OUTCOMES.CANCELLED
           : RECEIPT_OUTCOMES.FAILED,
       totalMs: event.totalMs,
-      cancelledAfterMs: cancelled ? event.totalMs : null,
+      cancelledAfterMs:
+        previous?.cancelledAfterMs ?? (cancelled ? event.totalMs : null),
       ...(done
         ? counts(event.usage)
         : { inputTokens: null, cachedInputTokens: null }),
