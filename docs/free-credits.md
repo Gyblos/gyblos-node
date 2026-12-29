@@ -139,17 +139,17 @@ generation, assuming no cache hits.
 - With the option, the use adds `cachedInputUsdMicrosPerMillion`, the quoted
   read rate in millionths of USD per million tokens. It can be zero. An omitted
   read rate in the quote becomes the ordinary gross input rate in the use. The
-  corresponding report must include `cachedInputTokens`, an integer from zero
-  through `inputTokens`. The Worker rejects a report of the wrong shape with
-  `INVALID_REQUEST` and leaves the reservation outstanding.
+  corresponding report must include `cachedInputTokens`, either `null` or an
+  integer from zero through `inputTokens`. The Worker rejects a report of the
+  wrong shape with `INVALID_REQUEST` and leaves the reservation outstanding.
 
-The report counts tokens eligible for the read rate. The seller sends zero when
-there is no valid measurement, including an interrupted answer without final
-evidence. This billing zero does not establish a measured zero. The
+The seller sends `null` when there is no valid measurement, including an
+interrupted answer without final evidence. It sends `0` for a measured zero.
+Both leave all input at the ordinary rate. Only a v2 report omits the field. The
 [inference result](payment-sessions.md#cache-reads) omits unknown reads.
 
-For total input `I`, output `O` and eligible reads `C` (zero for v2), the Worker
-charges
+For total input `I`, output `O` and eligible reads `C` (zero for v2 or `null`),
+the Worker charges
 `ceil(((I - C) × inputRate + C × readRate + O × outputRate) / 1,000,000)` in
 millionths of USD. It uses integer arithmetic and the reserved rates, rounds up
 once, rejects overages and returns the unused balance once. The designated

@@ -304,8 +304,8 @@ duplicados y registra el saldo y el vencimiento. El vendedor autorizado recibe e
 autorización de un solo uso vinculada a su cotización. El crédito incluye la
 dirección del nodo comprador, el identificador del crédito, el importe inicial
 y la fecha de emisión. El vendedor informa del número de tokens de entrada y de salida. Si ambas partes
-acuerdan contar las lecturas de caché, el servicio de créditos también recibe la tarifa de caché y el número
-de tokens cobrados a esa tarifa. Ese número es cero cuando falta la medición. El registro de uso incluye el nodo vendedor, el modelo,
+acuerdan contar las lecturas de caché, el servicio de créditos también recibe la tarifa de caché y el conteo
+de lecturas. El vendedor envía `null` cuando falta la medición y `0` cuando midió cero. El registro de uso incluye el nodo vendedor, el modelo,
 los precios, la reserva y el coste final. El servicio
 de créditos no recibe tus preguntas ni el token de acceso de GitHub.
 

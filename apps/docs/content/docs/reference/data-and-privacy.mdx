@@ -290,8 +290,8 @@ your account to prevent duplicate grants and records your balance and expiry.
 The designated seller receives your signed credit grant and a one-use
 authorization tied to its quote. The grant includes your buyer node address,
 grant ID, initial amount and issue time. The seller reports input and output token counts. When both peers
-agree to count cache reads, the credit service also receives the cache rate and the number of tokens billed
-at that rate. This billing count is zero if no measurement is available. Usage records include the seller node,
+agree to count cache reads, the credit service also receives the cache rate and the read count.
+The seller sends `null` for an unknown count and `0` for a measured zero. Usage records include the seller node,
 model, rates, reservation and final cost. The
 credit service does not receive prompts or GitHub access tokens.
 
