@@ -28,6 +28,7 @@ import {
 import { BOUNDS, ERRORS, PAYOUT } from './constants';
 import type { Evidence } from './evidence';
 import type { Pin } from './inputs';
+import { escrowPayout } from './release';
 
 function missing(): never {
   throw Error(ERRORS.UNAVAILABLE);
@@ -54,55 +55,50 @@ function initial() {
     delivered: 0n,
     refund: 0n,
     fees: 0n,
-    withdrawn: 0n,
+    deallocated: false,
     sealed: false,
     reclaimed: false,
     distributed: false,
   };
 }
 type Status = ReturnType<typeof initial>;
-function distribute(
+async function distribute(
   s: Status,
   tx: ChainTransaction,
   ix: ChainInstruction,
   pin: Pin,
+  rpc: ChainRpc,
+  raw: unknown,
 ) {
   if (
+    s.distributed ||
+    !s.sealed ||
     !splits(pin, ix) ||
     tx.instructions.some((row) => row.channel !== pin.channel) ||
     tx.instructions.filter((row) => row.kind === KIND.DISTRIBUTE).length !== 1
   )
     missing();
-  const value = (owner: string) =>
-    tx.deltas.find((d) => d.mint === MAINNET_USDC && d.owner === owner)
-      ?.deltaAtomic ?? 0n;
-  const seller = value(pin.payTo);
-  const fees = value(MAINNET_GYBLOS_TREASURY);
-  const refund = value(pin.payer);
-  const debit = -value(pin.channel);
-  if (
-    seller < 0n ||
-    refund < 0n ||
-    fees < 0n ||
-    debit < seller + fees + refund ||
-    s.withdrawn + debit > s.deposit
-  )
-    missing();
-  s.withdrawn += debit;
-  s.delivered += seller;
-  s.fees += fees;
-  s.refund += refund;
+  const release = await escrowPayout(
+    rpc,
+    {
+      signature: tx.signature,
+      slot: tx.slot,
+      index: ix.index,
+      data: instructionData(raw, ix.index),
+    },
+    pin,
+  );
+  s.delivered = release.sellerAtomic;
+  s.fees = release.feeAtomic;
+  s.refund = release.payerAtomic;
+  s.deallocated = tx.zeroedAccounts.includes(pin.channel);
   s.distributed = true;
 }
-function advance(
-  s: Status,
-  tx: ChainTransaction,
-  ix: ChainInstruction,
-  pin: Pin,
-) {
+function advance(s: Status, ix: ChainInstruction, pin: Pin) {
   const { kind, amountAtomic, cumulativeAtomic } = ix;
   if (
     s.reclaimed ||
+    s.deallocated ||
     (ix.mint !== null && ix.mint !== MAINNET_USDC) ||
     (ix.payer !== null && ix.payer !== pin.payer) ||
     (ix.payee !== null && ix.payee !== pin.feePayer)
@@ -134,21 +130,20 @@ function advance(
     }
   }
   if (kind === KIND.SETTLE_AND_SEAL || kind === KIND.SEAL) s.sealed = true;
-  if (kind === KIND.DISTRIBUTE) distribute(s, tx, ix, pin);
   if (kind === KIND.RECLAIM) s.reclaimed = true;
 }
-function sealsWithoutVoucher(value: unknown, index: number) {
+function instructionData(value: unknown, index: number) {
   if (
     !record(value) ||
     !record(value.transaction) ||
     !record(value.transaction.message)
   )
-    return false;
+    missing();
   const { instructions } = value.transaction.message;
-  if (!Array.isArray(instructions)) return false;
+  if (!Array.isArray(instructions)) missing();
   const ix: unknown = instructions[index];
-  if (!record(ix) || typeof ix.data !== 'string') return false;
-  return base58Decode(ix.data)[CHAIN_LAYOUT.discriminatorBytes] === 0;
+  if (!record(ix) || typeof ix.data !== 'string') missing();
+  return ix.data;
 }
 
 async function history(pin: Pin, rpc: ChainRpc) {
@@ -179,28 +174,36 @@ async function history(pin: Pin, rpc: ChainRpc) {
       if (
         ix.kind === KIND.SETTLE_AND_SEAL &&
         ix.cumulativeAtomic === null &&
-        !sealsWithoutVoucher(raw, ix.index)
+        base58Decode(instructionData(raw, ix.index))[
+          CHAIN_LAYOUT.discriminatorBytes
+        ] !== 0
       )
         missing();
-      advance(state, tx, ix, pin);
+      advance(state, ix, pin);
+      if (ix.kind === KIND.DISTRIBUTE)
+        await distribute(state, tx, ix, pin, rpc, raw);
     }
   }
   const [account] = await rpc.accounts([pin.channel]);
   if (account === undefined || !state.deposit) missing();
   const live = channelState(account, CHANNEL_PROGRAM);
   if (live.status === CHAIN_CHANNEL_CLOSED) {
-    if (!state.reclaimed || !state.distributed || !state.sealed) missing();
+    if (
+      (!state.reclaimed && !state.deallocated) ||
+      !state.distributed ||
+      !state.sealed
+    )
+      missing();
   } else if (
     state.reclaimed ||
+    state.deallocated ||
     live.depositAtomic !== state.deposit ||
     live.settledAtomic !== state.settled ||
-    live.payoutAtomic === null ||
-    live.payoutAtomic > state.settled ||
-    (live.payoutAtomic > 0n && !state.distributed) ||
+    live.payoutAtomic !== (state.distributed ? state.settled : 0n) ||
     state.sealed !==
       (live.status === CHAIN_CHANNEL_STATUSES[1] ||
         live.status === CHAIN_CHANNEL_DISTRIBUTED) ||
-    (live.status === CHAIN_CHANNEL_DISTRIBUTED && !state.distributed)
+    (live.status === CHAIN_CHANNEL_DISTRIBUTED) !== state.distributed
   )
     missing();
   const again = await rpc.signatures(pin.channel, {});
@@ -233,14 +236,9 @@ export async function finalized(evidence: Evidence, rpc: ChainRpc) {
   )
     missing();
   const shares = settlementShares(String(s.settled), PROTOCOL_FEE.bps);
-  const complete = s.withdrawn === s.deposit && s.sealed;
   const broken =
-    s.delivered > BigInt(shares.sellerAtomic) ||
-    s.fees > BigInt(shares.feeAtomic) ||
-    s.refund > s.deposit - s.settled ||
     (s.sealed && s.settled !== evidence.amount) ||
-    (s.reclaimed && !complete) ||
-    (complete &&
+    (s.distributed &&
       (s.refund !== s.deposit - s.settled ||
         s.delivered !== BigInt(shares.sellerAtomic) ||
         s.fees !== BigInt(shares.feeAtomic)));
@@ -248,7 +246,7 @@ export async function finalized(evidence: Evidence, rpc: ChainRpc) {
     ...s,
     payout: broken
       ? PAYOUT.MISMATCH
-      : complete
+      : s.distributed
         ? PAYOUT.MATCHED
         : PAYOUT.PENDING,
   };

@@ -186,7 +186,14 @@ function merchant(
   const manifest = parseBatch(data.manifest);
   const { charges, bill } = readInvoice(manifest, data.invoice);
   const captures = readCaptures(data.captures);
-  if (manifest.channelId !== pin.channel || captures.length !== charges.length)
+  const deposit = captures[0]?.deposit;
+  if (
+    manifest.channelId !== pin.channel ||
+    captures.length !== charges.length ||
+    !deposit ||
+    BigInt(manifest.baseAtomic) + BigInt(bill.maxAtomic) > BigInt(deposit) ||
+    captures.some((row) => row.deposit !== deposit)
+  )
     controlFail();
   return captures.map((row, index) => {
     const line = charges[index];

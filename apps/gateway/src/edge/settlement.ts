@@ -12,7 +12,8 @@ import {
 } from '../constants';
 import { parseJson } from '../contract';
 import { captureTotals, readCaptures } from '../reconciliation';
-import type { Settings } from './friction';
+import { discrepancy } from './economy';
+import { rows, type Settings } from './friction';
 
 const count = z.int().check(z.nonnegative());
 const audit = z
@@ -72,15 +73,14 @@ export async function settlementReport(
   through: number,
   now: number,
 ) {
-  const { results } = await db
-    .prepare(query)
-    .bind(
-      through - LIMITS.day,
-      through,
-      REPORT_MINIMUM,
-      ANALYSIS.maxAuditRows + 1,
-    )
-    .all();
+  const start = through - LIMITS.day;
+  const [captures, daily] = await db.batch([
+    db
+      .prepare(query)
+      .bind(start, through, REPORT_MINIMUM, ANALYSIS.maxAuditRows + 1),
+    db.prepare(discrepancy).bind('[]', start, through, start, through),
+  ]);
+  const results = rows(captures);
   if (!results.length || results.length > ANALYSIS.maxAuditRows) return null;
   const { fingerprint, ...totals } = await captureTotals(
     readCaptures(results.map(({ matched: _matched, ...row }) => row)),
@@ -92,7 +92,7 @@ export async function settlementReport(
     settledAtomic: null,
     distributed: false,
   };
-  if (results.some((row) => row.matched !== 1))
+  if (rows(daily)[0]?.broken !== 0 || results.some((row) => row.matched !== 1))
     return { ...unverified, mismatch: true };
   const evidence = await read(settings, through, now).catch(() => null);
   if (!evidence) return { ...unverified, mismatch: false };

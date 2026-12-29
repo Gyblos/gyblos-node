@@ -16,12 +16,15 @@ import type { GatewayEnv, Principal } from './types';
 export function day(now: number) {
   return now - (now % LIMITS.day);
 }
+export function requestHistoryStart(now: number) {
+  return day(now) - (LIMITS.month - 1) * LIMITS.day;
+}
 export async function summary(bindings: GatewayEnv, actor: Principal) {
   const { DB } = bindings;
   const { owner, account } = actor;
   const now = Date.now();
   const today = day(now);
-  const month = today - (LIMITS.month - 1) * LIMITS.day;
+  const month = requestHistoryStart(now);
   const usageRows =
     ' FROM requests r LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id ';
   const measures =
@@ -153,7 +156,7 @@ export async function finish(
 }
 export async function expire(db: D1Database, now: number) {
   const stale = now - LIMITS.cliTimeout;
-  const month = day(now) - (LIMITS.month - 1) * LIMITS.day;
+  const month = requestHistoryStart(now);
   const oldest = day(now) - (LIMITS.cohortDays - 1) * LIMITS.day;
   await db.batch([
     db

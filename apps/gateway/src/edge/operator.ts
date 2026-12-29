@@ -158,9 +158,9 @@ async function current(
   return {
     welcome: await welcome(db, settings, through),
     economics: economy,
-    settlement: economy.mismatch
-      ? null
-      : await settlementReport(db, settings, through, now).catch(() => null),
+    settlement: await settlementReport(db, settings, through, now).catch(
+      () => null,
+    ),
     days,
     logins: sessionSummary(logins.results[0]),
     ...(await attention(db, settings, since, through, now)),

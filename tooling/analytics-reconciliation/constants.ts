@@ -22,6 +22,7 @@ export const BOUNDS = {
   bytes: 8_388_608,
   channels: 32,
   history: 256,
+  instructions: 1024,
   parties: 4,
   signature: 90,
 } as const;

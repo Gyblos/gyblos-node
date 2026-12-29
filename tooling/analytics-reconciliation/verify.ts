@@ -72,6 +72,8 @@ async function statement(
   )
     return null;
   let settledAtomic = 0;
+  let mismatch = false;
+  let distributed = true;
   const captures = all.flatMap(({ lines }, i) =>
     lines.flatMap((line) => {
       if (
@@ -83,13 +85,13 @@ async function statement(
       const state = states[i];
       if (!state) throw Error(ERRORS.UNAVAILABLE);
       settledAtomic += Number(covered(line, state));
+      mismatch ||= state.payout === PAYOUT.MISMATCH;
+      distributed &&= state.payout === PAYOUT.MATCHED;
       return [line.capture];
     }),
   );
   if (!captures.length || captures.length > ANALYSIS.maxAuditRows) return null;
   const totals = await captureTotals(captures, through);
-  const mismatch = states.some((state) => state.payout === PAYOUT.MISMATCH);
-  const distributed = states.every((state) => state.payout === PAYOUT.MATCHED);
   return { ...totals, asOf, settledAtomic, mismatch, distributed };
 }
 export async function reconcile(input: unknown, now: number, rpc?: ChainRpc) {

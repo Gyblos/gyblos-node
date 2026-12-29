@@ -11,6 +11,7 @@ import { OBSERVATION, PRODUCT } from '../constants';
 import { available } from './consent';
 import { scope, sources, usage } from './product-sources';
 import { expireSignals, refreshSignals } from './signals';
+import { requestHistoryStart } from './store';
 import type { GatewayEnv } from './types';
 
 const candidates = sources.map(
@@ -224,7 +225,7 @@ async function processBacklog(
  VALUES(1,?,?,?,?,?)
  ON CONFLICT(id) DO UPDATE SET since=excluded.since,checked=excluded.checked,
  position=excluded.position,scan_start=excluded.scan_start,
- gap=CASE WHEN coalesce(scanned,nullif(product_progress.checked,0))<=? THEN ? ELSE gap END,
+ gap=CASE WHEN coalesce(scanned,nullif(product_progress.checked,0))<? THEN ? ELSE gap END,
  scanned=coalesce(excluded.scanned,scanned)`,
     )
     .bind(
@@ -233,7 +234,7 @@ async function processBacklog(
       scan.position,
       scan.position ? scan.scanStart : null,
       scan.more ? null : now,
-      now - PRODUCT.retention,
+      requestHistoryStart(now),
       now,
     )
     .run();

@@ -112,16 +112,15 @@ function Settlement({ network, now }: HealthProps) {
   const settled = fresh && audit ? audit.settledAtomic : null;
   const difference =
     audit && settled !== null ? audit.approvedAtomic - settled : null;
-  const status =
-    network?.economics?.mismatch || audit?.mismatch
-      ? 'Reconciliation required'
-      : !audit || difference === null || !network?.money
-        ? 'Settlement unverified'
-        : difference > 0
-          ? 'Settlement pending'
-          : audit.distributed
-            ? 'Distribution matched'
-            : 'Distribution pending';
+  const status = audit?.mismatch
+    ? 'Reconciliation required'
+    : !audit || difference === null || !network?.money
+      ? 'Settlement unverified'
+      : difference > 0
+        ? 'Settlement pending'
+        : audit.distributed
+          ? 'Distribution matched'
+          : 'Distribution pending';
 
   return (
     <Card>
