@@ -1231,6 +1231,14 @@ device and never contributes to the private dashboard.
       failed stream after text counts as interrupted even when HTTP
       returned 200. This measures application delivery. Browser paint and other
       developers' clients remain unobserved.
+- [x] The [structured output test](../tests/gateway-client-timing.test.ts)
+      initially returned no time for an OpenAI-compatible content list. The
+      gateway now recognizes a thinking block at 19 ms and answer text at 62 ms.
+      Playground delivers only the concatenated answer parts. Unknown or
+      malformed lists produce no partial text measurement. Passing provider
+      frames through the gateway still follows the existing forwarding and
+      settlement logic. A browser build checks that only the engine's content
+      constants are included.
 - [x] [Client reports](../tests/analytics-client.test.ts) first failed on the
       absent projection and unhandled timing payload. The focused run passed 49
       tests after wiring the SDK, gateway and private reader. Replaying 155

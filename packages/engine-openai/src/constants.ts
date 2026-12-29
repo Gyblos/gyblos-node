@@ -1,6 +1,6 @@
 // Routes, bounds and deadlines of the OpenAI-compatible chat completions client, and the private warmup
 // a server on the seller's own machine runs before its offer is advertised.
-import { TIMEOUTS } from '@gyblos/config';
+import { TIMEOUTS } from '@gyblos/config/limits';
 import {
   ENGINE_DONE_REASONS,
   REASONING_LEVELS,

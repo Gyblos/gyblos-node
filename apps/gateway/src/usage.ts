@@ -1,3 +1,4 @@
+import { OPENAI_CONTENT_PARTS } from '@gyblos/engine-openai/constants';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
 import { ERRORS, LIMITS, OBSERVATION } from './constants';
@@ -83,6 +84,33 @@ export class StreamMeter {
 function nonempty(value: unknown) {
   return typeof value === 'string' && value.length > 0;
 }
+function partText(value: unknown) {
+  if (
+    record(value) &&
+    value.type === OPENAI_CONTENT_PARTS.TEXT &&
+    typeof value.text === 'string'
+  )
+    return value.text;
+}
+export function answerParts(parts: readonly unknown[]) {
+  let text = '';
+  let reasoning = false;
+  for (const part of parts) {
+    if (record(part) && part.type === OPENAI_CONTENT_PARTS.THINKING) {
+      if (!Array.isArray(part.thinking)) return;
+      for (const detail of part.thinking) {
+        const content = partText(detail);
+        if (content === undefined) return;
+        if (content) reasoning = true;
+      }
+    } else {
+      const content = partText(part);
+      if (content === undefined) return;
+      text += content;
+    }
+  }
+  return { text, reasoning };
+}
 function toolDelta(value: unknown) {
   if (!record(value)) return false;
   if (nonempty(value.id)) return true;
@@ -133,9 +161,14 @@ export class OutputClock {
       if (choice.index !== undefined && choice.index !== 0)
         this.multiple = true;
       const delta = choice.delta;
-      const text = nonempty(delta.content);
+      const parts = Array.isArray(delta.content)
+        ? answerParts(delta.content)
+        : undefined;
+      const text = nonempty(parts?.text ?? delta.content);
       const reasoning =
-        nonempty(delta.reasoning) || nonempty(delta.reasoning_content);
+        parts?.reasoning ||
+        nonempty(delta.reasoning) ||
+        nonempty(delta.reasoning_content);
       const tool =
         Array.isArray(delta.tool_calls) && delta.tool_calls.some(toolDelta);
       if (!text && !reasoning && !tool) continue;

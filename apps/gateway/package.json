@@ -53,6 +53,7 @@
     "@gyblos/config": "workspace:*",
     "@gyblos/core": "workspace:*",
     "@gyblos/discovery-http": "workspace:*",
+    "@gyblos/engine-openai": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",

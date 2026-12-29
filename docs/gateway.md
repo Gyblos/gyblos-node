@@ -308,6 +308,11 @@ The console can read or change a preference at
 headers. Authenticated changes require the current workspace and browser
 session. Neither route accepts a developer API key or a caller-supplied owner.
 
+The Playground reader and the performance observer recognize plain strings and
+lists of text and thinking blocks in OpenAI-compatible answers. Display and time
+only the answer text in the browser. The Worker tracks the first reasoning
+observation separately and never stores the contents in timing records.
+
 With workspace consent, Playground can also submit `playground_response` through
 this route. It contains the streaming flag, outcome, first accepted text time
 and total duration in milliseconds. The private dashboard shows a separate

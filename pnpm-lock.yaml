@@ -582,6 +582,9 @@ importers:
       '@gyblos/discovery-http':
         specifier: workspace:*
         version: link:../../packages/discovery-http
+      '@gyblos/engine-openai':
+        specifier: workspace:*
+        version: link:../../packages/engine-openai
       '@gyblos/node':
         specifier: workspace:*
         version: link:../../packages/node

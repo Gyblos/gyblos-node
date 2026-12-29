@@ -3,7 +3,7 @@ import type { ClientMeter } from '@gyblos/sdk-analytics/browser';
 
 import { ERRORS, LIMITS, SSE, STATUS } from '../constants';
 import { limitedText, parseJson, record } from '../contract';
-import { usage, type Counts } from '../usage';
+import { answerParts, usage, type Counts } from '../usage';
 import { ServiceError } from './data';
 
 function interrupted(): never {
@@ -15,7 +15,13 @@ function accept(frame: unknown, append: (delta: string) => void) {
     ? frame.choices[0]
     : undefined;
   const part = record(choice) ? (choice.delta ?? choice.message) : undefined;
-  if (record(part) && typeof part.content === 'string') append(part.content);
+  if (record(part)) {
+    if (typeof part.content === 'string') append(part.content);
+    else if (Array.isArray(part.content)) {
+      const text = answerParts(part.content)?.text;
+      if (text) append(text);
+    }
+  }
   return usage(frame);
 }
 export async function readChat(

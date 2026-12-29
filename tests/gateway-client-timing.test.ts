@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { build } from 'esbuild';
 
 import { createInteractions } from '@gyblos/gateway/interactions';
+import { OutputClock, StreamMeter } from '@gyblos/gateway/usage';
 import { observedChat } from '@gyblos/gateway/view';
 import { EVENT, parseBatch } from '@gyblos/sdk-analytics/browser';
 import {
@@ -132,4 +136,95 @@ void test('console timing only runs for an opted-in workspace, is content-free a
   await pending;
   await client.flush();
   assert.equal(bodies.length, 1);
+});
+
+void test('OpenAI-compatible content arrays time the first accepted text separately from a hidden thinking block', async () => {
+  const thought = {
+    type: 'thinking',
+    thinking: [{ type: 'text', text: 'reasoning-canary' }],
+  };
+  const empty =
+    chunk({ content: [] }) + chunk({ content: [{ type: 'text', text: '' }] });
+  const hidden = chunk({ content: [thought] });
+  const visible = chunk({
+    content: [
+      thought,
+      { type: 'text', text: 'hello' },
+      { type: 'text', text: ' world' },
+    ],
+  });
+  let clock = 0;
+  const timer = new OutputClock(() => clock);
+  const stream = new StreamMeter(timer);
+  stream.add(empty);
+  clock = 19;
+  const first = stream.add(hidden);
+  clock = 62;
+  const last = stream.add(visible + complete);
+  assert.equal(timer.values(null).reasoning, 19);
+  assert.equal(timer.values(null).text, 62);
+  assert.doesNotMatch(JSON.stringify(timer), /canary|hello/);
+  const readings: ClientReading[] = [];
+  const meter = createClientMeter({
+    consent: () => true,
+    now: () => clock,
+    record: (value) => readings.push(value),
+  });
+  const answers: string[] = [];
+  await observedChat(
+    async () => sse(first + last),
+    (fragment) => {
+      answers.push(fragment);
+      clock += 10;
+    },
+    new AbortController().signal,
+    meter,
+  );
+  assert.deepEqual(answers, ['hello world']);
+  assert.deepEqual(readings, [
+    { streamed: true, outcome: 'complete', firstTextMs: 10, durationMs: 10 },
+  ]);
+});
+void test('unrecognized structured replies do not produce a partial timing sample or expose nested fields', async () => {
+  const unknown = [
+    { type: 'text', text: 'partial-canary' },
+    { type: 'thinking', thinking: 'private-canary' },
+  ];
+  const message = chunk({ content: unknown }) + complete;
+  const clock = new OutputClock(() => 5);
+  const stream = new StreamMeter(clock);
+  assert.ok(stream.add(message).includes('partial-canary'));
+  assert.equal(clock.values(null).text, null);
+  const readings: ClientReading[] = [];
+  const meter = createClientMeter({
+    consent: () => true,
+    now: () => 0,
+    record: (value) => readings.push(value),
+  });
+  const fragments: string[] = [];
+  await observedChat(
+    async () => sse(message),
+    (text) => fragments.push(text),
+    new AbortController().signal,
+    meter,
+  );
+  assert.deepEqual(fragments, []);
+  assert.equal(readings[0]?.outcome, 'empty');
+  assert.equal(readings[0]?.firstTextMs, null);
+});
+
+void test('Playground accepts the output catalog without loading the engine or Node platform bindings', async () => {
+  const bundle = await build({
+    entryPoints: [fileURLToPath(import.meta.resolve('@gyblos/gateway/view'))],
+    platform: 'browser',
+    bundle: true,
+    write: false,
+    metafile: true,
+    logLevel: 'silent',
+  });
+  const adapter = Object.keys(bundle.metafile.inputs).filter((file) =>
+    file.includes('engine-openai/'),
+  );
+  assert.equal(adapter.length, 1);
+  assert.ok(adapter[0]?.endsWith('engine-openai/src/constants.ts'));
 });
