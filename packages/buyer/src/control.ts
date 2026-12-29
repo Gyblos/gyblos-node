@@ -31,7 +31,6 @@ import type {
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { cachedInputRateV2 } from '@gyblos/protocol/pricing-v2';
-import { verifyPromoCode } from '@gyblos/protocol/promo-code';
 import {
   baseProfileSelection,
   catalogDigestV2,
@@ -45,6 +44,7 @@ import {
 import { SellerBusyClose } from '@gyblos/transport-iroh/control-refusal';
 
 import { BUYER_SELECTION } from './constants';
+import { scopedPromoCode } from './scoped-promo-code';
 import type { StaticControlSeller } from './selection-config';
 
 type AccessSource = () => string | undefined;
@@ -57,19 +57,6 @@ export interface ControlSellerTrust {
   now?: () => number;
   promoCode?: string;
   onPromo?: (accepted: boolean) => void;
-}
-export async function scopedPromoCode(
-  code: string | undefined,
-  owner: string,
-  now: number,
-): Promise<string | undefined> {
-  if (code === undefined) return undefined;
-  try {
-    await verifyPromoCode(code, owner, now);
-    return code;
-  } catch {
-    return undefined;
-  }
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
