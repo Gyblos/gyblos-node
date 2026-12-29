@@ -43,8 +43,9 @@ const keys = z
     z.refine(
       (row) =>
         row.accounts <= row.issued &&
-        row.attempted + row.unused === row.issued &&
-        row.successful <= row.attempted &&
+        row.attempted <= row.issued &&
+        row.issued - row.unused <= row.attempted &&
+        row.successful <= row.issued - row.unused &&
         row.successfulOwners <= Math.min(row.successful, row.accounts) &&
         row.accounts - row.successfulOwners <= row.unsuccessful &&
         (row.successful === 0) === (row.successfulOwners === 0) &&

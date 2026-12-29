@@ -251,3 +251,46 @@ void test('one cohort scan supplies both activation and first-outcome timings ev
   );
   assert.equal(reads.length, 1);
 });
+
+void test('refused managed requests count as attempts and leave keys unused until an admission', async (t) => {
+  const f = market(t);
+  const at = monday - week - day;
+  for (let i = 1; i <= 10; i++) {
+    const owner = f.member(i, at);
+    f.key(owner, at);
+    f.request(owner, at + 1, {
+      provider: 'managed',
+      status: 'error',
+      code: 402,
+    });
+  }
+  const data = await f.report();
+  assert.deepEqual(
+    { ...data.friction?.keys },
+    {
+      accounts: 10,
+      issued: 10,
+      attempted: 10,
+      unused: 10,
+      successful: 0,
+      successfulOwners: 0,
+      unsuccessful: 10,
+    },
+  );
+  const page = await operator();
+  const response = await page(
+    '/',
+    async () => ({
+      through: monday,
+      cohorts: [],
+      active: null,
+      events: [],
+      loginClicks: null,
+    }),
+    async () => ({ ...data, asOf: monday }),
+  );
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /10 unused/);
+  f.request('account-1', at + 2, { status: 'error', code: 503 });
+  assert.equal((await f.report()).friction?.keys?.unused, 9);
+});

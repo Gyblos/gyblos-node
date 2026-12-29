@@ -85,7 +85,8 @@ function Activation({ acquisition: cohort, first, keys }: Data) {
               total={keys.issued}
             />
             <p>
-              {keys.unused} unused · {keys.attempted - keys.successful} tried
+              {keys.attempted} attempted · {keys.unused} unused (no admitted
+              requests) · {keys.issued - keys.unused - keys.successful} admitted
               without success · {keys.accounts} owners.
             </p>
           </>

@@ -274,3 +274,32 @@ void test('reviews arriving before credit keep their financial flag and remain u
   assert.equal((await dispute()).status, 200);
   await Promise.all(jobs);
 });
+
+void test('the last complete UTC cohort day retains its first success until the next day', async (t) => {
+  const f = await journey(t);
+  f.enable();
+  await f.signin(await f.visit());
+  const instant = Date.now();
+  const boundary = instant - (instant % day) - 90 * day;
+  const byok = boundary + day;
+  f.db.raw.prepare('UPDATE product_members SET since=?').run(boundary);
+  f.db.raw
+    .prepare(
+      'INSERT INTO product_paths(owner,byok) SELECT owner,? FROM product_members',
+    )
+    .run(byok);
+  await f.cron();
+  const read = () =>
+    f.db.raw.prepare('SELECT byok,network FROM product_paths').get();
+  assert.equal(read()?.byok, byok);
+  f.db.raw
+    .prepare(
+      "INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) SELECT 'inside',owner,'app','gyblos','hidden','ok',?,5 FROM product_members",
+    )
+    .run(instant - 1000);
+  await f.cron();
+  assert.equal(read()?.network, instant - 995);
+  f.db.raw.prepare('UPDATE product_members SET since=?').run(boundary - 1);
+  await f.cron();
+  assert.equal(read(), undefined);
+});

@@ -66,14 +66,17 @@ const first = `SELECT * FROM (${signups}, summary AS (${summary}),times AS (
  row_number() OVER(PARTITION BY kind ORDER BY elapsed) n FROM times WHERE elapsed>=0),timings AS (
  SELECT kind,accounts samples,${percentile(ANALYSIS.p50)},${percentile(ANALYSIS.p95)}
  FROM ranked WHERE accounts>=${minimum} GROUP BY kind) SELECT * FROM summary LEFT JOIN timings ON 1 ORDER BY kind)`;
+const admitted = `(r.provider<>'${PROVIDERS.MANAGED}' OR admitted.id IS NOT NULL)`;
 const keys = `SELECT * FROM (WITH ${members},usage AS (
- SELECT k.id,k.reference_id owner,count(r.id)>0 attempted,count(*) FILTER(WHERE ${success} AND ${completed}<k.created_at+${week})>0 successful
+ SELECT k.id,k.reference_id owner,count(r.id)>0 attempted,count(r.id) FILTER(WHERE ${admitted})>0 used,
+ count(*) FILTER(WHERE ${admitted} AND ${success} AND ${completed}<k.created_at+${week})>0 successful
  FROM apikey k JOIN key_policy p ON k.id=p.id JOIN members m ON m.owner=k.reference_id
  LEFT JOIN requests r ON r.owner=m.owner AND r.key_id=k.id AND r.started>=k.created_at AND r.started<k.created_at+${week}
+ LEFT JOIN managed_calls admitted ON admitted.id=r.id AND admitted.owner=r.owner AND admitted.key_id=r.key_id
  WHERE k.created_at>=? AND k.created_at<? AND k.created_at>=m.since GROUP BY k.id)
  SELECT count(*) issued,count(DISTINCT owner) accounts,sum(attempted) attempted,sum(successful) successful,
  count(DISTINCT owner) FILTER(WHERE successful) successfulOwners,
- sum(NOT attempted) unused,sum(NOT successful) unsuccessful FROM usage HAVING count(DISTINCT owner)>=${minimum})`;
+ sum(NOT used) unused,sum(NOT successful) unsuccessful FROM usage HAVING count(DISTINCT owner)>=${minimum})`;
 const successful = `${members},usage AS (
  SELECT r.id,r.owner,r.provider,r.input,r.output,r.provider || '/' || r.model model,${completed} done,
  (${completed})/${day} date FROM requests r JOIN members m ON m.owner=r.owner

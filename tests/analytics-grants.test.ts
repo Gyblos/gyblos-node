@@ -223,3 +223,55 @@ void test('checking grant ownership uses an index instead of scanning every othe
     plan.some((row) => String(row.detail).includes('SEARCH credit_claims')),
   );
 });
+
+void test('reported spend after the UTC cutoff reconciles live balances without changing closed subsidy or exhaustion', async (t) => {
+  const { add, read, free } = linked(t);
+  for (let i = 1; i <= 10; i++) add(i);
+  free.raw.exec(
+    'UPDATE credit_reservations SET actual_usd_micros=200000; UPDATE credit_grants SET remaining_usd_micros=4800000',
+  );
+  const closed = (await read()).welcome;
+  assert.deepEqual(closed, {
+    subsidy: { accounts: 10, activated: 10, reported: 2000000 },
+    exhaustion: null,
+  });
+  free.raw
+    .prepare(
+      "INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES('later','synthetic-grant-1','seller-canary','model-canary',1,1,100000,100000,'reported',?,?)",
+    )
+    .run(monday - 1, monday);
+  free.raw.exec(
+    "UPDATE credit_grants SET remaining_usd_micros=4700000 WHERE id='synthetic-grant-1'",
+  );
+  assert.deepEqual((await read()).welcome, closed);
+  free.raw.exec(
+    "UPDATE credit_grants SET remaining_usd_micros=4800000 WHERE id='synthetic-grant-1'",
+  );
+  assert.equal((await read()).welcome, null);
+});
+
+void test('free credit balances hide non-integral rows even when their sum is exact', async (t) => {
+  const { add, read, free, spent } = linked(t);
+  for (let i = 1; i <= 10; i++) add(i);
+  free.raw.exec(
+    "UPDATE credit_reservations SET actual_usd_micros=2499999.5 WHERE id='synthetic-grant-1'",
+  );
+  free.raw
+    .prepare(
+      "INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES('split','synthetic-grant-1','seller-canary','model-canary',1,1,3000000,2500000.5,'reported',?,?)",
+    )
+    .run(spent, spent + 1);
+  assert.equal((await read()).welcome, null);
+});
+
+void test('an unused welcome grant contributes zero spend without hiding activated participants', async (t) => {
+  const { add, read, free } = linked(t);
+  for (let i = 1; i <= 10; i++) add(i);
+  free.raw.exec(
+    "DELETE FROM credit_reservations WHERE grant_id='synthetic-grant-1'; UPDATE credit_grants SET remaining_usd_micros=budget_usd_micros WHERE id='synthetic-grant-1'",
+  );
+  assert.deepEqual((await read()).welcome, {
+    subsidy: { accounts: 10, activated: 10, reported: 45000000 },
+    exhaustion: null,
+  });
+});

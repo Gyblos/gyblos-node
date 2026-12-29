@@ -151,18 +151,20 @@ const statement = `INSERT INTO product_paths(owner,byok,network,managed)
  min(r.started+r.latency) FILTER(WHERE r.provider IN (?,?)),
  min(r.started+r.latency) FILTER(WHERE r.provider=? AND EXISTS (SELECT 1 FROM credit_ledger l WHERE l.owner=r.owner AND l.kind=? AND l.ref=r.id AND l.amount>0))
  FROM product_members p JOIN requests r ON r.owner=p.owner
- WHERE p.since>? AND r.started>=? AND r.started>=p.since AND r.status=? AND r.key_id<>? AND r.latency>=0 AND r.started+r.latency<=?
+ WHERE p.since>=? AND r.started>=? AND r.started>=p.since AND r.status=? AND r.key_id<>? AND r.latency>=0 AND r.started+r.latency<=?
  AND p.owner IN (${permitted}) GROUP BY p.owner ON CONFLICT(owner) DO UPDATE SET ${['byok', 'network', 'managed'].map(earliest).join(',')}
  WHERE (excluded.byok IS NOT NULL AND (byok IS NULL OR byok>excluded.byok)) OR
  (excluded.network IS NOT NULL AND (network IS NULL OR network>excluded.network)) OR
  (excluded.managed IS NOT NULL AND (managed IS NULL OR managed>excluded.managed))`;
+const cohortStart = (now: number) =>
+  now - (now % LIMITS.day) - ANALYSIS.retention;
 export function expireSignals(db: D1Database, now: number) {
   return [
     db
       .prepare(
-        'DELETE FROM product_paths WHERE owner IN (SELECT owner FROM product_members WHERE since<=?)',
+        'DELETE FROM product_paths WHERE owner IN (SELECT owner FROM product_members WHERE since<?)',
       )
-      .bind(now - ANALYSIS.retention),
+      .bind(cohortStart(now)),
     db
       .prepare('DELETE FROM product_coverage WHERE hour<?')
       .bind(now - ANALYSIS.retention),
@@ -198,7 +200,7 @@ export async function refreshSignals(
         MANAGED,
         MANAGED,
         CREDIT_EVENT.CAPTURE,
-        now - ANALYSIS.retention,
+        cohortStart(now),
         from,
         RESULT.OK,
         PLAYGROUND,

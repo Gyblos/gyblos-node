@@ -155,3 +155,26 @@ void test('channel capital needs a recent complete balance statement with unique
   ])
     assert.equal(await read(data), null);
 });
+
+for (const fault of ['late hold', 'fractional amounts']) {
+  void test(
+    'reconciliation rejects per-row inconsistencies even when totals balance for ' +
+      fault,
+    async (t) => {
+      const f = market(t);
+      for (let i = 1; i <= 10; i++)
+        capture(f, f.member(i, monday - week), monday - day, {
+          amount: fault === 'fractional amounts' && i <= 2 ? 1250.5 : 1250,
+        });
+      if (fault === 'late hold') {
+        f.sql.exec(
+          "UPDATE credit_ledger SET created=created+2000 WHERE owner='account-1' AND kind='hold'",
+        );
+      }
+      const data = await f.report();
+      assert.equal(data.economics?.mismatch, true);
+      assert.deepEqual(data.economics?.groups, []);
+      assert.equal(data.money, null);
+    },
+  );
+}

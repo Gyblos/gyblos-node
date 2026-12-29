@@ -13,7 +13,7 @@ import {
 } from '../constants';
 import { attention, oauth, sessionSummary } from './attention';
 import { compare } from './comparisons';
-import { economics } from './economy';
+import { economics, validAmount } from './economy';
 import { friction, type Settings } from './friction';
 import { postedCredit } from './posted-credit';
 import { welcome } from './welcome';
@@ -24,14 +24,14 @@ const money = `SELECT * FROM (WITH ledger AS (
  row_number() OVER (PARTITION BY l.owner ORDER BY l.seq DESC) n
  FROM credit_ledger l WHERE l.created<=? WINDOW w AS (PARTITION BY l.owner ORDER BY l.seq)
 ), checked AS (
- SELECT l.*,coalesce(l.amount>=0 AND l.available>=0 AND l.held>=0 AND
+ SELECT l.*,coalesce(${validAmount} AND typeof(l.available)='integer' AND typeof(l.held)='integer' AND l.available>=0 AND l.held>=0 AND
  l.available+l.held=l.cash+l.pending+CASE l.kind WHEN '${TOPUP}' THEN l.amount WHEN '${CAPTURE}' THEN -l.amount ELSE 0 END AND
  CASE l.kind WHEN '${TOPUP}' THEN l.held=l.pending AND ${postedCredit}
  WHEN '${HOLD}' THEN l.held=l.pending+l.amount AND l.operation='${HOLD}/'||l.ref
  WHEN '${RELEASE}' THEN l.held=l.pending-h.amount AND l.amount=h.amount AND l.operation='end/'||l.ref
  WHEN '${CAPTURE}' THEN l.held=l.pending-h.amount AND l.amount<=h.amount AND l.operation='end/'||l.ref
  ELSE 0 END,0) valid FROM ledger l LEFT JOIN credit_orders o ON l.kind='${TOPUP}' AND o.id=l.ref
- LEFT JOIN credit_ledger h ON h.operation='${HOLD}/'||l.ref AND h.owner=l.owner AND h.kind='${HOLD}' AND h.seq<l.seq
+ LEFT JOIN credit_ledger h ON h.operation='${HOLD}/'||l.ref AND h.owner=l.owner AND h.kind='${HOLD}' AND h.seq<l.seq AND h.created<=l.created
 ), owners AS (
  SELECT owner,count(*) FILTER(WHERE kind='${TOPUP}') orders,coalesce(sum(amount) FILTER(WHERE kind='${TOPUP}'),0) credited,
  coalesce(sum(amount) FILTER(WHERE kind='${CAPTURE}'),0) consumed,
