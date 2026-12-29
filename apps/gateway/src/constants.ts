@@ -310,3 +310,28 @@ export const ANALYSIS = {
   maxModels: 128,
   maxAge: 3600000,
 } as const;
+
+export const ACTIVITY = {
+  saved: 'byok_saved',
+  saveFailed: 'byok_save_failed',
+  removed: 'byok_removed',
+  removeFailed: 'byok_remove_failed',
+  disabled: 'claim_disabled',
+  granted: 'claim_granted',
+  existing: 'claim_existing',
+  returned: 'claim_returned',
+  expired: 'claim_expired',
+  full: 'claim_full',
+  young: 'claim_young',
+  other: 'claim_other',
+  unavailable: 'claim_unavailable',
+  login: 'claim_login',
+} as const;
+export type Activity = (typeof ACTIVITY)[keyof typeof ACTIVITY];
+export const LOGIN_EXIT = {
+  declined: 'declined',
+  cancelled: 'cancelled',
+  expired: ANALYSIS.expired,
+  denied: 'denied',
+  failed: ANALYSIS.failed,
+} as const;

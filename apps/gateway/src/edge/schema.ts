@@ -8,7 +8,7 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core';
 
-import { productSignals } from './product-schema';
+import { productOutcomes, productSignals } from './product-schema';
 
 const id = () => text('id').primaryKey();
 const stamp = (name: string) => int(name, { mode: 'timestamp_ms' });
@@ -368,3 +368,8 @@ export const progress = table('product_progress', {
 });
 
 export { reportSnapshot } from '@gyblos/worker/snapshot';
+
+export const { activities, exits } = productOutcomes(
+  participants.owner,
+  logins.id,
+);

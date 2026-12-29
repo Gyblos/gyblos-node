@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 
 import {
+  ACTIVITY,
   COMMANDS,
   CONSOLE_HEADER,
   ERRORS,
@@ -9,6 +10,7 @@ import {
   PATHS,
   PROVIDERS,
   STATUS,
+  type Activity,
   type Funding,
 } from '../constants';
 import { limitedText, parseJson, record, selectModel } from '../contract';
@@ -25,8 +27,9 @@ import { afterLogin, collect, consent, offered } from './consent';
 import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
 import { chat } from './inference';
-import { connect, disconnect, issue, revoke } from './manage';
+import { issue, revoke } from './manage';
 import { beginObservation, observed } from './observation';
+import { activity, claimResult, connection } from './outcomes';
 import { managedCatalog } from './pool';
 import { summary } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
@@ -109,23 +112,31 @@ async function trial(context: Scope, ports: GatewayPorts, claim: boolean) {
     return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
   if (claim && (await payload(context.req.raw)).confirm !== true)
     return reject();
-  const response = await ports.bridge(
-    user.account,
-    claim ? COMMANDS.CLAIM : COMMANDS.TRIAL,
-    {},
-    context.req.raw.signal,
-  );
-  if (response.status === STATUS.AUTH)
-    return problem(ERRORS.LOGIN, STATUS.DOWN);
-  if (!response.ok) return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
-  const body = parseJson(await limitedText(response, LIMITS.console));
-  if (!record(body)) return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
-  return context.json({
-    state: body.state,
-    remaining: body.remaining,
-    expires: body.expires,
-    models: body.models,
-  });
+  let result: Activity = ACTIVITY.unavailable;
+  try {
+    const response = await ports.bridge(
+      user.account,
+      claim ? COMMANDS.CLAIM : COMMANDS.TRIAL,
+      {},
+      context.req.raw.signal,
+    );
+    if (response.status === STATUS.AUTH) {
+      result = ACTIVITY.login;
+      return problem(ERRORS.LOGIN, STATUS.DOWN);
+    }
+    if (!response.ok) return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    const body = parseJson(await limitedText(response, LIMITS.console));
+    if (!record(body)) return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    result = claimResult(body.state, body.existing);
+    return context.json({
+      state: body.state,
+      remaining: body.remaining,
+      expires: body.expires,
+      models: body.models,
+    });
+  } finally {
+    if (claim) activity(context, ports, user, result);
+  }
 }
 function measureRequests(ports: GatewayPorts) {
   return async function measured(context: Scope) {
@@ -214,10 +225,10 @@ export function createGateway(ports: GatewayPorts) {
     revoke(context, await browser(context)),
   );
   app.post(PATHS.connect, async (context) =>
-    connect(context, await browser(context)),
+    connection(context, ports, await browser(context), false),
   );
   app.post(PATHS.connect + '/delete', async (context) =>
-    disconnect(context, await browser(context)),
+    connection(context, ports, await browser(context), true),
   );
   const measured = measureRequests(ports);
   app.post(PATHS.play, measured);

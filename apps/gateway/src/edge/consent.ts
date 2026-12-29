@@ -21,6 +21,7 @@ import {
 import { limitedText, parseJson } from '../contract';
 import { browser, type Scope, type VerifiedLogin } from './auth';
 import { payload, reject } from './http';
+import { recordExit } from './login-exits';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
 const options = {
@@ -337,6 +338,11 @@ export function afterLogin(context: Scope, ports: GatewayPorts) {
   )
     return;
   try {
+    if (
+      context.req.path === PATHS.githubCallback ||
+      context.req.path === PATHS.login
+    )
+      recordExit(context, token(context), ports.waitUntil);
     trackAuth(context, ports.waitUntil);
   } catch {
     return;

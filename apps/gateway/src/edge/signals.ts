@@ -137,6 +137,7 @@ export function expireSignals(db: D1Database, now: number) {
       .bind(now - ANALYSIS.retention),
     ...[
       ['product_choices', 'created'],
+      ['product_activities', 'day'],
       ['product_checkout', 'created'],
       ['product_refusals', 'day'],
     ].map(([table, field]) =>

@@ -964,6 +964,17 @@ every event arrived. Missing coverage suspends the affected rules.
 - [x] Retain the shared five-dollar offer when integrating the current gateway.
       Check the welcome action, gateway trial, reference links and regenerated
       decision index. The analytics decision has its own number.
+- [x] [Web](../tests/gateway-web-auth.test.ts) and
+      [device, connection and claim outcomes](../tests/analytics-outcomes.test.ts)
+      cover visit-bound decline hints, terminal challenges, pending polls,
+      cancellation, duplicate callbacks, completed sessions, consent withdrawal
+      and a broken analytics sink. Six missing-behavior assertions failed first.
+      All 24 focused auth, provider and welcome cases passed after the change.
+      [The buyer](../tests/gateway-trial.test.ts) distinguishes an existing
+      grant from a response following an eligible preview. An older buyer may
+      omit the distinction. Only the grant owner can count an actual issuance.
+      A GitHub decline records only what the callback reported. A
+      successful key save is storage evidence only.
 - [x] [Delivery tests](../tests/analytics-throughput.test.ts) exercise a lost
       acknowledgement with 640 successful calls, 2,650 calls across retries,
       1,750 with a failed wakeup and withdrawal between pages. A forced recovery

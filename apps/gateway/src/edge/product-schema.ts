@@ -77,3 +77,31 @@ export function productSignals(
 
   return { paths, refusals, choices, checkout, coverage };
 }
+
+export function productOutcomes(
+  participant: AnySQLiteColumn,
+  login: AnySQLiteColumn,
+) {
+  const activities = table(
+    'product_activities',
+    {
+      owner: text('owner')
+        .notNull()
+        .references(() => participant, { onDelete: 'cascade' }),
+      day: int('day').notNull(),
+      kind: text('kind').notNull(),
+      total: int('total').notNull(),
+    },
+    (fields) => [
+      primaryKey({ columns: [fields.owner, fields.day, fields.kind] }),
+      index('product_activity_time').on(fields.day, fields.kind),
+    ],
+  );
+  const exits = table('product_exits', {
+    id: text('id')
+      .primaryKey()
+      .references(() => login, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+  });
+  return { activities, exits };
+}

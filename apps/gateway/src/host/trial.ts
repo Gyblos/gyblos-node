@@ -88,8 +88,9 @@ export function sponsored(
       !claim ||
       (preview.status !== W.ELIGIBLE && preview.status !== W.GRANTED)
     )
-      return preview;
-    return claimWelcome(profile, request, session, preview, signal);
+      return { info: preview };
+    const info = await claimWelcome(profile, request, session, preview, signal);
+    return { info, existing: preview.status === W.GRANTED };
   }
   async function describe(claim: boolean, signal: AbortSignal) {
     if (!enabled) return Response.json({ state: HOST.disabled });
@@ -98,16 +99,21 @@ export function sponsored(
       .map((entry) => entry.id);
     if (!models.length && claim)
       return Response.json({}, { status: STATUS.DOWN });
-    const info = await status(claim, signal);
+    const { info, existing } = await status(claim, signal);
     const available =
       info.status === W.GRANTED
         ? { remaining: info.valueUsdMicros, expires: info.expiresAt }
         : {};
-    return Response.json({ state: info.status, models, ...available });
+    return Response.json({
+      state: info.status,
+      models,
+      ...available,
+      ...(claim && info.status === W.GRANTED && { existing }),
+    });
   }
   async function active(signal: AbortSignal) {
     if (!enabled || (await profile.read())?.useUsdc !== false) return false;
-    const info = await status(false, signal);
+    const { info } = await status(false, signal);
     return (
       info.status === W.GRANTED &&
       info.valueUsdMicros > 0 &&
