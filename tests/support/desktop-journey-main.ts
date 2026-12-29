@@ -73,6 +73,11 @@ const answers: JourneyDialogAnswer[] = [];
 const realNow = Date.now();
 Date.now = cliE2eNow(required(JOURNEY_ENV.clock));
 const CLOCK_OFFSET = Math.round((Date.now() - realNow) / 1_000) * 1_000;
+const RENDERER_CLOCK = `if (!Date.journey) {
+  const real = Date.now.bind(Date);
+  Date.now = () => real() + ${CLOCK_OFFSET};
+  Date.journey = true;
+}`;
 
 function isolatePaths() {
   for (const name of PATHS) {
@@ -103,13 +108,15 @@ function stayHidden() {
     void contents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
       enabled: true,
     });
-    void contents.debugger.sendCommand('Page.enable');
-    void contents.debugger.sendCommand(
-      'Page.addScriptToEvaluateOnNewDocument',
-      {
-        source: `{ const real = Date.now.bind(Date); Date.now = () => real() + ${CLOCK_OFFSET}; }`,
-      },
-    );
+    void contents.debugger
+      .sendCommand('Page.addScriptToEvaluateOnNewDocument', {
+        source: RENDERER_CLOCK,
+      })
+      .then(() =>
+        contents.debugger.sendCommand('Runtime.evaluate', {
+          expression: RENDERER_CLOCK,
+        }),
+      );
   });
 }
 
