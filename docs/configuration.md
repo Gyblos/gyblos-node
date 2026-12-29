@@ -213,6 +213,10 @@ environment fail when the endpoint binds, not when settings load.
 | ------------ | ------- | ------------------------------------------------------- |
 | `relay_only` | boolean | The local buyer connects to sellers only through relays |
 
+The buyer stores its price ceilings, including the optional
+`cached_input_usdc_per_mtok`, under `[request.price_ceilings]` in its
+[own config.toml](running-a-node.md#optional-buyer-config-toml-and-discovery).
+
 ### `[discovery]`
 
 | Key       | Type    | Meaning                                                  |

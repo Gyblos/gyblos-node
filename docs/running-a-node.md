@@ -1111,6 +1111,7 @@ model_id = "qwen3-0.6b"
 [request.price_ceilings]
 input_usdc_per_mtok = "0.02"
 output_usdc_per_mtok = "0.08"
+cached_input_usdc_per_mtok = "0.005"
 
 [channels]
 deposit_usdc = "1"
@@ -1138,6 +1139,14 @@ id = "qwen3-0.6b"
 [models.selection]
 model_id = "qwen3-0.6b"
 ```
+
+Under `[request.price_ceilings]`, the optional `cached_input_usdc_per_mtok` caps
+the [quoted cache read rate](payment-sessions.md#cache-reads) in USDC per
+million tokens. Omit it to use the input ceiling. A quoted decimal from `"0"` to
+`input_usdc_per_mtok` is valid, including both endpoints.
+`gyblos buyer auto off` preserves this setting. Editing the two Auto prices
+keeps the saved ceiling or lowers it to the new input ceiling, whichever is
+smaller.
 
 Field meanings are unchanged from the former JSON: `request` selects the model
 and caps each response, `sellers` lists trusted identity bindings (which must

@@ -156,9 +156,10 @@ cache reads. A signed quote can offer a lower rate for the input the engine repo
 The spending limit still needs to cover the request at the regular input rate. Compacting a long conversation
 reduces that requirement.
 
-Check the [local buyer API](/en/reference/local-buyer-api) for the usage fields in each response format.
-A missing cache count means the measurement is unknown. A reported `0` means the engine read nothing from
-its cache. Both leave the input at the regular rate. A positive count alone does not promise a discount.
+When both sides agree to count cache reads, check `cachedInputTokens` on the
+[signed receipt](/en/reference/data-and-privacy#receipts). A missing count means the number of reads is
+unknown. A count of `0` means the engine measured no reads. Both leave the input at the regular rate.
+A positive count saves money only if the signed quote offers a lower rate for those tokens.
 
 Above 256 KiB, the limit you set for each answer must be higher than what you will be charged, because Gyblos sets
 aside an amount that covers any kind of text. For source code it is about 2.4 times the cost of the conversation.

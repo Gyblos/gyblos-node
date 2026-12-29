@@ -163,9 +163,10 @@ que cuente las lecturas de caché. La cotización firmada puede ofrecer una tari
 motor informe haber leído de su caché. El límite de gasto debe cubrir la solicitud a la tarifa normal de entrada.
 Compactar una conversación larga reduce ese requisito.
 
-Consulta la [API local del comprador](/es/reference/local-buyer-api) para ver los campos de uso de cada formato.
-Si falta el conteo de caché, se desconoce la medición. Un `0` indica que el motor no leyó nada de su caché.
-En ambos casos se aplica la tarifa normal de entrada. Un conteo positivo por sí solo no garantiza un descuento.
+Cuando ambas partes acuerdan contar las lecturas de caché, consulta `cachedInputTokens` en el
+[recibo firmado](/es/reference/data-and-privacy#recibos). Si falta el conteo, se desconoce cuántas lecturas
+hubo. Un `0` indica que el motor midió cero lecturas. En ambos casos se aplica la tarifa normal de entrada.
+Con un conteo positivo solo ahorras si la cotización firmada ofrece una tarifa menor para esos tokens.
 
 Por encima de 256 KiB, el límite que pones para cada respuesta debe ser mayor que lo que se te cobrará, porque
 Gyblos reserva un monto que cubre cualquier tipo de texto. Con código fuente es unas 2,4 veces el costo de la

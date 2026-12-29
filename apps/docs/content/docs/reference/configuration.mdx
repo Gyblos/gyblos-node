@@ -257,5 +257,13 @@ key, so it doesn't stay in the history:
 $env:ANTHROPIC_API_KEY = Read-Host "API key"
 ```
 
+## Buyer price ceilings [#buyer-price-ceilings]
+
+Stop the buyer before editing its [own `config.toml`](/en/buyers/payment-channel-settings#config-file).
+Under `[request.price_ceilings]`, set `cached_input_usdc_per_mtok` to the most USDC you will pay per million
+input tokens read from cache. Use a quoted decimal from `"0"` to `input_usdc_per_mtok`, inclusive.
+Omit it to use the regular input ceiling. `gyblos buyer auto` keeps a stricter ceiling, even across
+`off`, and lowers it if you set a lower input ceiling.
+
 **Related:** [CLI reference](/en/reference/cli) · [Change models and limits](/en/sellers/models-offers) ·
 [Data and privacy](/en/reference/data-and-privacy).
