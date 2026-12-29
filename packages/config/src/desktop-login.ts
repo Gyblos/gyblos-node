@@ -156,6 +156,7 @@ export function parseWelcome(input: unknown): Welcome {
   }
   return { status: W.UNAVAILABLE };
 }
+export const WELCOME_GRANT_KEY = 'BNTpwPzpFZAPg6d7Z7qefYBDfszjRLR9wunoynr7aac6';
 export const WELCOME_NODES = [
   {
     id: 'qwen3.8-flash',

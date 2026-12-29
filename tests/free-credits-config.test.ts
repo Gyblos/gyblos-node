@@ -5,7 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 
 import { BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
-import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import { WELCOME_GRANT_KEY, WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { parseCreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS, CREDIT_VARS } from '@gyblos/free-credits/constants';
 import {
@@ -271,6 +271,7 @@ void test('mainnet maps each Billing model to its exact seller node key', async 
     terms.designatedSellers,
     WELCOME_NODES.map((entry) => publicAddressFromHex(entry.node)),
   );
+  assert.equal(terms.grantPublicKey, WELCOME_GRANT_KEY);
   assert.equal(await creditOfferDigest(terms), WELCOME_OFFER_DIGEST);
 });
 
