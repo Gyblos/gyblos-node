@@ -317,13 +317,24 @@ tab stops local collection and invalidates the displayed setting until a reload.
 Signing out clears the analytics cookies even while collection is paused.
 Neither route accepts a developer API key or a caller-supplied owner.
 
+A browser with an active choice receives a visit revision. Each batch at
+`POST /api/console/analytics/events` must echo it in
+`X-Gyblos-Consent-Revision`. The gateway requires both the active visit and the
+matching revision. A missing or stale revision on an active visit returns
+HTTP 409. The console drops queued interactions and retires the active client
+timer when the revision changes. The receiver gets neither the revision nor the
+browser cookie.
+
 An anonymous opt-in sends `{"enabled":true}`. Only a sign-in form showing an
 active choice sends its revision in `X-Gyblos-Consent-Revision` to
 `POST /api/console/github` or `POST /api/console/device`. The gateway records an
 optional attempt for the matching live visit. Completion can enroll an account
 only while the original visit and uncompleted attempt still match. A missing,
 expired or replaced choice leaves sign-in available without new enrollment. An
-existing account preference still covers subsequent sessions.
+existing account preference still covers subsequent sessions. A successful start
+without a displayed opt-in expires that method's flow cookie even when the
+request arrived without one. A delayed response from an older console or gateway
+cannot complete a different attempt.
 
 The signed-in checkbox sends `{"enabled":true,"account":true}`. When an account
 already participates and the current browser does not, the preference response

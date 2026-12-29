@@ -275,17 +275,28 @@ attempts. At sign-in, send `X-Gyblos-Consent-Revision` only for the active
 anonymous choice shown by the form. The
 [attribution writer](../apps/gateway/src/edge/login-attribution.ts) checks the
 visit at start. At completion, the same unlinked visit and a matching, live,
-incomplete attempt must still exist. Otherwise, authentication proceeds without
-granting consent or delivering a new visit. A replay cannot complete an attempt
-twice. A returning session counts independently. A late opt-in does not
-manufacture an earlier signup. Login attribution can be missing if a browser
-blocks cookies, an attempt is interrupted, overlapping attempts overwrite a flow
-cookie or background writes fail. Count unmatched activity separately. An
-anonymous visit is a browser interval, never a distinct developer.
+incomplete attempt must still exist. The gateway computes an opaque local
+[attempt reference](../apps/gateway/src/edge/consent-reference.ts) with SHA-256
+over a domain prefix, the method, the random flow reference and the device
+challenge or GitHub state. Neither the challenge nor OAuth state enters the
+analytics tables or SDK. A successful start without an active choice clears the
+method's flow cookie even if none arrived with the request. The reference still
+has to match when responses arrive out of order or an earlier version omitted
+that cleanup. Without a match, authentication proceeds without granting consent
+or delivering a new visit. A replay cannot complete an attempt twice. A
+returning session counts independently. A late opt-in does not manufacture an
+earlier signup. Login attribution can be missing if a browser blocks cookies, an
+attempt is interrupted, overlapping attempts overwrite a flow cookie or
+background writes fail. Count unmatched activity separately. An anonymous visit
+is a browser interval, never a distinct developer.
 
-The anonymous preference response includes a revision derived from its HTTP-only
-cookie. The console also echoes it when withdrawing that choice.
-[Withdrawal](../apps/gateway/src/edge/withdrawal.ts) rejects a replaced or
+An active browser preference includes a revision derived from its HTTP-only
+cookie. Browser event requests echo that revision in
+`X-Gyblos-Consent-Revision`. Reject an absent or stale revision on a valid visit
+with 409, before forwarding an intent. Discard pending clicks and timing samples
+on a change of visit. The revision stays out of event bodies and the analytics
+database. An anonymous withdrawal echoes the displayed revision in its JSON
+body. [Withdrawal](../apps/gateway/src/edge/withdrawal.ts) rejects a replaced or
 missing cookie with a conflict and requires the current owner session if another
 tab linked the visit. An authenticated workspace can still withdraw account-wide
 after the cookie expires. The console stops recording immediately and prompts a
@@ -1100,17 +1111,20 @@ assignments. Free Credits owns reported promotional spend.
   subsidy is reported grant spend before the UTC cutoff in the linked cohort
   divided by the accounts activated within seven days. Reconcile the current
   balance against all reports and open reservations separately. Require one
-  claim with exactly the issuance timestamp. Reservations must start on or after
-  issuance and strictly before expiry. A seller can report a valid reservation
-  after expiry. Do not silently drop an inconsistent matched grant even when ten
-  other accounts would qualify for reporting. Later reports cannot change the
-  previously closed subsidy or exhaustion date. Both the cohort and activated
-  group must qualify. This excludes marketing and infrastructure costs.
-  Exhaustion requires fully reported spend equal to budget, no pending
-  reservation and 30 days of follow-up from the last positive report. Count a
-  first credit before exhaustion separately. Conversion uses the first credit at
-  or after exhaustion and strictly before day 30 among all mature exhausted
-  grants. Report p50 and p95 delay only for ten or more converters.
+  claim with exactly the issuance timestamp. Select rows if either timestamp
+  falls within the reporting window. For matched participants, compare both
+  timestamps before excluding a claim that predates signup. Reservations must
+  start on or after issuance and strictly before expiry. A seller can report a
+  valid reservation after expiry. Do not silently drop an inconsistent matched
+  grant even when ten other accounts would qualify for reporting. Later reports
+  cannot change the previously closed subsidy or exhaustion date. Both the
+  cohort and activated group must qualify. This excludes marketing and
+  infrastructure costs. Exhaustion requires fully reported spend equal to
+  budget, no pending reservation and 30 days of follow-up from the last positive
+  report. Count a first credit before exhaustion separately. Conversion uses the
+  first credit at or after exhaustion and strictly before day 30 among all
+  mature exhausted grants. Report p50 and p95 delay only for ten or more
+  converters.
 
 #### Internal alerts
 
@@ -1460,6 +1474,14 @@ No deployment, live account data or funded transactions are needed for fixtures.
       opting in on the second. Complete the original request. Expect a session
       and zero memberships. Both login buttons on the second tab must send the
       displayed revision. Completing its device flow must enroll exactly once.
+      Deliver two overlapping start responses in reverse order. Test GitHub and
+      device sign-in with and without flow cookie cleanup. Authentication still
+      completes. Only the original consented attempt can enroll an account.
+- [x] [Browser events](../tests/analytics-client.test.ts) reject a missing or
+      superseded visit revision on both anonymous and authenticated requests.
+      Check 409 and zero rows before a matching request writes exactly one.
+      [Client checks](../tests/gateway-interactions.test.ts) cover queue
+      invalidation and the header on both console and landing requests.
 - [x] [Withdrawal cutoff](../tests/analytics-consent-cutoff.test.ts). Delay
       another device's login batch until withdrawal and erasure delivery finish.
       The old choice must leave zero memberships and zero deliveries. A fresh
@@ -1507,10 +1529,12 @@ No deployment, live account data or funded transactions are needed for fixtures.
       reservation before issuance, at or after expiry, or an update before
       reservation also suppresses both reports. With eleven eligible accounts, a
       fractional issuance or a mismatched claim must suppress the entire report.
-      Allow reporting after expiry for a reservation opened one millisecond
-      before expiry. [Reconciliation](../tests/analytics-economy.test.ts)
-      rejects fractional rows that sum to an integer and reservations dated
-      after their capture.
+      Move one claim to just before signup and across either end of the UTC
+      window while keeping issuance in range. Exclude a coherent earlier grant
+      without losing the eligible cohort. Allow reporting after expiry for a
+      reservation opened one millisecond before expiry.
+      [Reconciliation](../tests/analytics-economy.test.ts) rejects fractional
+      rows that sum to an integer and reservations dated after their capture.
 - [x] [Inference](../tests/analytics-inference.test.ts). Separate cancelled
       streams before headers from cancelled buffered calls. Omitted details in a
       later usage frame cannot restore a generation rate after reasoning.
@@ -1655,7 +1679,7 @@ Hosted CI, a deployed Worker and real-provider capacity are outside this check.
 
 | Check                                                            | Passed | Failed | Cancelled | Skipped |
 | ---------------------------------------------------------------- | -----: | -----: | --------: | ------: |
-| Product, 139 files                                               |   1008 |      0 |         0 |       0 |
+| Product, 139 files                                               |   1018 |      0 |         0 |       0 |
 | Lab, 5 files including native local buyer and Chromium rendering |     12 |      0 |         0 |       0 |
 | Architecture and test scheduling, 8 files                        |     38 |      0 |         0 |       0 |
 | Documentation static export                                      |     16 |      0 |         0 |       0 |

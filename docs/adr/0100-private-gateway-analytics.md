@@ -32,6 +32,15 @@ cookie can also change during sign-in. For new enrollment, require the choice
 displayed at sign-in and the same live visit on an unfinished attempt. A failed
 match must leave authentication available.
 
+A separate flow cookie alone cannot establish which sign-in finished. One
+response can update authentication while leaving another response's analytics
+cookie in place. Compute a private attempt reference from the method, random
+flow reference and the original challenge. Perform the match at the gateway,
+outside authentication. Keep the challenge out of analytics storage and keep
+analytics references out of credentials, OAuth state and callback URLs. Bind
+browser events to the displayed visit as well. A change in a shared cookie must
+never transfer pending clicks to the new visit.
+
 Bind an anonymous withdrawal to the choice displayed in that tab. Verify the
 current session as well if the visit has since been linked. An erasure queue
 entry can disappear as soon as it is delivered. It cannot prevent a delayed
