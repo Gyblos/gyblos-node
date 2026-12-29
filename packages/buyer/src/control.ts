@@ -27,6 +27,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
+import { cachedInputRateV2 } from '@gyblos/protocol/pricing-v2';
 import { verifyPromoCode } from '@gyblos/protocol/promo-code';
 import {
   catalogDigestV2,
@@ -239,8 +240,17 @@ class BuyerControlClient {
       buyerNodeId: this.transport.localNodeId,
       catalogDigest: await catalogDigestV2(current.record),
     };
+    const { priceCeilings } = terms;
+    const ordinary = {
+      ...base,
+      priceCeilings: {
+        inputAtomicPerMtok: cachedInputRateV2(priceCeilings),
+        outputAtomicPerMtok: priceCeilings.outputAtomicPerMtok,
+      },
+    };
     const quote = async (promoCode?: string, cache = true) => {
-      const query = buildOfferQuery(requestId(), base, promoCode, cache);
+      const asked = cache ? base : ordinary;
+      const query = buildOfferQuery(requestId(), asked, promoCode, cache);
       return this.accept(await this.exchange(query, signal), query, current);
     };
     try {
@@ -249,12 +259,11 @@ class BuyerControlClient {
       return offer;
     } catch (error) {
       if (signal?.aborted || !(error instanceof SellerRefusal)) throw error;
+      const capped = priceCeilings.cachedInputAtomicPerMtok !== undefined;
+      const plain = !terms.options && !terms.longAnswer && !terms.longInput;
       if (
         scoped === undefined &&
-        !terms.options &&
-        !terms.longAnswer &&
-        !terms.longInput &&
-        terms.priceCeilings.cachedInputAtomicPerMtok === undefined &&
+        (capped || plain) &&
         error.code === CONTROL_CODES.INVALID
       )
         return quote(undefined, false);
@@ -265,8 +274,7 @@ class BuyerControlClient {
       ) {
         const offer = await quote(
           undefined,
-          error.code !== CONTROL_CODES.INVALID ||
-            terms.priceCeilings.cachedInputAtomicPerMtok !== undefined,
+          error.code !== CONTROL_CODES.INVALID,
         );
         this.trust.onPromo?.(false);
         return offer;

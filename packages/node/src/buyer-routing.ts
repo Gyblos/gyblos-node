@@ -28,10 +28,10 @@ import {
   createQuoteQueue,
 } from './buyer-routing-queue';
 import {
-  ceilingsFor,
   createRoutingReferences,
   keepRaised,
   nextQuoteCeilings,
+  winnerCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
   type QuestionBound,
@@ -186,12 +186,12 @@ async function refreshWaiting<T>(
   remote = false,
 ): Promise<T | undefined> {
   const { priceCeilings } = request;
-  request.priceCeilings = fallbackPriceCeilings(
-    state.options.policy,
-    limitPrices(winner),
-    priceCeilings,
-  )!;
-  if (!(await waitForSeller(state, request, winner.nodeId, signal, remote))) {
+  const { policy } = state.options;
+  const { nodeId } = winner;
+  const prices = limitPrices(winner);
+  request.priceCeilings = fallbackPriceCeilings(policy, prices, priceCeilings)!;
+  if (!policy.allowHigherPriceFallback) request.quoted = { nodeId, prices };
+  if (!(await waitForSeller(state, request, nodeId, signal, remote))) {
     request.priceCeilings = priceCeilings;
     return undefined;
   }
@@ -283,7 +283,7 @@ async function attempt<T>(
       current,
       sending,
       request.progress,
-      ceilingsFor(request, winner.nodeId),
+      winnerCeilings(request, winner.nodeId),
     );
     if (result === undefined && !request.ports.takeRefusal?.())
       passOver(state, request, winner);

@@ -79,10 +79,11 @@ export function fallbackPriceCeilings(
   ceiling: TokenPricesV2,
 ): TokenPricesV2 | undefined {
   if (!reference) return undefined;
-  const previous = parseTokenPricesV2(reference);
+  const { inputAtomicPerMtok, outputAtomicPerMtok } =
+    parseTokenPricesV2(reference);
   const limits = parseTokenPricesV2(ceiling);
   if (policy.allowHigherPriceFallback) return limits;
-  return lowestPrices(previous, limits);
+  return lowestPrices({ inputAtomicPerMtok, outputAtomicPerMtok }, limits);
 }
 export function lowestPrices(
   one: TokenPricesV2,
