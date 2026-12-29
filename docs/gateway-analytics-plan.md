@@ -252,19 +252,26 @@ Orders and ledger credits are distinct. Require matching order, owner,
 operation, proof and cents converted once to micros. A hold, launch of Checkout
 or HTTP 200 cannot prove payment or successful streaming. Store one random
 operation per source in the gateway. A linked visit uses its analytics UUID.
-Deliver up to eight groups of 16 facts per tick. Retry the same operations after
-an outage or lost acknowledgement. Use an independent queue for up to 16
-erasures per tick. The receiver rejects late replays using tombstones and
-invalidates affected daily projections. Keep optional data apart from the
+Deliver up to sixteen groups of 64 facts per invocation. Retry the same
+operations after an outage or lost acknowledgement. Use an independent queue for
+up to 16 erasures per tick. The receiver rejects late replays using tombstones
+and invalidates affected daily projections. Keep optional data apart from the
 operational record.
 
-The current cap is 128 delivered facts per five minutes, shared across event
-types. The scanner rechecks recent source rows. This is a pilot limit. Check the
-backlog and recovery rate before enlarging the cohort. An unresolved outage past
-the 30-day source window can leave gaps. A disabled receiver still needs its
-erasure binding and maintenance schedule. An expired linked browser token is
-invalidated at day 30. Keep a deletion reference through day 60 plus the
-five-minute clock allowance. The receiver retains raw rows for 30 days from
+The default schedule runs every five minutes. Each pass attempts 1,024 facts. An
+optional private queue carries only the fixed wakeup `analytics-drain-v1`. The
+consumer reads the durable outbox again, checks current membership and the
+allowlist, and schedules one continuation when necessary. Queue retries are
+bounded. The next cron can drain pending rows after a lost wakeup. Use one
+consumer at a time. Replays use the original UUID, including after a lost
+acknowledgement. The inference scanner retains a ten-minute overlap, keeps the
+earliest unfinished range and sweeps the source window once an hour to recover
+late updates. Inspect queue lag and source expiry before expanding. The regular
+pass is a work bound, not a measured requests-per-second rate. An unresolved
+outage past the 30-day source window can leave gaps. A disabled receiver still
+needs its erasure binding and maintenance schedule. An expired linked browser
+token is invalidated at day 30. Keep a deletion reference through day 60 plus
+the five-minute clock allowance. The receiver retains raw rows for 30 days from
 receipt and keeps daily projections through the 90-day observation horizon.
 
 Local evidence uses [journey fixtures](../tests/gateway-journey.test.ts),
@@ -903,9 +910,12 @@ assignments. Free Credits owns reported promotional spend.
   numeric ID. They are pseudonymous and meaningful to the trusted recipient. No
   raw ID, grant identifier, node, credential, payment proof or amount
   accompanies them. Do not log these messages. The receiver recomputes codes in
-  memory and returns only aggregates. Decline when the audience or recent grant
-  population exceeds 500, the budget for the initial pilot, or when matching
-  takes over one second. Never truncate to an arbitrary sample.
+  memory and returns only aggregates. Both owners page by account in groups
+  of 256. The trusted call accepts at most 8,192 consenting accounts and 1.5
+  MiB. The gateway stops waiting at 2.5 seconds. The receiver matches successive
+  claim pages until the roster is resolved, the source is exhausted or its own
+  deadline expires. An incomplete read yields no attribution. Compute conversion
+  ranks across all matches, never averages of page ranks.
 - [Free Credits](../apps/free-credits/src/attribution.ts) considers signups in
   the last 90 complete days with consent from signup and a subsequent claim. The
   subsidy is all reported grant spend in the linked cohort divided by the
@@ -937,6 +947,26 @@ every event arrived. Missing coverage suspends the affected rules.
 | Capacity            | Rising full-slot rejection rate for the same managed model, at least 10% of admitted plus full-slot attempts and at least ten affected accounts. This pilot heuristic suggests an investigation.                                                                                                              |
 
 #### Local verification
+
+- [x] Retain the shared five-dollar offer when integrating the current gateway.
+      Check the welcome action, gateway trial, reference links and regenerated
+      decision index. The analytics decision has its own number.
+- [x] [Delivery tests](../tests/analytics-throughput.test.ts) exercise a lost
+      acknowledgement with 640 successful calls, 2,650 calls across retries,
+      1,750 with a failed wakeup and withdrawal between pages. A forced recovery
+      sweep picks up an older terminal call once.
+      [Worker rehearsal](../tests/analytics-pilot.test.ts) drains 1,410 calls
+      across ten accounts with one scheduled invocation, a local queue and
+      private service bindings over local D1.
+- [x] [Batch checks](../tests/analytics-receiver.test.ts) use 64 facts from 16
+      accounts over two UTC days. Statement preparation decreased from 192 to
+      six for a mixed batch. An inference-only batch uses two. The transaction
+      rejects a conflicting event and preserves the prior totals.
+- [x] [Volume checks](../tests/gateway-performance.test.ts) verify 8,202
+      requests with identical start times and p95 of 7,791 ms. The private
+      [grant comparison](../tests/analytics-grants.test.ts) matches 1,021
+      eligible accounts among 1,033 claims, checks the global delay percentile
+      and confirms indexed ownership checks with SQLite query plans.
 
 - [x] [Onboarding](../tests/analytics-windows.test.ts) covers repeated browsers,
       order of milestones, 7/14 day selection, payer deduplication and immature
@@ -993,15 +1023,18 @@ public collector. See
 collection off hides the report without changing legacy summaries.
 
 The [account report](../apps/gateway/src/edge/performance.ts) uses the current
-UTC day and 29 preceding days by request start. It caps the scan at 7,500
-requests plus an overflow check. Overflow or a storage error makes the report
-unavailable. It returns the 25 largest segments and flags truncation. Segment
-totals overlap. Key and seller numbers are local to one report. Seller and
-transport require an owned managed call. Network free and welcome routes stay
-combined when the source cannot distinguish them. Provider and model identify
-the route selected by the gateway. They cannot establish hardware performance.
-Access counts require verified identity and carry an HTTP status. Refusals
-without a managed call cannot inflate admitted inference totals.
+UTC day and 29 preceding days by request start. It reads 512 rows at a time
+ordered by start time and request ID. Pin the rowid ceiling at the beginning of
+the read. Existing rows can still reach terminal states during a scan. Aggregate
+counters incrementally and retain numeric samples for exact ranks. Memory still
+grows with measured samples. A failed page hides the report. It returns the 25
+largest segments and flags truncation. Segment totals overlap. Key and seller
+numbers are local to one report. Seller and transport require an owned managed
+call. Network free and welcome routes stay combined when the source cannot
+distinguish them. Provider and model identify the route selected by the gateway.
+They cannot establish hardware performance. Access counts require verified
+identity and carry an HTTP status. Refusals without a managed call cannot
+inflate admitted inference totals.
 
 Version 1 ends total duration after terminal bookkeeping. The first output clock
 accepts text, reasoning or a meaningful tool delta. Missing writes, ongoing

@@ -36,7 +36,7 @@ export const RESULT = {
 } as const;
 export const LIMIT = {
   batch: 20,
-  facts: 16,
+  facts: 64,
   bytes: 16384,
   capacity: 100,
   skew: 300000,

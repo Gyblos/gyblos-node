@@ -4,6 +4,7 @@ import {
   ATTRIBUTION,
   matchFor,
   type Audience,
+  type Participant,
 } from '@gyblos/worker/attribution';
 import type { D1Database } from '@gyblos/worker/d1';
 
@@ -52,14 +53,64 @@ const audience = `SELECT u.name account,u.created_at signup,coalesce(min(p.byok,
  WHERE l.owner=m.owner AND ${postedCredit} AND o.created>=u.created_at AND l.created<?) paid
  FROM product_members m JOIN user u ON u.id=m.owner LEFT JOIN product_paths p ON p.owner=m.owner
  WHERE m.since>=? AND m.since<=u.created_at AND u.created_at>=? AND u.created_at<?
- AND u.email='github-'||u.name||'@accounts.invalid' AND u.name IN (SELECT value FROM json_each(?)) LIMIT ?`;
+ AND u.email='github-'||u.name||'@accounts.invalid' AND u.name IN (SELECT value FROM json_each(?)) AND u.name>? ORDER BY u.name LIMIT ?`;
 const identity = z.strictObject({
   account: z.string().check(z.regex(/^[1-9][0-9]*$/u)),
   signup: time,
   first: z.nullable(time),
   paid: z.nullable(time),
 });
-async function match(db: D1Database, settings: Settings, through: number) {
+async function participants(
+  db: D1Database,
+  ids: string[],
+  through: number,
+  from: number,
+  nonce: string,
+  signal: AbortSignal,
+) {
+  const list = JSON.stringify(ids);
+  const found: Participant[] = [];
+  let cursor = '';
+  for (;;) {
+    if (signal.aborted) return null;
+    const rows = await db
+      .prepare(audience)
+      .bind(
+        through,
+        from,
+        through - ATTRIBUTION.cohort * LIMITS.day,
+        through,
+        list,
+        cursor,
+        ATTRIBUTION.page,
+      )
+      .all();
+    const records = z.array(identity).parse(rows.results);
+    if (found.length + records.length > capacity) return null;
+    const last = records.at(-1);
+    for (const record of records) {
+      if (record.account <= cursor) return null;
+      cursor = record.account;
+    }
+    found.push(
+      ...(await Promise.all(
+        records.map(async ({ account, signup, first, paid }) => ({
+          match: await matchFor(nonce, account),
+          signup,
+          first: first !== null && first < through ? first : null,
+          paid,
+        })),
+      )),
+    );
+    if (!last || records.length < ATTRIBUTION.page) return found;
+  }
+}
+async function match(
+  db: D1Database,
+  settings: Settings,
+  through: number,
+  signal: AbortSignal,
+) {
   const from = settings.GRANT_ATTRIBUTION_FROM;
   const worker = settings.GRANT_ATTRIBUTION;
   if (
@@ -72,31 +123,16 @@ async function match(db: D1Database, settings: Settings, through: number) {
     return null;
   const ids = accounts(settings);
   if (ids.length < minimum) return null;
-  const rows = await db
-    .prepare(audience)
-    .bind(
-      through,
-      Number(from),
-      through - ATTRIBUTION.cohort * LIMITS.day,
-      through,
-      JSON.stringify(ids),
-      capacity + 1,
-    )
-    .all();
-  if (rows.results.length < minimum || rows.results.length > capacity)
-    return null;
-  const entries = z.array(identity).parse(rows.results);
-  if (new Set(entries.map((row) => row.account)).size !== entries.length)
-    return null;
   const nonce = crypto.randomUUID();
-  const members = await Promise.all(
-    entries.map(async ({ account, signup, first, paid }) => ({
-      match: await matchFor(nonce, account),
-      signup,
-      first: first !== null && first < through ? first : null,
-      paid,
-    })),
+  const members = await participants(
+    db,
+    ids,
+    through,
+    Number(from),
+    nonce,
+    signal,
   );
+  if (!members || members.length < minimum || signal.aborted) return null;
   const request: Audience = { nonce, through, members };
   const response = result.safeParse(
     await worker.measure(JSON.stringify(request)),
@@ -116,12 +152,19 @@ export async function welcome(
   through: number,
 ) {
   if (!settings.GRANT_ATTRIBUTION) return null;
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), ATTRIBUTION.timeout);
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(null);
+      }, ATTRIBUTION.timeout);
     });
-    return await Promise.race([match(db, settings, through), timeout]);
+    return await Promise.race([
+      match(db, settings, through, controller.signal),
+      timeout,
+    ]);
   } catch {
     return null;
   } finally {

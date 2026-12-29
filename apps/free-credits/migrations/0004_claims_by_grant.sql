@@ -1,0 +1,1 @@
+CREATE INDEX `claims_by_grant` ON `credit_claims` (`grant_id`);

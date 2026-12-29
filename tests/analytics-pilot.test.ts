@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import test from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
@@ -151,6 +152,10 @@ async function runtimeFor(publicKey: CryptoKey) {
           name: gateway,
           routes: ['console.example/*'],
           script: consoleScript,
+          queueProducers: { ANALYTICS_QUEUE: 'local-drain' },
+          queueConsumers: {
+            'local-drain': { maxBatchSize: 1, maxBatchTimeout: 0 },
+          },
           d1Databases: ['DB'],
           bindings: {
             ORIGIN: site,
@@ -319,5 +324,42 @@ void test('private pilot runs four product Workers over isolated local D1 stores
   assert.equal(
     await db.prepare('SELECT count(*) n FROM analytics_intents').first('n'),
     0,
+  );
+});
+
+void test('workerd drains a real local queue over D1 and the private RPC with a single scheduled invocation', async (t) => {
+  const { publicKey } = await generateKeyPair('RS256');
+  const runtime = await runtimeFor(publicKey);
+  t.after(() => runtime.dispose());
+  const db = await migrate(runtime, 'analytics', analytics, 'ANALYTICS_DB');
+  const source = await migrate(runtime, 'gateway', gateway, 'DB');
+  await migrate(runtime, 'free-credits', grants, 'CREDITS_DB');
+  await history(runtime);
+  await source
+    .prepare(
+      "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i<1400) INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) SELECT 'queued-'||i,owner,key_id,provider,model,status,started,latency FROM requests CROSS JOIN ids WHERE id='isolated-0'",
+    )
+    .run();
+  const worker = await runtime.getWorker(gateway);
+  await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: new Date() });
+  const count = () =>
+    source
+      .prepare(
+        'SELECT count(*) n FROM product_deliveries WHERE sent IS NOT NULL',
+      )
+      .first('n');
+  const until = Date.now() + 15000;
+  while ((await count()) !== 1410 && Date.now() < until) await pause(100);
+  assert.equal(await count(), 1410);
+  assert.equal(
+    await db
+      .prepare('SELECT count(*) n FROM analytics_facts WHERE name=?')
+      .bind(EVENT.EXTERNAL)
+      .first('n'),
+    1410,
+  );
+  assert.equal(
+    await db.prepare('SELECT count(*) n FROM analytics_activity').first('n'),
+    10,
   );
 });

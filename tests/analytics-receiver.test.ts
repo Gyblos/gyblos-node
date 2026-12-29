@@ -291,24 +291,49 @@ void test('visits and batched committed transitions are replay-safe, deletable a
   }
 });
 
-void test('large mixed server batches use fixed statement counts and preserve tenant and UTC boundaries',async t=>{
- const {receiveFacts}=await import('@gyblos/analytics/app');
- const {db,env,facts}=fixture(t);
- const prepare=t.mock.method(db,'prepare');
- const items=Array.from({length:64},(_,i)=>({
- ...fact,owner:id(1+Math.floor(i/4)),operation:id(100+i),name:[EVENT.CREDIT,EVENT.SIGNUP,EVENT.EXTERNAL,EVENT.EXTERNAL][i%4],time:now-(i%4===1?2*day:i%4===2?day:0),
- }));
- const send=()=>receiveFacts(env,JSON.stringify(items),now);
- assert.ok(await send());
- assert.ok(prepare.mock.calls.length<=6,String(prepare.mock.calls.length));
- assert.ok(await send());
- assert.equal(facts().length,64);
- assert.equal(db.raw.prepare('SELECT count(*) n FROM analytics_credits').get()?.n,16);
- assert.equal(db.raw.prepare('SELECT count(*) n FROM analytics_activity').get()?.n,32);
- const stream=items.map((item,i)=>({...item,name:EVENT.EXTERNAL,operation:id(300+i)}));
- const before=prepare.mock.calls.length;
- assert.ok(await receiveFacts(env,JSON.stringify(stream),now));
- assert.equal(prepare.mock.calls.length-before,2);
- assert.equal(await receiveFacts(env,JSON.stringify([{...fact,operation:id(500)},...items.slice(0,62),{...items[63],owner:id(88)}]),now),false);
- assert.equal(facts().length,128);
+void test('large mixed server batches use fixed statement counts and preserve tenant and UTC boundaries', async (t) => {
+  const { receiveFacts } = await import('@gyblos/analytics/app');
+  const { db, env, facts } = fixture(t);
+  const prepare = t.mock.method(db, 'prepare');
+  const items = Array.from({ length: 64 }, (_, i) => ({
+    ...fact,
+    owner: id(1 + Math.floor(i / 4)),
+    operation: id(100 + i),
+    name: [EVENT.CREDIT, EVENT.SIGNUP, EVENT.EXTERNAL, EVENT.EXTERNAL][i % 4],
+    time: now - (i % 4 === 1 ? 2 * day : i % 4 === 2 ? day : 0),
+  }));
+  const send = () => receiveFacts(env, JSON.stringify(items), now);
+  assert.ok(await send());
+  assert.ok(prepare.mock.calls.length <= 6, String(prepare.mock.calls.length));
+  assert.ok(await send());
+  assert.equal(facts().length, 64);
+  assert.equal(
+    db.raw.prepare('SELECT count(*) n FROM analytics_credits').get()?.n,
+    16,
+  );
+  assert.equal(
+    db.raw.prepare('SELECT count(*) n FROM analytics_activity').get()?.n,
+    32,
+  );
+  const stream = items.map((item, i) => ({
+    ...item,
+    name: EVENT.EXTERNAL,
+    operation: id(300 + i),
+  }));
+  const before = prepare.mock.calls.length;
+  assert.ok(await receiveFacts(env, JSON.stringify(stream), now));
+  assert.equal(prepare.mock.calls.length - before, 2);
+  assert.equal(
+    await receiveFacts(
+      env,
+      JSON.stringify([
+        { ...fact, operation: id(500) },
+        ...items.slice(0, 62),
+        { ...items[63], owner: id(88) },
+      ]),
+      now,
+    ),
+    false,
+  );
+  assert.equal(facts().length, 128);
 });

@@ -2,10 +2,11 @@ export const ATTRIBUTION = {
   cohort: 90,
   activation: 7,
   conversion: 30,
-  capacity: 500,
-  bytes: 100_000,
+  page: 256,
+  capacity: 8192,
+  bytes: 1_572_864,
   minimum: 10,
-  timeout: 1000,
+  timeout: 2500,
   enabled: '1',
 } as const;
 

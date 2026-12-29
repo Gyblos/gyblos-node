@@ -18,14 +18,18 @@ export const creditGrants = sqliteTable('credit_grants', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const creditClaims = sqliteTable('credit_claims', {
-  githubUserId: integer('github_user_id').primaryKey(),
-  grantId: text('grant_id')
-    .notNull()
-    .references(() => creditGrants.id),
-  claimedDay: text('claimed_day').notNull(),
-  createdAt: integer('created_at').notNull(),
-});
+export const creditClaims = sqliteTable(
+  'credit_claims',
+  {
+    githubUserId: integer('github_user_id').primaryKey(),
+    grantId: text('grant_id')
+      .notNull()
+      .references(() => creditGrants.id),
+    claimedDay: text('claimed_day').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('claims_by_grant').on(table.grantId)],
+);
 
 export const creditReservations = sqliteTable(
   'credit_reservations',

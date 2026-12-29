@@ -120,7 +120,7 @@ const statement = `INSERT INTO product_paths(owner,byok,network,managed)
  min(r.started+r.latency) FILTER(WHERE r.provider IN (?,?)),
  min(r.started+r.latency) FILTER(WHERE r.provider=? AND EXISTS (SELECT 1 FROM credit_ledger l WHERE l.owner=r.owner AND l.kind=? AND l.ref=r.id AND l.amount>0))
  FROM product_members p JOIN requests r ON r.owner=p.owner
- WHERE p.since>? AND r.started>=p.since AND r.status=? AND r.key_id<>? AND r.latency>=0 AND r.started+r.latency<=?
+ WHERE p.since>? AND r.started>=? AND r.started>=p.since AND r.status=? AND r.key_id<>? AND r.latency>=0 AND r.started+r.latency<=?
  AND p.owner IN (${permitted}) GROUP BY p.owner ON CONFLICT(owner) DO UPDATE SET ${['byok', 'network', 'managed'].map(earliest).join(',')}
  WHERE (excluded.byok IS NOT NULL AND (byok IS NULL OR byok>excluded.byok)) OR
  (excluded.network IS NOT NULL AND (network IS NULL OR network>excluded.network)) OR
@@ -150,6 +150,7 @@ export async function refreshSignals(
   bindings: GatewayEnv,
   accounts: string,
   now: number,
+  from: number,
 ) {
   const db = bindings.DB;
   const { OPENROUTER, OPENAI, ANTHROPIC, GYBLOS, MANAGED } = PROVIDERS;
@@ -165,6 +166,7 @@ export async function refreshSignals(
         MANAGED,
         CREDIT_EVENT.CAPTURE,
         now - ANALYSIS.retention,
+        from,
         RESULT.OK,
         PLAYGROUND,
         now,

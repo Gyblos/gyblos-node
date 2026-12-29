@@ -37,7 +37,12 @@ function member(item: unknown, through: number): item is Participant {
   );
 }
 function read(input: unknown, through: number): Audience | null {
-  if (typeof input !== 'string' || input.length > ATTRIBUTION.bytes)
+  if (
+    typeof input !== 'string' ||
+    input.length > ATTRIBUTION.bytes ||
+    input.trim() !== input ||
+    new TextEncoder().encode(input).length > ATTRIBUTION.bytes
+  )
     return null;
   let body: unknown;
   try {
@@ -85,7 +90,7 @@ const claims = `SELECT c.github_user_id account,c.created_at claimed,g.created_a
  ((r.state='${RESERVED}' AND r.actual_usd_micros IS NULL) OR
  (r.state='${REPORTED}' AND r.actual_usd_micros IS NOT NULL AND r.actual_usd_micros BETWEEN 0 AND r.reserved_usd_micros))),1) valid
  FROM credit_claims c JOIN credit_grants g ON g.id=c.grant_id LEFT JOIN credit_reservations r ON r.grant_id=g.id
- WHERE c.created_at>=? AND c.created_at<? GROUP BY c.github_user_id LIMIT ?`;
+ WHERE c.created_at>=? AND c.created_at<? AND c.github_user_id>? GROUP BY c.github_user_id ORDER BY c.github_user_id LIMIT ?`;
 function verified(row: D1Row, entry: Participant, through: number) {
   const { claimed, budget, remaining, reported, reserved, final } = row;
   if (
@@ -174,23 +179,33 @@ export async function grantConversion(
   try {
     const { nonce, members } = audience;
     const roster = new Map(members.map((person) => [person.match, person]));
-    const rows = await db
-      .prepare(claims)
-      .bind(through - horizon, through, capacity + 1)
-      .all();
-    if (rows.results.length > capacity || rows.results.length < minimum)
-      return null;
-    const list = await Promise.all(
-      rows.results.map(async (row) => {
-        if (!instant(row.account) || !row.account) return;
-        const entry = roster.get(await matchFor(nonce, String(row.account)));
-        if (entry) return verified(row, entry, through);
-      }),
-    );
-    return summarize(
-      list.filter((item) => item !== undefined),
-      through,
-    );
+    const deadline = Date.now() + ATTRIBUTION.timeout;
+    const group: Linked[] = [];
+    let after = 0;
+    while (roster.size) {
+      if (Date.now() >= deadline) return null;
+      const rows = await db
+        .prepare(claims)
+        .bind(through - horizon, through, after, ATTRIBUTION.page)
+        .all();
+      const entries = await Promise.all(
+        rows.results.map(async (row) => {
+          if (!instant(row.account) || row.account <= after) throw Error();
+          return { match: await matchFor(nonce, String(row.account)), row };
+        }),
+      );
+      for (const { match, row } of entries) {
+        if (!instant(row.account) || row.account <= after) return null;
+        after = row.account;
+        const entry = roster.get(match);
+        if (!entry) continue;
+        roster.delete(match);
+        const linked = verified(row, entry, through);
+        if (linked) group.push(linked);
+      }
+      if (entries.length < ATTRIBUTION.page) break;
+    }
+    return summarize(group, through);
   } catch {
     return null;
   }

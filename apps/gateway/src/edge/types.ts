@@ -9,6 +9,7 @@ export interface GatewayEnv {
   INFERENCE_METRICS?: string;
   PRODUCT_ANALYTICS?: string;
   ANALYTICS_ACCOUNTS?: string;
+  ANALYTICS_QUEUE?: { send: (message: string) => Promise<unknown> };
   ANALYTICS_MODELS?: string;
   ANALYTICS_SUPPLY?: string;
   CHANNEL_SNAPSHOT?: string;

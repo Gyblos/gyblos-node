@@ -41,6 +41,7 @@ const deployment = z.strictObject({
   name: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/)),
   databaseId: z.uuid(),
   analyticsService: optionalService,
+  analyticsQueue: optionalService,
   grantService: optionalService,
   consoleHost: hostname,
   apiHost: hostname,
@@ -73,7 +74,8 @@ function template() {
 }
 function worker(plan: Plan) {
   const { name, databaseId, consoleHost, apiHost, analyticsService } = plan;
-  if (plan.grantService && !analyticsService) return invalid();
+  if ((plan.grantService || plan.analyticsQueue) && !analyticsService)
+    return invalid();
   const defaults = template();
   const databases = defaults.d1_databases;
   const limits = defaults.ratelimits;
@@ -95,6 +97,19 @@ function worker(plan: Plan) {
     ratelimits: limits.map((limit: unknown, i: number) => {
       if (!record(limit)) return invalid();
       return { ...limit, namespace_id: String(first + i) };
+    }),
+    ...(plan.analyticsQueue && {
+      queues: {
+        producers: [{ binding: 'ANALYTICS_QUEUE', queue: plan.analyticsQueue }],
+        consumers: [
+          {
+            queue: plan.analyticsQueue,
+            max_batch_size: 1,
+            max_concurrency: 1,
+            max_retries: 3,
+          },
+        ],
+      },
     }),
     ...(analyticsService && {
       services: [

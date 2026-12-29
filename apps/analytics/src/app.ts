@@ -33,7 +33,10 @@ const insertIntent = `INSERT INTO ${clicks} (id,name,version,occurred,received,d
  VALUES (?,CASE WHEN EXISTS(SELECT 1 FROM analytics_forgotten WHERE reference=?) THEN NULL ELSE ? END,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=NULL
  WHERE name<>excluded.name OR version<>excluded.version OR occurred<>excluded.occurred OR dimension<>excluded.dimension OR visit IS NOT excluded.visit`;
 const insertFact = `INSERT INTO ${operations} (name,operation,owner,version,occurred,received)
- VALUES (?,?,CASE WHEN EXISTS(SELECT 1 FROM analytics_forgotten WHERE reference=?) THEN NULL ELSE ? END,?,?,?) ON CONFLICT(name,operation) DO UPDATE SET owner=NULL
+ SELECT json_extract(value,'$.name'),json_extract(value,'$.operation'),
+ CASE WHEN EXISTS(SELECT 1 FROM analytics_forgotten WHERE reference=json_extract(value,'$.owner'))
+ THEN NULL ELSE json_extract(value,'$.owner') END,json_extract(value,'$.version'),json_extract(value,'$.time'),?
+ FROM json_each(?) WHERE 1 ON CONFLICT(name,operation) DO UPDATE SET owner=NULL
  WHERE owner<>excluded.owner OR version<>excluded.version OR occurred<>excluded.occurred`;
 
 function validOrigin(configured: string | undefined, source: unknown) {
@@ -126,22 +129,10 @@ async function accept(
     )
       return false;
     const db = bindings.ANALYTICS_DB;
-    await db.batch(
-      items.flatMap((item) => [
-        db
-          .prepare(insertFact)
-          .bind(
-            item.name,
-            item.operation,
-            item.owner,
-            item.owner,
-            item.version,
-            item.time,
-            now,
-          ),
-        ...project(db, item),
-      ]),
-    );
+    await db.batch([
+      db.prepare(insertFact).bind(now, JSON.stringify(items)),
+      ...project(db, items),
+    ]);
     return true;
   } catch {
     return false;

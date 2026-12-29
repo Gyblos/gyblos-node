@@ -16,67 +16,52 @@ const { day, week, month, retention, partitions, version } = COHORT;
 const lifetime = day * retention;
 const midnight = (time: number) => Math.floor(time / day) * day;
 
-function trim(db: D1Database, owner: string) {
-  return db
-    .prepare(
-      `DELETE FROM ${orders} WHERE owner=?
- AND operation NOT IN (SELECT c.operation FROM ${orders} c JOIN ${users} u ON u.owner=c.owner
- WHERE c.owner=? AND c.credited>=u.signup AND c.credited<u.signup+${2 * month * day}
- ORDER BY c.credited,c.operation LIMIT 2)`,
-    )
-    .bind(owner, owner);
-}
-export function project(db: D1Database, item: Fact) {
-  const { owner, time, operation } = item;
-  const date = midnight(time);
-  switch (item.name) {
-    case EVENT.SIGNUP:
-      return [
-        db
-          .prepare(
-            `INSERT INTO ${users}(owner,signup,signup_day,covered) VALUES (?,?,?,1)
- ON CONFLICT(owner) DO UPDATE SET signup=NULL WHERE signup<>excluded.signup`,
-          )
-          .bind(owner, time, date),
-        db
-          .prepare(
-            `INSERT INTO ${queue}(signup_day,due) VALUES (?,?) ON CONFLICT(signup_day) DO NOTHING`,
-          )
-          .bind(date, date + day),
-        db
-          .prepare(
-            `INSERT INTO ${orders}(operation,owner,credited)
- SELECT operation,owner,occurred FROM ${events}
- WHERE owner=? AND name='${EVENT.CREDIT}' AND occurred>=? AND occurred<?
- ORDER BY occurred,operation LIMIT 2 ON CONFLICT(operation) DO NOTHING`,
-          )
-          .bind(owner, time, time + 2 * month * day),
-        trim(db, owner),
-      ];
-    case EVENT.EXTERNAL:
-      return [
-        db
-          .prepare(
-            `INSERT INTO ${calls}(owner,day,first,last) VALUES (?,?,?,?)
+const signup = `INSERT INTO ${users}(owner,signup,signup_day,covered)
+ SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),1 FROM json_each(?) WHERE 1
+ ON CONFLICT(owner) DO UPDATE SET signup=NULL WHERE signup<>excluded.signup`;
+const queueDays = `INSERT INTO ${queue}(signup_day,due)
+ SELECT DISTINCT value,value+${day} FROM json_each(?) WHERE 1 ON CONFLICT(signup_day) DO NOTHING`;
+const external = `INSERT INTO ${calls}(owner,day,first,last)
+ SELECT json_extract(value,'$[0]'),json_extract(value,'$[2]'),min(json_extract(value,'$[1]')),max(json_extract(value,'$[1]'))
+ FROM json_each(?) GROUP BY 1,2
  ON CONFLICT(owner,day) DO UPDATE SET first=min(first,excluded.first),last=max(last,excluded.last)
- WHERE first>excluded.first OR last<excluded.last`,
-          )
-          .bind(owner, date, time, time),
-      ];
-    case EVENT.CREDIT:
-      return [
-        db
-          .prepare(
-            `INSERT INTO ${orders}(operation,owner,credited)
- SELECT ?,owner,? FROM ${users} WHERE owner=? AND covered=1 AND signup<=? AND signup+ ${2 * month * day}>?
- ON CONFLICT(operation) DO UPDATE SET owner=NULL WHERE owner<>excluded.owner OR credited<>excluded.credited`,
-          )
-          .bind(operation, time, owner, time, time),
-        trim(db, owner),
-      ];
-    default:
-      return [];
-  }
+ WHERE first>excluded.first OR last<excluded.last`;
+const confirmed = `INSERT INTO ${orders}(operation,owner,credited)
+ SELECT e.operation,e.owner,e.occurred FROM ${events} e JOIN ${users} u ON u.owner=e.owner
+ WHERE e.owner IN (SELECT value FROM json_each(?)) AND e.name='${EVENT.CREDIT}' AND u.covered=1
+ AND e.occurred>=u.signup AND e.occurred<u.signup+${2 * month * day}
+ ON CONFLICT(operation) DO UPDATE SET owner=NULL WHERE owner<>excluded.owner OR credited<>excluded.credited`;
+const trim = `DELETE FROM ${orders} WHERE operation IN (
+ SELECT operation FROM (SELECT operation,row_number() OVER (PARTITION BY owner ORDER BY credited,operation) position
+ FROM ${orders} WHERE owner IN (SELECT value FROM json_each(?))) WHERE position>2)`;
+export function project(db: D1Database, items: Fact[]) {
+  const sample = ({ owner, time }: Fact) => [owner, time, midnight(time)];
+  const signups = items.filter((item) => item.name === EVENT.SIGNUP);
+  const successes = items.filter((item) => item.name === EVENT.EXTERNAL);
+  const owners = new Set(
+    items
+      .filter(
+        (item) => item.name === EVENT.CREDIT || item.name === EVENT.SIGNUP,
+      )
+      .map((item) => item.owner),
+  );
+  const eligible = JSON.stringify([...owners]);
+  return [
+    ...(signups.length
+      ? [
+          db.prepare(signup).bind(JSON.stringify(signups.map(sample))),
+          db
+            .prepare(queueDays)
+            .bind(JSON.stringify(signups.map((item) => midnight(item.time)))),
+        ]
+      : []),
+    ...(successes.length
+      ? [db.prepare(external).bind(JSON.stringify(successes.map(sample)))]
+      : []),
+    ...(owners.size
+      ? [db.prepare(confirmed).bind(eligible), db.prepare(trim).bind(eligible)]
+      : []),
+  ];
 }
 function retained(offset: number) {
   const date = `signup_day+${offset * day}`;

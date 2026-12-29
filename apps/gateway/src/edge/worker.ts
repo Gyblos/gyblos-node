@@ -14,7 +14,7 @@ import { createGateway, type GatewayEnv, type GatewayPorts } from './app';
 import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
 import { problem } from './http';
-import { syncProduct } from './product-sync';
+import { resumeProduct, syncProduct } from './product-sync';
 import { recheckReceipts } from './recheck';
 import { day, expire } from './store';
 
@@ -134,6 +134,16 @@ export default {
     } catch {
       return problem(ERRORS.FAILED, STATUS.SERVER);
     }
+  },
+  async queue(
+    batch: { messages: readonly { body: unknown }[] },
+    bindings: GatewayEnv,
+  ) {
+    if (
+      bindings.ANALYTICS_QUEUE &&
+      batch.messages.some(({ body }) => body === PRODUCT.resume)
+    )
+      await resumeProduct(bindings, Date.now());
   },
   async scheduled(event: unknown, bindings: Bindings) {
     const now = Date.now();

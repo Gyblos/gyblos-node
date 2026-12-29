@@ -9,7 +9,7 @@ import { journey } from './support/gateway-journey';
 async function burst(t: TestContext, calls: number) {
   const f = await journey(t);
   f.enable();
-  const sessionCookie=await f.signin(await f.visit());
+  const sessionCookie = await f.signin(await f.visit());
   const messages: unknown[] = [];
   const send = async (message: unknown) => {
     messages.push(message);
@@ -79,25 +79,37 @@ void test('when queue notification fails, the next scheduled run catches up', as
   assert.equal(f.messages.length, 0);
 });
 
-void test('withdrawal erases a participant between pages and deferred wakeups cannot bring back the user', async t=>{
- const f=await burst(t,1360);
- await f.cron();
- assert.equal(f.messages.length,1);
- const response=await f.request('/api/console/analytics/consent',{enabled:false},f.sessionCookie,'',f.env.ORIGIN,'7');
- assert.equal(response.status,200);
- await f.consume(f.messages[0]);
- await f.cron();
- assert.equal(f.completed().length,0);
- assert.equal(f.db.raw.prepare('SELECT count(*) n FROM product_deliveries').get()?.n,0);
+void test('withdrawal erases a participant between pages and deferred wakeups cannot bring back the user', async (t) => {
+  const f = await burst(t, 1360);
+  await f.cron();
+  assert.equal(f.messages.length, 1);
+  const response = await f.request(
+    '/api/console/analytics/consent',
+    { enabled: false },
+    f.sessionCookie,
+    '',
+    f.env.ORIGIN,
+    '7',
+  );
+  assert.equal(response.status, 200);
+  await f.consume(f.messages[0]);
+  await f.cron();
+  assert.equal(f.completed().length, 0);
+  assert.equal(
+    f.db.raw.prepare('SELECT count(*) n FROM product_deliveries').get()?.n,
+    0,
+  );
 });
-void test('the incremental cursor avoids history scans between sweeps and backfills late completions during a sweep', async t=>{
- const f=await burst(t,5);
- f.db.raw.exec('UPDATE product_members SET since=since-7200000');
- await f.cron();
- f.db.raw.exec("INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) SELECT 'late',owner,'key','test','canary','ok',since+1000,1 FROM product_members");
- await f.cron();
- assert.equal(f.completed().length,5);
- f.db.raw.exec('UPDATE product_progress SET checked=0');
- await f.cron();
- assert.equal(f.completed().length,6);
+void test('the incremental cursor avoids history scans between sweeps and backfills late completions during a sweep', async (t) => {
+  const f = await burst(t, 5);
+  f.db.raw.exec('UPDATE product_members SET since=since-7200000');
+  await f.cron();
+  f.db.raw.exec(
+    "INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) SELECT 'late',owner,'key','test','canary','ok',since+1000,1 FROM product_members",
+  );
+  await f.cron();
+  assert.equal(f.completed().length, 5);
+  f.db.raw.exec('UPDATE product_progress SET checked=0');
+  await f.cron();
+  assert.equal(f.completed().length, 6);
 });

@@ -360,3 +360,9 @@ export const { paths, refusals, choices, checkout, coverage } = productSignals(
   managedCalls.id,
   topups.id,
 );
+
+export const progress = table('product_progress', {
+  id: int('id').primaryKey(),
+  since: int('since').notNull(),
+  checked: int('checked').notNull(),
+});

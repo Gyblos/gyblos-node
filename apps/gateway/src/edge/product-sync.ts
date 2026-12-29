@@ -7,7 +7,7 @@ import {
 } from '@gyblos/sdk-analytics';
 import type { D1Database } from '@gyblos/worker/d1';
 
-import { PLAYGROUND, PRODUCT, RESULT } from '../constants';
+import { OBSERVATION, PLAYGROUND, PRODUCT, RESULT } from '../constants';
 import { available } from './consent';
 import { postedCredit } from './posted-credit';
 import { expireSignals, refreshSignals } from './signals';
@@ -73,23 +73,49 @@ const sources = [
   ],
 ] as const;
 const scope = "u.name IN (SELECT value FROM json_each(?) WHERE type='text')";
+const usage = (name: string) =>
+  name === EVENT.EXTERNAL || name === EVENT.PLAYED;
 const candidates = sources.map(
   ([name, join, source, time, where]) =>
-    `SELECT m.person,'${name}' name,${source} source,${time} occurred
+    `SELECT m.person,'${name}' name,${source} source,${time} occurred,${usage(name) ? 'r.started' : 'NULL'} requestTime
  FROM product_members m JOIN user u ON u.id=m.owner ${join}
  WHERE ${scope} AND ${where} AND ${time}>=m.since AND ${time}>? AND ${time}<=?
  AND NOT EXISTS(SELECT 1 FROM product_deliveries d WHERE d.person=m.person AND d.name='${name}' AND d.source=${source})
- ORDER BY occurred,source LIMIT ?`,
+ ${usage(name) ? 'AND r.started>=? ORDER BY r.started,r.id' : 'ORDER BY occurred,source'} LIMIT ?`,
 );
 const limit = LIMIT.facts * PRODUCT.pages;
 async function stage(db: D1Database, accounts: string, now: number) {
+  const oldest = now - PRODUCT.retention;
+  const cursor = (
+    await db
+      .prepare('SELECT since,checked FROM product_progress WHERE id=1')
+      .all()
+  ).results[0];
+  const checked = Number(cursor?.checked ?? 0);
+  const full = checked <= now - OBSERVATION.hour || checked > now;
+  const from = full
+    ? oldest
+    : Math.max(
+        oldest,
+        Math.min(now - PRODUCT.overlap, Number(cursor?.since ?? oldest)),
+      );
   const pending = await db.batch(
-    candidates.map((query) =>
-      db.prepare(query).bind(accounts, now - PRODUCT.retention, now, limit),
-    ),
+    candidates.map((query, index) => {
+      const date = usage(sources[index]?.[0] ?? '') ? [from] : [];
+      return db.prepare(query).bind(accounts, oldest, now, ...date, limit + 1);
+    }),
   );
+  let since = now - PRODUCT.overlap;
+  let more = false;
   const inserts = pending.flatMap((result) => {
-    const rows = result.results ?? [];
+    if (!result.results) throw Error('Product scan unavailable');
+    const rows = result.results.slice(0, limit);
+    const next = result.results[limit];
+    if (next) {
+      more = true;
+      if (typeof next.requestTime === 'number')
+        since = Math.min(since, next.requestTime);
+    }
     if (!rows.length) return [];
     const input = rows.map((item) => ({
       ...item,
@@ -107,6 +133,7 @@ async function stage(db: D1Database, accounts: string, now: number) {
     ];
   });
   if (inserts.length) await db.batch(inserts);
+  return { from, since, checked: full ? now : checked, more };
 }
 async function deliver(
   db: D1Database,
@@ -120,9 +147,9 @@ async function deliver(
  FROM product_deliveries d JOIN product_members m ON d.person=m.person JOIN user u ON u.id=m.owner
  WHERE d.sent IS NULL AND d.occurred>? AND ${scope} ORDER BY d.attempted,d.occurred,d.operation LIMIT ?`,
     )
-    .bind(now - PRODUCT.retention, accounts, limit)
+    .bind(now - PRODUCT.retention, accounts, limit + 1)
     .all();
-  const queue = result.results;
+  const queue = result.results.slice(0, limit);
   while (queue.length) {
     const rows = queue.splice(0, LIMIT.facts);
     const ok = await deliverFacts(
@@ -138,8 +165,9 @@ async function deliver(
       )
       .bind(now, ok ? now : null, ...operations)
       .run();
-    if (!ok) return;
+    if (!ok) return { accepted: false, more: true };
   }
+  return { accepted: true, more: result.results.length > limit };
 }
 async function retire(
   db: D1Database,
@@ -188,9 +216,38 @@ export async function syncProduct(bindings: GatewayEnv, now: number) {
       .prepare('DELETE FROM product_deliveries WHERE occurred<=?')
       .bind(now - PRODUCT.retention),
   ]);
-  const accounts = bindings.ANALYTICS_ACCOUNTS;
-  if (!available(bindings) || !accounts) return;
-  await stage(db, accounts, now);
-  await deliver(db, writer, accounts, now);
-  await refreshSignals(bindings, accounts, now);
+  await processBacklog(bindings, now, false);
+}
+export function resumeProduct(bindings: GatewayEnv, now: number) {
+  return processBacklog(bindings, now, true);
+}
+async function processBacklog(
+  bindings: GatewayEnv,
+  now: number,
+  resumed: boolean,
+) {
+  const {
+    DB: db,
+    ANALYTICS_QUEUE: queue,
+    ANALYTICS_ACCOUNTS: accounts,
+    ANALYTICS_FACTS: writer,
+  } = bindings;
+  if (!available(bindings) || !accounts || !writer) return;
+  const scan = await stage(db, accounts, now);
+  const sent = await deliver(db, writer, accounts, now);
+  await refreshSignals(bindings, accounts, now, scan.from);
+  await db
+    .prepare(
+      'INSERT OR REPLACE INTO product_progress(id,since,checked) VALUES (1,?,?)',
+    )
+    .bind(scan.since, scan.checked)
+    .run();
+  if (!sent.accepted && resumed) throw Error('Analytics delivery incomplete');
+  if (queue && (sent.more || scan.more)) {
+    try {
+      await queue.send(PRODUCT.resume);
+    } catch {
+      if (resumed) throw Error('Analytics delivery deferred');
+    }
+  }
 }
