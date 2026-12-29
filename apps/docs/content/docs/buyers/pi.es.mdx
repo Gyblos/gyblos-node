@@ -6,7 +6,7 @@ description: Agrega modelos de Gyblos al agente de código Pi como proveedor per
 Gyblos funciona en Pi como un proveedor personalizado que habla la API de OpenAI. Conéctalo una vez y elige cualquier modelo de Gyblos con `/model`. Tus otros proveedores de Pi quedan como están.
 
 El vendedor que responde una solicitud puede leerla, incluido el código que envía Pi. No envíes contraseñas,
-llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
 ## Conecta desde la app [#app]
 
@@ -14,8 +14,8 @@ Necesitas la [app de escritorio de Gyblos](/es/buyers/desktop-app), abierta y co
 Pi instalado.
 
 1. Abre **Connect agents** y elige **Pi** en **Choose your coding tool**.
-2. Si aún no tienes una key, elige **Create API key** y escribe un nombre en **Name** y un límite en **Limit for this
-   key**. Un límite de `0` permite solo modelos gratis.
+2. Si aún no tienes una key, elige **Create API key**. En **Where will you use it?** elige **Pi**, marca un
+   **Spending limit** y vuelve a elegir **Create API key**. **Free only** permite solo modelos gratis.
 3. Elige **Connect Pi**.
 4. Abre Pi en tu proyecto con `pi`, escribe `/model` y elige un modelo de Gyblos.
 
@@ -51,8 +51,13 @@ pi --list-models gyblos
 pi --provider gyblos --model <model> -p "Reply with the word ready."
 ```
 
-Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies Pi. Para Windows, consulta
-[los comandos de PowerShell](/es/buyers/command-line#connect).
+Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies Pi. En
+Windows, usa PowerShell con la misma key:
+
+```powershell
+$env:GYBLOS_API_KEY = "<your key>"
+gyblos buyer agent pi --write --token-env GYBLOS_API_KEY
+```
 
 ## Deja que lo haga tu agente [#agent]
 
@@ -98,7 +103,7 @@ Gyblos agrega este proveedor a `~/.pi/agent/models.json`, con una entrada por ca
 }
 ```
 
-Este ejemplo tiene un modelo. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
+Esta es la versión de la terminal, con un modelo. La app apunta a su archivo de key privado en vez de `GYBLOS_API_KEY`. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
 conecta de nuevo cuando cambien los modelos. Los valores de `compat` evitan que Pi envíe opciones que solo acepta OpenAI.
 
 ## Elige un modelo y controla el costo [#cost]
@@ -108,7 +113,7 @@ Pi pide razonamiento `medium` si no eliges otro nivel, por ejemplo con `pi --thi
 Pi envía toda la conversación en cada paso, y con un modelo pagado pagas por toda ella cada vez. El límite de
 la key es lo máximo que puede gastar en total. Para usar modelos pagados, el comprador también necesita tener
 [las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
-[un máximo por respuesta](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
+[un máximo por respuesta y los precios más altos que aceptas](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
 
 ## Errores comunes [#errors]
 

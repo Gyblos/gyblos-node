@@ -14,8 +14,8 @@ You need the [Gyblos desktop app](/en/buyers/desktop-app), open and signed in wi
 installed.
 
 1. Open **Connect agents** and choose **Claude Code** under **Choose your coding tool**.
-2. If you have no key yet, choose **Create API key** and enter a **Name** and a **Limit for this key**. A limit of `0`
-   allows free models only.
+2. If you have no key yet, choose **Create API key**. Under **Where will you use it?** choose **Claude Code**, pick a
+   **Spending limit** and choose **Create API key** again. **Free only** allows free models only.
 3. Choose **Connect Claude Code**.
 4. Copy the command the app shows under **Start Claude Code** and run it in your project. If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set in that shell, unset it first.
 
@@ -51,8 +51,8 @@ Check that it answers:
 claude -p "Reply with the word ready."
 ```
 
-Set `GYBLOS_API_KEY` again in each new terminal where you start Claude Code. For Windows, see
-[the PowerShell commands](/en/buyers/command-line#connect).
+Set `GYBLOS_API_KEY` again in each new terminal where you start Claude Code. These
+lines are for macOS and Linux shells.
 
 ## Let your agent do it [#agent]
 
@@ -79,7 +79,7 @@ export CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096
 export CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1
 ```
 
-This example has one model. The names and sizes come from the sellers your buyer can use, so connect again when
+This is the terminal version, with one model. The app points to its private key file instead of `GYBLOS_API_KEY`. The names and sizes come from the sellers your buyer can use, so connect again when
 the models change. The app writes the same values to its own `claude-code.json` and never edits your Claude Code settings.
 
 ## Choose a model and control the cost [#cost]
@@ -89,7 +89,7 @@ Use `/model` to switch models. Claude Code asks for `high` reasoning unless you 
 Claude Code sends the whole conversation at each step, and with a paid model you pay for all of it each time. The
 key's limit is the most it can ever spend. To use paid models, the buyer also needs
 [paid offers turned on](/en/buyers/use-from-code#automatic-seller-selection), or
-[a maximum per answer](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
+[a maximum per answer and the highest prices you accept](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
 
 ## Common errors [#errors]
 

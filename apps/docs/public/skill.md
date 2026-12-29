@@ -28,8 +28,8 @@ Ask which tool to connect: OpenCode (`opencode`), Claude Code (`claude`), Codex 
 If the person uses the Gyblos desktop app, stop here. Tell them to open **Connect agents**, choose the tool and
 press its **Connect** button. The app runs its own buyer, so it needs none of the steps below.
 
-These commands are for macOS (Apple Silicon) and Linux (x64 or arm64, glibc). For Windows, follow
-https://docs.gyblos.com/markdown/en/buyers/command-line.md instead.
+These commands are for macOS (Apple Silicon) and Linux (x64 or arm64, glibc). On Windows, stop here too and
+give the person the link to their tool's guide, under **More help**.
 
 ## 2. Install and set up
 
@@ -38,8 +38,8 @@ npm install -g gyblos
 gyblos buyer init --json
 ```
 
-`init` creates a buyer for Solana mainnet that uses free models only. If its reply has `"ok": false` because a
-buyer already exists, keep that buyer and continue.
+`init` creates a buyer for Solana mainnet that uses free models only. If `detail.code` is `BUYER_INIT_EXISTS`, the
+person already has a buyer: keep it and continue. For any other failure, stop and show them the message.
 
 ## 3. Ask the person to sign in and start the buyer
 
@@ -56,23 +56,32 @@ gyblos buyer doctor --online --json
 ```
 
 Continue when `data.signedIn` is `true` and no entry in `data.checks` has the status `FAIL`. With free models
-only, a warning about the balance is expected.
+only, a warning about the balance is expected. If a buyer with paid models on fails only the balance or RPC check,
+tell the person: free models can still answer.
 
 ## 4. Create a key for free models
 
 Replace `opencode` with the chosen tool in every command from here on. The key goes to a private file and only
-its ID is printed. If the file already exists, reuse it instead of creating another key.
+its ID is printed.
 
 ```sh
 mkdir -p -m 700 ~/.gyblos-keys
-test ! -e ~/.gyblos-keys/opencode && gyblos buyer keys create opencode --limit 0 --json | node -e '
+if [ -e ~/.gyblos-keys/opencode ]; then
+  echo "A key file already exists. No key was created."
+else
+  gyblos buyer keys create opencode --limit 0 --json | node -e '
 const fs = require("fs");
-const reply = JSON.parse(fs.readFileSync(0, "utf8"));
-if (!reply.ok) { console.error(reply.message); process.exit(1); }
+let reply;
+try { reply = JSON.parse(fs.readFileSync(0, "utf8")); } catch {}
+if (!reply?.ok) { console.error(reply?.message ?? "Unexpected reply. No key was saved."); process.exit(1); }
 fs.writeFileSync(process.argv[1], reply.data.secret, { mode: 0o600, flag: "wx" });
 console.log("Key saved. ID: " + reply.data.id);
 ' ~/.gyblos-keys/opencode
+fi
 ```
+
+If a key file already exists, don't use it: that key may be revoked or allowed to spend. Choose another file name,
+such as `opencode-2`, and use it in place of `~/.gyblos-keys/opencode` in the steps below.
 
 ## 5. Connect the tool
 
@@ -81,10 +90,13 @@ gyblos buyer agent opencode --write --token-env GYBLOS_API_KEY
 ```
 
 It changes only the Gyblos part of the tool's settings and keeps a copy of the previous file with the suffix
-`.before-gyblos`. If it refuses the file, run it without `--write` and show the person what to add.
+`.before-gyblos`. In OpenCode it also turns off automatic conversation titles, which would be extra requests. If it refuses the file, run it without `--write` and show the person what to add.
 
 For `claude`, leave out `--write`. The command changes no file: it prints the lines the person runs in the
 shell where they start Claude Code.
+
+If the buyer already had paid models on, the settings also list models that this key can't use. They answer
+with a 404.
 
 ## 6. Test it
 
@@ -110,11 +122,11 @@ repeat the request in a loop.
 
 Tell the person:
 
-- the model that answered, and that this key can use free models only;
+- the model that answered, that they should choose that one in the tool, and that this key can use free models only;
 - to run `export GYBLOS_API_KEY="$(cat ~/.gyblos-keys/opencode)"` in the shell where they start the tool;
 - how to start it:
   - OpenCode: `opencode`, then `/models`.
-  - Claude Code: the lines from step 5, then `claude`.
+  - Claude Code: the lines from step 5, then `claude --model <model>`.
   - Codex: `codex --profile gyblos-<model>`, with a profile name from step 5.
   - Pi: `pi`, then `/model`.
 - that `gyblos buyer start` must stay open while they use it.
@@ -127,7 +139,9 @@ https://docs.gyblos.com/markdown/en/buyers/command-line.md and let the person ru
 1. Send USDC to the address that `gyblos buyer wallet address` prints.
 2. Stop the buyer. Set the most one answer may cost with `gyblos buyer max <usdc>`, and the highest prices with
    `gyblos buyer auto <input> <output>`, in USDC per million tokens. Start the buyer again.
-3. Create a key with a total limit, `gyblos buyer keys create <name> --limit <usdc>`. The limit can't be raised
+3. Download the public file that counts tokens: `gyblos buyer setup` for Qwen3 models, or
+   `gyblos tokenizer --model <id>` for the other models that the guide names.
+4. Create a key with a total limit, `gyblos buyer keys create <name> --limit <usdc>`. The limit can't be raised
    later.
 
 `gyblos buyer keys list --json` shows what each key has spent.
@@ -136,7 +150,7 @@ https://docs.gyblos.com/markdown/en/buyers/command-line.md and let the person ru
 
 1. Find the key's ID with `gyblos buyer keys list --json` and run `gyblos buyer keys revoke <id>`.
 2. Delete that key's file in `~/.gyblos-keys`.
-3. Remove the `gyblos` provider from the tool's settings. Ask before you restore the `.before-gyblos` copy: it
+3. Follow **Disconnect** in the tool's guide below to remove what Gyblos added to its settings. Ask before you restore the `.before-gyblos` copy: it
    undoes every later change to that file.
 
 ## More help

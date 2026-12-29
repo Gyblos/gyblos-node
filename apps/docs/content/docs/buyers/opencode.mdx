@@ -14,8 +14,8 @@ You need the [Gyblos desktop app](/en/buyers/desktop-app), open and signed in wi
 installed.
 
 1. Open **Connect agents** and choose **OpenCode** under **Choose your coding tool**.
-2. If you have no key yet, choose **Create API key** and enter a **Name** and a **Limit for this key**. A limit of `0`
-   allows free models only.
+2. If you have no key yet, choose **Create API key**. Under **Where will you use it?** choose **OpenCode**, pick a
+   **Spending limit** and choose **Create API key** again. **Free only** allows free models only.
 3. Choose **Connect OpenCode**.
 4. Open OpenCode in your project, type `/models` and choose a model under Gyblos.
 
@@ -50,8 +50,13 @@ opencode models gyblos
 opencode run -m gyblos/<model> "Reply with the word ready."
 ```
 
-Set `GYBLOS_API_KEY` again in each new terminal where you start OpenCode. For Windows, see
-[the PowerShell commands](/en/buyers/command-line#connect).
+Set `GYBLOS_API_KEY` again in each new terminal where you start OpenCode. On
+Windows, use PowerShell with the same key:
+
+```powershell
+$env:GYBLOS_API_KEY = "<your key>"
+gyblos buyer agent opencode --write --token-env GYBLOS_API_KEY
+```
 
 ## Let your agent do it [#agent]
 
@@ -107,7 +112,7 @@ Gyblos adds this provider to `~/.config/opencode/opencode.json`, with one entry 
 }
 ```
 
-This example has one model. The names and sizes come from the sellers your buyer can use, so connect again when
+This is the terminal version, with one model. The app points to its private key file instead of `GYBLOS_API_KEY`. The names and sizes come from the sellers your buyer can use, so connect again when
 the models change. It also turns off OpenCode's automatic conversation titles, because each title would be an extra request.
 
 ## Choose a model and control the cost [#cost]
@@ -117,7 +122,7 @@ If you pick nothing, OpenCode sends no reasoning level. Press **Ctrl+T** to swit
 OpenCode sends the whole conversation at each step, and with a paid model you pay for all of it each time. The
 key's limit is the most it can ever spend. To use paid models, the buyer also needs
 [paid offers turned on](/en/buyers/use-from-code#automatic-seller-selection), or
-[a maximum per answer](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
+[a maximum per answer and the highest prices you accept](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
 
 ## Common errors [#errors]
 

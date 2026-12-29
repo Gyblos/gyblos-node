@@ -6,7 +6,7 @@ description: Agrega Gyblos a OpenCode como proveedor personalizado, desde la app
 Gyblos funciona en OpenCode como un proveedor personalizado que habla la API de OpenAI. Conéctalo una vez y elige cualquier modelo de Gyblos con `/models`. Tus otros proveedores de OpenCode quedan como están.
 
 El vendedor que responde una solicitud puede leerla, incluido el código que envía OpenCode. No envíes contraseñas,
-llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
 ## Conecta desde la app [#app]
 
@@ -14,8 +14,8 @@ Necesitas la [app de escritorio de Gyblos](/es/buyers/desktop-app), abierta y co
 OpenCode instalado.
 
 1. Abre **Connect agents** y elige **OpenCode** en **Choose your coding tool**.
-2. Si aún no tienes una key, elige **Create API key** y escribe un nombre en **Name** y un límite en **Limit for this
-   key**. Un límite de `0` permite solo modelos gratis.
+2. Si aún no tienes una key, elige **Create API key**. En **Where will you use it?** elige **OpenCode**, marca un
+   **Spending limit** y vuelve a elegir **Create API key**. **Free only** permite solo modelos gratis.
 3. Elige **Connect OpenCode**.
 4. Abre OpenCode en tu proyecto, escribe `/models` y elige un modelo de Gyblos.
 
@@ -51,8 +51,13 @@ opencode models gyblos
 opencode run -m gyblos/<model> "Reply with the word ready."
 ```
 
-Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies OpenCode. Para Windows, consulta
-[los comandos de PowerShell](/es/buyers/command-line#connect).
+Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies OpenCode. En
+Windows, usa PowerShell con la misma key:
+
+```powershell
+$env:GYBLOS_API_KEY = "<your key>"
+gyblos buyer agent opencode --write --token-env GYBLOS_API_KEY
+```
 
 ## Deja que lo haga tu agente [#agent]
 
@@ -108,7 +113,7 @@ Gyblos agrega este proveedor a `~/.config/opencode/opencode.json`, con una entra
 }
 ```
 
-Este ejemplo tiene un modelo. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
+Esta es la versión de la terminal, con un modelo. La app apunta a su archivo de key privado en vez de `GYBLOS_API_KEY`. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
 conecta de nuevo cuando cambien los modelos. También desactiva los títulos automáticos de las conversaciones de OpenCode, porque cada título sería una solicitud adicional.
 
 ## Elige un modelo y controla el costo [#cost]
@@ -118,7 +123,7 @@ Si no eliges nada, OpenCode no envía un nivel de razonamiento. Presiona **Ctrl+
 OpenCode envía toda la conversación en cada paso, y con un modelo pagado pagas por toda ella cada vez. El límite de
 la key es lo máximo que puede gastar en total. Para usar modelos pagados, el comprador también necesita tener
 [las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
-[un máximo por respuesta](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
+[un máximo por respuesta y los precios más altos que aceptas](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
 
 ## Errores comunes [#errors]
 

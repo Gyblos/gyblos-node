@@ -6,7 +6,7 @@ description: Agrega Gyblos a Codex CLI como proveedor de modelos personalizado e
 Gyblos funciona en Codex CLI como un proveedor de modelos personalizado que habla la API Responses. Cada modelo de Gyblos tiene su propio perfil. Si ejecutas `codex` sin perfil, sigues usando tu cuenta y tu modelo de siempre.
 
 El vendedor que responde una solicitud puede leerla, incluido el código que envía Codex. No envíes contraseñas,
-llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
 ## Conecta desde la app [#app]
 
@@ -14,8 +14,8 @@ Necesitas la [app de escritorio de Gyblos](/es/buyers/desktop-app), abierta y co
 Codex instalado.
 
 1. Abre **Connect agents** y elige **Codex** en **Choose your coding tool**.
-2. Si aún no tienes una key, elige **Create API key** y escribe un nombre en **Name** y un límite en **Limit for this
-   key**. Un límite de `0` permite solo modelos gratis.
+2. Si aún no tienes una key, elige **Create API key**. En **Where will you use it?** elige **Codex**, marca un
+   **Spending limit** y vuelve a elegir **Create API key**. **Free only** permite solo modelos gratis.
 3. Elige **Connect Codex**.
 4. Inicia Codex en tu proyecto con `codex --profile gyblos-<modelo>`. En el nombre del perfil, los caracteres como el punto se convierten en guiones: `qwen3.6-35b-a3b` da `gyblos-qwen3-6-35b-a3b`.
 
@@ -50,8 +50,13 @@ Comprueba que responde, con uno de tus modelos en lugar de `<model>`:
 codex --profile gyblos-<model> exec "Reply with the word ready."
 ```
 
-Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies Codex. Para Windows, consulta
-[los comandos de PowerShell](/es/buyers/command-line#connect).
+Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies Codex. En
+Windows, usa PowerShell con la misma key:
+
+```powershell
+$env:GYBLOS_API_KEY = "<your key>"
+gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
+```
 
 ## Deja que lo haga tu agente [#agent]
 
@@ -90,7 +95,7 @@ model_auto_compact_token_limit = 40960
 
 ```
 
-Este ejemplo tiene un modelo. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
+Esta es la versión de la terminal, con un modelo. La app apunta a su archivo de key privado en vez de `GYBLOS_API_KEY`. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
 conecta de nuevo cuando cambien los modelos. El perfil compacta la conversación antes de tiempo, porque Codex no puede hacerlo en medio de una tarea.
 
 ## Elige un modelo y controla el costo [#cost]
@@ -100,7 +105,7 @@ Si no eliges nada, Codex no envía un nivel de razonamiento. Para elegir uno, ag
 Codex envía toda la conversación en cada paso, y con un modelo pagado pagas por toda ella cada vez. El límite de
 la key es lo máximo que puede gastar en total. Para usar modelos pagados, el comprador también necesita tener
 [las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
-[un máximo por respuesta](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
+[un máximo por respuesta y los precios más altos que aceptas](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
 
 ## Errores comunes [#errors]
 

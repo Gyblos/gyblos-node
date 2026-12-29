@@ -13,6 +13,13 @@ const SKILL = join(ROOT, 'apps/docs/public/skill.md');
 const SKILL_URL = 'https://docs.gyblos.com/skill.md';
 const PRIVATE_FILE_MODE = 0o600;
 const MODE_BITS = 0o777;
+const OPERATOR_TOKEN = /api-token|command-line(?:\.md)?#connect/;
+const KEY_LABELS = [
+  'Where will you use it?',
+  'Spending limit',
+  'Free only',
+  'Create API key',
+] as const;
 const GUIDES = [
   ['opencode', AGENT_TOOLS.OPENCODE, 'Connect OpenCode', 'json'],
   ['claude-code', AGENT_TOOLS.CLAUDE_CODE, 'Connect Claude Code', 'sh'],
@@ -33,6 +40,10 @@ const blocks = (text: string, language: string) =>
   ].map(([, block]) => block!.trim());
 
 void test('docs: each coding agent guide shows the button, command and configuration the code uses', async () => {
+  const keyMaker = await readFile(
+    join(ROOT, 'apps/desktop/src/ui/KeyMaker.tsx'),
+    'utf8',
+  );
   for (const [slug, tool, button, language] of GUIDES) {
     for (const suffix of ['', '.es']) {
       const name = `${slug}${suffix}.mdx`;
@@ -49,6 +60,11 @@ void test('docs: each coding agent guide shows the button, command and configura
         `${name}: terminal command`,
       );
       assert.ok(text.includes(SKILL_URL), `${name}: skill`);
+      for (const label of KEY_LABELS) {
+        assert.ok(keyMaker.includes(label), `KeyMaker.tsx: ${label}`);
+        assert.ok(text.includes(`**${label}**`), `${name}: ${label}`);
+      }
+      assert.doesNotMatch(text, OPERATOR_TOKEN, `${name}: operator token`);
       const expected = agentText(tool, ENDPOINT);
       const shown = blocks(text, language);
       assert.ok(
@@ -76,6 +92,8 @@ void test('docs: the setup skill names every connected tool and keeps the person
   assert.match(text, /Never read, .*`~\/\.gyblos`/);
   assert.match(text, /Never print an API key/);
   assert.match(text, /can read/);
+  assert.match(text, /BUYER_INIT_EXISTS/);
+  assert.doesNotMatch(text, OPERATOR_TOKEN);
   for (const block of blocks(text, 'sh'))
     assert.doesNotMatch(
       block,
@@ -95,7 +113,7 @@ void test(
     const directory = await mkdtemp(join(tmpdir(), 'gyblos-skill-'));
     const save = (path: string, reply: unknown) =>
       spawnSync(process.execPath, ['-e', script, path], {
-        input: JSON.stringify(reply),
+        input: typeof reply === 'string' ? reply : JSON.stringify(reply),
         encoding: 'utf8',
       });
     try {
@@ -106,6 +124,10 @@ void test(
       assert.doesNotMatch(saved.stdout + saved.stderr, /canary/);
       assert.equal(await readFile(path, 'utf8'), secret);
       assert.equal((await stat(path)).mode & MODE_BITS, PRIVATE_FILE_MODE);
+
+      const mixed = save(join(directory, 'mixed'), `notice ${secret}`);
+      assert.equal(mixed.status, 1);
+      assert.doesNotMatch(mixed.stdout + mixed.stderr, /canary/);
 
       const failed = save(join(directory, 'absent'), {
         ok: false,
