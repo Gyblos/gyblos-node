@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   ACTION,
+  captureArrival,
   createInteractions,
   withdrawalChannel,
 } from '@gyblos/gateway/interactions';
@@ -79,3 +80,49 @@ void test(
     assert.doesNotThrow(() => withdrawalChannel()?.notify());
   },
 );
+
+void test('a landing ticket is removed before consent and can be emitted once only with explicit console consent', async () => {
+  const requests: Request[] = [];
+  const client = createInteractions(
+    undefined,
+    async (request) => {
+      requests.push(request);
+      return Response.json({ ok: true });
+    },
+    'https://console.example',
+  );
+  const ticket = crypto.randomUUID();
+  let cleared = 0;
+  const clear = () => {
+    cleared++;
+  };
+  captureArrival('#other', clear);
+  captureArrival('#gyblos-v1=bad-canary', clear);
+  captureArrival('#gyblos-v1=' + ticket, clear);
+  assert.equal(cleared, 2);
+  await client.flush();
+  assert.equal(requests.length, 0);
+  client.allow();
+  client.allow();
+  await client.flush();
+  assert.equal(requests.length, 1);
+  const sent = requests.at(0);
+  assert.ok(sent);
+  const events = parseBatch(await sent.text(), Date.now());
+  assert.deepEqual(
+    events?.map((item) => item.properties),
+    [{ ticket }],
+  );
+  assert.equal(events?.[0]?.name, 'landing_arrived');
+  captureArrival('#gyblos-v1=' + ticket, clear);
+  client.withdraw();
+  client.allow();
+  await client.flush();
+  assert.equal(requests.length, 1);
+  captureArrival('#gyblos-v1=' + ticket, () => {
+    throw Error('history unavailable');
+  });
+  client.allow();
+  await client.flush();
+  assert.equal(requests.length, 1);
+});
