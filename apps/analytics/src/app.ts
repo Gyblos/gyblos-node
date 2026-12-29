@@ -10,9 +10,9 @@ import {
 import type { D1Database } from '@gyblos/worker/d1';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
-import { COHORT, INGEST } from './constants';
+import { INGEST } from './constants';
 import { arrival, validOrigin } from './landing';
-import { project, prune, refresh } from './projections';
+import { invalidate, project, prune, refresh } from './projections';
 import { facts, intents, landings } from './schema';
 
 export { readDashboard } from './dashboard';
@@ -183,18 +183,7 @@ export async function forget(
       db
         .prepare('DELETE FROM analytics_activity WHERE owner=?')
         .bind(reference),
-      db
-        .prepare(
-          'DELETE FROM analytics_cohorts WHERE signup_day IN (SELECT signup_day FROM analytics_accounts WHERE owner=?)',
-        )
-        .bind(reference),
-      db
-        .prepare(
-          `INSERT INTO analytics_pending(signup_day,due)
- SELECT signup_day,signup_day+? FROM analytics_accounts WHERE owner=?
- ON CONFLICT(signup_day) DO UPDATE SET due=excluded.due`,
-        )
-        .bind(COHORT.day, reference),
+      ...invalidate(db, reference, now),
       db
         .prepare('DELETE FROM analytics_accounts WHERE owner=?')
         .bind(reference),

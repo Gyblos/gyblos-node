@@ -87,6 +87,25 @@ SELECT signup_day,${version},cutoff,count(*),sum(covered=0),
  sum(${repeat}),${retained(1)},${retained(week)},${retained(month)}
  FROM members GROUP BY signup_day`;
 
+export function invalidate(db: D1Database, reference: string, now: number) {
+  const oldest = midnight(now) - lifetime;
+  const open = `owner=? AND (signup_day>=? OR signup_day IN (SELECT signup_day FROM ${queue}))`;
+  return [
+    db
+      .prepare(
+        `DELETE FROM ${counts} WHERE signup_day IN (SELECT signup_day FROM ${users} WHERE ${open})`,
+      )
+      .bind(reference, oldest),
+    db
+      .prepare(
+        `INSERT INTO ${queue}(signup_day,due)
+ SELECT signup_day,signup_day+? FROM ${users} WHERE ${open}
+ ON CONFLICT(signup_day) DO UPDATE SET due=excluded.due`,
+      )
+      .bind(day, reference, oldest),
+  ];
+}
+
 export async function refresh(
   { ANALYTICS_DB: db }: { ANALYTICS_DB: D1Database },
   now: number,
