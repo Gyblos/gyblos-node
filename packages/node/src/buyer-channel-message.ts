@@ -30,3 +30,6 @@ export const minutesUntil = (time: number) =>
   Math.max(1, Math.ceil((time - Date.now()) / MINUTE_MS));
 export const stoppedSellerMessage = (minutes: number) =>
   `Seller paused for ${minutes} min: its bills looked too high.`;
+
+export const UNVERIFIED_SELLER_MESSAGE =
+  'Gyblos could not verify this seller on the network. Nothing was sent or charged. Try again in a moment.';

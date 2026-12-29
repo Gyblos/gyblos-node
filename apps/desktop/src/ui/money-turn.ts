@@ -1,3 +1,4 @@
+import { UNVERIFIED_SELLER_MESSAGE } from '@gyblos/node/buyer-channel-message';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE, RESPONSE_COST_UNIT } from '../constants';
@@ -41,6 +42,10 @@ const STOPPED: Partial<Record<NeverSentReason, MoneyTurnView>> = {
   [NEVER_SENT_REASON.PAID_OFF]: {
     text: MONEY_COPY.paidOff,
     actions: [BILLING, MODEL],
+  },
+  [NEVER_SENT_REASON.SELLER_UNVERIFIED]: {
+    text: UNVERIFIED_SELLER_MESSAGE,
+    actions: [EDIT],
   },
   [NEVER_SENT_REASON.RESTART_APP]: {
     text: MONEY_COPY.restartApp,

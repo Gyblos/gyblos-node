@@ -596,6 +596,7 @@
   "tests/lab/cli-e2e-help.test.ts": 30000000000,
   "tests/lab/cli-e2e-hidden-seller.test.ts": 128000000000,
   "tests/lab/cli-e2e-hosted-thinking.test.ts": 14000000000,
+  "tests/lab/cli-e2e-identity-unread.test.ts": 65000000000,
   "tests/lab/cli-e2e-idle-place.test.ts": 345000000000,
   "tests/lab/cli-e2e-idle-release.test.ts": 45000000000,
   "tests/lab/cli-e2e-lifecycle.test.ts": 38000000000,
