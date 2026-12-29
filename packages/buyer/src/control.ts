@@ -252,6 +252,8 @@ class BuyerControlClient {
       if (
         scoped === undefined &&
         !terms.options &&
+        !terms.longAnswer &&
+        !terms.longInput &&
         terms.priceCeilings.cachedInputAtomicPerMtok === undefined &&
         error.code === CONTROL_CODES.INVALID
       )

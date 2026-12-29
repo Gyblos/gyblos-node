@@ -1172,8 +1172,9 @@ option, and an older buyer never asks. Either case retains the original rates
 and usage fields. The discovery catalog still lists just input and output.
 
 If a seller explicitly rejects the offer request as invalid, the buyer can ask
-once without the automatic option when the caller supplied no options and no
-cache price ceiling. This retry happens before execution. It never replays a
+once without the automatic option on a standard request when the caller supplied
+no options and no cache price ceiling. A long input or long answer uses its own
+refusal handling. This retry happens before execution. It never replays a
 prompt, a reservation or a payment.
 
 With the option, the quote can include `prices.cachedInputAtomicPerMtok` from
