@@ -47,6 +47,8 @@ void test('the collector counts a signed request once across upgrades, retransmi
   const comparison = compareServiceEvidence(before, after);
   assert.equal(comparison.before.verifiedAtomic, '0');
   assert.equal(comparison.after.verifiedAtomic, '70');
+  assert.equal(comparison.change.verifiedAtomic, '70');
+  assert.equal(comparison.change.openDepositsAtomic, '0');
   const output = JSON.stringify({ before, after, comparison });
   const { record, signature } = paid.receipt.seller;
   for (const secret of [
@@ -160,4 +162,38 @@ void test('invalid signatures, conflicting deposits and oversized inputs cannot 
   await assert.rejects(
     serviceEvidence({ receipts: new Array(1_000_000), deposits: [] }),
   );
+});
+
+void test('a local measurement survives a signed base receipt and a replay without cache counts', async () => {
+  const { receipt } = await paidPair();
+  const { record } = receipt.seller;
+  const event = telemetryEvents().find(
+    (row) => row.type === TELEMETRY_EVENTS.COMPLETED,
+  )!;
+  const completed = {
+    ...event,
+    requestId: record.requestId,
+    sellerNodeId: record.sellerNodeId,
+    buyerNodeId: record.buyerNodeId,
+    usage: record.usage,
+  };
+  const measured = {
+    ...completed,
+    usage: { ...record.usage, cachedInputTokens: 1 },
+  };
+  for (const events of [
+    [completed, measured],
+    [measured, completed],
+  ]) {
+    const report = await serviceEvidence({
+      receipts: [receipt],
+      deposits: [],
+      events,
+    });
+    assert.equal(report.summary.requests, 1);
+    assert.equal(report.summary.cacheMeasured, 1);
+    assert.equal(report.summary.cachedInputTokens, 1);
+    assert.equal(report.summary.measuredInputTokens, 2);
+    assert.equal(report.summary.verifiedAtomic, '70');
+  }
 });
