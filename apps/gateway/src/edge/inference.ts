@@ -21,10 +21,11 @@ import {
   selectModel,
   type Chat,
 } from '../contract';
-import { StreamMeter, usage } from '../usage';
+import { StreamMeter, usage, type Counts } from '../usage';
 import type { Scope } from './auth';
 import { payload, problem, reject } from './http';
 import { managedPlan, type ManagedPayment } from './managed';
+import type { Observation } from './observation';
 import { openSecret, providerRequest } from './providers';
 import { finish, requestSlot, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
@@ -118,14 +119,46 @@ function metadata(entry: Entry, stream = false) {
     'cache-control': 'no-store',
   };
 }
-function relay(
+function completion(
   db: D1Database,
+  entry: Entry,
+  observation: Observation,
+  requestedStream: boolean,
+) {
+  return async (
+    status: Outcome,
+    code: number,
+    tokens: Counts | null,
+    firstToken?: number | null,
+  ) => {
+    const finalized = await finish(
+      db,
+      entry,
+      status,
+      code,
+      tokens,
+      firstToken,
+    ).catch(() => false);
+    if (observation?.admitted)
+      observation.finish(
+        entry.id,
+        status,
+        tokens,
+        firstToken !== undefined ||
+          (status === RESULT.CANCELLED && requestedStream),
+        finalized,
+      );
+  };
+}
+function relay(
+  complete: ReturnType<typeof completion>,
   entry: Entry,
   body: ReadableStream<Uint8Array>,
   payment?: ManagedPayment,
+  observation?: Observation,
 ) {
   const reader = body.getReader();
-  const meter = new StreamMeter();
+  const meter = new StreamMeter(observation?.clock);
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const encoder = new TextEncoder();
   let remaining: number = payment ? BUS.approvedBytes : LIMITS.answer;
@@ -136,9 +169,7 @@ function relay(
     if (ended) return;
     ended = true;
     if (status !== RESULT.OK) await payment?.uncertain().catch(() => {});
-    await finish(db, entry, status, STATUS.OK, meter.tokens, firstToken).catch(
-      () => {},
-    );
+    await complete(status, STATUS.OK, meter.tokens, firstToken);
   }
   const stream = new ReadableStream<Uint8Array>({
     async pull(out) {
@@ -230,9 +261,11 @@ export async function chat(
   context: Scope,
   actor: Principal,
   ports: GatewayPorts,
+  observation?: Observation,
 ) {
   const raw = await payload(context.req.raw, LIMITS.body);
   const input = safeChat(raw);
+  observation?.requested(input.model);
   const implicitLimit =
     raw.max_tokens === undefined && raw.max_completion_tokens === undefined;
   const signal = AbortSignal.any([
@@ -253,25 +286,22 @@ export async function chat(
     owner: actor.owner,
     started: Date.now(),
   };
+  const complete = completion(db, entry, observation, !!input.stream);
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment =
     destination.provider === PROVIDERS.MANAGED
       ? destination.payment
       : undefined;
   async function fail(response: Response) {
-    await finish(
-      db,
-      entry,
-      signal.aborted ? RESULT.CANCELLED : RESULT.ERROR,
-      response.status,
-      null,
-    ).catch(() => {});
+    const outcome = signal.aborted ? RESULT.CANCELLED : RESULT.ERROR;
+    await complete(outcome, response.status, null);
     if (!response.headers.has('x-request-id'))
       response.headers.set('x-request-id', entry.id);
     return response;
   }
   const denied = await admit(db, actor, entry, destination);
   if (denied) return denied.status === STATUS.CONFLICT ? denied : fail(denied);
+  if (observation) observation.admitted = true;
   try {
     const response = await destination.send();
     if (!response.ok)
@@ -281,7 +311,7 @@ export async function chat(
       response.body &&
       input.stream
     )
-      return relay(db, entry, response.body, payment);
+      return relay(complete, entry, response.body, payment, observation);
     const text = await limitedText(
       response,
       payment ? BUS.approvedBytes : LIMITS.answer,
@@ -293,7 +323,9 @@ export async function chat(
     }
     const outgoing = payment ? filtered(value, payment) : text;
     await payment?.capture();
-    await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
+    const counts = usage(value);
+    observation?.clock.observe({ usage: value.usage });
+    await complete(RESULT.OK, STATUS.OK, counts);
     return new Response(outgoing, { headers: metadata(entry) });
   } catch {
     if (payment) {

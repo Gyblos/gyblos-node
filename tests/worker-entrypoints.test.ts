@@ -8,6 +8,8 @@ import ts from 'typescript';
 import { PRODUCT_ENTRYPOINTS } from '../tooling/boundaries/reachability';
 
 const WORKER_APPS = [
+  'analytics',
+  'analytics-admin',
   'buyer-auth',
   'discovery-index',
   'free-credits',

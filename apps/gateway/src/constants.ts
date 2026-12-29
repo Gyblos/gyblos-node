@@ -37,6 +37,7 @@ export const LIMITS = {
   fragment: 1024 * 1024,
   session: 604800,
   day: 86400000,
+  week: 7,
   month: 30,
   cohortDays: 90,
   second: 1000,
@@ -65,6 +66,8 @@ export const PATHS = {
   login: '/api/auth/device',
   signout: '/api/auth/sign-out',
   device: '/api/console/device',
+  consent: '/api/console/analytics/consent',
+  events: '/api/console/analytics/events',
   github: '/api/console/github',
   githubCallback: '/api/auth/github/callback',
   summary: '/api/console/summary',
@@ -184,6 +187,7 @@ export const ERRORS = {
   KEY: 'invalid_api_key',
   FAILED: 'request_failed',
   EXPIRED: 'sign_in_expired',
+  CONSENT: 'consent_changed',
   UPSTREAM: 'upstream_interrupted',
   LOGIN: 'buyer_login_required',
 } as const;
@@ -202,6 +206,7 @@ export const SSE = 'text/event-stream';
 export const JSON_TYPE = 'application/json';
 export const COMPLETION_PREFIX = 'chatcmpl-';
 export const TOKEN_PREFIX = 'Bearer ';
+export const CONSENT_HEADER = 'x-gyblos-consent-revision';
 export const CONSOLE_HEADER = 'x-gyblos-console';
 export const UPGRADE = 'websocket';
 export const METHODS = { CARD: 'card', USDC: 'usdc' } as const;
@@ -238,6 +243,8 @@ export const CREDITS = {
 export const STRIPE_EVENTS = {
   completed: 'checkout.session.completed',
   paid: 'checkout.session.async_payment_succeeded',
+  failed: 'checkout.session.async_payment_failed',
+  expired: 'checkout.session.expired',
   refund: 'charge.refunded',
   dispute: 'charge.dispute.created',
 } as const;
@@ -259,3 +266,76 @@ export const MANAGED_POLICY = {
   nextCheck: 60000,
   recoverPerSweep: 12,
 } as const;
+
+export const OBSERVATION = {
+  enabled: '1',
+  version: 1,
+  scale: 1000,
+  hour: 3600000,
+  small: 100,
+  groups: 25,
+  page: 512,
+  models: 'models',
+  refusal: 'refusal',
+  bounds: [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000],
+  ranks: [50, 90, 95, 99],
+} as const;
+
+export const PRODUCT = {
+  enabled: '1',
+  cookie: '__Host-gyblos-stats',
+  web: '__Host-gyblos-web-journey',
+  device: '__Host-gyblos-device-journey',
+  cron: '*/5 * * * *',
+  retention: LIMITS.day * LIMITS.month,
+  flow: LIMITS.deviceExpires * LIMITS.second,
+  pages: 16,
+  resume: 'analytics-drain-v1',
+  overlap: 10 * LIMITS.loginWindow,
+  erase: 16,
+  small: 10,
+  large: 50,
+} as const;
+export const REPORT_MINIMUM = 10;
+export const ANALYSIS = {
+  other: 'other',
+  failed: 'failed',
+  expired: 'expired',
+  retention: LIMITS.cohortDays * LIMITS.day,
+  fast: 1000,
+  slow: 3000,
+  p50: 50,
+  p95: 95,
+  percent: 100,
+  mondayOffset: 3,
+  cap: 64,
+  maxModels: 128,
+  maxAge: 3600000,
+} as const;
+
+export const ACTIVITY = {
+  saved: 'byok_saved',
+  saveFailed: 'byok_save_failed',
+  removed: 'byok_removed',
+  removeFailed: 'byok_remove_failed',
+  disabled: 'claim_disabled',
+  granted: 'claim_granted',
+  existing: 'claim_existing',
+  returned: 'claim_returned',
+  expired: 'claim_expired',
+  full: 'claim_full',
+  young: 'claim_young',
+  other: 'claim_other',
+  unavailable: 'claim_unavailable',
+  login: 'claim_login',
+} as const;
+export type Activity = (typeof ACTIVITY)[keyof typeof ACTIVITY];
+export const LOGIN_EXIT = {
+  declined: 'declined',
+  cancelled: 'cancelled',
+  expired: ANALYSIS.expired,
+  denied: 'denied',
+  failed: ANALYSIS.failed,
+} as const;
+
+export const REVIEW_REASON = { refund: 'refund', dispute: 'dispute' } as const;

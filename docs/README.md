@@ -15,6 +15,8 @@ is [apps/docs](../apps/docs/README.md).
 - [Architecture](architecture.md): packages, apps and the dependency rule.
 - [Target architecture](target-architecture.md): the decided shape for symmetric
   seller and buyer roles, one local control contract and agent access.
+- [Gateway analytics plan](gateway-analytics-plan.md) tracks the internal SDK,
+  inference metrics and business reporting with acceptance fixtures.
 
 ## Run a node
 

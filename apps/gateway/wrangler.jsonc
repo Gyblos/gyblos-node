@@ -1,6 +1,6 @@
 {
   "name": "gyblos-gateway",
-  "main": "src/edge/worker.ts",
+  "main": "src/edge/entry.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "workers_dev": false,
@@ -33,15 +33,21 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BuyerBridge"] }],
   "ratelimits": [
     {
+      "name": "ANALYTICS_LIMITER",
+      "namespace_id": "75319043",
+      "simple": { "limit": 60, "period": 60 },
+    },
+    {
       "name": "LOGIN_LIMITER",
       "namespace_id": "75319042",
       "simple": { "limit": 5, "period": 60 },
     },
   ],
-  "triggers": { "crons": ["17 * * * *", "*/2 * * * *"] },
+  "triggers": { "crons": ["17 * * * *", "*/2 * * * *", "*/5 * * * *"] },
   "vars": {
     "ORIGIN": "https://localhost:8787",
     "API_ORIGIN": "https://localhost:8787",
+    "PRODUCT_ANALYTICS": "0",
     "CREDITS_ENABLED": "0",
     "STRIPE_ENABLED": "0",
   },

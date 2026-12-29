@@ -9,8 +9,14 @@ import {
   record,
 } from '@gyblos/gateway/contract';
 import worker from '@gyblos/gateway/worker';
+import { EVENT } from '@gyblos/sdk-analytics';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
+import {
+  arrivingCookies,
+  browserChoices,
+  webMeasurement,
+} from './support/gateway-journey';
 import { listing, summaryPath } from './support/gateway-managed';
 
 const member = { id: '472', login: 'pilot', managedOnly: true };
@@ -74,7 +80,7 @@ void test('the Worker limits web login attempts and discards expired authorizati
   assert.equal(count(), 0);
 });
 
-async function web(t: TestContext) {
+async function web(t: TestContext, pending?: Promise<unknown>[]) {
   const id = randomBytes(10).toString('hex');
   const secret = randomBytes(24).toString('hex');
   const token = randomBytes(24).toString('hex');
@@ -82,6 +88,7 @@ async function web(t: TestContext) {
   const sent: string[] = [];
   const flow = { account: 472, scope: '', challenge: '' };
   const f = await setupConsole({
+    waitUntil: (task) => pending?.push(task),
     upstream: async (request) => {
       sent.push(new URL(request.url).pathname);
       assert.equal(request.redirect, 'error');
@@ -124,28 +131,22 @@ async function web(t: TestContext) {
     CREDITS_ENABLED: '1',
     MANAGED_BUYERS: JSON.stringify([listing()]),
   });
-  async function start() {
-    const response = await f.request(direct, {});
-    assert.equal(response.status, 200);
-    const body = await asMap(response);
-    assert.equal(typeof body.url, 'string');
-    const url = new URL(String(body.url));
-    assert.equal(
-      url.origin + url.pathname,
-      'https://github.com/login/oauth/authorize',
-    );
-    assert.equal(url.searchParams.get('redirect_uri'), f.env.ORIGIN + callback);
-    assert.equal(url.searchParams.get('client_id'), id);
-    assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
-    assert.ok(!url.searchParams.get('scope'));
+  if (pending) Object.assign(f.env, webMeasurement());
+  const { visit, webStart } = browserChoices(f);
+  async function start(key = '') {
+    const { response, url, body } = await webStart(key, id, callback);
     flow.challenge = url.searchParams.get('code_challenge') ?? '';
     const state = url.searchParams.get('state');
     assert.ok(state && state.length >= 20);
     assert.ok(!JSON.stringify(body).includes(secret));
-    const cookies = response.headers.getSetCookie();
-    assert.ok(cookies.length);
-    const cookie = cookies.map((line) => line.split(';')[0]).join('; ');
-    return { cookie, state };
+    const cookie = arrivingCookies(undefined, response);
+    assert.ok(cookie);
+    return {
+      cookie: key ? key + '; ' + cookie : cookie,
+      state,
+      response,
+      challenge: flow.challenge,
+    };
   }
   function finish(ticket: { cookie: string; state: string }, extra = '') {
     return f.app.request(
@@ -158,7 +159,7 @@ async function web(t: TestContext) {
       f.env,
     );
   }
-  return { ...f, start, finish, code, secret, token, sent, flow };
+  return { ...f, visit, start, finish, code, secret, token, sent, flow };
 }
 
 void test('a GitHub web invite reaches keys, managed catalog and BYOK without a buyer process', async (t) => {
@@ -287,3 +288,107 @@ void test('GitHub callback consumes the browser state, rejects replay, unrelated
   assert.ok((await f.request(direct, {})).status >= 400);
   assert.equal(f.calls.length, 0);
 });
+
+void test('web OAuth attributes only completed consented flows and does not double count a callback', async (t) => {
+  const tasks: Promise<unknown>[] = [];
+  const f = await web(t, tasks);
+  const cookie = await f.visit();
+  const abandoned = await f.start(cookie);
+  const ticket = await f.start(cookie);
+  await Promise.all(tasks);
+  assert.notEqual(abandoned.state, ticket.state);
+  assert.equal((await f.finish(ticket)).status, 302);
+  await f.finish(ticket);
+  await Promise.all(tasks);
+  const db = f.db.raw;
+  const completed = db
+    .prepare(
+      'SELECT count(*) attempts,count(completed) ok,sum(registered) added FROM product_logins',
+    )
+    .get();
+  assert.deepEqual({ ...completed }, { attempts: 2, ok: 1, added: 1 });
+  assert.deepEqual(
+    db
+      .prepare('SELECT name FROM product_deliveries')
+      .all()
+      .map((row) => row.name)
+      .sort(),
+    [EVENT.VISIT, EVENT.SESSION].sort(),
+  );
+});
+
+void test('a declined callback is a hint for its consented visit, never a session or a stored query', async (t) => {
+  const tasks: Promise<unknown>[] = [];
+  const f = await web(t, tasks);
+  const privacy = '/api/console/analytics/consent';
+  const first = await f.visit();
+  const other = await f.visit();
+  const declined = await f.start(first);
+  const attempt = await f.start(other);
+  await Promise.all(tasks);
+  const hint = async (cookie: string) => {
+    const params = new URLSearchParams({
+      state: declined.state,
+      error: 'access_denied',
+      error_description: 'never-store-canary',
+    });
+    const result = await f.app.request(
+      f.env.ORIGIN + callback + '?' + params,
+      { headers: { cookie } },
+      f.env,
+    );
+    assert.equal(result.status, 302);
+    await Promise.all(tasks);
+  };
+  await hint(declined.cookie.replace(first, other));
+  const rows = () =>
+    f.db.raw
+      .prepare('SELECT reason FROM product_exits ORDER BY rowid')
+      .all()
+      .map((row) => row.reason);
+  assert.deepEqual(rows(), []);
+  await hint(declined.cookie);
+  await hint(declined.cookie);
+  assert.deepEqual(rows(), ['declined']);
+  assert.deepEqual(f.sent, []);
+  await f.finish(attempt, '&state=invalid');
+  await Promise.all(tasks);
+  assert.deepEqual(rows(), ['declined', 'failed']);
+  assert.equal(
+    f.db.raw
+      .prepare(
+        'SELECT count(*) n FROM product_logins WHERE completed IS NOT NULL',
+      )
+      .get()?.n,
+    0,
+  );
+  const { revision } = await asMap(await f.request(privacy, undefined, first));
+  await f.request(privacy, { enabled: false, revision }, first);
+  assert.deepEqual(rows(), ['failed']);
+});
+
+for (const mode of ['late choice', 'overlap', 'previous build']) {
+  void test('GitHub sign-in ignores a later choice: ' + mode, async (t) => {
+    const tasks: Promise<unknown>[] = [];
+    const f = await web(t, tasks);
+    const ticket = await f.start();
+    const cookie = await f.visit();
+    const current = mode === 'late choice' ? undefined : await f.start(cookie);
+    f.flow.challenge = ticket.challenge;
+    const proof = arrivingCookies(
+      current?.response,
+      ticket.response,
+      mode === 'previous build',
+    );
+    const reply = await f.finish({
+      state: ticket.state,
+      cookie: cookie + '; ' + proof,
+    });
+    assert.equal(reply.headers.get('location'), '/');
+    await Promise.all(tasks);
+    assert.equal(
+      f.db.raw.prepare('SELECT count(*) n FROM product_members').get()?.n,
+      0,
+    );
+  });
+}

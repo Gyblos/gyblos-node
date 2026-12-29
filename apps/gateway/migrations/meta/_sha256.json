@@ -3,5 +3,13 @@
   "0001_flat_zuras.sql": "41f5364128bd58289ca029409f3a39bd11524d1d37b0374450015f39092a88ce",
   "0002_managed_inference.sql": "a9dc164f8efee490b04cd6c1cd2d8c6a4a065696a230240c518cf10b052e0da8",
   "0003_managed_receipt_checks.sql": "e05eb08089f058b014f5cc2a486f5bf6ab0b3b841a1a0708457397dc7a9abe05",
-  "0004_gateway_cohorts.sql": "f1a8c3dd1db4078804d816b35a2caae642b9af5a60ffa50d25476213edd011bd"
+  "0004_gateway_cohorts.sql": "f1a8c3dd1db4078804d816b35a2caae642b9af5a60ffa50d25476213edd011bd",
+  "0005_inference_timings.sql": "f430a84e3b530ff490b8c83ee34a633950ef6b95f4a973edcd3f9a8409600ec9",
+  "0006_product_consent.sql": "ba6b73a3913257f86448ac09ac56f64448a3a19b07ab7584d1f9dc296bae3452",
+  "0007_product_signals.sql": "dbc0493819d448c89343a68a1919ffe95b252635fbe28e3b169bee5bb6c68880",
+  "0008_product_progress.sql": "1ae048d9c8e3eeacd5da23b2e0e0ced97bd18d5e88e59cc89c43ab9f7e1101d7",
+  "0009_operator_snapshot.sql": "b43112b19986bc2afc6fd915877eded4f81a950383e3b4148df0361fbf4b38ad",
+  "0010_onboarding_outcomes.sql": "f895c0f0f0e655bf073e1fbdeca8d9654ca1cd0b8bff6de0d076d4eb0213cea9",
+  "0011_matched_review_reasons.sql": "d4dfbe42331eb694a9078749ab5f8dc49dc09c301a7bf56adc89d04c17137ba6",
+  "0012_product_withdrawals.sql": "6861d4d3b0480e03b0629fd5645c2e7ec50848c914e4ad73a51b2ea16d35a13a"
 }

@@ -36,6 +36,62 @@
       "when": 1798482160616,
       "tag": "0004_gateway_cohorts",
       "breakpoints": false
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798489266306,
+      "tag": "0005_inference_timings",
+      "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798498008662,
+      "tag": "0006_product_consent",
+      "breakpoints": false
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798499913930,
+      "tag": "0007_product_signals",
+      "breakpoints": false
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798508021266,
+      "tag": "0008_product_progress",
+      "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798508591107,
+      "tag": "0009_operator_snapshot",
+      "breakpoints": false
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798508996164,
+      "tag": "0010_onboarding_outcomes",
+      "breakpoints": false
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798509269341,
+      "tag": "0011_matched_review_reasons",
+      "breakpoints": false
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798521518633,
+      "tag": "0012_product_withdrawals",
+      "breakpoints": false
     }
   ]
 }

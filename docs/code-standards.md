@@ -137,10 +137,11 @@ versions come from manifests and the lockfile.
 
 ## D1 migrations
 
-The Cloudflare Workers with D1 (`apps/discovery-index`,
+The Cloudflare Workers with D1 (`apps/analytics`, `apps/discovery-index`,
 `apps/metrics-collector`, `apps/buyer-auth`, `apps/free-credits` and
 `apps/gateway`) declare their tables once in Drizzle (`src/schema*.ts`, or
 `src/edge/schema.ts` in the gateway). Generate migrations with drizzle-kit using
+`pnpm analytics:db:generate --name <change>`,
 `pnpm index:db:generate --name <change>`,
 `pnpm collector:db:generate --name <change>`,
 `pnpm auth:db:generate --name <change>`,

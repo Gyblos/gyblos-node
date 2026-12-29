@@ -39,6 +39,17 @@ void test('web sign-in posts no username and accepts only a GitHub authorization
   assert.equal(options?.body, '{}');
   assert.equal(options?.redirect, 'manual');
   assert.equal(options?.credentials, 'same-origin');
+  assert.equal(
+    new Headers(options?.headers).has('x-gyblos-consent-revision'),
+    false,
+  );
+  assert.equal(await view.githubStart(signal, 'visible-choice'), target);
+  const marked = request.mock.calls[1]?.arguments[1];
+  assert.equal(
+    new Headers(marked?.headers).get('x-gyblos-consent-revision'),
+    'visible-choice',
+  );
+  assert.equal(marked?.body, '{}');
   for (const url of [
     'http://github.com/login/oauth/authorize?client_id=demo',
     'https://example.invalid/login/oauth/authorize?client_id=demo',

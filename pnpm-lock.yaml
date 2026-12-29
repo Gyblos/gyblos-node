@@ -27,6 +27,15 @@ importers:
 
   .:
     dependencies:
+      '@gyblos/analytics':
+        specifier: workspace:*
+        version: link:apps/analytics
+      '@gyblos/analytics-admin':
+        specifier: workspace:*
+        version: link:apps/analytics-admin
+      jose:
+        specifier: 6.2.18
+        version: 6.2.18
       '@gyblos/buyer':
         specifier: workspace:*
         version: link:packages/buyer
@@ -117,6 +126,9 @@ importers:
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:packages/transport-iroh
+      '@gyblos/sdk-analytics':
+        specifier: workspace:*
+        version: link:packages/sdk-analytics
       '@gyblos/worker':
         specifier: workspace:*
         version: link:packages/worker
@@ -193,6 +205,9 @@ importers:
       litesvm:
         specifier: 1.6.4
         version: 1.6.4(typescript@6.0.3)
+      miniflare:
+        specifier: 5.20261216.0
+        version: 5.20261216.0(@types/node@26.6.12)
       prettier:
         specifier: 3.10.3
         version: 3.10.3
@@ -214,6 +229,56 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+
+  apps/analytics:
+    dependencies:
+      '@gyblos/sdk-analytics':
+        specifier: workspace:*
+        version: link:../../packages/sdk-analytics
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.10.0)(kysely@0.29.10)
+    devDependencies:
+      wrangler:
+        specifier: 4.176.0
+        version: 4.176.0(@types/node@26.6.12)
+
+  apps/analytics-admin:
+    dependencies:
+      '@hugeicons/core-free-icons':
+        specifier: 4.5.0
+        version: 4.5.0
+      '@hugeicons/react':
+        specifier: 1.1.11
+        version: 1.1.11(react@19.3.1)
+      cn:
+        specifier: 0.5.2
+        version: 0.5.2
+      jose:
+        specifier: 6.2.18
+        version: 6.2.18
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      wrangler:
+        specifier: 4.176.0
+        version: 4.176.0(@types/node@26.6.12)
 
   apps/buyer:
     dependencies:
@@ -275,6 +340,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@gyblos/sdk-analytics':
+        specifier: workspace:*
+        version: link:../../packages/sdk-analytics
       '@hugeicons/core-free-icons':
         specifier: 4.5.0
         version: 4.5.0
@@ -514,6 +582,9 @@ importers:
       '@gyblos/discovery-http':
         specifier: workspace:*
         version: link:../../packages/discovery-http
+      '@gyblos/engine-openai':
+        specifier: workspace:*
+        version: link:../../packages/engine-openai
       '@gyblos/node':
         specifier: workspace:*
         version: link:../../packages/node
@@ -523,6 +594,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@gyblos/sdk-analytics':
+        specifier: workspace:*
+        version: link:../../packages/sdk-analytics
       '@gyblos/worker':
         specifier: workspace:*
         version: link:../../packages/worker
@@ -689,6 +763,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@gyblos/sdk-analytics':
+        specifier: workspace:*
+        version: link:../../packages/sdk-analytics
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:../../packages/transport-iroh
@@ -1153,6 +1230,12 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
+  packages/sdk-analytics:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/telemetry-file:
     dependencies:
       '@gyblos/config':
@@ -1215,6 +1298,10 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261216.1
+        version: 5.20261216.1
 
   packages/x402-upto-metered:
     dependencies:

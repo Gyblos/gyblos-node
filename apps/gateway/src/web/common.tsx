@@ -41,6 +41,7 @@ import {
 } from './components/ui/tooltip';
 import { BRAND, UI } from './constants';
 import { consoleClient } from './data';
+import { ACTION, useInteractions } from './interactions';
 
 export const WorkspaceContext = createContext('');
 export function useClient() {
@@ -139,7 +140,28 @@ export function IconAction({
   );
 }
 
+export function KeyCopy({ secret }: { secret: string }) {
+  const activity = useInteractions();
+  return (
+    <Copy
+      text={secret}
+      label="Copy key"
+      onCopied={() => activity?.action(ACTION.KEY)}
+    />
+  );
+}
+export function BaseCopy({ origin }: { origin: string }) {
+  const activity = useInteractions();
+  return (
+    <Copy
+      text={origin + '/v1'}
+      label="Copy URL"
+      onCopied={() => activity?.action(ACTION.BASE)}
+    />
+  );
+}
 export function Copy({
+  onCopied,
   text,
   label = 'Copy',
   compact = false,
@@ -149,6 +171,7 @@ export function Copy({
   label?: string;
   compact?: boolean;
   code?: boolean;
+  onCopied?: () => void;
 }) {
   const [state, set] = useState('');
   useEffect(() => {
@@ -160,6 +183,7 @@ export function Copy({
     try {
       await navigator.clipboard.writeText(text);
       set('Copied');
+      onCopied?.();
     } catch {
       set('Select and copy manually');
     }
@@ -191,12 +215,26 @@ export function Copy({
   );
 }
 
-export function Snippet({ label, text }: { label: string; text: string }) {
+export function Snippet({
+  label,
+  text,
+  onCopied,
+}: {
+  label: string;
+  text: string;
+  onCopied?: () => void;
+}) {
   return (
     <div className="min-w-0 overflow-hidden rounded-lg bg-code text-code-foreground">
       <div className="flex min-h-10 items-center justify-between gap-3 border-b border-code-foreground/15 px-4 text-xs font-medium">
         {label}
-        <Copy compact code text={text} label="Copy example" />
+        <Copy
+          onCopied={onCopied}
+          compact
+          code
+          text={text}
+          label="Copy example"
+        />
       </div>
       <pre
         tabIndex={0}

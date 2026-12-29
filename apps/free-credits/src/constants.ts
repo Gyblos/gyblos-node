@@ -98,3 +98,5 @@ export const CREDIT_PATHS = {
   RESERVE: FREE_CREDIT.reservePath,
   REPORT: FREE_CREDIT.reportPath,
 } as const;
+
+export const REPORT_MINIMUM = 10;

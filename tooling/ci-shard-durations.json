@@ -700,6 +700,7 @@
   "tests/lab/free-acceptance-review.test.ts": 1984797500,
   "tests/lab/free-acceptance.test.ts": 25000000000,
   "tests/lab/free-stream-acceptance.test.ts": 5425807000,
+  "tests/lab/gateway-privacy.test.ts": 22000000000,
   "tests/lab/http-multiseller-acceptance.test.ts": 50712715500,
   "tests/lab/http-multiseller-watchdog.test.ts": 339678000,
   "tests/lab/identity-acceptance.test.ts": 57000000000,

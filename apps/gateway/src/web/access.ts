@@ -1,7 +1,6 @@
 import { ERRORS, FUNDING, GITHUB_WEB, PATHS } from '../constants';
 import { PAGES, type Page } from './constants';
 import {
-  call,
   catalog,
   consoleClient,
   github,
@@ -18,11 +17,21 @@ export function loginOptions(value: unknown) {
   const web = config.github === true;
   const device = web ? config.device === true : config.device !== false;
   if (!web && !device) throw Error(ERRORS.CONFIG);
-  return { github: web, device, multiple: config.multiple };
+  return {
+    github: web,
+    device,
+    multiple: config.multiple,
+    ...(config.analytics && { analytics: config.analytics }),
+  };
 }
 
-export async function githubStart(signal: AbortSignal) {
-  const result = await call(PATHS.github, github, {}, signal);
+export async function githubStart(signal: AbortSignal, revision?: string) {
+  const result = await consoleClient(undefined, revision).call(
+    PATHS.github,
+    github,
+    {},
+    signal,
+  );
   const url = new URL(result.url);
   if (
     url.username ||

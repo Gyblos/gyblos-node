@@ -132,6 +132,7 @@ export const DOCTOR_CODES = {
   // A remote engine is called only with --online.
   REMOTE_ENGINE_NOT_CHECKED: 'REMOTE_ENGINE_NOT_CHECKED',
   ENGINE_LIMIT_LOWER: 'ENGINE_LIMIT_LOWER',
+  CGROUP_V2_REQUIRED: 'CGROUP_V2_REQUIRED',
   // This clock differs from the discovery index's by more than DOCTOR_CLOCK.warnMs.
   CLOCK_SKEWED: 'CLOCK_SKEWED',
   // The discovery index did not answer with its time, or answered too slowly to measure it.

@@ -34,9 +34,15 @@ const hostname = z
     z.maxLength(maxHostLength),
     z.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
   );
+const optionalService = z.optional(
+  z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/u)),
+);
 const deployment = z.strictObject({
   name: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/)),
   databaseId: z.uuid(),
+  analyticsService: optionalService,
+  analyticsQueue: optionalService,
+  grantService: optionalService,
   consoleHost: hostname,
   apiHost: hostname,
   accounts: z.array(
@@ -67,7 +73,9 @@ function template() {
   return raw;
 }
 function worker(plan: Plan) {
-  const { name, databaseId, consoleHost, apiHost } = plan;
+  const { name, databaseId, consoleHost, apiHost, analyticsService } = plan;
+  if ((plan.grantService || plan.analyticsQueue) && !analyticsService)
+    return invalid();
   const defaults = template();
   const databases = defaults.d1_databases;
   const limits = defaults.ratelimits;
@@ -79,18 +87,53 @@ function worker(plan: Plan) {
     !record(defaults.vars)
   )
     return invalid();
+  const first = randomInt(namespaceMin, namespaceLimit - limits.length);
   return {
     ...defaults,
     name,
     d1_databases: [
       { ...databases[0], database_name: name, database_id: databaseId },
     ],
-    ratelimits: [
-      {
-        ...limits[0],
-        namespace_id: String(randomInt(namespaceMin, namespaceLimit)),
+    ratelimits: limits.map((limit: unknown, i: number) => {
+      if (!record(limit)) return invalid();
+      return { ...limit, namespace_id: String(first + i) };
+    }),
+    ...(plan.analyticsQueue && {
+      queues: {
+        producers: [{ binding: 'ANALYTICS_QUEUE', queue: plan.analyticsQueue }],
+        consumers: [
+          {
+            queue: plan.analyticsQueue,
+            max_batch_size: 1,
+            max_concurrency: 1,
+            max_retries: 3,
+          },
+        ],
       },
-    ],
+    }),
+    ...(analyticsService && {
+      services: [
+        {
+          binding: 'ANALYTICS_EVENTS',
+          entrypoint: 'BrowserEvents',
+          service: analyticsService,
+        },
+        {
+          binding: 'ANALYTICS_FACTS',
+          entrypoint: 'ServerFacts',
+          service: analyticsService,
+        },
+        ...(plan.grantService
+          ? [
+              {
+                binding: 'GRANT_ATTRIBUTION',
+                entrypoint: 'GrantAttribution',
+                service: plan.grantService,
+              },
+            ]
+          : []),
+      ],
+    }),
     vars: {
       ...defaults.vars,
       ORIGIN: 'https://' + consoleHost,

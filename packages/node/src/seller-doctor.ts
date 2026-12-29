@@ -12,6 +12,7 @@ import {
   type EngineErrorCode,
 } from '@gyblos/protocol/constants';
 import { EngineError } from '@gyblos/protocol/engine';
+import { hasCgroupMemory } from '@gyblos/runtime/memory';
 import type { RelayConfigurationCode } from '@gyblos/transport-iroh/constants';
 import {
   RelayConfigurationError,
@@ -75,6 +76,7 @@ export interface DoctorReport {
 export interface DoctorProbes {
   // Throws when the pinned tokenizer files are absent or do not match their hashes.
   tokenizer?(environment: HomeEnvironment, modelId?: string): Promise<unknown>;
+  cgroupMemory?(): Promise<boolean>;
   // The engines' transport; tests serve a synthetic provider.
   fetch?: typeof fetch;
   // The chain the role's RPC serves and its payment token accounts (--online).
@@ -297,23 +299,24 @@ async function engineCheck(
   engineOffer: SellerOfferSettings['engine'],
   options: DoctorOptions,
 ): Promise<Result> {
+  const { index: offer } = engineOffer;
+  const atOffer = (result: Result): Result => ({ ...result, offer });
   try {
     const { engine, readiness } = createSellerEngine(
       engineOffer,
       engineDependencies(options),
     );
     if (!readiness.localResources && !options.online)
-      return {
-        ...warn(DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED),
-        offer: engineOffer.index,
-      };
+      return atOffer(warn(DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED));
+    const cgroupMemory = options.probes?.cgroupMemory ?? hasCgroupMemory;
+    if (readiness.localResources && !(await cgroupMemory()))
+      return atOffer(fail(DOCTOR_CODES.CGROUP_V2_REQUIRED));
     await engine.describe();
-    return { ...OK, offer: engineOffer.index };
+    return atOffer(OK);
   } catch (error) {
-    return {
-      ...fail(error instanceof EngineError ? error.code : errorCode(error)),
-      offer: engineOffer.index,
-    };
+    return atOffer(
+      fail(error instanceof EngineError ? error.code : errorCode(error)),
+    );
   }
 }
 

@@ -24,6 +24,7 @@ import {
 import { Skeleton } from './components/ui/skeleton';
 import { BRAND_NAMES, UI } from './constants';
 import type { Connection } from './data';
+import { ACTION, useInteractions } from './interactions';
 import { FundingBadge, Rates } from './ModelPrice';
 import { ProviderDialog } from './ProviderDialog';
 import { Welcome } from './Welcome';
@@ -97,6 +98,7 @@ function Connections({
   items: Connection[];
   select: (provider: External) => void;
 }) {
+  const activity = useInteractions();
   return (
     <Card className="gap-0 pb-0">
       <CardHeader className="pb-5">
@@ -149,7 +151,10 @@ function Connections({
                   variant="outline"
                   size="sm"
                   aria-label={(current ? 'Manage ' : 'Connect ') + name}
-                  onClick={() => select(provider)}
+                  onClick={() => {
+                    if (!current) activity?.action(ACTION.CONNECT);
+                    select(provider);
+                  }}
                 >
                   {!current && (
                     <Icon icon={PlusSignIcon} data-icon="inline-start" />

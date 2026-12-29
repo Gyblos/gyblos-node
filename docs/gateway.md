@@ -281,6 +281,163 @@ dedicated outbound connection. A web-only BYOK installation skips this host.
   Connector diagnostics use bounded codes. Do not enable request logging or
   trace payload capture.
 
+### Optional inference performance
+
+Keep `INFERENCE_METRICS` unset by default. After an approved gateway D1
+migration through `0005_inference_timings`, set it to `1` on the Worker to
+collect and show the account report. Unset it to stop collection and hide the
+panel. Existing rows age out with the 30 UTC day request window. The scheduled
+cleanup also prunes daily access counters. Verify both tables after cleanup.
+
+The
+[measurement contract](gateway-analytics-plan.md#phase-2-measure-inference-consistently)
+describes version 1. Each admitted completion schedules one best-effort write.
+Authenticated model lists and pre-admission refusals increment separate daily
+counters. The console summary reads the account window and access totals in two
+additional statements. An unavailable report must leave core usage accessible.
+Check coverage and D1 costs before expansion. The product analytics database and
+public receipts remain independent.
+
+### Optional product analytics
+
+The gateway starts with `PRODUCT_ANALYTICS=0`. Keep it independent of
+`INFERENCE_METRICS`, console usage, credit reconciliation and paid inference.
+The console can read or change a preference at
+`GET|POST /api/console/analytics/consent` and submit a validated intent batch at
+`POST /api/console/analytics/events`. These routes use the same site and console
+headers. Authenticated changes require the current workspace and browser
+session. A tab that opts in before sign-in receives an opaque `revision` for the
+displayed choice. To withdraw from that tab, send `enabled: false` with the same
+revision. It cannot replace the HTTP-only cookie. A missing or changed visit
+returns HTTP 409 with `consent_changed`. If a login has since linked the visit,
+the active session must also match the owner. Reload and verify the right
+account after a conflict. The signed-in Privacy page uses the authenticated
+workspace and can still withdraw without a visit cookie. A message from another
+tab stops local collection and invalidates the displayed setting until a reload.
+Signing out clears the analytics cookies even while collection is paused.
+Neither route accepts a developer API key or a caller-supplied owner.
+
+A browser with an active choice receives a visit revision. Each batch at
+`POST /api/console/analytics/events` must echo it in
+`X-Gyblos-Consent-Revision`. The gateway requires both the active visit and the
+matching revision. A missing or stale revision on an active visit returns
+HTTP 409. The console drops queued interactions and retires the active client
+timer when the revision changes. The receiver gets neither the revision nor the
+browser cookie.
+
+An anonymous opt-in sends `{"enabled":true}`. Only a sign-in form showing an
+active choice sends its revision in `X-Gyblos-Consent-Revision` to
+`POST /api/console/github` or `POST /api/console/device`. The gateway records an
+optional attempt for the matching live visit. Completion can enroll an account
+only while the original visit and uncompleted attempt still match. A missing,
+expired or replaced choice leaves sign-in available without new enrollment. An
+existing account preference still covers subsequent sessions. A successful start
+without a displayed opt-in expires that method's flow cookie even when the
+request arrived without one. A delayed response from an older console or gateway
+cannot complete a different attempt.
+
+The signed-in checkbox sends `{"enabled":true,"account":true}`. When an account
+already participates and the current browser does not, the preference response
+supplies an opaque revision of that membership. **Also share clicks on this
+browser** sends `{"enabled":true,"revision":"<displayed revision>"}`. This
+operation can only add a browser to that same membership. An ambiguous signed-in
+opt-in or a stale membership returns HTTP 409. Account withdrawal sends
+`{"enabled":false}` with the current workspace.
+
+Account withdrawal and deletion of linked choices commit together. The gateway
+retains the account reference and withdrawal time for the 30-day visit lifetime.
+During sign-in it discards an earlier or simultaneous anonymous choice before
+any membership or delivery can be created. The same cutoff rejects account
+opt-ins already in flight, even if validation finishes later. A fresh opt-in can
+start a new membership. The same scheduled cleanup expires the cutoff and old
+anonymous visits. Keep the erasure binding and cleanup schedule available during
+pauses.
+
+The Playground reader and the performance observer recognize plain strings and
+lists of text and thinking blocks in OpenAI-compatible answers. Display and time
+only the answer text in the browser. The Worker tracks the first reasoning
+observation separately and never stores the contents in timing records.
+
+With workspace consent, Playground can also submit `playground_response` through
+this route. It contains the streaming flag, outcome, first accepted text time
+and total duration in milliseconds. The private dashboard shows a separate
+client distribution for completed streams from at least ten linked accounts. The
+streaming delivery rate separately requires ten accounts with streams. A
+cancelled stream can end before the provider sends response headers. Only server
+records determine successful API activity and billing. Deploy the receiver and
+report readers before updating the console.
+
+When generating a fresh local configuration, set the optional `analyticsService`
+in `gateway.private.json` to the name of your private analytics Worker. The
+generator preserves independent login and event rate limits, adds two named
+bindings and leaves all collection flags off. Omit the field to run the gateway
+independently. For an existing private configuration, add the same bindings
+explicitly and preserve its other settings. Use `ANALYTICS_EVENTS` for the
+`BrowserEvents` entry point and `ANALYTICS_FACTS` for `ServerFacts`. The
+generated migrations, a nonempty `ANALYTICS_ACCOUNTS` JSON array of eligible
+invitation ID strings, an analytics rate limiter and explicit opt-in are
+required. Never put real IDs in a repository config. Exclude staff, testers and
+probes. Preserve the bindings and schedule during shutdown to finish erasures.
+See the [measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
+configuration order, retries and limitations.
+
+The optional
+[landing integration](gateway-analytics-plan.md#landing-attribution-across-repositories)
+uses a one-use fragment that expires in five minutes. The console removes it
+immediately. With consent on both sites it can attribute an arrival to a coarse
+campaign and referrer. Its independent switches are off by default.
+
+### Private reporting options
+
+Apply migrations through
+[0012](../apps/gateway/migrations/0012_product_withdrawals.sql) to a local
+gateway database before running the private pilot rehearsal. See the
+[analytics runbook](gateway-analytics-plan.md#private-pilot-measurements) for
+sample requirements, units, retention, validation and rollout order. An operator
+read uses the named `GatewayReports` service binding, never a public API route.
+
+- `REPORTS_ENABLED=1` permits aggregate reads. Grant this read binding only to
+  the private operator Worker. Keep environments separate.
+- For optional faster catch-up configure `analyticsQueue` in the local generator
+  together with `analyticsService`. Provision a separate private queue per
+  environment only after deployment approval. Keep one consumer, one message per
+  batch and three retries. A wakeup carries no user data. Without the queue the
+  same outbox drains on cron. Keep the maintenance schedule enabled to process
+  withdrawals.
+- Apply Free Credits migrations through the
+  [snapshot](../apps/free-credits/migrations/0005_operator_snapshot.sql) before
+  serving the reports. Balance totals may lag the source by five minutes. Each
+  source reports its calculation time.
+- `ANALYTICS_MODELS` is a JSON array of up to 128 approved public names
+  including their provider prefix, such as
+  `["managed/example","openai/example"]`. Include a desired but unavailable
+  managed alias to count its unmet demand. Never add user-supplied text
+  dynamically. Enable `INFERENCE_METRICS` for first-output and authenticated
+  refusal evidence.
+- `ANALYTICS_SUPPLY` is a private JSON array with one row per seller. Each row
+  has the configured `seller` identifier and operator labels `label`, `provider`
+  and `buyer`, for example `seller-01`, `provider-02` and `buyer-03`. Use two to
+  four digits. Keep assignments stable for the reporting period. Omit ambiguous
+  mappings. Capacity comes from the managed route. Never copy a bridge secret
+  into the report configuration.
+- `CHANNEL_SNAPSHOT` accepts an optional complete USDC statement in the
+  [documented format](gateway-analytics-plan.md#private-pilot-measurements). No
+  statement means unknown capital. The reporter never opens a wallet.
+- For an optional welcome comparison, a fresh local generator accepts
+  `grantService` alongside `analyticsService`. It binds `GRANT_ATTRIBUTION` to
+  the named `GrantAttribution` entry point of the Free Credits Worker. Leave
+  both `GRANT_ATTRIBUTION_FROM` on Gateway and `GRANT_ATTRIBUTION_ENABLED` on
+  Free Credits unset. The binding alone grants no results. A future approved
+  rollout requires an informed opt-in date in Unix milliseconds on Gateway, the
+  value `1` on Free Credits and reporting on both sources. The date must be no
+  earlier than the disclosure. Revoke the binding and unset the switches to end
+  matching.
+
+The optional settings are independent of payment admission, card processing and
+settlement. Leave payment switches off in the rehearsal. The dashboard pilot
+environment keeps access disabled. Changing a remote setting or adding a route
+needs separate approval.
+
 ## Operator reporting
 
 Apply the generated gateway migration before upgrading the scheduled Worker.
@@ -298,13 +455,14 @@ These aggregates are private to the operator. They add no public route.
   follow their own evidence.
 - Hourly cleanup writes `gateway_cohorts` and deletes expired request rows in
   one transaction. It groups external API attempts by account creation day and
-  request start day, each UTC midnight in milliseconds. It counts distinct
-  accounts with success and successful calls, excluding Playground. A group
-  containing only failed attempts has zero successes. Read days 0 through 29
-  from requests and days 30 through 89 from the archive, relative to the last
-  successful cleanup. Never sum daily distinct accounts as monthly users.
-  Previously deleted requests cannot be backfilled. Absence of a row alone
-  cannot distinguish inactivity from missing history.
+  request start day, each UTC midnight in milliseconds. This operational archive
+  is separate from opt-in retention, which uses terminal completion day. The
+  archive counts distinct accounts with success and successful calls, excluding
+  Playground. A group containing only failed attempts has zero successes. Read
+  days 0 through 29 from requests and days 30 through 89 from the archive,
+  relative to the last successful cleanup. Never sum daily distinct accounts as
+  monthly users. Previously deleted requests cannot be backfilled. Absence of a
+  row alone cannot distinguish inactivity from missing history.
 - A failed archive rolls back pruning. Investigate a failed schedule promptly to
   avoid retention overruns. The hourly order check runs independently. Keep
   these counts private, especially for small signup groups.

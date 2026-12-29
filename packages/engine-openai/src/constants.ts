@@ -1,6 +1,6 @@
 // Routes, bounds and deadlines of the OpenAI-compatible chat completions client, and the private warmup
 // a server on the seller's own machine runs before its offer is advertised.
-import { TIMEOUTS } from '@gyblos/config';
+import { TIMEOUTS } from '@gyblos/config/limits';
 import {
   ENGINE_DONE_REASONS,
   REASONING_LEVELS,
@@ -47,6 +47,10 @@ export const OPENAI_FINISH_REASONS = {
 } as const;
 export const OPENAI_RUNNING_COUNTS_OWNER = 'vllm';
 export const OPENAI_STREAM_END = '[DONE]';
+export const OPENAI_CONTENT_PARTS = {
+  TEXT: 'text',
+  THINKING: 'thinking',
+} as const;
 export const OPENAI_THINKING_SWITCHES = {
   ENABLE_THINKING: 'enable_thinking',
   CHAT_TEMPLATE: 'chat_template',

@@ -18,14 +18,18 @@ export const creditGrants = sqliteTable('credit_grants', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const creditClaims = sqliteTable('credit_claims', {
-  githubUserId: integer('github_user_id').primaryKey(),
-  grantId: text('grant_id')
-    .notNull()
-    .references(() => creditGrants.id),
-  claimedDay: text('claimed_day').notNull(),
-  createdAt: integer('created_at').notNull(),
-});
+export const creditClaims = sqliteTable(
+  'credit_claims',
+  {
+    githubUserId: integer('github_user_id').primaryKey(),
+    grantId: text('grant_id')
+      .notNull()
+      .references(() => creditGrants.id),
+    claimedDay: text('claimed_day').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('claims_by_grant').on(table.grantId)],
+);
 
 export const creditReservations = sqliteTable(
   'credit_reservations',
@@ -65,3 +69,5 @@ export const creditUsageTotals = sqliteView('credit_usage_totals', {
  (SELECT COALESCE(SUM(reserved_usd_micros),0) FROM ${creditReservations} WHERE state=${CREDIT_RESERVATION_STATES.RESERVED}) AS reserved,
  (SELECT COALESCE(SUM(actual_usd_micros),0) FROM ${creditReservations} WHERE state=${CREDIT_RESERVATION_STATES.REPORTED}) AS consumed
  FROM ${creditGrants}`);
+
+export { reportSnapshot } from '@gyblos/worker/snapshot';
