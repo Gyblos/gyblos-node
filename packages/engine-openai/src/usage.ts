@@ -36,9 +36,9 @@ export function providerUsage(usage: JsonFields) {
 
 function cachedTokensOf(usage: JsonFields): unknown {
   const reads = isJsonFields(usage.prompt_tokens_details)
-    ? usage.prompt_tokens_details.cached_tokens
+    ? (usage.prompt_tokens_details.cached_tokens ?? undefined)
     : undefined;
-  const hits = usage.prompt_cache_hit_tokens;
+  const hits = usage.prompt_cache_hit_tokens ?? undefined;
   if (reads === undefined) return hits;
   return hits === undefined || reads === hits ? reads : undefined;
 }

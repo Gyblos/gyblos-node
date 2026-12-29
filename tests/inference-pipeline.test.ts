@@ -193,7 +193,7 @@ void test('an answer whose tool calls the tokenizer refuses is an invalid engine
   );
 });
 
-void test('negotiated generation retains only an observed subset of both input counts', async () => {
+void test('negotiated generation holds an observed subset of the engine count to the billed input', async () => {
   const original = engine([]);
   async function answer(
     cached: number | undefined,
@@ -223,7 +223,10 @@ void test('negotiated generation retains only an observed subset of both input c
       cachedInputTokens,
     });
   for (const cached of [undefined, -1, 2.5, 21, Number.NaN])
-    assert.deepEqual((await answer(cached)).usage, RESULT.usage);
+    assert.deepEqual((await answer(cached)).usage, {
+      ...RESULT.usage,
+      ...(cached === 21 && { cachedInputTokens: 20 }),
+    });
   assert.deepEqual((await answer(15, true, 14)).usage, RESULT.usage);
   assert.deepEqual((await answer(9, false)).usage, RESULT.usage);
 });

@@ -33,7 +33,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import type { DeclaredEstimate } from './declared-estimate';
-import { boundDeclaredUsage } from './declared-usage';
+import { boundDeclaredUsage, withReads } from './declared-usage';
 import type { FreeMeter } from './free-meter';
 import { runningUsage, stoppedResult } from './stopped-generation';
 
@@ -257,16 +257,21 @@ async function reportCut(
   const { text, final, live, running } = stream;
   const usage = final
     ? creditUsage(live.meter, request, { text, usage: final })
-    : stoppedResult(live, input, inputTokens, { text }, running).usage;
+    : stoppedResult(
+        live,
+        input,
+        inputTokens,
+        { text },
+        running,
+        request.quote.offer.prices,
+      ).usage;
   if (usage.outputTokens > input.maxTokens)
     return refused(seller, FREE_CREDIT.reportPath, undefined);
+  const billedInput = Math.min(usage.inputTokens, inputTokens);
   await report(seller, use, {
-    inputTokens: Math.min(usage.inputTokens, inputTokens),
+    inputTokens: billedInput,
     outputTokens: usage.outputTokens,
-    ...(usage.cachedInputTokens !== undefined &&
-      usage.cachedInputTokens <= inputTokens && {
-        cachedInputTokens: usage.cachedInputTokens,
-      }),
+    ...withReads(usage.cachedInputTokens, billedInput),
   });
 }
 

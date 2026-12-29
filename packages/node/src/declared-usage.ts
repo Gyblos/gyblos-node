@@ -118,17 +118,22 @@ export function boundDeclaredUsage(
     1,
     Math.min(result.usage.inputTokens, bounds.input, credibleInput(input)),
   );
-  const cachedInputTokens = cachedInput(
+  const reads = cachedInput(
     result.usage.cachedInputTokens,
-    Math.min(result.usage.inputTokens, inputTokens),
+    result.usage.inputTokens,
   );
   return {
     inputTokens,
     outputTokens,
-    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
+    ...withReads(reads, inputTokens),
     ...(hidden ? {} : reasoningOf(result.usage, outputTokens)),
   };
 }
+
+export const withReads = (reads: number | undefined, inputTokens: number) =>
+  reads === undefined
+    ? {}
+    : { cachedInputTokens: Math.min(reads, inputTokens) };
 
 function undeliveredReasoning({
   reasoning,

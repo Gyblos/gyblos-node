@@ -88,7 +88,9 @@ void test('declared cache discounts survive seller bounds and buyer checks with 
   assert.equal(declaredCharge(usage, { prices, maxAtomic: '33' }), '33');
   const adjusted = boundDeclaredUsage(input, answer(9_999, 10_000));
   assert.ok(adjusted && adjusted.inputTokens < 9_999);
-  assert.equal(adjusted.cachedInputTokens, undefined);
+  assert.equal(adjusted.cachedInputTokens, adjusted.inputTokens);
+  const billed = { ...answer(0), usage: adjusted };
+  assert.deepEqual(verifyDeclaredUsage(input, billed), adjusted);
 });
 
 async function session(t: TestContext, declared = false) {

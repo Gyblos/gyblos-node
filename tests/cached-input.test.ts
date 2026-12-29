@@ -114,7 +114,24 @@ void test('engine-openai reports the cached input of vLLM, SGLang, llama.cpp and
     assert.equal(report.final.length, 1);
     checkReads(report, 100, count);
   }
-  checkReads(await openAi({ prompt_cache_hit_tokens: 32 }), 100, 32);
+  for (const usage of [
+    {},
+    { prompt_tokens_details: null },
+    { prompt_tokens_details: { cached_tokens: null } },
+  ])
+    checkReads(
+      await openAi({ ...usage, prompt_cache_hit_tokens: 32 }),
+      100,
+      32,
+    );
+  checkReads(
+    await openAi({
+      prompt_tokens_details: { cached_tokens: 32 },
+      prompt_cache_hit_tokens: null,
+    }),
+    100,
+    32,
+  );
 });
 
 void test('a Mistral-compatible final choice reports reads within the total prompt, separately from writes', async () => {

@@ -9,6 +9,7 @@ import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
 } from '@gyblos/protocol/constants';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
 import type {
   InferenceBuildInput,
@@ -24,7 +25,11 @@ import {
   type DeclaredEstimate,
   type Delivered,
 } from './declared-estimate';
-import { boundDeclaredUsage, deliveredParts } from './declared-usage';
+import {
+  boundDeclaredUsage,
+  deliveredParts,
+  withReads,
+} from './declared-usage';
 import type { FreeMeter } from './free-meter';
 
 type Deliver = (deliver: () => Promise<void>) => Promise<void>;
@@ -106,7 +111,12 @@ export function runningUsage(delivered: () => Delivered) {
   let before = start;
   let counted = start;
   let ahead = 0;
+  let reads: number | undefined;
   return {
+    onCachedInput(tokens: number) {
+      reads = tokens;
+    },
+    reads: () => reads,
     onRunningUsage(usage: RunningUsage) {
       if (usage.inputTokens) last.inputTokens = usage.inputTokens;
       if (usage.firstCallTokens) last.firstCallTokens = usage.firstCallTokens;
@@ -221,6 +231,7 @@ export function stoppedResult(
   inputTokens: number,
   delivered: Pick<Delivered, 'text' | 'reasoning'>,
   running: ReturnType<typeof runningUsage>,
+  prices?: TokenPricesV2,
   timedOut?: Error,
 ): InferenceResult {
   if (!delivered.text && !delivered.reasoning)
@@ -242,10 +253,12 @@ export function stoppedResult(
           delivered.reasoning,
         );
   if (!usage) return batchFail(SESSION_CODES.REQUEST_DECLINED);
+  const discounted = prices?.cachedInputAtomicPerMtok !== undefined;
+  const reads = running.reads() ?? (discounted ? usage.inputTokens : undefined);
   return {
     text: delivered.text,
     ...(delivered.reasoning ? { reasoning: delivered.reasoning } : {}),
-    usage,
+    usage: { ...usage, ...withReads(reads, usage.inputTokens) },
     finishReason: timedOut
       ? ENGINE_DONE_REASONS.LENGTH
       : ENGINE_DONE_REASONS.STOP,

@@ -95,6 +95,7 @@ interface GenerationOptions {
   answerMs?: number;
   onBegan?: () => void;
   onRunningUsage?: EngineInput['onRunningUsage'];
+  onCachedInput?: EngineInput['onCachedInput'];
   uncountedUsage?: (
     result: Omit<InferenceResult, 'usage'>,
   ) => InferenceResult['usage'] | undefined;
@@ -110,6 +111,7 @@ export async function generateInference(
     ...(options.cacheUsage && {
       onCachedInput(tokens: number) {
         reportedCache = tokens;
+        options.onCachedInput?.(tokens);
       },
     }),
     messages: options.input.messages,
@@ -160,13 +162,12 @@ function withCache(
   reads = reported.cachedInputTokens,
 ): InferenceResult['usage'] {
   const { cachedInputTokens: _unverified, ...measured } = usage;
-  const cachedInputTokens =
-    options.cacheUsage && Number.isSafeInteger(reported.inputTokens)
-      ? cachedInput(reads, Math.min(usage.inputTokens, reported.inputTokens))
-      : undefined;
-  return cachedInputTokens === undefined
+  const valid = options.cacheUsage
+    ? cachedInput(reads, reported.inputTokens)
+    : undefined;
+  return valid === undefined
     ? measured
-    : { ...measured, cachedInputTokens };
+    : { ...measured, cachedInputTokens: Math.min(valid, usage.inputTokens) };
 }
 
 function checkedResult(

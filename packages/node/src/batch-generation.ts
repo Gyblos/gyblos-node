@@ -22,7 +22,10 @@ import {
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
-import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  InferenceOfferV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import { EngineError, refusesOptions } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
@@ -148,6 +151,7 @@ export async function generateBatch(
           input,
           inputTokens,
           cacheUsage: cacheUsageEnabled(request.quote.offer),
+          prices: request.quote.offer.prices,
         },
         window,
         onDelta,
@@ -262,6 +266,7 @@ function completeAnswer({
       check,
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
+      onCachedInput: running.onCachedInput,
       uncountedUsage: uncounted.usage,
       ...(onFragment
         ? {
@@ -297,7 +302,10 @@ function batchGeneration(
     input,
     inputTokens,
     cacheUsage,
-  }: Pick<AnswerSteps, 'input' | 'inputTokens' | 'cacheUsage'>,
+    prices,
+  }: Pick<AnswerSteps, 'input' | 'inputTokens' | 'cacheUsage'> & {
+    prices: TokenPricesV2;
+  },
   window: { signal: AbortSignal; check: () => void },
   onDelta:
     | ((
@@ -343,6 +351,7 @@ function batchGeneration(
             inputTokens,
             received(),
             running,
+            prices,
             outOfTime(halt),
           ),
         generate: completeAnswer({
