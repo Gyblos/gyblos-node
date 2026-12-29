@@ -67,6 +67,10 @@ export const MONEY_CASE = {
   ELSEWHERE_EQUAL_TOP_UP: 'elsewhere-equal-top-up',
   ELSEWHERE_OTHER_WALLET: 'elsewhere-other-wallet',
   ELSEWHERE_OTHER_WALLET_UNREAD: 'elsewhere-other-wallet-unread',
+  RETURNED: 'returned',
+  RETURNED_BEFORE_START: 'returned-before-start',
+  RETURNED_LATE: 'returned-late',
+  RECHARGE_LANDED: 'recharge-landed',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {
@@ -100,6 +104,7 @@ export const moneyChannel = (
   closedAt: null,
 });
 
+type OnChain = ElsewhereChannel & { depositAtomic: string };
 const LIST_MS = 5;
 export const READ_MS = 120;
 export const wallet: {
@@ -109,6 +114,7 @@ export const wallet: {
   chainAtomic: string;
   channels: DesktopChannel[];
   elsewhere: ElsewhereChannel[] | undefined;
+  onChain: OnChain[] | undefined;
   searchedAtomic: string | undefined;
   readMs: number;
   misses: number;
@@ -122,6 +128,7 @@ export const wallet: {
   chainAtomic: '2000000',
   channels: [],
   elsewhere: [],
+  onChain: undefined,
   searchedAtomic: undefined,
   readMs: READ_MS,
   misses: 0,

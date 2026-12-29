@@ -196,28 +196,19 @@ export async function listBuyerChannels(
   );
 }
 
-export async function listOtherWalletChannels(
+export async function readWalletChannels(
   environment: HomeEnvironment,
   fetcher?: RpcFetch,
 ): Promise<WalletChannels | null> {
   if (!(await roleNetwork(P2P_ROLES.BUYER, environment)))
-    return { wallet: null, channels: [] };
+    return { wallet: null, channels: [], returned: [] };
   const role = await loadRole(P2P_ROLES.BUYER, environment);
   if (role.role !== P2P_ROLES.BUYER) return null;
-  const found = await buyerWalletChannels(
-    role.buyer,
-    role.rpcUrl,
-    role.mint,
-    fetcher,
-  );
-  if (!found) return null;
   const entries = await inspectBatchPool(batchPoolPathsIn(environment));
-  const own = new Set(
-    entries.flatMap(({ stored }) => [
-      stored?.snapshot.channelId,
-      ...(stored?.settledChannelIds ?? []),
-    ]),
+  const own = entries.flatMap(({ stored }) =>
+    stored?.snapshot.channelId
+      ? [{ channelId: stored.snapshot.channelId, openSlot: stored.openSlot }]
+      : [],
   );
-  const channels = found.channels.filter((row) => !own.has(row.channelId));
-  return { ...found, channels };
+  return buyerWalletChannels(role.buyer, role.rpcUrl, role.mint, fetcher, own);
 }

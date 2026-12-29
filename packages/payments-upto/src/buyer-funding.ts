@@ -92,7 +92,12 @@ export async function buyerSolBalance(
 
 export interface WalletChannels {
   wallet: { payer: string; balanceAtomic: string } | null;
-  channels: { channelId: string; heldAtomic: string }[];
+  channels: { channelId: string; depositAtomic: string; heldAtomic: string }[];
+  returned: string[];
+}
+export interface AskedChannel {
+  channelId: string;
+  openSlot?: number;
 }
 type ChannelsRpc = ReturnType<typeof createBuyerChannelsRpc>;
 
@@ -128,13 +133,20 @@ async function channelAddresses(
 
 async function walletSnapshot(
   rpc: ChannelsRpc,
-  { payer, mint }: { payer: string; mint: string },
+  {
+    payer,
+    mint,
+    known,
+  }: { payer: string; mint: string; known: readonly AskedChannel[] },
   abortSignal: AbortSignal,
 ) {
-  const ids = await channelAddresses(rpc, payer, abortSignal);
+  const found = await channelAddresses(rpc, payer, abortSignal);
+  const ids = [
+    ...new Set([...found, ...known.map(({ channelId }) => address(channelId))]),
+  ];
   if (ids.length > BATCH_SESSION_DEFAULTS.maxWalletChannels) return null;
   const token = await uptoTokenAccount(payer, mint, TOKEN_PROGRAM_ADDRESS);
-  const { value } = await rpc
+  const { context, value } = await rpc
     .getMultipleAccounts([token, ...ids], {
       commitment: COMMITMENT,
       encoding: 'jsonParsed',
@@ -148,7 +160,23 @@ async function walletSnapshot(
       ? [{ pubkey: ids[index]!, account: { ...account, data: account.data } }]
       : [],
   );
-  return { balanceAtomic, rows };
+  return { balanceAtomic, rows, slot: context.slot };
+}
+
+function returnedChannels(
+  known: readonly AskedChannel[],
+  rows: readonly { pubkey: string }[],
+  slot: bigint,
+) {
+  const present = new Set(rows.map(({ pubkey }) => pubkey));
+  return known
+    .filter(
+      ({ channelId, openSlot }) =>
+        present.has(channelId) ||
+        (openSlot !== undefined &&
+          slot > BigInt(openSlot + UPTO_CHANNEL_ACCOUNT.openSlotWindow)),
+    )
+    .map(({ channelId }) => channelId);
 }
 
 export async function buyerWalletChannels(
@@ -156,6 +184,7 @@ export async function buyerWalletChannels(
   rpcUrl: string,
   mint: string,
   fetcher?: BuyerObservationFetch,
+  known: readonly AskedChannel[] = [],
 ): Promise<WalletChannels | null> {
   try {
     const rpc = createBuyerChannelsRpc(rpcUrl, fetcher);
@@ -163,7 +192,7 @@ export async function buyerWalletChannels(
     const abortSignal = AbortSignal.timeout(BUYER_CHANNELS_READ_MS);
     const [genesis, snapshot] = await readTogether(
       rpc.getGenesisHash().send({ abortSignal }),
-      walletSnapshot(rpc, { payer, mint }, abortSignal),
+      walletSnapshot(rpc, { payer, mint, known }, abortSignal),
     );
     if (genesis !== chain.genesis || !snapshot) return null;
     const found = await discoverChannelsByRentPayer(
@@ -181,15 +210,20 @@ export async function buyerWalletChannels(
       )
       .map(({ channelId, channel }) => ({
         channelId,
+        depositAtomic: String(channel.deposit),
         heldAtomic: channel.deposit - channel.settlement.settled,
       }));
     if (held.some(({ heldAtomic }) => heldAtomic < 0n)) return null;
-    const channels = held.map(({ channelId, heldAtomic }) => ({
-      channelId,
+    const channels = held.map(({ heldAtomic, ...row }) => ({
+      ...row,
       heldAtomic: String(heldAtomic),
     }));
-    const { balanceAtomic } = snapshot;
-    return { wallet: { payer, balanceAtomic }, channels };
+    const { balanceAtomic, rows, slot } = snapshot;
+    const holding = new Set<string>(channels.map((row) => row.channelId));
+    const returned = returnedChannels(known, rows, slot).filter(
+      (id) => !holding.has(id),
+    );
+    return { wallet: { payer, balanceAtomic }, channels, returned };
   } catch {
     return null;
   }

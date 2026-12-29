@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
+
+import { MAINNET_RPC_URL } from '@gyblos/config';
+import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
+import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+import { buyerWalletChannels } from '@gyblos/payments-upto/buyer-funding';
+
+import { moneyChannel, OTHER_PAYER, PAYER } from './support/desktop-money-case';
+import {
+  chainChannel,
+  mainnet,
+  network,
+} from './support/wallet-channels-chain';
+
+const { DISTRIBUTED } = UPTO_CHANNEL_ACCOUNT.statuses;
+const own = { ...moneyChannel(false, '425'), depositAtomic: '999702' };
+const other = {
+  ...moneyChannel(false, '0'),
+  channelId: OTHER_PAYER,
+  depositAtomic: '988226',
+};
+
+void test('an own channel is returned only with proof, and a scan that misses it still reads it', async () => {
+  const finished = await chainChannel({
+    payer: PAYER,
+    salt: 10n,
+    deposit: 5n,
+    status: DISTRIBUTED,
+  });
+  const opened = await chainChannel({ payer: PAYER, salt: 11n, deposit: 7n });
+  const read = (slot: number) =>
+    buyerWalletChannels(
+      PAYER,
+      MAINNET_RPC_URL,
+      mainnet.usdc,
+      network([finished, opened], { slot, unscanned: opened.pubkey }).fetcher,
+      [
+        { channelId: finished.pubkey, openSlot: 1000 },
+        { channelId: opened.pubkey, openSlot: 1000 },
+        { channelId: OTHER_PAYER, openSlot: 1000 },
+        { channelId: PAYER },
+      ],
+    );
+  const soon = await read(1000 + UPTO_CHANNEL_ACCOUNT.openSlotWindow);
+  assert.deepEqual(soon?.returned, [finished.pubkey]);
+  assert.deepEqual(
+    soon?.channels.map((row) => row.channelId),
+    [opened.pubkey],
+  );
+  const later = await read(1001 + UPTO_CHANNEL_ACCOUNT.openSlotWindow);
+  assert.deepEqual(later?.returned, [finished.pubkey, OTHER_PAYER]);
+});
+
+void test('a reading corrects what the journal has not recorded yet', () => {
+  const row = { ...own, returnsAtomic: '999277' };
+  const read = (
+    held: { depositAtomic: string; heldAtomic: string } | null,
+    returned: string[] = [],
+    rows: DesktopChannel[] = [row],
+  ) =>
+    channelsAsRead(rows, {
+      returned,
+      channels: held ? [{ channelId: row.channelId, ...held }] : [],
+    });
+  assert.deepEqual(read(null, [row.channelId]), {
+    channels: [{ ...row, refundSettled: true }],
+    elsewhere: [],
+  });
+  assert.equal(read(null), null);
+  assert.deepEqual(
+    read({ depositAtomic: '1999702', heldAtomic: '1999702' })?.channels,
+    [{ ...row, depositAtomic: '1999702', returnsAtomic: '1999277' }],
+  );
+  assert.equal(
+    read({ depositAtomic: '999702', heldAtomic: '999000' })?.channels[0]
+      ?.returnsAtomic,
+    '999000',
+  );
+  const opening = { ...moneyChannel(true), channelId: row.channelId };
+  assert.deepEqual(read(null, [], [opening])?.channels, [opening]);
+  const closed = { ...row, state: BUYER_CHANNEL_STATES.CLOSED };
+  assert.deepEqual(
+    read({ depositAtomic: '999702', heldAtomic: '999702' }, [], [closed]),
+    {
+      channels: [closed],
+      elsewhere: [{ channelId: row.channelId, heldAtomic: '999277' }],
+    },
+  );
+});

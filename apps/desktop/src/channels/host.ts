@@ -3,7 +3,7 @@ import { ipcMain, type BrowserWindow } from 'electron';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   listBuyerChannels,
-  listOtherWalletChannels,
+  readWalletChannels,
 } from '@gyblos/node/buyer-channels';
 import { buyerSolBalance, localFundingRole } from '@gyblos/node/buyer-funding';
 import type {
@@ -59,8 +59,8 @@ export function registerDesktopChannels(options: {
     sink: options.sink,
   });
   let unread = false;
-  const elsewhere = async () => {
-    const found = await listOtherWalletChannels(environment).catch(() => null);
+  const reading = async () => {
+    const found = await readWalletChannels(environment).catch(() => null);
     if (!found && !unread)
       diagnostics(
         CHANNEL_LIST_PHASES.ELSEWHERE,
@@ -82,7 +82,7 @@ export function registerDesktopChannels(options: {
         now: Date.now,
         solLamports: () => solLamports(environment, options.policy()),
         requested: () => options.requested().catch(() => new Set<string>()),
-        elsewhere,
+        reading,
       }),
     failed: (phase) =>
       diagnostics(
