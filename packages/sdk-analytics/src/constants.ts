@@ -45,6 +45,21 @@ export const LIMIT = {
   timeout: 3000,
 } as const;
 export const VERSION = 1;
+export const AUDIT = {
+  day: 86_400_000,
+  radix: 16,
+  facts: [
+    EVENT.SIGNUP,
+    EVENT.KEY,
+    EVENT.REVOKED,
+    EVENT.ORDER,
+    EVENT.CREDIT,
+    EVENT.EXTERNAL,
+    EVENT.PLAYED,
+  ],
+  groups: 8192,
+  late: 3_600_000,
+} as const;
 
 export const LANDING = {
   view: 'view',

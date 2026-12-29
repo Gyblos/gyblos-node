@@ -6,6 +6,8 @@ import { deliver } from './delivery';
 import { reference } from './reference';
 
 export * from './browser';
+export { AUDIT } from './constants';
+export { deliverySummary } from './health';
 export { parseLanding } from './landing';
 export { CAMPAIGN, SOURCE, CLIENT_LIMIT, CLIENT_OUTCOME } from './constants';
 
