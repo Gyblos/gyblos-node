@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import type { DesktopChannelList, ElsewhereChannel } from '../channels-model';
 import type { BuyerFunding } from '../funding/model';
 import { everyWhileVisible, whenVisible } from './balance-watch';
 import { CHANNEL_ROWS } from './channel-rows';
@@ -13,11 +14,24 @@ import {
   balanceReadsStarted,
   observeBuyerFunding,
   openingMoney,
+  walletRead,
 } from './useBuyerFunding';
+
+let lastElsewhere: { wallet: string; found: ElsewhereChannel[] } | undefined;
+function withLastElsewhere(list: DesktopChannelList, before: string | null) {
+  const wallet = walletRead();
+  if (wallet === null || wallet !== before) return list;
+  if (list.elsewhere) lastElsewhere = { wallet, found: list.elsewhere };
+  else if (lastElsewhere?.wallet === wallet)
+    return { ...list, elsewhere: lastElsewhere.found };
+  return list;
+}
 
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
-  const list = (await window.desktopChannels?.list().catch(() => null)) ?? null;
+  const wallet = walletRead();
+  const read = (await window.desktopChannels?.list().catch(() => null)) ?? null;
+  const list = read && withLastElsewhere(read, wallet);
   const count = () => listed(list?.channels ?? null, balanceReadsStarted());
   return { list, count };
 }

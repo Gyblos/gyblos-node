@@ -350,6 +350,7 @@ export function previewChannelList(
           : poolChannels(query.get(PREVIEW_POOL.QUERY));
   return {
     channels,
+    elsewhere: [],
     solLamports: PREVIEW_CHANNEL_LIST.SOL_LAMPORTS,
   };
 }

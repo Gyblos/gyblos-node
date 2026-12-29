@@ -256,20 +256,22 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-channels`,
   operation `list`, phase `list`, records `CHANNEL_LIST_FAILED` when the buyer's
   channel list cannot be read; an unavailable SOL balance is listed as unknown
-  and records nothing. Operation `close` records `CHANNEL_CLOSE_FAILED` (phase
-  `close`) when closing a channel on purpose fails before the buyer answers, and
-  also (phase `late-withdraw`) when the wallet withdraw started by a late
-  no-settlement answer fails; `CHANNEL_RETRY_FAILED` (phase `retry`) records
-  when asking the wallet to return a deposit again fails. These records hold no
-  model id or channel id and never change the withdraw; the seller's own answer,
-  including no answer, records nothing. Component `desktop-links`, operation
-  `open`, records `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the
-  system browser refuses a link the desktop built; the record holds no URL.
-  Component `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED`
-  (phase `save`) and `NETWORK_OPEN_FAILED` when reopening the previous network
-  after a failed save (phase `open`). Records hold no channel, wallet, path or
-  error message, and a diagnostics failure never changes the withdraw or the
-  switch.
+  and records nothing. Phase `elsewhere` records `CHANNEL_ELSEWHERE_UNREAD` once
+  when the search for the wallet's channels on the network starts failing, and
+  again only after it worked in between. Operation `close` records
+  `CHANNEL_CLOSE_FAILED` (phase `close`) when closing a channel on purpose fails
+  before the buyer answers, and also (phase `late-withdraw`) when the wallet
+  withdraw started by a late no-settlement answer fails; `CHANNEL_RETRY_FAILED`
+  (phase `retry`) records when asking the wallet to return a deposit again
+  fails. These records hold no model id or channel id and never change the
+  withdraw; the seller's own answer, including no answer, records nothing.
+  Component `desktop-links`, operation `open`, records `LINK_OPEN_FAILED` (phase
+  `open` or `report-bug`) when the system browser refuses a link the desktop
+  built; the record holds no URL. Component `desktop-network`, operation
+  `switch`, records `NETWORK_SAVE_FAILED` (phase `save`) and
+  `NETWORK_OPEN_FAILED` when reopening the previous network after a failed save
+  (phase `open`). Records hold no channel, wallet, path or error message, and a
+  diagnostics failure never changes the withdraw or the switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`, `resume-block`,

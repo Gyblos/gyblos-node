@@ -43,7 +43,10 @@ void test('two channels whose deposits are not confirmed show that money as open
       returnsAtomic: null,
     }),
   ];
-  const view = channelsOverviewView({ channels, solLamports: null }, false);
+  const view = channelsOverviewView(
+    { channels, solLamports: null, elsewhere: [] },
+    false,
+  );
   assert.deepEqual(view, {
     held: '1.50 opening',
     detail: 'Not confirmed yet, 2 channels',
@@ -63,7 +66,7 @@ void test('money that is opening is named apart from money held in open channels
   });
   assert.deepEqual(
     channelsOverviewView(
-      { channels: [row(), opening], solLamports: null },
+      { channels: [row(), opening], solLamports: null, elsewhere: [] },
       false,
     ),
     {
@@ -75,7 +78,7 @@ void test('money that is opening is named apart from money held in open channels
   const spent = row({ usedAtomic: '1000000', returnsAtomic: '0' });
   assert.deepEqual(
     channelsOverviewView(
-      { channels: [spent, opening], solLamports: null },
+      { channels: [spent, opening], solLamports: null, elsewhere: [] },
       false,
     ),
     {
@@ -93,7 +96,7 @@ void test('a refund the seller already settled is in the wallet and is not count
   });
   assert.equal(
     channelsOverviewView(
-      { channels: [row(), settled], solLamports: null },
+      { channels: [row(), settled], solLamports: null, elsewhere: [] },
       false,
     ).held,
     '0.75',
@@ -101,6 +104,7 @@ void test('a refund the seller already settled is in the wallet and is not count
   const list = (channels: DesktopChannel[]) => ({
     channels,
     solLamports: null,
+    elsewhere: [],
   });
   assert.notEqual(
     channelMoneyKey(list([settled])),
@@ -112,6 +116,7 @@ void test('the channel money key changes only when money enters or leaves a chan
   const list = (channels: DesktopChannel[]) => ({
     channels,
     solLamports: null,
+    elsewhere: [],
   });
   const opening = row({
     state: BUYER_CHANNEL_STATES.OPENING,

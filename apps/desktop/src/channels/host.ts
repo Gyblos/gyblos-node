@@ -1,12 +1,16 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
-import { listBuyerChannels } from '@gyblos/node/buyer-channels';
+import {
+  listBuyerChannels,
+  listOtherWalletChannels,
+} from '@gyblos/node/buyer-channels';
 import { buyerSolBalance, localFundingRole } from '@gyblos/node/buyer-funding';
 import type {
   BuyerApiPolicy,
   ChannelCloseReply,
 } from '@gyblos/protocol/buyer-api';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { DESKTOP_CHANNELS } from '../channels-model';
@@ -54,6 +58,18 @@ export function registerDesktopChannels(options: {
     codes: Object.values(CHANNEL_LIST_CODES),
     sink: options.sink,
   });
+  let unread = false;
+  const elsewhere = async () => {
+    const found = await listOtherWalletChannels(environment).catch(() => null);
+    if (!found && !unread)
+      diagnostics(
+        CHANNEL_LIST_PHASES.ELSEWHERE,
+        CHANNEL_LIST_CODES.ELSEWHERE_UNREAD,
+        DIAGNOSTIC_LEVELS.WARN,
+      );
+    unread = !found;
+    return found;
+  };
   const handlers = channelListHandlers({
     accepts: (event) =>
       options.authorized() &&
@@ -66,6 +82,7 @@ export function registerDesktopChannels(options: {
         now: Date.now,
         solLamports: () => solLamports(environment, options.policy()),
         requested: () => options.requested().catch(() => new Set<string>()),
+        elsewhere,
       }),
     failed: (phase) =>
       diagnostics(

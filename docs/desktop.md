@@ -116,30 +116,40 @@ and request.
 `Payments.tsx`, shared with the Channels tab and running only while Overview or
 Channels is open). **USDC in open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
-not pending (`openChannelsAtomic` in `channel-rows.ts`). A deposit that is still
-pending is never added to that sum; it is named apart as money that is opening
-(`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
-live channel is still opening. A released opening leaves the list. **Available
-USDC** is the wallet balance as the status bar shows it, without subtracting
-that sum: a channel deposit has already left the wallet. Every screen shows the
-newest balance read for the same wallet and network, whichever screen read it
-(`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
-the screen that made it. The status bar reads it again when a request sent from
-the app ends, and Overview when a deposit enters, opens in or leaves a channel.
-Until the first list arrives both read "Checking channels…"; if the list call
-fails before any list has arrived, they read "Not available yet". An empty
-wallet reads "No USDC in your wallet". **Spent USDC** adds the API keys'
-spending to what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the
-spending of the active chat budget or, without one, every answer paid from this
-wallet and network since the window opened, also after the buyer restarts with a
-new policy. While charges of earlier answers are being confirmed, **Spent USDC**
-shows what is known and, below it, the sum of their maximums ("Up to 0.00001
-more being confirmed"; `spentFigure`), counting only this wallet, network and,
-with an active chat budget, its session. **Spent USDC** shows no figure while
-the chat budget or a key reservation is under review ("Can't be shown while a
-payment is being checked") or when the spending cannot be read ("Spending could
-not be read"); `spentDetail` in `spent-detail.ts` picks the text. In other
-cases, such as before the first read, the figure is missing without a reason.
+not pending (`openChannelsAtomic` in `channel-rows.ts`). To that they add the
+channels the network shows for the wallet and this profile's journal does not
+name, each at its deposit minus what its seller already settled (`elsewhere` in
+the list, `walletChannelsAtomic`;
+[ADR 0092](adr/0092-wallet-channels-from-the-network.md)). Main reads the
+network first and the journal after it, so an opening of this profile is never
+counted twice. When that read fails, the window keeps the last channels it read
+while the wallet balance is the same (`withLastElsewhere`); otherwise the card
+and the row read "Not available yet", and Chat's Total and open channels
+"Unknown", and Chat lists again every ten seconds. The Channels tab lists only
+the pool. A deposit that is still pending is never added to that sum; it is
+named apart as money that is opening (`openingChannelsAtomic`), and the card's
+figure reads "1.50 opening" when every live channel is still opening. A released
+opening leaves the list. **Available USDC** is the wallet balance as the status
+bar shows it, without subtracting that sum: a channel deposit has already left
+the wallet. Every screen shows the newest balance read for the same wallet and
+network, whichever screen read it (`createSharedBalance` in
+`buyer-funding-reads.ts`); a failed read stays with the screen that made it. The
+status bar reads it again when a request sent from the app ends, and Overview
+when a deposit enters, opens in or leaves a channel. Until the first list
+arrives both read "Checking channels…"; if the list call fails before any list
+has arrived, they read "Not available yet". An empty wallet reads "No USDC in
+your wallet". **Spent USDC** adds the API keys' spending to what the chat paid
+(`chatSpentAtomic` in `spent-detail.ts`): the spending of the active chat budget
+or, without one, every answer paid from this wallet and network since the window
+opened, also after the buyer restarts with a new policy. While charges of
+earlier answers are being confirmed, **Spent USDC** shows what is known and,
+below it, the sum of their maximums ("Up to 0.00001 more being confirmed";
+`spentFigure`), counting only this wallet, network and, with an active chat
+budget, its session. **Spent USDC** shows no figure while the chat budget or a
+key reservation is under review ("Can't be shown while a payment is being
+checked") or when the spending cannot be read ("Spending could not be read");
+`spentDetail` in `spent-detail.ts` picks the text. In other cases, such as
+before the first read, the figure is missing without a reason.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
@@ -159,7 +169,8 @@ keeps being checked. Each balance read is four RPC calls, two of which count
 against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
 24 per hour with the window visible. Listing the channels, which Chat does after
 each new reading and Billing every ten seconds, reads the SOL balance with two
-calls to the configured RPC, outside the proxy.
+calls and the wallet's channels with two more, one of them `getProgramAccounts`,
+to the configured RPC, outside the proxy, which refuses that search.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
@@ -179,7 +190,8 @@ keeps being checked. Each balance read is four RPC calls, two of which count
 against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
 24 per hour with the window visible. Listing the channels, which Chat does after
 each new reading and Billing every ten seconds, reads the SOL balance with two
-calls to the configured RPC, outside the proxy.
+calls and the wallet's channels with two more, one of them `getProgramAccounts`,
+to the configured RPC, outside the proxy, which refuses that search.
 
 **The Chat composer bar** shows **Total USDC**, **Available USDC** and **USDC in
 open channels** from one calculation with Billing: `composerFigures` in

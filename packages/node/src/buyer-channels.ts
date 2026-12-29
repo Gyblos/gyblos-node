@@ -9,6 +9,11 @@ import {
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import {
+  buyerChannelDeposits,
+  type ChannelDeposit,
+} from '@gyblos/payments-upto/buyer-funding';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import {
   SESSION_STATES,
   sessionFail,
   type SettledAmounts,
@@ -27,6 +32,8 @@ import {
   type BuyerChannelCause,
   type BuyerChannelState,
 } from './constants';
+import type { RpcFetch } from './request-timing';
+import { loadRole, roleNetwork } from './roles';
 
 export interface BuyerChannelRow {
   sellerNodeId: string;
@@ -185,4 +192,23 @@ export async function listBuyerChannels(
       };
     }),
   );
+}
+
+export async function listOtherWalletChannels(
+  environment: HomeEnvironment,
+  fetcher?: RpcFetch,
+): Promise<ChannelDeposit[] | null> {
+  if (!(await roleNetwork(P2P_ROLES.BUYER, environment))) return [];
+  const role = await loadRole(P2P_ROLES.BUYER, environment);
+  if (role.role !== P2P_ROLES.BUYER) return null;
+  const found = await buyerChannelDeposits(
+    role.buyer,
+    role.rpcUrl,
+    role.mint,
+    fetcher,
+  );
+  if (!found) return null;
+  const entries = await inspectBatchPool(batchPoolPathsIn(environment));
+  const own = new Set(entries.map((row) => row.stored?.snapshot.channelId));
+  return found.filter((channel) => !own.has(channel.channelId));
 }

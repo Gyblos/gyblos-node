@@ -1,4 +1,7 @@
-import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import type {
+  DesktopChannel,
+  ElsewhereChannel,
+} from '@gyblos/desktop/channels-model';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 export const MONEY_CASE = {
@@ -53,6 +56,10 @@ export const MONEY_CASE = {
   REOPENED_UNLISTED: 'reopened-unlisted',
   REOPENED_STUCK: 'reopened-stuck',
   REOPENED_OUTAGE: 'reopened-outage',
+  ELSEWHERE: 'elsewhere',
+  ELSEWHERE_UNREAD: 'elsewhere-unread',
+  ELSEWHERE_MISSED: 'elsewhere-missed',
+  ELSEWHERE_REFUND: 'elsewhere-refund',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {
@@ -94,6 +101,7 @@ export const wallet: {
   sellerSilent: boolean;
   chainAtomic: string;
   channels: DesktopChannel[];
+  elsewhere: ElsewhereChannel[] | undefined;
   readMs: number;
   misses: number;
   listsFail: boolean;
@@ -105,6 +113,7 @@ export const wallet: {
   sellerSilent: false,
   chainAtomic: '2000000',
   channels: [],
+  elsewhere: [],
   readMs: READ_MS,
   misses: 0,
   listsFail: false,

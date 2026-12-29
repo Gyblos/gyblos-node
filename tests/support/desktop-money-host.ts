@@ -94,9 +94,10 @@ export function installHost() {
       list: async () => {
         seen.lists++;
         const channels = [...wallet.channels];
+        const { elsewhere } = wallet;
         await sleep(wallet.listMs);
         if (wallet.listsFail) return null;
-        return { channels, solLamports: null };
+        return { channels, solLamports: null, ...(elsewhere && { elsewhere }) };
       },
     },
   });

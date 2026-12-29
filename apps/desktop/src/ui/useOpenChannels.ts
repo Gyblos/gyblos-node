@@ -14,8 +14,8 @@ import {
   hasOpeningChannel,
   landedChannels,
   landedChannelsKey,
-  openChannelsAtomic,
   openingChannelsAtomic,
+  walletChannelsAtomic,
 } from './channel-rows';
 import { balanceReadsStarted } from './useBuyerFunding';
 import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
@@ -40,12 +40,20 @@ const NONE_READ: OpenChannels = {
 function channelMoney(list: DesktopChannelList | null) {
   const rows = list?.channels;
   const opening = list ? hasOpeningChannel(list.channels) : false;
+  const held = list ? walletChannelsAtomic(list) : null;
   return {
-    heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
+    heldAtomic: held === null ? null : String(held),
     openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
     opening,
     channels: rows ? landedChannelsKey(rows) : '',
-    landed: rows ? landedChannels(rows) : [],
+    landed: [
+      ...(rows ? landedChannels(rows) : []),
+      ...(list?.elsewhere ?? []).map(({ channelId, heldAtomic }) => ({
+        channelId,
+        depositAtomic: heldAtomic,
+        usedAtomic: '0',
+      })),
+    ],
   };
 }
 
@@ -65,6 +73,8 @@ function usePreparedWatch(
     return stop;
   }, [enabled, preparedAt, poll]);
 }
+
+const isUnread = (list: DesktopChannelList | null) => !!list && !list.elsewhere;
 
 function useOpeningPoll(waiting: boolean, poll: () => void) {
   useEffect(() => {
@@ -141,8 +151,8 @@ export function useOpenChannels(
   const money = channelMoney(list);
   const { opening, openingAtomic } = money;
   if (!enabled && opening) setRead({ ...read, list: null });
-  const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
-  useOpeningPoll(waiting, poll);
+  const waiting = opening || BigInt(openingAtomic ?? '0') > 0n;
+  useOpeningPoll(enabled && (waiting || isUnread(list)), poll);
   return {
     ...money,
     refresh,
