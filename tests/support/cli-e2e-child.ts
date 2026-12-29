@@ -21,7 +21,11 @@ import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
-import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import {
+  CLI_E2E,
+  CLI_E2E_ENV,
+  CLI_E2E_MEMORY_COMMANDS,
+} from './cli-e2e-constants';
 import { installKillAtWrite } from './cli-e2e-kill-write';
 import { chainReadMethods } from './cli-e2e-latency';
 import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
@@ -180,7 +184,7 @@ export function installCliE2eHooks() {
 
 async function main() {
   installCliE2eHooks();
-  if (process.argv[2] === P2P_ROLES.SELLER)
+  if (CLI_E2E_MEMORY_COMMANDS.includes(process.argv[2]!))
     await import('./cli-e2e-memory-hook');
   const killWrite = process.env[CLI_E2E_ENV.killWrite];
   if (killWrite && process.argv[2] === P2P_ROLES.BUYER)

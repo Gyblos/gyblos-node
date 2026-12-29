@@ -28,6 +28,8 @@ export const DIAGNOSTICS = {
     limit: 'memory.max',
     peak: 'memory.peak',
     events: 'memory.events',
+    controllers: 'cgroup.controllers',
+    controller: 'memory',
   },
   readinessFilename: 'engine-readiness.json',
   warmupMs: 90_000,

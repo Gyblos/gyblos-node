@@ -91,7 +91,10 @@ void test('seller service install --json keeps child commands off stdout', () =>
           return 0;
         },
       },
-      doctor: { tokenizer: async () => undefined },
+      doctor: {
+        tokenizer: async () => undefined,
+        cgroupMemory: async () => true,
+      },
     });
     assert.equal(result.code, 0, result.stdout);
     assert.ok(calls.length > 0);
