@@ -1,4 +1,5 @@
 export const EVENT = {
+  ARRIVAL: 'landing_arrived',
   VISIT: 'visit_linked',
   ACTION: 'console_action',
   PLAYED: 'playground_completed',
@@ -43,3 +44,25 @@ export const LIMIT = {
   timeout: 3000,
 } as const;
 export const VERSION = 1;
+
+export const LANDING = {
+  view: 'view',
+  click: 'click',
+  withdraw: 'withdraw',
+  prefix: '#gyblos-v1=',
+  ttl: 300_000,
+  bytes: 512,
+} as const;
+export const SOURCE = {
+  none: 'none',
+  search: 'search',
+  github: 'github',
+  social: 'social',
+  ai: 'ai',
+} as const;
+export const CAMPAIGN = {
+  none: 'none',
+  english: 'launch-en',
+  spanish: 'launch-es',
+  journal: 'bitacora',
+} as const;

@@ -8,10 +8,16 @@ import {
   receiveBrowser,
   receiveFact,
   receiveFacts,
+  recordLanding,
   refresh,
   type Bindings,
 } from './app';
 
+export class LandingEvents extends WorkerEntrypoint<Bindings> {
+  record(body: string, origin: string, consent: boolean) {
+    return recordLanding(this.env, body, origin, consent, Date.now());
+  }
+}
 export class BrowserEvents extends WorkerEntrypoint<Bindings> {
   submit(body: string, origin: string, consent: boolean, visit?: string) {
     return receiveBrowser(this.env, body, origin, consent, Date.now(), visit);

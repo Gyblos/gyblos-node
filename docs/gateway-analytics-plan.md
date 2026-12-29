@@ -29,7 +29,7 @@ points if a file moved or a new integration already supplies the signal.
 
 | Owner and evidence                                                                                                                            | Reuse                                                                                                                                                  | Remaining gap                                                                                                                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Separate landing repository, web source analytics.ts                                                                                          | Consent, approved page views, sanitized referrals, social and download clicks. GA4 initialization checks the configured ID and the gyblos.tech host.   | Verify the live host and current consent. Add an explicit gateway CTA and approved attribution handoff. Never count an outbound click as signup.                                                          |
+| Separate landing repository, web source analytics.ts                                                                                          | Consent, approved page views, sanitized referrals, social and download clicks. GA4 initialization checks the configured ID and the gyblos.tech host.   | Private console CTA and attribution implemented in the isolated website branch. Keep off until consent and release review. Count outbound clicks separately from signups.                                 |
 | Gateway edge web-login.ts, auth.ts, github.ts and schema.ts                                                                                   | GitHub flow, account and session creation, invite check and web session.                                                                               | Distinguish successful account creation, repeat login and initial dashboard render. Expired sessions disappear. Check every enabled entry path.                                                           |
 | Gateway edge manage.ts and connections.ts                                                                                                     | Key policy, permissions, revocation time and current BYOK connections.                                                                                 | Preserve transitions, copy interactions and first successful use. Key creation can roll back after the initial insert. Never infer connection history from the current connection.                        |
 | Gateway edge store.ts, inference.ts and usage.ts                                                                                              | Admitted request ID, owner, key or Playground marker, provider, model, outcome, HTTP code, elapsed time, first delta and reported input/output counts. | No complete pre-admission denominator, stream flag or separate text/tool timing in the request row. The catalog knows funding, but a historical provider name alone cannot distinguish all funding modes. |
@@ -282,6 +282,57 @@ Local evidence uses [journey fixtures](../tests/gateway-journey.test.ts),
 expiry, a paused rollout, blocked browsers, rejected policy insertion, pending
 and duplicate confirmations, signed-in selection and expiry. All identities,
 provider data and money are synthetic.
+
+### Landing attribution across repositories
+
+The separate website's `web/src/gateway-invite.ts` and
+`web/shared/gateway-invite.ts` implement the
+[v1 contract](../packages/sdk-analytics/src/landing.ts). The site build flag
+`VITE_GYBLOS_GATEWAY_PILOT=1` offers the bilingual console link. Default builds
+hide it. Existing denials stay in effect. An old Google-only acceptance does not
+enable this pilot. With the new notice, opt-in and no Global Privacy Control,
+the link's first visible impression in that page instance checks the website's
+anonymous session. Navigation always has a plain console destination and never
+waits for analytics. A fast click can therefore lack attribution.
+
+The site Worker accepts only same-origin `POST /api/v1/analytics/gateway` under
+the existing session, IP and session rate limits. Each input is at most 512
+bytes. Require the site's `GATEWAY_ATTRIBUTION=1` runtime switch and a private
+`LANDING_EVENTS` service binding to `LandingEvents` on the analytics Worker. Set
+`LANDING_ORIGIN` there to the canonical HTTPS site origin and
+`LANDING_ENABLED=1` only on a separately approved rollout. Preserve those
+bindings and origins while draining erasures. A paused producer can still
+request withdrawal. This path uses no Google reporting API or shared cookies.
+Leave all switches off for the disabled pilot.
+
+| Message    | Allowed fields in addition to version 1 and a random page UUID named `view`                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view`     | Language en/es. Source and referrer independently grouped as search, github, social, ai or none. Campaign launch-en, launch-es, bitacora or none. |
+| `click`    | First activation only. A keepalive write may finish after navigation.                                                                             |
+| `withdraw` | Forget the in-memory page reference, even if measurement is paused.                                                                               |
+
+The receiver generates a separate single-use UUID on a successful impression,
+stores only its digest and returns the code to that page. A click can put it in
+`#gyblos-v1=<code>` for up to five minutes after the impression. Never append a
+campaign query, account, cookie or view ID. The console strips the fragment at
+startup, before rendering or GitHub authorization. Only a valid console opt-in
+and a server-owned visit cookie can redeem it through the bounded
+`landing_arrived` browser intent. Redemption atomically clears the digest. The
+ticket is never a login credential. Neither its value nor its digest goes into
+the intent log. Global Privacy Control prevents optional collection. Withdrawal
+in a still-open source page requests deletion of that impression. Console
+withdrawal also erases linked rows. Unlinked impressions remaining after
+navigation expire after 30 days along with other raw evidence.
+
+[First-touch SQL](../apps/analytics/src/acquisition.ts) counts visible page
+instances, clicked instances and arrivals with a matching click by the UTC
+cutoff. It assigns a linked account to the earliest retained arrival, then
+counts subsequent verified sessions, new registrations, keys and external
+successes in order by that cutoff. Visits are not unique people. Later visits
+can increase reach without reassigning the customer. Only groups of ten distinct
+linked owners appear. A later stage under ten is withheld. A recent group has
+less follow-up time. Use mature cohorts for conversion targets. Website labels
+are self-reported, unsuitable for pricing or payout attribution.
 
 ### Private D1 receiver
 
@@ -987,6 +1038,18 @@ every event arrived. Missing coverage suspends the affected rules.
 - [x] Retain the shared five-dollar offer when integrating the current gateway.
       Check the welcome action, gateway trial, reference links and regenerated
       decision index. The analytics decision has its own number.
+- [x] [Attribution](../tests/analytics-landing.test.ts) and
+      [console interactions](../tests/gateway-interactions.test.ts) exercise
+      both consent checks, catalog rejection, terminal replay, a late click,
+      erasure, expiry and first touch. Two suites initially failed to load the
+      missing SDK and console entries. All 45 focused cases passed. The local
+      three-Worker exercise ran a real website session and RPC through two
+      temporary D1 stores with an offline synthetic visitor. The first click
+      consumed the code on arrival and withdrawal removed its row. Firefox
+      showed the link on both homepages at 390 and 1440 pixels. The enabled and
+      disabled website builds each passed 166 tests including local HTTP
+      routing. Both use the committed paper and offline fallbacks for release
+      and network statistics.
 - [x] [Outcome reports](../tests/analytics-issues.test.ts) and
       [webhook checks](../tests/analytics-signals.test.ts) exercise nine and ten
       owners, disposition totals, late completion, mismatched holds, replay,

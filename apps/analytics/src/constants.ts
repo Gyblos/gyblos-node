@@ -1,6 +1,7 @@
 export const INGEST = {
   enabled: '1',
   browser: 'gateway-browser',
+  landing: 'public-landing',
   server: 'gateway-server',
   blocked: 404,
   retention: 2592000000,

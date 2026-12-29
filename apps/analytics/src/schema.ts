@@ -158,3 +158,23 @@ export const reads = sqliteTable(
   },
   (table) => [index('reads_expiry').on(table.accessed)],
 );
+
+export const landings = sqliteTable(
+  'analytics_landings',
+  {
+    id: text('id').primaryKey(),
+    received: integer('received').notNull(),
+    source: text('source').notNull(),
+    referrer: text('referrer').notNull(),
+    campaign: text('campaign').notNull(),
+    language: text('language').notNull(),
+    ticket: text('ticket').unique(),
+    clicked: integer('clicked'),
+    arrived: integer('arrived'),
+    visit: text('visit'),
+  },
+  (fields) => [
+    index('landings_expiry').on(fields.received),
+    index('landings_visit').on(fields.visit),
+  ],
+);

@@ -4,6 +4,8 @@ import {
   ACTION,
   createBrowser,
   EVENT,
+  isReference,
+  LANDING,
   RESULT,
 } from '@gyblos/sdk-analytics/browser';
 
@@ -20,10 +22,52 @@ import {
 import { LANGUAGES, type Language } from './constants';
 
 export { ACTION };
+let arrival: { ticket: string; started: number } | undefined;
+export function captureArrival(hash: string, clear: () => void) {
+  if (!hash.startsWith(LANDING.prefix)) return;
+  arrival = undefined;
+  try {
+    clear();
+    const ticket = hash.slice(LANDING.prefix.length);
+    if (isReference(ticket)) arrival = { ticket, started: Date.now() };
+  } catch {
+    return;
+  }
+}
 type Surface = (typeof ACTION)[keyof typeof ACTION];
+type Requester = (input: Request) => Promise<Response>;
+function sender(
+  workspace: string | undefined,
+  request: Requester,
+  origin?: string,
+) {
+  return async (body: string, signal: AbortSignal) => {
+    const headers = new Headers({
+      [CONSOLE_HEADER]: '1',
+      'content-type': JSON_TYPE,
+    });
+    if (workspace) headers.set(WORKSPACE_HEADER, workspace);
+    const url = new URL(PATHS.events, origin ?? window.location.origin);
+    return (
+      await request(
+        new Request(url, {
+          body,
+          signal,
+          method: 'POST',
+          headers,
+          credentials: 'same-origin',
+          mode: 'same-origin',
+          redirect: 'error',
+          cache: 'no-store',
+          keepalive: true,
+        }),
+      )
+    ).ok;
+  };
+}
 export function createInteractions(
   workspace?: string,
-  request: (input: Request) => Promise<Response> = (input) => fetch(input),
+  request: Requester = (input) => fetch(input),
   origin?: string,
 ) {
   let active = false;
@@ -31,29 +75,7 @@ export function createInteractions(
     consent: () => active,
     now: Date.now,
     id: () => crypto.randomUUID(),
-    send: async (body, signal) => {
-      const headers = new Headers({
-        [CONSOLE_HEADER]: '1',
-        'content-type': JSON_TYPE,
-      });
-      if (workspace) headers.set(WORKSPACE_HEADER, workspace);
-      const url = new URL(PATHS.events, origin ?? window.location.origin);
-      return (
-        await request(
-          new Request(url, {
-            body,
-            signal,
-            method: 'POST',
-            headers,
-            credentials: 'same-origin',
-            mode: 'same-origin',
-            redirect: 'error',
-            cache: 'no-store',
-            keepalive: true,
-          }),
-        )
-      ).ok;
-    },
+    send: sender(workspace, request, origin),
   });
   function send(...args: Parameters<typeof client.track>) {
     if (client.track(...args) === RESULT.QUEUED)
@@ -64,8 +86,17 @@ export function createInteractions(
     action,
     allow() {
       active = true;
+      const hint = arrival;
+      arrival = undefined;
+      if (hint && Date.now() - hint.started < LANDING.ttl)
+        send(EVENT.ARRIVAL, { ticket: hint.ticket });
+    },
+    pause() {
+      active = false;
+      client.withdraw();
     },
     withdraw() {
+      arrival = undefined;
       active = false;
       client.withdraw();
     },

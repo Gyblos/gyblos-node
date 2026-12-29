@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { ACTION, EVENT, LIMIT, RESULT, VERSION } from './constants';
 import { deliver } from './delivery';
 
-export { ACTION, EVENT, LIMIT, RESULT, VERSION } from './constants';
+export { ACTION, EVENT, LANDING, LIMIT, RESULT, VERSION } from './constants';
 
 const base = {
   version: z.literal(VERSION),
@@ -11,6 +11,11 @@ const base = {
   time: z.int().check(z.nonnegative()),
 };
 const schema = z.discriminatedUnion('name', [
+  z.strictObject({
+    ...base,
+    name: z.literal(EVENT.ARRIVAL),
+    properties: z.strictObject({ ticket: z.uuidv4().check(z.lowercase()) }),
+  }),
   z.strictObject({
     ...base,
     name: z.literal(EVENT.ACTION),
@@ -162,4 +167,12 @@ function makeIntent(
   } catch {
     return null;
   }
+}
+
+export function isReference(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value === value.toLowerCase() &&
+    z.uuidv4().safeParse(value).success
+  );
 }

@@ -210,6 +210,7 @@ export async function collect(context: Scope) {
       events.some(
         (item) =>
           item.name !== EVENT.LOGIN &&
+          item.name !== EVENT.ARRIVAL &&
           !(
             item.name === EVENT.ACTION &&
             item.properties.surface === ACTION.VISIT

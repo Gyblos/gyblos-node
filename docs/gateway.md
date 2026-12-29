@@ -322,11 +322,17 @@ probes. Preserve the bindings and schedule during shutdown to finish erasures.
 See the [measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
 configuration order, retries and limitations.
 
+The optional
+[landing integration](gateway-analytics-plan.md#landing-attribution-across-repositories)
+uses a one-use fragment that expires in five minutes. The console removes it
+immediately. With consent on both sites it can attribute an arrival to a coarse
+campaign and referrer. Its independent switches are off by default.
+
 ### Private reporting options
 
 Apply migrations through
-[0009](../apps/gateway/migrations/0009_operator_snapshot.sql) to a local gateway
-database before running the private pilot rehearsal. See the
+[0011](../apps/gateway/migrations/0011_matched_review_reasons.sql) to a local
+gateway database before running the private pilot rehearsal. See the
 [analytics runbook](gateway-analytics-plan.md#private-pilot-measurements) for
 sample requirements, units, retention, validation and rollout order. An operator
 read uses the named `GatewayReports` service binding, never a public API route.

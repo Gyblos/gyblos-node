@@ -1,9 +1,12 @@
 import * as z from 'zod/mini';
 
+import { isReference } from './browser';
 import { EVENT, LIMIT, VERSION } from './constants';
 import { deliver } from './delivery';
 
 export * from './browser';
+export { parseLanding } from './landing';
+export { CAMPAIGN, SOURCE } from './constants';
 
 const fact = z.strictObject({
   version: z.literal(VERSION),
@@ -28,13 +31,6 @@ export function parseFact(input: unknown) {
   return parsed.success ? parsed.data : null;
 }
 const many = z.array(fact).check(z.minLength(1), z.maxLength(LIMIT.facts));
-export function isReference(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value === value.toLowerCase() &&
-    z.uuidv4().safeParse(value).success
-  );
-}
 export function parseFacts(value: unknown) {
   const parsed = many.safeParse(value);
   return parsed.success ? parsed.data : null;

@@ -36,7 +36,8 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
       if (state.enabled && state.allowed && !blocked) {
         client.allow();
         client.action(workspace ? ACTION.DASHBOARD : ACTION.VISIT);
-      } else client.withdraw();
+      } else if (!blocked && state.allowed) client.pause();
+      else client.withdraw();
     }
     void consoleClient(workspace)
       .call(PATHS.consent, choice, undefined, controller.signal)
@@ -104,7 +105,7 @@ export function PrivacyChoice({ value }: { value: Preferences }) {
             ? 'Your browser blocks optional activity on this device.'
             : status && !status.allowed
               ? 'Collection is paused or unavailable for this account. You can still withdraw consent.'
-              : 'Allow a 30-day cookie and share clicks, sign-ins, key activity, request outcomes, model usage and checkout activity. Gyblos may privately match your GitHub account to welcome credit usage to measure conversion. No prompts, keys or answers. Turn off in Privacy to erase linked analytics.'}
+              : 'Allow a 30-day cookie and share landing referrals, clicks, sign-ins, provider setup, key activity, request outcomes, model usage and checkout activity. Gyblos may privately match your GitHub account to welcome credit usage to measure conversion. No prompts, keys or answers. Turn off in Privacy to erase linked analytics.'}
         </FieldDescription>
         {status?.account && status.allowed && !status.enabled && !blocked && (
           <Button

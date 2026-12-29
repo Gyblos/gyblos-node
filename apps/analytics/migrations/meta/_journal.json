@@ -43,6 +43,13 @@
       "when": 1798497836703,
       "tag": "0005_consented_visits",
       "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798509794087,
+      "tag": "0006_landing_attribution",
+      "breakpoints": false
     }
   ]
 }

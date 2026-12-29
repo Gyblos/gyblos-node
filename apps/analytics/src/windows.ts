@@ -1,6 +1,7 @@
 import { ACTION, EVENT } from '@gyblos/sdk-analytics';
 import type { D1Database, D1Result, D1Row } from '@gyblos/worker/d1';
 
+import { landingTotals } from './acquisition';
 import { COHORT } from './constants';
 import { onboarding } from './onboarding';
 
@@ -65,10 +66,12 @@ export function windowQueries(db: D1Database, through: number, days: number) {
     db.prepare(trend).bind(start, through),
     db.prepare(core).bind(through - 2 * day * week, through - day * week),
     onboarding(db, through, days),
+    landingTotals(db, start, through),
   ];
 }
 export function windowResults(results: D1Result[], days: number) {
-  const [current, previous, visitors, actions, series, core, path] = results;
+  const [current, previous, visitors, actions, series, core, path, landing] =
+    results;
   if (
     !current?.results ||
     !previous?.results ||
@@ -76,6 +79,7 @@ export function windowResults(results: D1Result[], days: number) {
     !actions?.results ||
     !series?.results ||
     !path?.results ||
+    !landing?.results ||
     !core?.results
   )
     throw Error('Report unavailable');
@@ -85,6 +89,7 @@ export function windowResults(results: D1Result[], days: number) {
     loginClicks: row?.total ?? null,
     period: {
       days,
+      landing: landing.results,
       path: path.results[0] ?? null,
       previous: events(previous.results),
       previousCore: core.results[0]?.users ?? null,

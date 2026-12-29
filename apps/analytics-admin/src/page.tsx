@@ -6,6 +6,7 @@ import { Alerts } from './alerts';
 import { Economy } from './economy';
 import { Friction } from './friction';
 import { Attention, Outcomes } from './issues';
+import { Landing } from './landing';
 import { Onboarding } from './onboarding';
 import { Sources } from './operations';
 import {
@@ -191,6 +192,9 @@ export function page(
             <nav>
               <a href="#usage">Usage</a>
               <a href="#alerts">Alerts</a>
+              {!!report.period?.landing?.length && (
+                <a href="#landing">Landing</a>
+              )}
               <a href="#acquisition">Sign-in</a>
               {report.period?.path && <a href="#onboarding">Onboarding</a>}
               <a href="#events">Product activity</a>
@@ -206,6 +210,7 @@ export function page(
               now={now}
               through={report.through}
             />
+            <Landing period={report.period} />
             <Acquisition report={report} network={sources.network} />
             <Outcomes network={sources.network} />
             <Onboarding period={report.period} />

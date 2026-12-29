@@ -3,6 +3,7 @@ import { z } from 'zod/mini';
 import { economics } from './economy-report';
 import { friction } from './friction-report';
 import { attention, logins, setupActions } from './issue-report';
+import { landing } from './landing-report';
 import { count, eligible, onboarding, RULES, small } from './validation';
 import { comparison } from './weekly';
 
@@ -103,6 +104,7 @@ const activities = z
     ),
   );
 const period = z.strictObject({
+  landing: z.optional(landing),
   path: z.optional(z.nullable(onboarding)),
   days,
   previous: activities,

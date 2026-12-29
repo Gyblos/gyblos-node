@@ -11,11 +11,13 @@ import type { D1Database } from '@gyblos/worker/d1';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
 import { INGEST } from './constants';
+import { arrival, validOrigin } from './landing';
 import { project, prune, refresh } from './projections';
-import { facts, intents } from './schema';
+import { facts, intents, landings } from './schema';
 
 export { readDashboard } from './dashboard';
 export { refresh };
+export { recordLanding } from './landing';
 
 export interface Bindings {
   ANALYTICS_DB: D1Database;
@@ -23,6 +25,8 @@ export interface Bindings {
   REPORTS_ENABLED?: string;
   ANALYTICS_ENABLED?: string;
   ANALYTICS_ORIGIN?: string;
+  LANDING_ORIGIN?: string;
+  LANDING_ENABLED?: string;
 }
 export function closed() {
   return new Response(null, { status: INGEST.blocked });
@@ -39,11 +43,6 @@ const insertFact = `INSERT INTO ${operations} (name,operation,owner,version,occu
  FROM json_each(?) WHERE 1 ON CONFLICT(name,operation) DO UPDATE SET owner=NULL
  WHERE owner<>excluded.owner OR version<>excluded.version OR occurred<>excluded.occurred`;
 
-function validOrigin(configured: string | undefined, source: unknown) {
-  if (!configured || source !== configured) return false;
-  const url = new URL(configured);
-  return url.protocol === 'https:' && url.origin === configured;
-}
 export async function receiveBrowser(
   bindings: Bindings,
   body: unknown,
@@ -66,24 +65,36 @@ export async function receiveBrowser(
     const items = parseBatch(body, now);
     if (!items || items.some((item) => item.id !== item.id.toLowerCase()))
       return false;
-    const statements = items.map((item) => {
-      const value =
-        item.name === EVENT.LOGIN
-          ? item.properties.provider
-          : item.name === EVENT.COPY
-            ? item.properties.language
-            : item.properties.surface;
-      return bindings.ANALYTICS_DB.prepare(insertIntent).bind(
-        item.id,
-        visit,
-        item.name,
-        item.version,
-        item.time,
-        now,
-        value,
-        visit,
-      );
-    });
+    if (
+      items.some((item) => item.name === EVENT.ARRIVAL) &&
+      (!visit ||
+        bindings.LANDING_ENABLED !== INGEST.enabled ||
+        !bindings.LANDING_ORIGIN)
+    )
+      return false;
+    const statements = await Promise.all(
+      items.map(async (item) => {
+        if (item.name === EVENT.ARRIVAL && visit)
+          return arrival(bindings, item.properties.ticket, visit, now);
+        if (item.name === EVENT.ARRIVAL) throw Error('Missing visit');
+        const value =
+          item.name === EVENT.LOGIN
+            ? item.properties.provider
+            : item.name === EVENT.COPY
+              ? item.properties.language
+              : item.properties.surface;
+        return bindings.ANALYTICS_DB.prepare(insertIntent).bind(
+          item.id,
+          visit,
+          item.name,
+          item.version,
+          item.time,
+          now,
+          value,
+          visit,
+        );
+      }),
+    );
     await bindings.ANALYTICS_DB.batch(statements);
     return true;
   } catch {
@@ -154,6 +165,11 @@ export async function forget(
           'INSERT INTO analytics_forgotten(reference,removed) VALUES(?,?) ON CONFLICT(reference) DO UPDATE SET removed=max(removed,excluded.removed)',
         )
         .bind(reference, now),
+      db
+        .prepare(
+          'DELETE FROM analytics_landings WHERE visit=? OR visit IN (SELECT operation FROM analytics_facts WHERE owner=? AND name=?)',
+        )
+        .bind(reference, reference, EVENT.VISIT),
       db.prepare('DELETE FROM analytics_intents WHERE visit=?').bind(reference),
       db.prepare('DELETE FROM analytics_facts WHERE owner=?').bind(reference),
       db.prepare('DELETE FROM analytics_credits WHERE owner=?').bind(reference),
@@ -200,7 +216,7 @@ export async function expire(bindings: Bindings, now: number) {
 async function expireRaw(db: D1Database, now: number) {
   for (let page = 0; page < INGEST.pages; page++) {
     const results = await db.batch(
-      [clicks, operations].map((table) =>
+      [clicks, operations, getTableName(landings)].map((table) =>
         db
           .prepare(
             `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE received<=? ORDER BY received LIMIT ?)`,

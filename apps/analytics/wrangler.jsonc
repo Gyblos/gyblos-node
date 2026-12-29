@@ -9,7 +9,7 @@
     "logs": { "invocation_logs": false },
     "traces": { "enabled": false },
   },
-  "vars": { "ANALYTICS_ENABLED": "0" },
+  "vars": { "ANALYTICS_ENABLED": "0", "LANDING_ENABLED": "0" },
   "ratelimits": [
     {
       "name": "ANALYTICS_LIMITER",

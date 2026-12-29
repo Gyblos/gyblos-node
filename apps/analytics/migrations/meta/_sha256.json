@@ -4,5 +4,6 @@
   "0002_retained_signups.sql": "12349aa7e614df660ce7a099638a32ae7faf34ad48d374c5cf22cba7b946e017",
   "0003_cohort_rates.sql": "9746f31aa86d9e36fe0c84e3174a2f56bf3efaabd190ecc04c804794078321a0",
   "0004_operator_reads.sql": "bee96f366bc5a372ec25fcaefd925eac37961d0887e8d1d90d5b6886e2a7ac3d",
-  "0005_consented_visits.sql": "219d39209e5bf16972cdc1d352eb216074caa07222c1b3ff7a24315f95d3b00f"
+  "0005_consented_visits.sql": "219d39209e5bf16972cdc1d352eb216074caa07222c1b3ff7a24315f95d3b00f",
+  "0006_landing_attribution.sql": "725b6f91108e9984f798b32d629643eda0316d2aa8153d1abef77616169636bc"
 }
