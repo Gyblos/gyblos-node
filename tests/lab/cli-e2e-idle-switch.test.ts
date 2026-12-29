@@ -228,14 +228,14 @@ void test(
   },
 );
 
-async function keyOf(buyer: Buyer) {
+async function keyOf(buyer: Buyer, limitUsdc = '5') {
   const created = await buyer.run([
     'buyer',
     'keys',
     'create',
-    'synthetic-tool',
+    `synthetic-tool-${limitUsdc}`,
     '--limit',
-    '5',
+    limitUsdc,
     '--json',
   ]);
   assert.equal(created.code, 0, created.stderr || created.stdout);
@@ -272,6 +272,10 @@ void test(
         assert.deepEqual(await made.open(), [model]);
         await made.settled(BigInt(index + 1));
       }
+      const limited = await keyOf(made.buyer, '0.00001');
+      assert.notEqual(await limited(SECOND), 200);
+      assert.deepEqual(await made.open(), [FIRST]);
+      await made.settled(3n);
     } finally {
       await made.host.close();
     }

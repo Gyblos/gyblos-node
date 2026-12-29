@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
   InsufficientWalletBalanceError,
   UnsentBalanceFreeingError,
@@ -251,6 +252,25 @@ void test('the deposit of a seller with a payment in doubt is never freed', asyn
   assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
   assert.equal(await buyer.unresolved(stopped), true);
 });
+
+for (const setting of [
+  { automaticChannels: false },
+  { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK },
+  { whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP },
+])
+  void test(`a question closes no idle channel for its money with ${JSON.stringify(setting)}`, async (t) => {
+    const { f, sent, idle, third, asking } = await market(t, 1);
+    const earlier = createBuyerSessionPool(f.options);
+    await asking(earlier)(idle, 1);
+    await earlier.close();
+    const buyer = createBuyerSessionPool({
+      ...f.options,
+      policy: { ...f.options.policy, ...setting },
+    });
+    t.after(buyer.close);
+    await assert.rejects(asking(buyer)(third, 20));
+    assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
+  });
 
 void test('the deposit that a question freed stays its own while it asks for a new quote', async (t) => {
   const { f, sent, idle, third, fourth, asking } = await market(t, 1);
