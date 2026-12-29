@@ -82,6 +82,7 @@ export interface RunningUsage {
   inputTokens?: number;
   outputTokens?: number;
   firstCallTokens?: number;
+  cachedInputTokens?: number;
 }
 
 export type EngineInput = (

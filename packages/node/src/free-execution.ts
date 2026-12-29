@@ -360,6 +360,8 @@ async function generateResponse(
       signal,
       ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
       ...(request.credit && { onRunningUsage: uncounted.onRunningUsage }),
+      onCachedInput: uncounted.onCachedInput,
+      cutReads: (tokens) => uncounted.reads(request.quote.offer, tokens),
       uncountedUsage: uncounted.usage,
       generated: (duration) => observer?.generated(duration),
     });

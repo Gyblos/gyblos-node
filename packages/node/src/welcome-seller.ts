@@ -263,7 +263,7 @@ async function reportCut(
         inputTokens,
         { text },
         running,
-        request.quote.offer.prices,
+        request.quote.offer,
       ).usage;
   if (usage.outputTokens > input.maxTokens)
     return refused(seller, FREE_CREDIT.reportPath, undefined);

@@ -46,11 +46,18 @@ function cachedTokensOf(usage: JsonFields): unknown {
 interface ReportedUsage {
   usage?: ReturnType<typeof providerUsage>;
   cached?: unknown;
+  reads?: Pick<RunningUsage, 'cachedInputTokens'>;
 }
 
 export function readUsage(completion: ReportedUsage, usage: JsonFields) {
   completion.usage = providerUsage(usage);
   completion.cached = cachedTokensOf(usage);
+  const { inputTokens } = completion.usage;
+  const reads = cachedInput(completion.cached, inputTokens);
+  completion.reads =
+    inputTokens && reads !== undefined
+      ? { cachedInputTokens: reads }
+      : undefined;
 }
 
 export interface CountedCalls extends ReportedUsage {
@@ -77,15 +84,16 @@ export function runningCount(
       length: first.arguments.length,
     };
   return hidden || first || !(fragments.text || fragments.reasoning)
-    ? { inputTokens }
-    : { inputTokens, outputTokens };
+    ? { inputTokens, ...completion.reads }
+    : { inputTokens, outputTokens, ...completion.reads };
 }
 
 export function endAtFirstCall(
   completion: CountedCalls,
   { onRunningUsage }: Pick<EngineInput, 'onRunningUsage'>,
 ) {
-  const { firstCall, calls } = completion;
+  const { firstCall, calls, reads } = completion;
+  if (reads) onRunningUsage?.(reads);
   if (firstCall && firstCall.length === calls[0]?.arguments.length)
     onRunningUsage?.({ firstCallTokens: firstCall.tokens });
   Object.assign(completion, {
@@ -112,7 +120,7 @@ export function usageOf(
 
 export function finalUsageOf(
   input: Pick<EngineInput, 'onCachedInput'>,
-  { usage, cached }: Required<ReportedUsage>,
+  { usage, cached }: Required<Pick<ReportedUsage, 'usage' | 'cached'>>,
   started: number,
 ) {
   reportCachedInput(input, cached, usage.inputTokens);

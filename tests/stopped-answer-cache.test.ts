@@ -25,12 +25,14 @@ async function cutAnswer(
     blocks,
     rate,
     reads,
+    early,
     stopAt,
     bill,
   }: {
     blocks: boolean;
     rate?: string;
     reads?: number;
+    early?: boolean;
     stopAt?: number;
     bill?: (result: BatchChannelResult) => void;
   },
@@ -60,7 +62,8 @@ async function cutAnswer(
     };
   }
   f.offers.generate(async (input) => {
-    if (reads !== undefined) input.onCachedInput?.(reads);
+    if (early) input.onRunningUsage?.({ cachedInputTokens: reads });
+    else if (reads !== undefined) input.onCachedInput?.(reads);
     let sent = 0;
     for (const letter of LONG_TEXT) {
       if (sent === stopAt) {
@@ -139,14 +142,16 @@ for (const blocks of [true, false]) {
   });
 
   void test(`a stopped ${mode} answer uses the reads its engine had measured`, async (t) => {
-    for (const [reads, input] of [
-      [8_900, 990],
-      [0, 9_000],
+    for (const [reads, input, early] of [
+      [8_900, 990, false],
+      [8_900, 990, true],
+      [0, 9_000, false],
     ] as const) {
       const { answer, charged } = await cutAnswer(t, {
         blocks,
         rate: '100000',
         reads,
+        early,
         stopAt: SHOWN,
       });
       const { usage } = await answer;

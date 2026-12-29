@@ -22,10 +22,7 @@ import {
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
-import type {
-  InferenceOfferV2,
-  TokenPricesV2,
-} from '@gyblos/protocol/control-types';
+import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import { EngineError, refusesOptions } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
@@ -150,8 +147,7 @@ export async function generateBatch(
         {
           input,
           inputTokens,
-          cacheUsage: cacheUsageEnabled(request.quote.offer),
-          prices: request.quote.offer.prices,
+          offer: request.quote.offer,
         },
         window,
         onDelta,
@@ -220,7 +216,7 @@ interface AnswerSteps {
   live: LiveSellerOffer;
   input: BatchExecutionRequest['input'];
   inputTokens: number;
-  cacheUsage: boolean;
+  offer: InferenceOfferV2;
   check: () => void;
   output: ReturnType<typeof createBatchStreamOutput>;
   running: ReturnType<typeof runningUsage>;
@@ -233,7 +229,7 @@ function completeAnswer({
   live,
   input,
   inputTokens,
-  cacheUsage,
+  offer,
   check,
   output,
   running,
@@ -258,7 +254,7 @@ function completeAnswer({
       engine: live.engine,
       input,
       inputTokens,
-      cacheUsage,
+      cacheUsage: cacheUsageEnabled(offer),
       meter: boundedMeter(live, input),
       contextTokens: live.model.contextTokens,
       reasoning: input.reasoning,
@@ -267,6 +263,7 @@ function completeAnswer({
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
       onCachedInput: running.onCachedInput,
+      cutReads: (tokens) => running.reads(offer, tokens),
       uncountedUsage: uncounted.usage,
       ...(onFragment
         ? {
@@ -301,11 +298,8 @@ function batchGeneration(
   {
     input,
     inputTokens,
-    cacheUsage,
-    prices,
-  }: Pick<AnswerSteps, 'input' | 'inputTokens' | 'cacheUsage'> & {
-    prices: TokenPricesV2;
-  },
+    offer,
+  }: Pick<AnswerSteps, 'input' | 'inputTokens' | 'offer'>,
   window: { signal: AbortSignal; check: () => void },
   onDelta:
     | ((
@@ -351,14 +345,14 @@ function batchGeneration(
             inputTokens,
             received(),
             running,
-            prices,
+            offer,
             outOfTime(halt),
           ),
         generate: completeAnswer({
           live,
           input,
           inputTokens,
-          cacheUsage,
+          offer,
           check: window.check,
           output,
           running,

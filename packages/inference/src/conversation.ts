@@ -96,6 +96,9 @@ interface GenerationOptions {
   onBegan?: () => void;
   onRunningUsage?: EngineInput['onRunningUsage'];
   onCachedInput?: EngineInput['onCachedInput'];
+  cutReads?: (
+    inputTokens: number,
+  ) => Pick<InferenceResult['usage'], 'cachedInputTokens'>;
   uncountedUsage?: (
     result: Omit<InferenceResult, 'usage'>,
   ) => InferenceResult['usage'] | undefined;
@@ -216,7 +219,10 @@ function checkedResult(
   }
   return {
     ...result,
-    usage: withCache(options, usage, output.usage, reportedCache),
+    usage:
+      output.uncounted && options.cutReads
+        ? { ...usage, ...options.cutReads(usage.inputTokens) }
+        : withCache(options, usage, output.usage, reportedCache),
   };
 }
 function validUsage(
