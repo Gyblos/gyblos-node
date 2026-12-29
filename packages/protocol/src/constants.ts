@@ -276,6 +276,8 @@ export const REQUEST_OPTION_VALUES = {
   NumericRequestOption,
   { minimum: number; maximum: number; scale: number }
 >;
+export const CACHE_USAGE_OPTION = 'cache_usage_v1' as const;
+
 export const REQUEST_OPTION_LIMITS = {
   names: 16,
   nameCharacters: 32,

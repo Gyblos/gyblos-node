@@ -19,6 +19,7 @@ import type {
 } from './public-types';
 
 export interface TokenPricesV2 {
+  cachedInputAtomicPerMtok?: string;
   inputAtomicPerMtok: string;
   outputAtomicPerMtok: string;
 }
