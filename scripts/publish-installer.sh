@@ -104,9 +104,23 @@ identity="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 cat >"$out/notes.md" <<EOF
 Gyblos $version: the desktop app for buyers and the seller node.
 
-## Changes in 0.1.0-beta.20
+## Changes in 0.1.0-beta.21
 
-**Update buyers before sellers.** Sellers running beta.20 require buyers to sign in with GitHub.
+Updating from beta.20 needs no configuration change or other preparation. beta.20 buyers and sellers work
+with beta.21 ones, so the order of updates does not matter.
+
+- Sellers can offer hosted models that always think and stream their thinking as parts of the answer, such as
+  the GLM models on Mistral's API. Before, every answer from them failed with \`ENGINE_INVALID_RESPONSE\`.
+  Offer them with \`reasoning = ["off"]\`: the buyer gets only the answer. Your provider still charges you for the
+  thinking.
+- On Linux, \`gyblos doctor\` now explains when the host has no cgroup v2 memory controller, which an engine on
+  the same machine needs. Before, it reported the seller as ready and the seller did not start.
+
+## Coming from beta.19 or earlier
+
+These are the beta.20 changes. Skip them if you already run beta.20.
+
+**Update buyers before sellers.** Sellers running beta.20 or later require buyers to sign in with GitHub.
 That means beta.19 buyers cannot use their free or paid offers.
 
 ### For buyers
@@ -120,7 +134,7 @@ That means beta.19 buyers cannot use their free or paid offers.
 - When you switch or restore a wallet, the desktop app refreshes the balance once the buyer switches
   to that address. If the balance is unavailable, the app keeps trying in the background.
 - A paid conversation can hold up to 1 MiB and an answer up to 32,768 tokens. An open channel can be
-  recharged without closing it. This needs a seller running beta.20.
+  recharged without closing it. This needs a seller running beta.20 or later.
 - To pay for answers from \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\` with the CLI, first run
   \`gyblos tokenizer --model <model>\`. The buyer now counts their tokens itself.
 - If a payment is interrupted and its seller does not close the channel, a running buyer starts closing it
@@ -135,7 +149,7 @@ For OpenAI-compatible engines that need this setting, use \`thinking = "chat_tem
 local server or \`thinking = "enable_thinking"\` with a compatible hosted provider. Keep \`reasoning = ["off"]\`
 on the offer.
 
-- If you sell \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\`, run the beta.20 command
+- If you sell \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\`, run the new version's
   \`gyblos tokenizer --model <model>\` before restarting. In Docker, run
   \`docker compose run --rm seller tokenizer --model <model>\`. If \`install.sh\` stops at the packaged seller's
   doctor, \`gyblos\` is still the old version: run the new one from
