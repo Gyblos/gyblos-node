@@ -74,8 +74,8 @@ async function audit(t: TestContext, n = 10, native = false, accounts = n) {
   const statement = await result(total, true);
   assert.ok(statement);
   const reads: string[] = [];
-  const report = (value: unknown) =>
-    gatewayTotals(f.db, now, 7, {
+  const report = (value: unknown, days = 7) =>
+    gatewayTotals(f.db, now, days, {
       ...config,
       SETTLEMENT_AUDITS: {
         get: async (key: string) => {
@@ -86,21 +86,32 @@ async function audit(t: TestContext, n = 10, native = false, accounts = n) {
       },
     });
   const view = await operator();
-  const page = async (value: unknown) => {
+  const page = async (value: unknown, days = 7) => {
     const response = await view(
-      '/',
+      '/?days=' + days,
       async () =>
         readDashboard(
           { ANALYTICS_DB: db, ANALYTICS_ENABLED: '1', REPORTS_ENABLED: '1' },
           'reader-12',
           now,
+          days,
         ),
-      async () => ({ ...(await report(value)), asOf: now }),
+      async () => ({ ...(await report(value, days)), asOf: now }),
     );
     assert.equal(response.status, 200);
     return response.text();
   };
-  return { ...f, statement, reads, report, page, result, total, ids };
+  return {
+    ...f,
+    market: f,
+    statement,
+    reads,
+    report,
+    page,
+    result,
+    total,
+    ids,
+  };
 }
 void test('Data Health binds finalized amounts to every captured request on the same closed day independently of CHANNEL_SNAPSHOT', async (t) => {
   const f = await audit(t);
@@ -165,6 +176,33 @@ void test('a changed capture with the same count and total still fails correlati
   assert.equal(broken.economics.mismatch, true);
   assert.match(await f.page(f.statement), /Reconciliation required/);
 });
+void test('yesterday’s reconciliation stays independent of older discrepancies in the selected margin window', async (t) => {
+  const f = await audit(t);
+  const id = capture(
+    f.market,
+    f.member(11, through - 10 * day),
+    through - 9 * day,
+  );
+  f.sql.prepare('UPDATE managed_calls SET cost=cost+1 WHERE id=?').run(id);
+  const short = await f.report(f.statement, 7);
+  const long = await f.report(f.statement, 14);
+  assert.equal(short.economics.mismatch, false);
+  assert.equal(long.economics.mismatch, true);
+  assert.equal(short.settlement?.distributed, true);
+  assert.deepEqual(long.settlement, short.settlement);
+  const page = await f.page(f.statement, 14);
+  assert.match(page, /Margins withheld/);
+  assert.match(page, /Distribution matched/);
+  assert.doesNotMatch(page, /Reconciliation required/);
+  f.sql
+    .prepare('UPDATE managed_calls SET resolved=? WHERE id=?')
+    .run(through - 1, id);
+  const today = await f.report(f.statement);
+  assert.equal(today.settlement?.mismatch, true);
+  assert.equal(today.settlement?.settledAtomic, null);
+  assert.match(await f.page(f.statement), /Reconciliation required/);
+});
+
 void test('changed effective rates or inference token counts block a false distribution match at the original amount', async (t) => {
   const f = await audit(t);
   f.sql

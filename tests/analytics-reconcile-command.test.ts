@@ -3,9 +3,15 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 
 import { MAINNET_GENESIS, MAINNET_RPC_URL } from '@gyblos/config/network';
+import { record } from '@gyblos/gateway/contract';
+import {
+  base58Decode,
+  base58Encode,
+} from '@gyblos/metrics-collector/chain/base58';
 import { controlObject } from '@gyblos/protocol/control-validation';
 
 import { runAudit } from '../tooling/analytics-reconciliation/command';
+import { reconcile } from '../tooling/analytics-reconciliation/verify';
 import { chain, now, pilot, through } from './support/analytics-channel';
 
 const input = (value: unknown) =>
@@ -46,7 +52,10 @@ void test('the reconciliation command is offline by default, rejects unbounded i
 void test('finalized mode pins the network, performs read RPCs only and exports no individual lines in statement mode', async () => {
   const p = pilot();
   const channel = await p.merchant(10);
-  const { events } = chain(p.pin, Number(channel.voucher.maxClaimableAmount));
+  const { events, rpc: history } = chain(
+    p.pin,
+    Number(channel.voucher.maxClaimableAmount),
+  );
   const seen: string[] = [];
   const rpc: typeof fetch = async (url, init) => {
     assert.equal(url, MAINNET_RPC_URL);
@@ -68,11 +77,20 @@ void test('finalized mode pins the network, performs read RPCs only and exports 
           blockTime: 1,
         }));
       if (method === 'getMultipleAccounts') return { value: [null] };
-      if (method === 'getTransaction')
-        return events.find((row) => row.signature === params[0])?.tx;
+      if (method === 'getTransaction') {
+        const config = params[1];
+        assert.ok(
+          typeof params[0] === 'string' &&
+            config &&
+            typeof config === 'object' &&
+            'encoding' in config &&
+            typeof config.encoding === 'string',
+        );
+        return history.transaction(params[0], config.encoding);
+      }
       assert.fail('unexpected method');
     }
-    return Response.json({ jsonrpc: '2.0', id, result: value() });
+    return Response.json({ jsonrpc: '2.0', id, result: await value() });
   };
   const request = () => input({ through, channels: [channel] });
   const report = await runAudit(
@@ -88,7 +106,7 @@ void test('finalized mode pins the network, performs read RPCs only and exports 
     /channels|ordinal|signature|seller|input|output/,
   );
   assert.equal(seen[0], 'getGenesisHash');
-  assert.equal(seen.filter((name) => name === 'getTransaction').length, 3);
+  assert.equal(seen.filter((name) => name === 'getTransaction').length, 4);
   const wrong = await runAudit(['--finalized'], request(), now, async () =>
     Response.json({ id: 1, jsonrpc: '2.0', result: 'wrong-network-canary' }),
   );
@@ -101,4 +119,51 @@ void test('finalized mode pins the network, performs read RPCs only and exports 
     offline,
   );
   assert.equal(small.code, 1);
+});
+
+void test('two encodings of the finalized distribution must identify the same instruction and a complete escrow release', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  const { rpc } = chain(p.pin);
+  for (const defect of ['slot', 'closure', 'payload']) {
+    let changed = false;
+    await assert.rejects(
+      reconcile(batch, now, {
+        ...rpc,
+        async transaction(id, encoding) {
+          const data = await rpc.transaction(id, encoding);
+          if (encoding !== 'json') return data;
+          assert.ok(
+            record(data) &&
+              record(data.meta) &&
+              record(data.transaction) &&
+              record(data.transaction.message),
+          );
+          if (defect === 'slot') data.slot = 1;
+          if (defect === 'closure') {
+            const groups = data.meta.innerInstructions;
+            assert.ok(
+              Array.isArray(groups) &&
+                record(groups[0]) &&
+                Array.isArray(groups[0].instructions),
+            );
+            groups[0].instructions.pop();
+          }
+          if (defect === 'payload') {
+            const instructions = data.transaction.message.instructions;
+            assert.ok(Array.isArray(instructions));
+            const last: unknown = instructions.at(-1);
+            assert.ok(record(last) && typeof last.data === 'string');
+            last.data = base58Encode(
+              Uint8Array.from([...base58Decode(last.data), 0]),
+            );
+          }
+          changed = true;
+          return data;
+        },
+      }),
+      /Finality unavailable/,
+    );
+    assert.equal(changed, true, defect);
+  }
 });

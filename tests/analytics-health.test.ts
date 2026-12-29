@@ -164,6 +164,24 @@ void test('history lost at expiry stays visible after the outbox empties, includ
   );
 });
 
+void test('a source sweep lost before the UTC request cutoff warns even inside thirty rolling days', async (t) => {
+  const f = await fixture(t);
+  await f.cron();
+  const oldest = f.through - 29 * day;
+  const set = f.db.raw.prepare(
+    'UPDATE product_progress SET gap=NULL,scanned=?,checked=?',
+  );
+  set.run(oldest, oldest);
+  await f.cron();
+  assert.equal((await f.gateway()).health?.gap, null);
+  for (const scan of [oldest - 1, null]) {
+    set.run(scan, oldest - 1);
+    await f.cron();
+    assert.ok((await f.gateway()).health?.gap);
+    assert.match(await f.page(), /Source history gap/);
+  }
+});
+
 void test('one bounded five-minute cleanup expires a uniform ten-million-event day at the 30-day cutoff', async (t) => {
   const f = await fixture(t);
   const now = Date.now();

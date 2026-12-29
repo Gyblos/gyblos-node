@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { getBase58Decoder } from '@solana/kit';
 import { encodeVoucherMessageBytes } from '@x402/svm';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import {
   MAINNET,
@@ -27,6 +28,7 @@ import {
   signSellerReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
 
+import { distribution } from './analytics-distribution';
 import { day } from './analytics-market';
 import {
   fakeChainRpc,
@@ -256,6 +258,9 @@ export function chain(
     missingVoucher?: boolean;
     payout?: number;
     sealAtWatermark?: boolean;
+    externalCredit?: boolean;
+    wrongInstruction?: boolean;
+    closure?: 'immediate' | 'retained';
   } = {},
 ) {
   const open = Buffer.alloc(29);
@@ -265,7 +270,9 @@ export function chain(
     [pin.payer, 'x', pin.feePayer, MAINNET_USDC, pin.authorizer, pin.channel],
     Buffer.concat([open, recipients(pin)]),
   );
-  const events = [withSignature('open', plainTx('open', [start]), { slot: 1 })];
+  const events = [
+    withSignature('open-' + pin.channel, plainTx('open', [start]), { slot: 1 }),
+  ];
   if (options.topUp) {
     const top = Buffer.alloc(9);
     top[0] = 3;
@@ -292,49 +299,93 @@ export function chain(
     [pin.channel, pin.payer, 'a', 'b', 'c', 'd', 'e', MAINNET_USDC],
     Buffer.concat([Buffer.of(7), recipients(pin)]),
   );
-  if (total)
+  const finalId = base58Encode(
+    Buffer.concat([base58Decode(pin.channel), Buffer.alloc(32, 13)]),
+  );
+  const immediate = options.closure === 'immediate';
+  const retained = options.closure === 'retained';
+  const release = [
+    { owner: pin.payer, amount: String(10000 - total) },
+    {
+      owner: paid ? pin.payTo : receiptAddress(6),
+      amount: shares.sellerAtomic,
+    },
+    { owner: MAINNET_GYBLOS_TREASURY, amount: shares.feeAtomic },
+  ];
+  const balances = {
+    preTokenBalances: [escrow(pin.channel, '10000')],
+    postTokenBalances: release.map(({ owner, amount }) =>
+      escrow(
+        options.externalCredit && owner === receiptAddress(6)
+          ? pin.payTo
+          : owner,
+        amount,
+      ),
+    ),
+  };
+  if (total) {
+    const value = plainTx(
+      finalId,
+      [...transfer, ...(closed ? [distribute] : [])],
+      closed
+        ? {
+            ...balances,
+            ...(immediate && { preBalances: [100], postBalances: [0] }),
+          }
+        : {},
+    );
+    const message = {
+      ...value.transaction.message,
+      accountKeys: immediate ? [{ pubkey: pin.channel }] : [],
+    };
     events.unshift(
       withSignature(
-        'final',
-        plainTx(
-          'final',
-          [...transfer, ...(closed ? [distribute] : [])],
-          closed
-            ? {
-                preTokenBalances: [escrow(pin.channel, '10000')],
-                postTokenBalances: [
-                  escrow(pin.payer, String(10000 - total)),
-                  escrow(
-                    paid ? pin.payTo : receiptAddress(6),
-                    shares.sellerAtomic,
-                  ),
-                  escrow(MAINNET_GYBLOS_TREASURY, shares.feeAtomic),
-                ],
-              }
-            : {},
-        ),
+        finalId,
+        { ...value, transaction: { ...value.transaction, message } },
         { slot: 2 },
       ),
     );
+  }
   const data = Buffer.alloc(CHAIN_LAYOUT.channelAccountBytes);
   data.writeBigUInt64LE(10000n, CHAIN_LAYOUT.channelDepositAt);
   data.writeBigUInt64LE(BigInt(total), CHAIN_LAYOUT.channelSettledAt);
   data.writeBigUInt64LE(
-    BigInt(options.payout ?? 0),
+    BigInt(options.payout ?? (retained ? total : 0)),
     CHAIN_LAYOUT.channelPayoutAt,
   );
-  if (closed)
+  if (retained)
+    data[CHAIN_LAYOUT.channelStatusAt] =
+      UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED;
+  if (closed && !immediate && !retained)
     events.unshift(
       withSignature(
-        'closed',
+        'closed-' + pin.channel,
         plainTx('closed', [instruction([pin.channel], Uint8Array.of(9))]),
         { slot: 3 },
       ),
     );
-  const { rpc, calls } = fakeChainRpc(events, {
-    [pin.channel]: closed
-      ? null
-      : { owner: PROGRAM, data: data.toString('base64') },
+  const { rpc: parsed, calls } = fakeChainRpc(events, {
+    [pin.channel]:
+      closed && !retained
+        ? null
+        : { owner: PROGRAM, data: data.toString('base64') },
   });
+  const rpc = {
+    ...parsed,
+    async transaction(signature: string, encoding = 'jsonParsed') {
+      if (encoding !== 'json' || signature !== finalId)
+        return parsed.transaction(signature);
+      return distribution({
+        channel: pin.channel,
+        signature,
+        payouts: release,
+        balances,
+        prefix: transfer,
+        data: distribute.data,
+        wrongInstruction: options.wrongInstruction,
+        forwardTo: options.externalCredit ? pin.payTo : undefined,
+      });
+    },
+  };
   return { rpc, calls, events };
 }

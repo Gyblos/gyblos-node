@@ -3,7 +3,9 @@ import test from 'node:test';
 
 import { reconcile } from '../tooling/analytics-reconciliation/verify';
 import { chain, now, pilot, through } from './support/analytics-channel';
+import { day } from './support/analytics-market';
 import { fakeChainRpc } from './support/metrics-collector-chain';
+import { receiptAddress } from './support/receipt-v2';
 
 void test('one paid Iroh slot verifies bilateral usage, independent authorizer and finalized seller payout without a Gateway account', async () => {
   const p = pilot();
@@ -67,6 +69,57 @@ void test('offline signatures never stand in for settlement, a partial watermark
   assert.equal(diverted.payout, 'mismatch');
   assert.equal(diverted.sellerReceivedAtomic, '0');
   assert.equal(diverted.settledAtomic, '140');
+});
+
+void test('an unrelated token credit cannot stand in for the payment released by the channel escrow', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  const shifted = chain(p.pin, 140, true, false, { externalCredit: true });
+  const report = await reconcile(batch, now, shifted.rpc);
+  assert.equal(report.channels[0]?.payout, 'mismatch');
+  assert.equal(report.channels[0]?.sellerReceivedAtomic, '0');
+});
+
+void test('release instructions from a different top-level call are inconclusive', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  await assert.rejects(
+    reconcile(
+      batch,
+      now,
+      chain(p.pin, 140, true, true, { wrongInstruction: true }).rpc,
+    ),
+    /Finality unavailable/,
+  );
+});
+
+void test('a distribution that deallocates the account is conclusive without a later reclaim', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  const closed = chain(p.pin, 140, true, true, { closure: 'immediate' });
+  assert.equal(
+    (await reconcile(batch, now, closed.rpc)).channels[0]?.payout,
+    'matched',
+  );
+  const retained = chain(p.pin, 140, true, true, { closure: 'retained' });
+  const noProof = { ...retained.rpc, accounts: async () => [null] };
+  await assert.rejects(reconcile(batch, now, noProof), /Finality unavailable/);
+});
+
+void test('a retained distributed account requires the payout watermark to agree with the finalized distribution', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  const retained = (payout: number) =>
+    chain(p.pin, 140, true, true, { closure: 'retained', payout }).rpc;
+  assert.equal(
+    (await reconcile(batch, now, retained(140))).channels[0]?.payout,
+    'matched',
+  );
+  for (const amount of [0, 70])
+    await assert.rejects(
+      reconcile(batch, now, retained(amount)),
+      /Finality unavailable/,
+    );
 });
 
 void test('a missing, stale, malformed or cross-bound proof can never pass as a paid pilot', async () => {
@@ -216,6 +269,70 @@ void test('native managed Iroh requires the independent buyer link, dual signatu
   });
   await reject(null);
   channel.items[1]!.capture.cost++;
+  await assert.rejects(reconcile(batch, now), /Evidence rejected/);
+});
+
+void test('only channels with eligible captures determine the daily statement even when another payout is pending or mismatched', async () => {
+  const p = pilot();
+  const earlier = pilot();
+  earlier.pin.channel = receiptAddress(19);
+  const current = await p.merchant(10);
+  const previous = await earlier.merchant();
+  for (const row of previous.items[0]!.captures)
+    row.resolved = through - day - 1;
+  const released = chain(p.pin, Number(current.voucher.maxClaimableAmount));
+  const expected = await reconcile(
+    { through, channels: [current] },
+    now,
+    released.rpc,
+  );
+  assert.equal(expected.statement?.distributed, true);
+  for (const other of [
+    chain(earlier.pin, 0, false),
+    chain(
+      earlier.pin,
+      Number(previous.voucher.maxClaimableAmount),
+      true,
+      false,
+    ),
+  ]) {
+    const select = (key: string | undefined) =>
+      key === p.pin.channel ? released.rpc : other.rpc;
+    const result = await reconcile(
+      { through, channels: [previous, current] },
+      now,
+      {
+        signatures: (address, options) =>
+          select(address).signatures(address, options),
+        accounts: (addresses) => select(addresses[0]).accounts(addresses),
+        transaction: (id, encoding?: string) =>
+          (released.events.some((event) => event.signature === id)
+            ? released.rpc
+            : other.rpc
+          ).transaction(id, encoding),
+      },
+    );
+    assert.notEqual(result.channels[0]?.payout, 'matched');
+    assert.deepEqual(result.statement, expected.statement);
+  }
+});
+
+void test('a merchant reservation must fit one shared deposit even when final charges are lower than the reserved ceiling', async () => {
+  const p = pilot();
+  const channel = await p.merchant();
+  const entry = channel.items[0]!;
+  const batch = { through, channels: [channel] };
+  const maximum = Number(entry.invoice.bill.maxAtomic);
+  const approved = Number(channel.voucher.maxClaimableAmount);
+  assert.ok(maximum > approved);
+  for (const row of entry.captures) row.deposit = String(maximum - 1);
+  await assert.rejects(reconcile(batch, now), /Evidence rejected/);
+  for (const row of entry.captures) row.deposit = String(maximum);
+  assert.equal(
+    (await reconcile(batch, now)).channels[0]?.approvedAtomic,
+    String(approved),
+  );
+  entry.captures[0]!.deposit = String(maximum + 1);
   await assert.rejects(reconcile(batch, now), /Evidence rejected/);
 });
 
