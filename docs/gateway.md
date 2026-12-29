@@ -317,6 +317,22 @@ tab stops local collection and invalidates the displayed setting until a reload.
 Signing out clears the analytics cookies even while collection is paused.
 Neither route accepts a developer API key or a caller-supplied owner.
 
+An anonymous opt-in sends `{"enabled":true}`. Only a sign-in form showing an
+active choice sends its revision in `X-Gyblos-Consent-Revision` to
+`POST /api/console/github` or `POST /api/console/device`. The gateway records an
+optional attempt for the matching live visit. Completion can enroll an account
+only while the original visit and uncompleted attempt still match. A missing,
+expired or replaced choice leaves sign-in available without new enrollment. An
+existing account preference still covers subsequent sessions.
+
+The signed-in checkbox sends `{"enabled":true,"account":true}`. When an account
+already participates and the current browser does not, the preference response
+supplies an opaque revision of that membership. **Also share clicks on this
+browser** sends `{"enabled":true,"revision":"<displayed revision>"}`. This
+operation can only add a browser to that same membership. An ambiguous signed-in
+opt-in or a stale membership returns HTTP 409. Account withdrawal sends
+`{"enabled":false}` with the current workspace.
+
 Account withdrawal and deletion of linked choices commit together. The gateway
 retains the account reference and withdrawal time for the 30-day visit lifetime.
 During sign-in it discards an earlier or simultaneous anonymous choice before

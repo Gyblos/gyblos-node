@@ -25,6 +25,13 @@ The analytics store rejects replays after withdrawal while an old event could
 still be accepted. A fresh consent has a new identity. Preserve financial data
 under its own controls.
 
+Separate account enrollment from permission to add a browser. Bind the latter to
+the displayed membership and require it to exist at the write. A membership can
+be withdrawn and replaced while an old tab is still open. A shared browser
+cookie can also change during sign-in. For new enrollment, require the choice
+displayed at sign-in and the same live visit on an unfinished attempt. A failed
+match must leave authentication available.
+
 Bind an anonymous withdrawal to the choice displayed in that tab. Verify the
 current session as well if the visit has since been linked. An erasure queue
 entry can disappear as soon as it is delivered. It cannot prevent a delayed

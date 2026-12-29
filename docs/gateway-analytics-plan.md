@@ -262,20 +262,29 @@ are untrusted. A device has to opt in before it can record voluntary activity.
 Honor Global Privacy Control for opt-in and browser sends. The account-level
 choice persists until withdrawal. An authenticated owner can still inspect and
 revoke it while collection is paused. A different browser does not inherit
-permission to send clicks.
+permission to send clicks. The signed-in checkbox requests account enrollment
+with `enabled: true, account: true`. Adding this browser sends `enabled: true`
+and the revision of the displayed membership. Verify the same enrollment in the
+write and only attach a visit. A missing or replaced membership cannot be
+recreated by that button, even if the operator later enables collection.
 
 The [auth hook](../apps/gateway/src/edge/consent.ts) runs after authentication.
 An HTTP-only token authorizes a visit. The analytics reference is a different
 random UUID. Separate short-lived flow cookies match GitHub web and device
-attempts. Replayed callbacks cannot create a second completed attempt. A
-returning session counts independently. A late opt-in does not manufacture an
-earlier signup. Login attribution can be missing if a browser blocks cookies, an
-attempt is interrupted, overlapping attempts overwrite a flow cookie or
-background writes fail. Count unmatched activity separately. An anonymous visit
-is a browser interval, never a distinct developer.
+attempts. At sign-in, send `X-Gyblos-Consent-Revision` only for the active
+anonymous choice shown by the form. The
+[attribution writer](../apps/gateway/src/edge/login-attribution.ts) checks the
+visit at start. At completion, the same unlinked visit and a matching, live,
+incomplete attempt must still exist. Otherwise, authentication proceeds without
+granting consent or delivering a new visit. A replay cannot complete an attempt
+twice. A returning session counts independently. A late opt-in does not
+manufacture an earlier signup. Login attribution can be missing if a browser
+blocks cookies, an attempt is interrupted, overlapping attempts overwrite a flow
+cookie or background writes fail. Count unmatched activity separately. An
+anonymous visit is a browser interval, never a distinct developer.
 
 The anonymous preference response includes a revision derived from its HTTP-only
-cookie. The console echoes it only when withdrawing that choice.
+cookie. The console also echoes it when withdrawing that choice.
 [Withdrawal](../apps/gateway/src/edge/withdrawal.ts) rejects a replaced or
 missing cookie with a conflict and requires the current owner session if another
 tab linked the visit. An authenticated workspace can still withdraw account-wide
@@ -1090,15 +1099,18 @@ assignments. Free Credits owns reported promotional spend.
   the last 90 complete days with consent from signup and a subsequent claim. The
   subsidy is reported grant spend before the UTC cutoff in the linked cohort
   divided by the accounts activated within seven days. Reconcile the current
-  balance against all reports and open reservations separately. Later reports
-  cannot change the previously closed subsidy or exhaustion date. Both the
-  cohort and activated group must qualify. This excludes marketing and
-  infrastructure costs. Exhaustion requires fully reported spend equal to
-  budget, no pending reservation and 30 days of follow-up from the last positive
-  report. Count a first credit before exhaustion separately. Conversion uses the
-  first credit at or after exhaustion and strictly before day 30 among all
-  mature exhausted grants. Report p50 and p95 delay only for ten or more
-  converters.
+  balance against all reports and open reservations separately. Require one
+  claim with exactly the issuance timestamp. Reservations must start on or after
+  issuance and strictly before expiry. A seller can report a valid reservation
+  after expiry. Do not silently drop an inconsistent matched grant even when ten
+  other accounts would qualify for reporting. Later reports cannot change the
+  previously closed subsidy or exhaustion date. Both the cohort and activated
+  group must qualify. This excludes marketing and infrastructure costs.
+  Exhaustion requires fully reported spend equal to budget, no pending
+  reservation and 30 days of follow-up from the last positive report. Count a
+  first credit before exhaustion separately. Conversion uses the first credit at
+  or after exhaustion and strictly before day 30 among all mature exhausted
+  grants. Report p50 and p95 delay only for ten or more converters.
 
 #### Internal alerts
 
@@ -1433,7 +1445,21 @@ No deployment, live account data or funded transactions are needed for fixtures.
       attempts or exits. Sign-out clears visit and login references even during
       a pause or with Global Privacy Control. A returning account links a fresh
       visit at successful sign-in. Replace the session and visit together. The
-      old preference must get 409 and leave both accounts unchanged.
+      old preference must get 409 and leave both accounts unchanged. Repeat
+      after withdrawal and re-enrollment with a stale browser-only action.
+      Verify that the two controls send distinct requests.
+- [x] [Device](../tests/analytics-consent.test.ts) and
+      [GitHub](../tests/gateway-web-auth.test.ts) sign-in. Give consent in a
+      second tab after authentication starts. The first tab still signs in,
+      without creating a membership. Check a replaced preference, stale form,
+      incorrect revision, missing flow, expiry and replay. The negative device
+      cases must leave zero linked visits, deliveries and received facts.
+      [Client tests](../tests/gateway-login-ui.test.ts) check the login header.
+      In Firefox, use two tabs with the React sign-in form, local gateway and
+      simulated GitHub bridge. Request a device code in the first tab before
+      opting in on the second. Complete the original request. Expect a session
+      and zero memberships. Both login buttons on the second tab must send the
+      displayed revision. Completing its device flow must enroll exactly once.
 - [x] [Withdrawal cutoff](../tests/analytics-consent-cutoff.test.ts). Delay
       another device's login batch until withdrawal and erasure delivery finish.
       The old choice must leave zero memberships and zero deliveries. A fresh
@@ -1478,10 +1504,13 @@ No deployment, live account data or funded transactions are needed for fixtures.
       Reject grants that expire before issuance. Suppress both reports for
       fractional balances, reservations, actuals, issuance, expiration or update
       times, including two fractional charges that sum to a whole amount. A
-      reservation before issuance or an update before reservation also
-      suppresses both reports.
-      [Reconciliation](../tests/analytics-economy.test.ts) rejects fractional
-      rows that sum to an integer and reservations dated after their capture.
+      reservation before issuance, at or after expiry, or an update before
+      reservation also suppresses both reports. With eleven eligible accounts, a
+      fractional issuance or a mismatched claim must suppress the entire report.
+      Allow reporting after expiry for a reservation opened one millisecond
+      before expiry. [Reconciliation](../tests/analytics-economy.test.ts)
+      rejects fractional rows that sum to an integer and reservations dated
+      after their capture.
 - [x] [Inference](../tests/analytics-inference.test.ts). Separate cancelled
       streams before headers from cancelled buffered calls. Omitted details in a
       later usage frame cannot restore a generation rate after reasoning.
@@ -1626,9 +1655,9 @@ Hosted CI, a deployed Worker and real-provider capacity are outside this check.
 
 | Check                                                            | Passed | Failed | Cancelled | Skipped |
 | ---------------------------------------------------------------- | -----: | -----: | --------: | ------: |
-| Product, 139 files                                               |    991 |      0 |         0 |       0 |
+| Product, 139 files                                               |   1008 |      0 |         0 |       0 |
 | Lab, 5 files including native local buyer and Chromium rendering |     12 |      0 |         0 |       0 |
-| Architecture tooling, 6 files                                    |     31 |      0 |         0 |       0 |
+| Architecture and test scheduling, 8 files                        |     38 |      0 |         0 |       0 |
 | Documentation static export                                      |     16 |      0 |         0 |       0 |
 | Website Worker with pilot off                                    |    165 |      0 |         0 |       0 |
 | Website Worker with pilot on                                     |    165 |      0 |         0 |       0 |
@@ -1642,7 +1671,10 @@ Hosted CI, a deployed Worker and real-provider capacity are outside this check.
       Verify that no Worker is published and no remote migrations run.
 - [x] Build the Desktop application and inspect the CLI bundle inputs. Run the
       CLI ownership and coverage checks. The lab renderer needs the installed
-      executable in `CHROME_BIN` when it is outside the search path.
+      executable in `CHROME_BIN` when it is outside the search path. Include new
+      browser cases in the
+      [lab duration inventory](../tooling/ci-shard-durations.json). Run the
+      shard tests before a full suite to catch a missing weight.
 - [x] Validate a consented Spanish campaign through the public site Worker,
       console gateway and private receiver on loopback with temporary databases.
       Verify the impression, first click, linked arrival, consumed code and
@@ -1687,7 +1719,8 @@ content-list fixtures.
   check_gyblos_analytics_group \
     tests/lab/{gateway-privacy,desktop-chat-stream,buyer-chat-history,cli-e2e-buyer-commands,cli-e2e-buyer-json}.test.ts
   check_gyblos_analytics_group \
-    tooling/boundaries/{analytics,gateway,worker-layer,privacy,reachability,reachability-gate}.test.ts
+    tooling/boundaries/{analytics,gateway,worker-layer,privacy,reachability,reachability-gate}.test.ts \
+    tooling/{ci-shard-durations,ci-shards}.test.ts
 )
 pnpm typecheck
 pnpm boundaries
