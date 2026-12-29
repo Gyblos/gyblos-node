@@ -39,16 +39,16 @@ import {
   type StopAnswer,
 } from './buyer-chat-stop';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
+import {
+  cliAnalytics,
+  measuredTurn,
+  type TurnClient,
+} from './buyer-client-analytics';
 import { startupFailure } from './buyer-free-main';
 import { listingOptions } from './buyer-listing-options';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
-import {
-  cliAnalytics,
-  measuredTurn,
-  type TurnClient,
-} from './client-analytics';
 import { EXIT } from './constants';
 
 export interface ChatSessionOptions extends TurnClient {

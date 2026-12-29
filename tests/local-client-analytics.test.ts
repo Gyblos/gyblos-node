@@ -17,7 +17,7 @@ import { desktopAnalytics } from '@gyblos/desktop/client-analytics';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
-import { cliAnalytics } from '@gyblos/node-app/client-analytics';
+import { cliAnalytics } from '@gyblos/node-app/buyer-client-analytics';
 
 import { chunk, frame, policy } from './support/desktop-stream';
 

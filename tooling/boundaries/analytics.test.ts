@@ -49,8 +49,10 @@ void test('only local CLI and Desktop adapters may consume the data-free client 
       'packages/sdk-analytics/src/client.ts': 'export const local=1;',
       'packages/sdk-analytics/src/browser.ts': 'export const sender=1;',
       'packages/sdk-analytics/src/index.ts': 'export const server=1;',
+      'apps/node/src/buyer-client-analytics.ts':
+        "import '../../../packages/buyer/src/a.js';import '../../../packages/sdk-analytics/src/client.js';import '../../../packages/sdk-analytics/src/browser.js';",
       'apps/node/src/client-analytics.ts':
-        "import '../../../packages/sdk-analytics/src/client.js';import '../../../packages/sdk-analytics/src/browser.js';",
+        "import '../../../packages/sdk-analytics/src/client.js';",
       'apps/desktop/src/client-analytics.ts':
         "import '../../../packages/sdk-analytics/src/client.js';import '../../../packages/sdk-analytics/src/index.js';",
       'apps/node/src/other.ts':
@@ -63,13 +65,18 @@ void test('only local CLI and Desktop adapters may consume the data-free client 
       const result = await analyze(files, root);
       assert.deepEqual(
         result.entries
-          .filter((e) => e.rule.includes('analytics'))
+          .filter(
+            (e) =>
+              e.rule.includes('analytics') ||
+              e.rule === 'only-buyer-executables-import-the-buyer-package',
+          )
           .map((e) => [e.source, e.rule])
           .sort(),
         [
           ['apps/desktop/src/client-analytics.ts', 'analytics-local-entry'],
           ['apps/desktop/src/ui/a.ts', 'analytics-consumers'],
-          ['apps/node/src/client-analytics.ts', 'analytics-local-entry'],
+          ['apps/node/src/buyer-client-analytics.ts', 'analytics-local-entry'],
+          ['apps/node/src/client-analytics.ts', 'analytics-consumers'],
           ['apps/node/src/other.ts', 'analytics-consumers'],
           ['packages/buyer/src/a.ts', 'analytics-consumers'],
         ],

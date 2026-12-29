@@ -6,7 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 
-import { expire, refresh, type Bindings } from '@gyblos/analytics/app';
+import {
+  expire,
+  refresh,
+  type Bindings,
+  type readDashboard,
+} from '@gyblos/analytics/app';
 import {
   createBrowser,
   createServer,
@@ -16,7 +21,7 @@ import {
 
 interface Writers {
   REPORTS: {
-    read: (operator: string) => Promise<{ cohorts: unknown[] } | null>;
+    read: (operator: string) => ReturnType<typeof readDashboard>;
   };
   CLICKS: {
     submit(
@@ -31,6 +36,60 @@ interface Writers {
     submitBatch(body: string): Promise<boolean>;
     forget(reference: string): Promise<boolean>;
   };
+}
+
+async function checkClientReports(
+  { CLICKS, FACTS, REPORTS }: Writers,
+  db: Awaited<ReturnType<Miniflare['getD1Database']>>,
+  origin: string,
+) {
+  const time = Date.now();
+  const yesterday = time - 86400000;
+  const linked = Array.from({ length: 10 }, () => ({
+    owner: crypto.randomUUID(),
+    operation: crypto.randomUUID(),
+    name: EVENT.VISIT,
+    version: VERSION,
+    time: yesterday,
+  }));
+  assert.ok(await FACTS.submitBatch(JSON.stringify(linked)));
+  for (const [index, visit] of linked.entries()) {
+    const item = JSON.stringify([
+      {
+        name: EVENT.RESPONSE,
+        id: crypto.randomUUID(),
+        version: VERSION,
+        time,
+        properties: {
+          streamed: true,
+          outcome: 'complete',
+          firstTextMs: index,
+          durationMs: index + 10,
+        },
+      },
+    ]);
+    assert.equal(await CLICKS.submit(item, origin, true), false);
+    assert.ok(await CLICKS.submit(item, origin, true, visit.operation));
+    assert.ok(await CLICKS.submit(item, origin, true, visit.operation));
+  }
+  await db
+    .prepare('UPDATE analytics_intents SET occurred=? WHERE name=?')
+    .bind(yesterday, EVENT.RESPONSE)
+    .run();
+  const read = async () => (await REPORTS.read('reader-01'))?.period.client;
+  const summary = await read();
+  assert.deepEqual(summary?.text, {
+    accounts: 10,
+    samples: 10,
+    p50: 4,
+    p90: 8,
+    p95: 9,
+    p99: 9,
+  });
+  const visit = linked[0];
+  assert.ok(visit);
+  assert.ok(await FACTS.forget(visit.operation));
+  assert.equal(await read(), null);
 }
 
 void test('workerd exposes only private service bindings and D1 rejects conflicting batches atomically', async (t) => {
@@ -97,7 +156,8 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
       .filter((statement) => statement.trim()))
       await db.prepare(sql).run();
   }
-  const { REPORTS, CLICKS, FACTS } = await runtime.getBindings<Writers>('host');
+  const writers = await runtime.getBindings<Writers>('host');
+  const { REPORTS, CLICKS, FACTS } = writers;
   assert.equal(await REPORTS.read('invalid'), null);
   assert.deepEqual((await REPORTS.read('reader-01'))?.cohorts, []);
   assert.equal(
@@ -242,6 +302,7 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
     ),
     true,
   );
+  await checkClientReports(writers, db, origin);
   await refresh(analytics, time + 40 * day);
   await expire(analytics, time + 40 * day);
   assert.equal(

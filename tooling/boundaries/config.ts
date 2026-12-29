@@ -105,6 +105,8 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
 }
 
 function workerRules(): IRegularForbiddenRuleType[] {
+  const localAnalytics =
+    '(?:node/src/buyer-client-analytics|desktop/src/client-analytics)[.]ts$';
   return [
     rule(
       'analytics-independent',
@@ -114,13 +116,13 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'analytics-consumers',
       {
-        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|gateway/src/(?:edge|web)|analytics/src)/|(?:node|desktop)/src/client-analytics[.]ts$)|lab/|tooling/)',
+        path: `^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|gateway/src/(?:edge|web)|analytics/src)/|${localAnalytics})|lab/|tooling/)`,
       },
       { path: '^packages/sdk-analytics/' },
     ),
     rule(
       'analytics-local-entry',
-      { path: '^apps/(?:node|desktop)/src/client-analytics[.]ts$' },
+      { path: `^apps/${localAnalytics}` },
       {
         path: '^packages/sdk-analytics/',
         pathNot: '^packages/sdk-analytics/src/client[.]ts$',

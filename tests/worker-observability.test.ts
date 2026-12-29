@@ -98,6 +98,9 @@ void test('private analytics defaults to no public routes, logs or collection', 
     assert.equal(Reflect.get(config, key), undefined);
   for (const key of ['workers_dev', 'preview_urls'])
     assert.equal(Reflect.get(config, key), false);
-  assert.deepEqual(Reflect.get(config, 'vars'), { ANALYTICS_ENABLED: '0' });
+  assert.deepEqual(Reflect.get(config, 'vars'), {
+    ANALYTICS_ENABLED: '0',
+    LANDING_ENABLED: '0',
+  });
   assert.deepEqual(observability('analytics'), observability('gateway'));
 });

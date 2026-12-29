@@ -54,7 +54,7 @@ dependencies. The approved product consumers are the
 [console](../apps/gateway/src/web/interactions.ts), its
 [gateway adapter](../apps/gateway/src/edge/consent.ts) and
 [private analytics Worker](../apps/analytics/src/worker.ts). The
-[CLI adapter](../apps/node/src/client-analytics.ts) and
+[CLI adapter](../apps/node/src/buyer-client-analytics.ts) and
 [Desktop adapter](../apps/desktop/src/client-analytics.ts) may import only the
 [client timing entry](../packages/sdk-analytics/src/client.ts). The browser
 entry exposes intent validation without the server factory. The root entry also
@@ -1204,6 +1204,15 @@ device and never contributes to the private dashboard.
       CLI and Desktop with synthetic local responses. A second run passed 22 SDK
       and integration tests including graceful stop and withdrawal while a write
       is queued. The two runs overlap.
+- [x] Run the executable boundary check after the fixture tests. The first
+      repository run caught two imports from the CLI observer outside the buyer
+      namespace. The corrected
+      [boundary test](../tooling/boundaries/analytics.test.ts) now exercises its
+      buyer dependency and rejects the unscoped path. The full check passed
+      across 4,914 modules. The
+      [Worker privacy check](../tests/worker-observability.test.ts) requires
+      both collection switches to be explicitly off in the example
+      configuration.
 - [x] A broken response after text, a completed stream, a cancellation and one
       buffered reply yield four Desktop outcomes with one timed completion. Each
       issues exactly one request. Two clients sharing a temporary profile keep
@@ -1229,6 +1238,13 @@ device and never contributes to the private dashboard.
       and 100 completed streams with text. Exact nearest ranks p50, p90, p95 and
       p99 are 49, 89, 94 and 98 ms. Removing one contributing account hides the
       timing distribution. Removing another hides the complete summary.
+- [x] The [workerd integration](../tests/analytics-worker.test.ts) submits ten
+      responses twice through the private browser binding. It rejects missing
+      visits. Move the fixtures into the last complete UTC day in temporary D1
+      and read the report through the operator binding. Ranks for delays 0
+      through 9 ms are 4, 8, 9 and 9 ms. Forgetting the first linked visit hides
+      the summary. This checks the Worker query and its service boundary in
+      addition to the SQLite fixture.
 - [x] Store only the validated tuple of streaming flag, outcome, nullable first
       text and elapsed milliseconds in the existing intent dimension. Reject
       extra fields, inconsistent clocks and durations above one hour. The
