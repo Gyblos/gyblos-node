@@ -6,42 +6,40 @@ import { MAINNET_USDC } from '@gyblos/config/network';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 
 import { escrowRelease } from './escrow-release';
-import { PROGRAM } from './metrics-collector-chain';
 
 interface Release {
   channel: string;
   signature: string;
   payouts: { owner: string; amount: string }[];
   balances: Record<string, unknown>;
-  prefix: { data: string }[];
-  data: string;
+  instructions: { programId: string; accounts: string[]; data: string }[];
   wrongInstruction?: boolean;
   forwardTo?: string;
 }
 export async function distribution(input: Release) {
-  const { channel, signature, payouts, balances, prefix, data, forwardTo } =
-    input;
+  const { channel, signature, payouts, balances, forwardTo } = input;
   const trace = await escrowRelease({
     channelId: channel,
     mint: MAINNET_USDC,
     payouts,
   });
-  const keys = [...trace.accountKeys, PROGRAM];
-  const programIdIndex = keys.indexOf(PROGRAM);
-  const instructions = [
-    ...prefix.map((item) => ({
-      programIdIndex,
-      accounts: [],
-      data: item.data,
-    })),
-    { programIdIndex, accounts: [keys.indexOf(channel)], data },
+  const keys = [
+    ...new Set([
+      ...trace.accountKeys,
+      ...input.instructions.flatMap((ix) => [ix.programId, ...ix.accounts]),
+    ]),
   ];
+  const instructions = input.instructions.map((ix) => ({
+    programIdIndex: keys.indexOf(ix.programId),
+    accounts: ix.accounts.map((account) => keys.indexOf(account)),
+    data: ix.data,
+  }));
   if (forwardTo) {
     const diverted = payouts[1]!;
     const account = (owner: string) =>
       uptoTokenAccount(owner, MAINNET_USDC, TOKEN_PROGRAM_ADDRESS);
     const destination = await account(forwardTo);
-    keys.push(destination, diverted.owner);
+    keys.push(diverted.owner);
     instructions.push({
       programIdIndex: keys.indexOf(TOKEN_PROGRAM_ADDRESS),
       accounts: [
@@ -68,7 +66,8 @@ export async function distribution(input: Release) {
       innerInstructions: [
         {
           ...trace.innerInstructions[0]!,
-          index: prefix.length + (input.wrongInstruction ? 1 : 0),
+          index:
+            input.instructions.length - 1 + (input.wrongInstruction ? 1 : 0),
         },
       ],
     },

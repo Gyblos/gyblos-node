@@ -13,7 +13,7 @@ void test('one paid Iroh slot verifies bilateral usage, independent authorizer a
   const report = await reconcile(
     { through, channels: [channel] },
     now,
-    chain(p.pin).rpc,
+    (await chain(p.pin)).rpc,
   );
   const run = report.channels[0]!;
   assert.equal(run.approvedAtomic, '140');
@@ -55,8 +55,9 @@ void test('offline signatures never stand in for settlement, a partial watermark
   assert.equal(offline.settledAtomic, null);
   assert.equal(offline.pendingAtomic, null);
   assert.equal(offline.payout, 'unverified');
-  const active = (await reconcile(batch, now, chain(p.pin, 70, false).rpc))
-    .channels[0]!;
+  const active = (
+    await reconcile(batch, now, (await chain(p.pin, 70, false)).rpc)
+  ).channels[0]!;
   assert.equal(active.pendingAtomic, '70');
   assert.equal(active.payout, 'pending');
   assert.deepEqual(
@@ -64,7 +65,7 @@ void test('offline signatures never stand in for settlement, a partial watermark
     ['70', '0'],
   );
   const diverted = (
-    await reconcile(batch, now, chain(p.pin, 140, true, false).rpc)
+    await reconcile(batch, now, (await chain(p.pin, 140, true, false)).rpc)
   ).channels[0]!;
   assert.equal(diverted.payout, 'mismatch');
   assert.equal(diverted.sellerReceivedAtomic, '0');
@@ -74,7 +75,9 @@ void test('offline signatures never stand in for settlement, a partial watermark
 void test('an unrelated token credit cannot stand in for the payment released by the channel escrow', async () => {
   const p = pilot();
   const batch = { through, channels: [await p.direct()] };
-  const shifted = chain(p.pin, 140, true, false, { externalCredit: true });
+  const shifted = await chain(p.pin, 140, true, false, {
+    externalCredit: true,
+  });
   const report = await reconcile(batch, now, shifted.rpc);
   assert.equal(report.channels[0]?.payout, 'mismatch');
   assert.equal(report.channels[0]?.sellerReceivedAtomic, '0');
@@ -87,7 +90,7 @@ void test('release instructions from a different top-level call are inconclusive
     reconcile(
       batch,
       now,
-      chain(p.pin, 140, true, true, { wrongInstruction: true }).rpc,
+      (await chain(p.pin, 140, true, true, { wrongInstruction: true })).rpc,
     ),
     /Finality unavailable/,
   );
@@ -96,12 +99,12 @@ void test('release instructions from a different top-level call are inconclusive
 void test('a distribution that deallocates the account is conclusive without a later reclaim', async () => {
   const p = pilot();
   const batch = { through, channels: [await p.direct()] };
-  const closed = chain(p.pin, 140, true, true, { closure: 'immediate' });
+  const closed = await chain(p.pin, 140, true, true, { closure: 'immediate' });
   assert.equal(
     (await reconcile(batch, now, closed.rpc)).channels[0]?.payout,
     'matched',
   );
-  const retained = chain(p.pin, 140, true, true, { closure: 'retained' });
+  const retained = await chain(p.pin, 140, true, true, { closure: 'retained' });
   const noProof = { ...retained.rpc, accounts: async () => [null] };
   await assert.rejects(reconcile(batch, now, noProof), /Finality unavailable/);
 });
@@ -109,15 +112,15 @@ void test('a distribution that deallocates the account is conclusive without a l
 void test('a retained distributed account requires the payout watermark to agree with the finalized distribution', async () => {
   const p = pilot();
   const batch = { through, channels: [await p.direct()] };
-  const retained = (payout: number) =>
-    chain(p.pin, 140, true, true, { closure: 'retained', payout }).rpc;
+  const retained = async (payout: number) =>
+    (await chain(p.pin, 140, true, true, { closure: 'retained', payout })).rpc;
   assert.equal(
-    (await reconcile(batch, now, retained(140))).channels[0]?.payout,
+    (await reconcile(batch, now, await retained(140))).channels[0]?.payout,
     'matched',
   );
   for (const amount of [0, 70])
     await assert.rejects(
-      reconcile(batch, now, retained(amount)),
+      reconcile(batch, now, await retained(amount)),
       /Finality unavailable/,
     );
 });
@@ -149,11 +152,11 @@ void test('a missing opening, wrong payee, duplicate channel, failed reader or s
   const p = pilot();
   const channel = await p.direct();
   const batch = { through, channels: [channel] };
-  const { events, rpc } = chain(p.pin);
+  const { events, rpc } = await chain(p.pin);
   const missing = fakeChainRpc(events.slice(0, -1)).rpc;
   await assert.rejects(reconcile(batch, now, missing), /Finality unavailable/);
   await assert.rejects(
-    reconcile(batch, now, chain({ ...p.pin, payTo: p.pin.owner }).rpc),
+    reconcile(batch, now, (await chain({ ...p.pin, payTo: p.pin.owner })).rpc),
     /Finality unavailable/,
   );
   await assert.rejects(
@@ -170,7 +173,7 @@ void test('a missing opening, wrong payee, duplicate channel, failed reader or s
     /^Error: Finality unavailable$/,
   );
   await assert.rejects(
-    reconcile(batch, now, chain(p.pin, 141).rpc),
+    reconcile(batch, now, (await chain(p.pin, 141)).rpc),
     /Finality unavailable/,
   );
 });
@@ -179,7 +182,7 @@ void test('top-ups do not increase usage and sealing without a new voucher retai
   const p = pilot();
   const channel = await p.direct();
   const batch = { through, channels: [channel] };
-  const topped = chain(p.pin, 140, true, true, {
+  const topped = await chain(p.pin, 140, true, true, {
     topUp: 2500,
     sealAtWatermark: true,
   });
@@ -204,7 +207,7 @@ void test('an expected but absent settlement voucher cannot turn into a zero wat
     reconcile(
       batch,
       now,
-      chain(p.pin, 140, true, true, { missingVoucher: true }).rpc,
+      (await chain(p.pin, 140, true, true, { missingVoucher: true })).rpc,
     ),
     /Finality unavailable/,
   );
@@ -213,10 +216,14 @@ void test('a contradictory payout watermark or changing finalized slots cannot s
   const p = pilot();
   const batch = { through, channels: [await p.direct()] };
   await assert.rejects(
-    reconcile(batch, now, chain(p.pin, 70, false, true, { payout: 30 }).rpc),
+    reconcile(
+      batch,
+      now,
+      (await chain(p.pin, 70, false, true, { payout: 30 })).rpc,
+    ),
     /Finality unavailable/,
   );
-  const { rpc } = chain(p.pin);
+  const { rpc } = await chain(p.pin);
   let reads = 0;
   await assert.rejects(
     reconcile(batch, now, {
@@ -235,7 +242,7 @@ void test('native managed Iroh requires the independent buyer link, dual signatu
   const p = pilot();
   const channel = await p.native();
   const batch = { through, channels: [channel] };
-  const run = await reconcile(batch, now, chain(p.pin).rpc);
+  const run = await reconcile(batch, now, (await chain(p.pin)).rpc);
   assert.equal(run.statement?.settledAtomic, 140);
   assert.equal(run.channels[0]?.requests[1]?.proof, 'bilateral');
   assert.ok(
@@ -280,7 +287,10 @@ void test('only channels with eligible captures determine the daily statement ev
   const previous = await earlier.merchant();
   for (const row of previous.items[0]!.captures)
     row.resolved = through - day - 1;
-  const released = chain(p.pin, Number(current.voucher.maxClaimableAmount));
+  const released = await chain(
+    p.pin,
+    Number(current.voucher.maxClaimableAmount),
+  );
   const expected = await reconcile(
     { through, channels: [current] },
     now,
@@ -288,8 +298,8 @@ void test('only channels with eligible captures determine the daily statement ev
   );
   assert.equal(expected.statement?.distributed, true);
   for (const other of [
-    chain(earlier.pin, 0, false),
-    chain(
+    await chain(earlier.pin, 0, false),
+    await chain(
       earlier.pin,
       Number(previous.voucher.maxClaimableAmount),
       true,
@@ -341,7 +351,7 @@ void test('Gateway batch lines reconcile distinct USD credit charges, incrementa
   const channel = await p.merchant();
   const sum = Number(channel.voucher.maxClaimableAmount);
   const batch = { through, channels: [channel] };
-  const report = await reconcile(batch, now, chain(p.pin, sum).rpc);
+  const report = await reconcile(batch, now, (await chain(p.pin, sum)).rpc);
   const run = report.channels[0]!;
   const rows = channel.items[0]!.captures;
   assert.equal(run.approvedAtomic, String(sum));

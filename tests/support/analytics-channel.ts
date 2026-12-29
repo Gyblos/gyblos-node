@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { getBase58Decoder } from '@solana/kit';
 import { encodeVoucherMessageBytes } from '@x402/svm';
-import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
+import { distributeInstruction, UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import {
   MAINNET,
@@ -10,6 +10,7 @@ import {
   MAINNET_USDC,
   PROTOCOL_FEE,
 } from '@gyblos/config/network';
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { channelCost, priceFor } from '@gyblos/gateway/managed-pricing';
 import { batchRequest } from '@gyblos/gateway/merchant-batch';
 import {
@@ -212,19 +213,26 @@ const instruction = (accounts: string[], data: Uint8Array) => ({
   accounts,
   data: base58Encode(data),
 });
-function recipients(pin: Pin) {
+async function distributionFor(pin: Pin) {
   const splits = paymentSplits({
     payTo: pin.payTo,
     protocolFeeBps: PROTOCOL_FEE.bps,
     treasury: MAINNET_GYBLOS_TREASURY,
   });
-  const bytes = Buffer.alloc(4 + 34 * splits.length);
-  bytes.writeUInt32LE(splits.length);
-  for (const [index, row] of splits.entries()) {
-    bytes.set(base58Decode(row.recipient), 4 + index * 34);
-    bytes.writeUInt16LE(row.bps, 36 + index * 34);
-  }
-  return bytes;
+  const ix = await distributeInstruction({
+    channelId: pin.channel,
+    payer: pin.payer,
+    payee: pin.feePayer,
+    rentPayer: pin.feePayer,
+    mint: MAINNET_USDC,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    network: MAINNET,
+    splits,
+  });
+  return instruction(
+    ix.accounts.map(({ address }) => address),
+    ix.data,
+  );
 }
 function settled(pin: Pin, amount: number, seal: boolean) {
   const bytes = Buffer.alloc(66);
@@ -248,7 +256,7 @@ function settled(pin: Pin, amount: number, seal: boolean) {
       : instruction([pin.channel], Uint8Array.of(2)),
   ];
 }
-export function chain(
+export async function chain(
   pin: Pin,
   total = 140,
   closed = true,
@@ -266,9 +274,13 @@ export function chain(
   const open = Buffer.alloc(29);
   open[0] = 1;
   open.writeBigUInt64LE(10000n - BigInt(options.topUp ?? 0), 9);
+  const distribute = await distributionFor(pin);
+  const recipients = base58Decode(distribute.data).slice(
+    CHAIN_LAYOUT.discriminatorBytes,
+  );
   const start = instruction(
     [pin.payer, 'x', pin.feePayer, MAINNET_USDC, pin.authorizer, pin.channel],
-    Buffer.concat([open, recipients(pin)]),
+    Buffer.concat([open, recipients]),
   );
   const events = [
     withSignature('open-' + pin.channel, plainTx('open', [start]), { slot: 1 }),
@@ -295,10 +307,6 @@ export function chain(
     uiTokenAmount: { amount },
   });
   const shares = settlementShares(String(total), PROTOCOL_FEE.bps);
-  const distribute = instruction(
-    [pin.channel, pin.payer, 'a', 'b', 'c', 'd', 'e', MAINNET_USDC],
-    Buffer.concat([Buffer.of(7), recipients(pin)]),
-  );
   const finalId = base58Encode(
     Buffer.concat([base58Decode(pin.channel), Buffer.alloc(32, 13)]),
   );
@@ -380,8 +388,7 @@ export function chain(
         signature,
         payouts: release,
         balances,
-        prefix: transfer,
-        data: distribute.data,
+        instructions: [...transfer, distribute],
         wrongInstruction: options.wrongInstruction,
         forwardTo: options.externalCredit ? pin.payTo : undefined,
       });

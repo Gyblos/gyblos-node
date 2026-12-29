@@ -67,7 +67,7 @@ async function audit(t: TestContext, n = 10, native = false, accounts = n) {
       await reconcile(
         { through, channels: [channel] },
         now,
-        chain(p.pin, total, seal, payout).rpc,
+        (await chain(p.pin, total, seal, payout)).rpc,
       )
     ).statement;
   const total = Number(channel.voucher.maxClaimableAmount);

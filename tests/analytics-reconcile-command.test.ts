@@ -66,7 +66,7 @@ void test('the reconciliation command is offline by default, rejects unbounded i
 void test('finalized mode pins the network, performs read RPCs only and exports no individual lines in statement mode', async () => {
   const p = pilot();
   const channel = await p.merchant(10);
-  const { events, rpc: history } = chain(
+  const { events, rpc: history } = await chain(
     p.pin,
     Number(channel.voucher.maxClaimableAmount),
   );
@@ -137,7 +137,9 @@ void test('finalized mode pins the network, performs read RPCs only and exports 
 
 void test('the same finalized distribution names the payer, escrow and ordered recipient accounts in both encodings', async () => {
   const { pin } = pilot();
-  const { events, rpc } = chain(pin, 140, true, true, { closure: 'immediate' });
+  const { events, rpc } = await chain(pin, 140, true, true, {
+    closure: 'immediate',
+  });
   const signature = events[0]!.signature;
   async function last(encoding: string) {
     const tx = await rpc.transaction(signature, encoding);
@@ -177,7 +179,7 @@ void test('the same finalized distribution names the payer, escrow and ordered r
 void test('two encodings of the finalized distribution must identify the same instruction and a complete escrow release', async () => {
   const p = pilot();
   const batch = { through, channels: [await p.direct()] };
-  const { rpc } = chain(p.pin);
+  const { rpc } = await chain(p.pin);
   for (const defect of ['slot', 'closure', 'payload']) {
     let changed = false;
     await assert.rejects(
