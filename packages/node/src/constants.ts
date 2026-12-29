@@ -103,6 +103,7 @@ export const DOCTOR_CHECKS = {
   RELAYS: 'relays',
   // Only for a seller with paid offers.
   PAYMENTS: 'payments',
+  CREDITS: 'credits',
   // Only with --online and a discovery index to compare against.
   CLOCK: 'clock',
 } as const;
@@ -128,6 +129,7 @@ export const DOCTOR_CODES = {
   // The fee payer holds less than the recommended balance for startup and channel transactions.
   FEE_PAYER_UNFUNDED: 'FEE_PAYER_UNFUNDED',
   FEE_PAYER_RENT: 'FEE_PAYER_RENT',
+  CREDITS_NOT_ACCEPTED: 'CREDITS_NOT_ACCEPTED',
   // Every offer's usage is declared by its provider, so no tokenizer is loaded.
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.

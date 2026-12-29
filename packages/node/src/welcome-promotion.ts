@@ -8,8 +8,11 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import type { Signer } from '@gyblos/protocol/signing';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { DOCTOR_CHECKS, DOCTOR_CODES, DOCTOR_STATUS } from './constants';
 import { createPromotionBudget } from './promotion-budget';
+import type { RoleConfig } from './roles';
 import type { SellerCatalogOffer } from './seller-offer';
+import type { SellerSettings } from './seller-settings';
 
 export interface WelcomeOffer {
   seller: WelcomeSeller;
@@ -56,17 +59,30 @@ const isDesignated = (
   environment.GYBLOS_WELCOME_CREDIT === '1' &&
   WELCOME_NODES.some((row) => row.node === node);
 
-export const creditsNotAccepted = (
-  network: string,
-  node: string,
+export function creditsCheck(
+  settings: Pick<SellerSettings, 'chain' | 'offers'> | undefined,
+  role: Pick<RoleConfig, 'nodeId'> | undefined,
   environment: HomeEnvironment,
-  offers: readonly SellerCatalogOffer[],
-) =>
-  isDesignated(network, node, environment) &&
-  offers.every(
-    (offer) =>
-      promotionBudget({ nodes: WELCOME_NODES }, node, offer) === undefined,
-  );
+) {
+  if (
+    !settings ||
+    !role ||
+    !isDesignated(settings.chain.caip2, role.nodeId, environment) ||
+    settings.offers.some(
+      ({ offer }) =>
+        promotionBudget({ nodes: WELCOME_NODES }, role.nodeId, offer) !==
+        undefined,
+    )
+  )
+    return [];
+  return [
+    {
+      check: DOCTOR_CHECKS.CREDITS,
+      status: DOCTOR_STATUS.WARN,
+      code: DOCTOR_CODES.CREDITS_NOT_ACCEPTED,
+    },
+  ];
+}
 
 export function configuredWelcome(
   network: string,
