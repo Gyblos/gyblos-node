@@ -4,7 +4,6 @@ import { sellerWaitMs } from '@gyblos/transport-iroh/control-refusal';
 
 import { SELLER_FAILURE_PHASES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
-import { coolingUntil } from './free-memory';
 import type { ListingRenewal } from './listing-renewal';
 import type { BuyerSelectionConfig } from './selection-config';
 import {
@@ -52,6 +51,7 @@ function unverifiedRefusal(
 export function limitedSellers(
   { onSellerFailure: report }: { onSellerFailure?: SellerFailureReporter },
   now: () => number,
+  { renewal }: { renewal?: ListingRenewal },
 ) {
   const freeAt = new Map<string, number>();
   let busy = false;
@@ -66,12 +66,10 @@ export function limitedSellers(
     },
     refused(
       decision: FreeSelectionFailure['decision'],
+      retryAt: number | undefined,
       config: BuyerSelectionConfig,
-      stats: Parameters<typeof coolingUntil>[1],
-      renewal: ListingRenewal | undefined,
       { unanswered }: { unanswered: ReadonlySet<string> },
     ) {
-      const retryAt = coolingUntil(config.sellers, stats, now());
       const unverified = unverifiedRefusal(
         decision,
         config,
