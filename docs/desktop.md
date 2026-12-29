@@ -1074,12 +1074,13 @@ are compared by model, amounts and state, not by seller or end time. Any
 difference fails the run, even when the payment itself is right. Each question
 prints the time from pressing Enter to the moment the seller's engine received
 it, and to its first text on screen; the run reports these times and does not
-judge them. When a case ends it prints its temporary directory, which keeps one
-numbered screenshot per view and `report.json`, with each difference as `read`
-and `expected`, the machine load at each step and every change of the money
-figures beside what the chain held. Look at the screenshots too: the run
-compares money and known texts, not layout. With a heavily loaded machine,
-repeat a timing difference before treating it as a defect.
+judge them. When a case ends it prints its temporary directory. A run that
+passes removes it, unless `GYBLOS_DESKTOP_JOURNEY_KEEP=1` is set; a run that
+fails keeps one numbered screenshot per view and `report.json`, with each
+difference as `read` and `expected`, the machine load at each step and every
+change of the money figures beside what the chain held. Look at the screenshots
+too: the run compares money and known texts, not layout. With a heavily loaded
+machine, repeat a timing difference before treating it as a defect.
 
 The run needs Electron's own download. If it is missing the run fails and names
 the command: `node apps/desktop/node_modules/electron/install.js`.

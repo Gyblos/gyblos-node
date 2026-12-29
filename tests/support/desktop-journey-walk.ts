@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -51,4 +51,6 @@ export async function walk(
   } finally {
     await network.close();
   }
+  if (process.env.GYBLOS_DESKTOP_JOURNEY_KEEP !== '1')
+    await rm(directory, { recursive: true, force: true });
 }
