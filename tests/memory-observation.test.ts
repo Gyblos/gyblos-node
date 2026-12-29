@@ -8,6 +8,7 @@ import test from 'node:test';
 import {
   assertMemoryHeadroom,
   cgroupMemoryDirectories,
+  hasCgroupMemory,
   parseMemorySnapshot,
   readCgroupMemory,
 } from '@gyblos/runtime/memory';
@@ -168,4 +169,21 @@ void test('a container reads its root, and no readable group keeps the specific 
     readCgroupMemory(mount('0::/system.slice/x.service\n', {})),
     /ENOENT: \/sys\/fs\/cgroup\/system\.slice\/x\.service\//,
   );
+});
+
+void test('only a Linux host whose cgroup v2 mount offers the memory controller can be observed', async () => {
+  const controllers = (text: string) => async (path: string) => {
+    assert.equal(path, '/sys/fs/cgroup/cgroup.controllers');
+    return text;
+  };
+  const absent = async () => {
+    throw new Error('ENOENT');
+  };
+  assert.equal(
+    await hasCgroupMemory('linux', controllers('cpuset cpu io memory pids\n')),
+    true,
+  );
+  assert.equal(await hasCgroupMemory('linux', controllers('cpu io\n')), false);
+  assert.equal(await hasCgroupMemory('linux', absent), false);
+  assert.equal(await hasCgroupMemory('darwin', absent), true);
 });

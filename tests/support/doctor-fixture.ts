@@ -48,6 +48,7 @@ export const REMOTE_FREE =
 
 const ALL_OK = {
   tokenizer: async () => undefined,
+  cgroupMemory: async () => true,
   paymentAccounts: async () => ({ missing: 0, unusable: 0 }),
   feePayerLamports: async () => 10_000_000n,
   openingLamports: async () => 0n,

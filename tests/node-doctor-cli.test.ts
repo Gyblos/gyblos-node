@@ -282,6 +282,36 @@ void test('doctor: a stopped engine at the offer URL fails with the engine code;
     assert.deepEqual([...new Set(ollama.paths)], ['/api/tags']);
   }));
 
+void test('doctor: a local engine on a Linux host without cgroup v2 memory fails before startup does', () =>
+  scenario({}, async (run) => {
+    await withOllama(run);
+    await writeFile(join(run.root, 'config.toml'), freeToml(run));
+    const result = await doctor(
+      run,
+      [],
+      {},
+      { cgroupMemory: async () => false },
+    );
+    assert.equal(result.code, 1, result.output);
+    assert.match(
+      line(result.output, 'engine[1]'),
+      /FAIL\s+engine\[1\]\s+CGROUP_V2_REQUIRED\s+.*cgroup v2/,
+    );
+    assert.match(result.output, /Result: NOT READY/);
+  }));
+
+void test('doctor: a remote engine does not need cgroup v2', () =>
+  scenario({}, async (run) => {
+    await writeFile(join(run.root, 'config.toml'), REMOTE_FREE);
+    const result = await doctor(
+      run,
+      [],
+      { UPSTREAM_API_KEY: FAKE_SECRET },
+      { cgroupMemory: async () => false },
+    );
+    assert.doesNotMatch(result.output, /CGROUP_V2_REQUIRED/);
+  }));
+
 void test('doctor: an engine that never answers fails with ENGINE_TIMEOUT within its deadline', () =>
   scenario({}, async (run) => {
     await withOllama(run, { hang: true });
