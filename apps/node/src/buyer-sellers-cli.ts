@@ -40,17 +40,16 @@ interface SellerRow {
 
 function indexRows(
   sellers: DiscoveredSeller[],
-  model: string | undefined,
+  model: string,
+  chosen: boolean,
   pinnedNodeId: string | undefined,
 ): SellerRow[] {
   return sellers.flatMap((seller) => {
     const catalog = seller.catalog;
-    const models = catalog.models
-      .filter(
-        (listing) =>
-          supportsBaseProfile(listing) &&
-          (model === undefined || listing.modelId === model),
-      )
+    const compatible = catalog.models.filter(supportsBaseProfile);
+    if (!compatible.some((listing) => listing.modelId === model)) return [];
+    const models = compatible
+      .filter((listing) => !chosen || listing.modelId === model)
       .map((listing) => ({
         modelId: listing.modelId,
         inputAtomic: listing.pricing.inputAtomicPerMtok,
@@ -59,7 +58,6 @@ function indexRows(
           listing.pricing.inputAtomicPerMtok === '0' &&
           listing.pricing.outputAtomicPerMtok === '0',
       }));
-    if (!models.length) return [];
     return {
       nodeId: catalog.nodeId,
       owner: catalog.owner,
@@ -100,16 +98,27 @@ async function servedModels(
 
 function filterNote(
   model: string,
-  { found, configured }: { found: boolean; configured: boolean },
-  chosen: boolean,
+  {
+    found,
+    configured,
+    incompatible,
+    chosen,
+  }: {
+    found: boolean;
+    configured: boolean;
+    incompatible: boolean;
+    chosen: boolean;
+  },
 ) {
   if (found)
     return chosen
       ? undefined
       : `These are the sellers of ${model}, the model in your settings. To see another model, run \`gyblos buyer sellers --model <id>\`.`;
-  const none = configured
-    ? `The discovery index lists no seller of ${model} right now.`
-    : `No seller serves ${model} right now.`;
+  const none = incompatible
+    ? `The buyer found no compatible seller of ${model} in the discovery index.`
+    : configured
+      ? `The discovery index lists no seller of ${model} right now.`
+      : `No seller serves ${model} right now.`;
   return chosen
     ? none
     : `${none} It is the model in your settings; to see another, run \`gyblos buyer sellers --model <id>\`.`;
@@ -216,8 +225,8 @@ export async function main(
     }
   }
   if (!config) return missingConfig(output, err, parsed.values.json);
-  const filter = parsed.values.model;
-  const model = filter ?? config.request.selection.modelId;
+  const chosen = parsed.values.model !== undefined;
+  const model = parsed.values.model ?? config.request.selection.modelId;
   const rows = [...configRows(config)];
   let degraded = false;
   let note: string | undefined;
@@ -232,19 +241,20 @@ export async function main(
         model,
         now: deps.now ?? Date.now,
       });
-      const compatible = indexRows(sellers, filter, config.pinnedNodeId);
-      rows.push(...compatible);
-      note = filterNote(
-        model,
-        {
-          found: compatible.length > 0,
-          configured: config.sellers.length > 0,
-        },
-        filter !== undefined,
-      );
+      const matches = indexRows(sellers, model, chosen, config.pinnedNodeId);
+      rows.push(...matches);
+      const incompatible = sellers.length > 0 && matches.length === 0;
+      note = filterNote(model, {
+        found: matches.length > 0,
+        configured: config.sellers.length > 0,
+        incompatible,
+        chosen,
+      });
+      if (note && !incompatible && !parsed.values.json)
+        note += await servedModels(index);
     } catch (error) {
       if (
-        filter !== undefined &&
+        chosen &&
         error instanceof DiscoveryError &&
         error.code === DISCOVERY_ERROR_CODES.INVALID_INPUT
       )
@@ -254,7 +264,6 @@ export async function main(
         'the discovery index could not be read; showing configured sellers only\n',
       );
     }
-    if (note && !parsed.values.json) note += await servedModels(index);
   }
   if (parsed.values.json)
     return jsonSuccess(output, { model, sellers: rows, degraded });
