@@ -101,7 +101,8 @@ for (const anotherSeller of [false, true]) {
     );
     const [initial, sibling] = (await session.browse()).models;
     assert.ok(initial?.offerId && session.resolve(initial.offerId));
-    now += NETWORK_CATALOG.REFRESH_MS;
+    assert.ok(await session.refresh(initial.offerId));
+    now += NETWORK_CATALOG.OPENING_READ_MS;
     assert.ok(now < initial.expiresAt);
     listings = [
       await chosen([{ variant: 'paid', profiles: future }], 3),
