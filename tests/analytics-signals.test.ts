@@ -195,3 +195,82 @@ void test('a busy first seller sends exactly one call to the alternate with a se
     [0, 1],
   );
 });
+
+void test('card review signals require an enrolled, posted payment and deduplicate each reason without duplicating financial evidence', async (t) => {
+  const jobs: Promise<unknown>[] = [];
+  const f = await withCard(t, { waitUntil: (task) => jobs.push(task) });
+  const source = await journey(t);
+  source.enable(f.env);
+  await f.request(consent, { enabled: true }, f.cookie);
+  await f.fund();
+  const details = { payment_intent: f.checkout.payment_intent };
+  const dispute = 'charge.dispute.created';
+  const refund = 'charge.refunded';
+  await f.webhook(dispute, details, false);
+  await f.webhook(dispute, { payment_intent: 'pi_no_order' });
+  await Promise.all(jobs);
+  const rows = () =>
+    f.db.raw.prepare('SELECT * FROM product_reviews ORDER BY reason').all();
+  assert.deepEqual(rows(), []);
+  for (const event of [dispute, refund, dispute, refund]) {
+    assert.equal((await f.webhook(event, details)).status, 200);
+  }
+  await Promise.all(jobs);
+  assert.deepEqual(
+    rows().map((r) => r.reason),
+    ['dispute', 'refund'],
+  );
+  assert.doesNotMatch(JSON.stringify(rows()), /pi_|cs_|secret/);
+  assert.equal(
+    f.db.raw.prepare('SELECT count(*) n FROM credit_ledger').get()?.n,
+    1,
+  );
+  assert.equal(
+    f.db.raw
+      .prepare('SELECT count(*) n FROM credit_reviews WHERE owner IS NOT NULL')
+      .get()?.n,
+    1,
+  );
+  await f.request(consent, { enabled: false }, f.cookie);
+  assert.deepEqual(rows(), []);
+  assert.equal(
+    f.db.raw
+      .prepare('SELECT count(*) n FROM credit_reviews WHERE owner IS NOT NULL')
+      .get()?.n,
+    1,
+  );
+});
+
+void test('reviews arriving before credit keep their financial flag and remain unclassified until evidence matches', async (t) => {
+  const jobs: Promise<unknown>[] = [];
+  const f = await withCard(t, { waitUntil: (task) => jobs.push(task) });
+  const source = await journey(t);
+  source.enable(f.env);
+  await f.request(consent, { enabled: true }, f.cookie);
+  await f.request(topupPath, order(), f.cookie);
+  const dispute = () =>
+    f.webhook('charge.dispute.created', {
+      payment_intent: f.checkout.payment_intent,
+    });
+  assert.equal((await dispute()).status, 200);
+  await Promise.all(jobs);
+  const counts = () =>
+    f.db.raw.prepare('SELECT count(*) n FROM product_reviews').get()?.n;
+  assert.equal(counts(), 0);
+  f.markPaid();
+  assert.equal((await f.webhook()).status, 200);
+  await Promise.all(jobs);
+  assert.equal(
+    f.db.raw
+      .prepare('SELECT count(*) n FROM credit_reviews WHERE owner IS NOT NULL')
+      .get()?.n,
+    1,
+  );
+  assert.equal(counts(), 0);
+  await dispute();
+  await Promise.all(jobs);
+  assert.equal(counts(), 1);
+  f.db.raw.exec('DROP TABLE product_reviews');
+  assert.equal((await dispute()).status, 200);
+  await Promise.all(jobs);
+});

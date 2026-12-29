@@ -189,7 +189,21 @@ void test('verified login completions require ten distinct members and a matchin
   assert.equal(report.days, 14);
   assert.deepEqual(
     { ...report.logins },
-    { attempts: 20, completed: 10, accounts: 10, registered: 10 },
+    {
+      attempts: 20,
+      completed: 10,
+      accounts: 10,
+      registered: 10,
+      exits: {
+        declined: 0,
+        cancelled: 0,
+        denied: 0,
+        expired: 0,
+        failed: 0,
+        abandoned: 10,
+        pending: 0,
+      },
+    },
   );
   assert.doesNotMatch(JSON.stringify(report), /sensitive-/);
   db.raw.prepare("DELETE FROM product_members WHERE owner='sensitive-0'").run();
