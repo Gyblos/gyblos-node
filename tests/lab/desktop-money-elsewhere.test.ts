@@ -75,6 +75,11 @@ void test('a top-up equal to what the other app holds is not taken for its refun
 });
 
 void test('another wallet never shows the channels of the previous one', async () => {
-  const { frames } = await run(MONEY_CASE.ELSEWHERE_OTHER_WALLET);
-  assert.doesNotMatch(frames.at(-1)!, /USDC in open channels 1\.00/);
+  for (const name of [
+    MONEY_CASE.ELSEWHERE_OTHER_WALLET,
+    MONEY_CASE.ELSEWHERE_OTHER_WALLET_UNREAD,
+  ]) {
+    const { frames } = await run(name);
+    assert.doesNotMatch(frames.at(-1)!, /USDC in open channels 1\.00/, name);
+  }
 });

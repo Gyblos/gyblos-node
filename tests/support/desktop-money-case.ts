@@ -66,6 +66,7 @@ export const MONEY_CASE = {
   ELSEWHERE_BALANCE_BEHIND: 'elsewhere-balance-behind',
   ELSEWHERE_EQUAL_TOP_UP: 'elsewhere-equal-top-up',
   ELSEWHERE_OTHER_WALLET: 'elsewhere-other-wallet',
+  ELSEWHERE_OTHER_WALLET_UNREAD: 'elsewhere-other-wallet-unread',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

@@ -45,7 +45,9 @@ function withLastElsewhere(list: DesktopChannelList) {
   const wallet = walletRead();
   if (!wallet) return list;
   const { elsewhere, wallet: searched, ...own } = list;
-  if (searched && searched.payer !== wallet.payer) return own;
+  const searchedFor = searched?.payer ?? wallet.payer;
+  if (searchedFor !== wallet.payer || !openingMoney().follows(searchedFor))
+    return own;
   const last =
     lastElsewhere?.wallet === wallet.key ? lastElsewhere.found : undefined;
   if (elsewhere && searched?.balanceAtomic === wallet.balanceAtomic) {

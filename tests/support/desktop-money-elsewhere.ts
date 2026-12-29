@@ -27,6 +27,16 @@ export const elsewhereCases = (
     await listAgain();
     await sleep(SETTLE_MS);
   }
+  async function switchWallet(found: typeof wallet.elsewhere) {
+    wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
+    await listAgain();
+    wallet.silent = true;
+    wallet.atomic = '5000000';
+    wallet.elsewhere = found;
+    wallet.payer = OTHER_PAYER;
+    setPayer(OTHER_PAYER);
+    await sleep(3 * SETTLE_MS);
+  }
   return {
     [MONEY_CASE.ELSEWHERE]: twoApps,
     [MONEY_CASE.ELSEWHERE_UNREAD]: async () => {
@@ -67,16 +77,8 @@ export const elsewhereCases = (
       requestBuyerFundingRefresh();
       await sleep(3 * SETTLE_MS);
     },
-    [MONEY_CASE.ELSEWHERE_OTHER_WALLET]: async () => {
-      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
-      await listAgain();
-      wallet.silent = true;
-      wallet.atomic = '5000000';
-      wallet.elsewhere = [];
-      wallet.payer = OTHER_PAYER;
-      setPayer(OTHER_PAYER);
-      await sleep(3 * SETTLE_MS);
-    },
+    [MONEY_CASE.ELSEWHERE_OTHER_WALLET]: () => switchWallet([]),
+    [MONEY_CASE.ELSEWHERE_OTHER_WALLET_UNREAD]: () => switchWallet(undefined),
     [MONEY_CASE.ELSEWHERE_SEARCH_BEHIND]: async () => {
       await twoApps();
       wallet.searchedAtomic = '0';
