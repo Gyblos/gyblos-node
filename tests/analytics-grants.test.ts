@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
-import { grantConversion } from '@gyblos/free-credits/operator';
+import { grantConversion, grantTotals } from '@gyblos/free-credits/operator';
 import { gatewayTotals } from '@gyblos/gateway/operator';
 
 import { operator } from './support/analytics-admin';
@@ -262,6 +262,7 @@ void test('free credit balances hide non-integral rows even when their sum is ex
     )
     .run(spent, spent + 1);
   assert.equal((await read()).welcome, null);
+  assert.equal(await grantTotals(free, monday), null);
 });
 
 void test('an unused welcome grant contributes zero spend without hiding activated participants', async (t) => {
@@ -275,3 +276,28 @@ void test('an unused welcome grant contributes zero spend without hiding activat
     exhaustion: null,
   });
 });
+
+for (const mutation of [
+  'UPDATE credit_reservations SET reserved_usd_micros=5000000.5',
+  'UPDATE credit_reservations SET updated_at=created_at-1',
+  'UPDATE credit_reservations SET updated_at=updated_at+0.5',
+  'UPDATE credit_reservations SET created_at=1',
+  'UPDATE credit_grants SET budget_usd_micros=5000000.5,remaining_usd_micros=0.5',
+  'UPDATE credit_grants SET created_at=created_at+0.5',
+  'UPDATE credit_grants SET expires_at=expires_at+0.5',
+  'UPDATE credit_grants SET expires_at=created_at-1',
+]) {
+  void test(
+    'the welcome panel and conversion report both reject inconsistent rows: ' +
+      mutation,
+    async (t) => {
+      const { add, read, free } = linked(t);
+      for (let i = 1; i <= 10; i++) add(i);
+      assert.equal((await grantTotals(free, monday))?.consumed, 50000000);
+      assert.ok((await read()).welcome);
+      free.raw.exec(mutation);
+      assert.equal((await read()).welcome, null);
+      assert.equal(await grantTotals(free, monday), null);
+    },
+  );
+}

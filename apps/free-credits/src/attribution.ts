@@ -7,6 +7,7 @@ import {
 import type { D1Database, D1Row } from '@gyblos/worker/d1';
 
 import { CREDIT_LIMITS, CREDIT_RESERVATION_STATES } from './constants';
+import { validGrant } from './report-validity';
 
 const participantFields = 4;
 const audienceFields = 3;
@@ -87,9 +88,7 @@ const claims = `SELECT c.github_user_id account,c.created_at claimed,g.created_a
  coalesce(sum(r.actual_usd_micros) FILTER(WHERE r.state='${REPORTED}' AND r.updated_at<?),0) reported,
  coalesce(sum(r.reserved_usd_micros) FILTER(WHERE r.state='${RESERVED}'),0) reserved,
  max(r.updated_at) FILTER(WHERE r.state='${REPORTED}' AND r.actual_usd_micros>0 AND r.updated_at<?) final,
- coalesce(min(r.created_at>=g.created_at AND r.updated_at>=r.created_at AND typeof(r.reserved_usd_micros)='integer' AND r.reserved_usd_micros>=0 AND
- ((r.state='${RESERVED}' AND r.actual_usd_micros IS NULL) OR
- (r.state='${REPORTED}' AND typeof(r.actual_usd_micros)='integer' AND r.actual_usd_micros BETWEEN 0 AND r.reserved_usd_micros))) FILTER(WHERE r.id IS NOT NULL),1) valid
+ ${validGrant} valid
  FROM credit_claims c JOIN credit_grants g ON g.id=c.grant_id LEFT JOIN credit_reservations r ON r.grant_id=g.id
  WHERE c.created_at>=? AND c.created_at<? AND c.github_user_id>? GROUP BY c.github_user_id ORDER BY c.github_user_id LIMIT ?`;
 function verified(row: D1Row, entry: Participant, through: number) {
