@@ -21,6 +21,24 @@ const cookie = (response: Response, match: string) => {
   assert.ok(value, match);
   return value;
 };
+export function arrivingCookies(
+  current: Response | undefined,
+  delayed: Response,
+  previousBuild = false,
+) {
+  const jar = new Map<string, string>();
+  for (const response of [current, delayed]) {
+    for (const line of response?.headers.getSetCookie() ?? []) {
+      const part = line.split(';')[0];
+      const name = part?.split('=')[0];
+      assert.ok(part && name);
+      if (/; Max-Age=0(?:;|$)/iu.test(line)) {
+        if (!previousBuild) jar.delete(name);
+      } else jar.set(name, part);
+    }
+  }
+  return [...jar.values()].join('; ');
+}
 export function browserChoices(f: Awaited<ReturnType<typeof setupConsole>>) {
   const choices = new Map<string, string>();
   const visit = async () => {
@@ -33,7 +51,31 @@ export function browserChoices(f: Awaited<ReturnType<typeof setupConsole>>) {
     choices.set(key, revision);
     return key;
   };
-  return { visit, choices };
+  const webStart = async (key: string, clientId: string, redirect: string) => {
+    const response = await f.request(
+      '/api/console/github',
+      {},
+      key,
+      '',
+      f.env.ORIGIN,
+      '',
+      choices.get(key),
+    );
+    assert.equal(response.status, 200);
+    const body = await asMap(response);
+    assert.equal(typeof body.url, 'string');
+    const url = new URL(String(body.url));
+    assert.equal(
+      url.origin + url.pathname,
+      'https://github.com/login/oauth/authorize',
+    );
+    assert.equal(url.searchParams.get('redirect_uri'), f.env.ORIGIN + redirect);
+    assert.equal(url.searchParams.get('client_id'), clientId);
+    assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+    assert.ok(!url.searchParams.get('scope'));
+    return { response, url, body };
+  };
+  return { visit, choices, webStart };
 }
 export async function journey(
   t: TestContext,
@@ -97,6 +139,16 @@ export async function journey(
     while (pending.length) await Promise.all(pending.splice(0));
   };
   const { visit, choices } = browserChoices(f);
+  const postEvents = (items: unknown, token: string, workspace?: string) =>
+    f.request(
+      '/api/console/analytics/events',
+      items,
+      token,
+      '',
+      f.env.ORIGIN,
+      workspace,
+      choices.get(token.split(';')[0] ?? ''),
+    );
   const start = (
     token: string,
     login = 'pilot',
@@ -122,6 +174,7 @@ export async function journey(
     source,
     dbAnalytics: db.raw,
     facts,
+    postEvents,
     visit,
     start,
     signin,

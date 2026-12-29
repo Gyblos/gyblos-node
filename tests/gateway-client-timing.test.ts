@@ -113,12 +113,12 @@ void test('console timing only runs for an opted-in workspace, is content-free a
       scope.timing,
     );
   await play(client);
-  guest.allow();
+  guest.allow('anonymous');
   await play(guest);
   await guest.flush();
   await client.flush();
   assert.equal(bodies.length, 0);
-  client.allow();
+  client.allow('active');
   await play(client);
   await client.flush();
   assert.equal(bodies.length, 1);
@@ -132,7 +132,7 @@ void test('console timing only runs for an opted-in workspace, is content-free a
   assert.ok(typeof item.properties.firstTextMs === 'number');
   const pending = play(client);
   client.withdraw();
-  client.allow();
+  client.allow('new-choice');
   await pending;
   await client.flush();
   assert.equal(bodies.length, 1);

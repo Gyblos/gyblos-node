@@ -11,6 +11,7 @@ import {
 } from '@gyblos/sdk-analytics/browser';
 
 import {
+  CONSENT_HEADER,
   CONSOLE_HEADER,
   CREDITS,
   JSON_TYPE,
@@ -42,9 +43,10 @@ function sender(
   request: Requester,
   origin?: string,
 ) {
-  return async (body: string, signal: AbortSignal) => {
+  return async (body: string, signal: AbortSignal, revision: string) => {
     const headers = new Headers({
       [CONSOLE_HEADER]: '1',
+      [CONSENT_HEADER]: revision,
       'content-type': JSON_TYPE,
     });
     if (workspace) headers.set(WORKSPACE_HEADER, workspace);
@@ -71,12 +73,14 @@ export function createInteractions(
   request: Requester = (input) => fetch(input),
   origin?: string,
 ) {
-  let active = false;
+  let revision: string | undefined;
+  const post = sender(workspace, request, origin);
   const client = createBrowser({
-    consent: () => active,
+    consent: () => !!revision,
     now: Date.now,
     id: () => crypto.randomUUID(),
-    send: sender(workspace, request, origin),
+    send: (body, signal) =>
+      revision ? post(body, signal, revision) : Promise.resolve(false),
   });
   function send(...args: Parameters<typeof client.track>) {
     if (client.track(...args) === RESULT.QUEUED)
@@ -84,30 +88,31 @@ export function createInteractions(
   }
   const action = (surface: Surface) => send(EVENT.ACTION, { surface });
   const timing = createClientMeter({
-    consent: () => active && !!workspace,
+    consent: () => !!revision && !!workspace,
     now: () => performance.now(),
     record: (value) => send(EVENT.RESPONSE, value),
   });
+  function pause() {
+    revision = undefined;
+    timing.withdraw();
+    client.withdraw();
+  }
   return {
     timing,
     action,
-    allow() {
-      active = true;
+    allow(next: string | undefined) {
+      if (next !== revision) pause();
+      if (!next) return;
+      revision = next;
       const hint = arrival;
       arrival = undefined;
       if (hint && Date.now() - hint.started < LANDING.ttl)
         send(EVENT.ARRIVAL, { ticket: hint.ticket });
     },
-    pause() {
-      active = false;
-      timing.withdraw();
-      client.withdraw();
-    },
+    pause,
     withdraw() {
       arrival = undefined;
-      active = false;
-      timing.withdraw();
-      client.withdraw();
+      pause();
     },
     flush: client.flush,
     login: () => send(EVENT.LOGIN, { provider: 'github' }),

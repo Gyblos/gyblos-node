@@ -57,7 +57,7 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
       set(state);
       fail(false);
       if (state.enabled && state.allowed && !blocked) {
-        client.allow();
+        client.allow(state.revision);
         client.action(workspace ? ACTION.DASHBOARD : ACTION.VISIT);
       } else if (!blocked && state.allowed) client.pause();
       else client.withdraw();
@@ -98,7 +98,7 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
       const state = await saveChoice(enabled, signal, workspace, status);
       if (signal.aborted) return;
       if (state.enabled) {
-        client.allow();
+        client.allow(state.revision);
         client.action(workspace ? ACTION.DASHBOARD : ACTION.VISIT);
       } else channel?.notify();
       set(state);

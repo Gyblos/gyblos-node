@@ -28,6 +28,7 @@ import {
   record,
   type Invitation,
 } from '../contract';
+import { bindAttempt } from './consent-reference';
 import { githubEndpoints } from './github';
 import { payload, reject } from './http';
 import * as schema from './schema';
@@ -70,7 +71,11 @@ export function auth(
       {
         id: 'gyblos-buyer',
         endpoints: {
-          ...githubEndpoints(bindings, ports),
+          ...githubEndpoints(
+            bindings,
+            ports,
+            source && ((state) => bindAttempt(source, state)),
+          ),
           buyerSession: createAuthEndpoint(
             '/device',
             { method: 'POST' },
@@ -117,7 +122,10 @@ export interface VerifiedLogin {
 }
 export type GatewayContext = {
   Bindings: GatewayEnv;
-  Variables: { login?: VerifiedLogin };
+  Variables: {
+    login?: VerifiedLogin;
+    attempt?: (reference: string) => Promise<string>;
+  };
 };
 export type Scope = Context<GatewayContext>;
 const cookie = {
@@ -158,6 +166,7 @@ export async function begin(context: Scope, ports: GatewayPorts) {
   )
     return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
   const expiresIn = Math.min(data.expiresIn, LIMITS.deviceExpires);
+  bindAttempt(context, challenge);
   setCookie(context, DEVICE_COOKIE, account.login + '.' + challenge, {
     ...cookie,
     maxAge: expiresIn,
@@ -176,6 +185,7 @@ export async function complete(context: Scope, ports: GatewayPorts) {
     !/^[0-9a-f-]{36}$/.test(parts[1])
   )
     return reject(ERRORS.EXPIRED, STATUS.AUTH);
+  bindAttempt(context, parts[1]);
   const cancel = (await payload(context.req.raw)).cancel === true;
   const reply = await ports.bridge(
     account,

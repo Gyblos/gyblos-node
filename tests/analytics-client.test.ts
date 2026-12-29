@@ -11,6 +11,7 @@ import { EVENT, VERSION } from '@gyblos/sdk-analytics';
 
 import { operator } from './support/analytics-admin';
 import { createSqliteCreditsD1 } from './support/free-credits-d1';
+import { asMap } from './support/gateway';
 import { journey } from './support/gateway-journey';
 
 const day = 86_400_000;
@@ -133,12 +134,10 @@ void test('only a consenting authenticated console can report client timings and
   const f = await journey(t);
   f.enable();
   const token = await f.visit();
-  const path = '/api/console/analytics/events';
   const item = { ...response(22), time: Date.now() };
-  assert.equal((await f.request(path, [item], token)).status, 400);
+  assert.equal((await f.postEvents([item], token)).status, 400);
   const session = await f.signin(token);
-  const push = (input: unknown) =>
-    f.request(path, [input], session, '', f.env.ORIGIN, '7');
+  const push = (input: unknown) => f.postEvents([input], session, '7');
   assert.equal((await push(item)).status, 200);
   assert.equal(
     (await push({ ...item, properties: { ...item.properties, amount: 1 } }))
@@ -225,3 +224,61 @@ void test('client response rates require ten distinct streaming accounts even wi
   assert.equal(visible?.period.client?.streamed, 19);
   assert.equal(visible?.period.client?.observed, 19);
 });
+
+for (const signed of [false, true]) {
+  void test(
+    'a click belongs to the browser choice displayed in its tab, signed in ' +
+      signed,
+    async (t) => {
+      const f = await journey(t);
+      f.enable();
+      const workspace = signed ? '7' : '';
+      const open = async () => {
+        const token = await f.visit();
+        const cookie = signed ? await f.signin(token) : token;
+        const row = await asMap(
+          await f.request(
+            '/api/console/analytics/consent',
+            undefined,
+            cookie,
+            '',
+            f.env.ORIGIN,
+            workspace,
+          ),
+        );
+        assert.equal(row.enabled, true);
+        assert.equal(typeof row.revision, 'string');
+        return { cookie, revision: String(row.revision) };
+      };
+      const previous = await open();
+      const next = await open();
+      assert.notEqual(previous.revision, next.revision);
+      const send = (revision?: string) =>
+        f.request(
+          '/api/console/analytics/events',
+          [
+            {
+              name: EVENT.LOGIN,
+              id: crypto.randomUUID(),
+              time: Date.now(),
+              version: VERSION,
+              properties: { provider: 'github' },
+            },
+          ],
+          next.cookie,
+          '',
+          f.env.ORIGIN,
+          workspace,
+          revision,
+        );
+      assert.equal((await send(previous.revision)).status, 409);
+      assert.equal((await send()).status, 409);
+      const count = () =>
+        f.dbAnalytics.prepare('SELECT count(*) n FROM analytics_intents').get()
+          ?.n;
+      assert.equal(count(), 0);
+      assert.equal((await send(next.revision)).status, 200);
+      assert.equal(count(), 1);
+    },
+  );
+}

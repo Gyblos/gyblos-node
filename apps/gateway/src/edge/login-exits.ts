@@ -4,6 +4,7 @@ import { isReference } from '@gyblos/sdk-analytics';
 
 import { LOGIN_EXIT, PATHS, PRODUCT, STATUS } from '../constants';
 import type { Scope } from './auth';
+import { flowCookie } from './consent-reference';
 import type { GatewayPorts } from './types';
 
 function failure(context: Scope) {
@@ -40,16 +41,14 @@ export function recordExit(
 ) {
   const reason = failure(context);
   if (!reason) return;
-  const flow = getCookie(
-    context,
-    context.req.path === PATHS.githubCallback ? PRODUCT.web : PRODUCT.device,
-  );
-  if (!key || !isReference(flow)) return;
+  const flow = getCookie(context, flowCookie(context));
+  const attempt = context.get('attempt');
+  if (!key || !isReference(flow) || !attempt) return;
   const now = Date.now();
   const db = context.env.DB;
   waitUntil(
-    Promise.resolve()
-      .then(() =>
+    attempt(flow)
+      .then((id) =>
         db
           .prepare(
             `INSERT OR IGNORE INTO product_exits(id,reason) SELECT l.id,? FROM product_logins l JOIN product_visits v ON l.visit=v.visit
@@ -57,7 +56,7 @@ export function recordExit(
           )
           .bind(
             reason,
-            flow,
+            id,
             key,
             now - PRODUCT.retention,
             now - PRODUCT.flow,

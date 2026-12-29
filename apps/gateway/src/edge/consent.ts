@@ -21,11 +21,12 @@ import {
 } from '../constants';
 import { limitedText, parseJson } from '../contract';
 import { browser, type Scope } from './auth';
+import { choiceRevision, flowCookie } from './consent-reference';
 import { payload, reject } from './http';
 import { recordStart, saveLogin } from './login-attribution';
 import { recordExit } from './login-exits';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
-import { choiceRevision, withdraw } from './withdrawal';
+import { withdraw } from './withdrawal';
 
 const options = {
   httpOnly: true,
@@ -162,7 +163,7 @@ async function enroll(
     enabled: true,
     account: !!actor,
     allowed: true,
-    ...(!actor && { revision: await choiceRevision(key) }),
+    revision: await choiceRevision(key),
   });
 }
 function permitted(context: Scope, actor?: Principal) {
@@ -200,7 +201,7 @@ export async function consent(context: Scope) {
       enabled: !!visit,
       account: !!member,
       revision:
-        !actor && visit && key
+        visit && key
           ? await choiceRevision(key)
           : !visit
             ? selection
@@ -213,6 +214,12 @@ export async function collect(context: Scope) {
   const actor = await check(context);
   const { visit } = await current(context, actor);
   if (!isReference(visit)) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+  const key = token(context);
+  if (
+    !key ||
+    context.req.header(CONSENT_HEADER) !== (await choiceRevision(key))
+  )
+    return reject(ERRORS.CONSENT, STATUS.CONFLICT);
   if (
     context.req.header('content-type')?.split(';')[0]?.toLowerCase() !==
     JSON_TYPE
@@ -253,33 +260,35 @@ function trackAuth(context: Scope, waitUntil: GatewayPorts['waitUntil']) {
   const login = context.get('login');
   if (!start && !login) return;
   const key = token(context);
-  const cookie =
-    path === PATHS.github || path === PATHS.githubCallback
-      ? PRODUCT.web
-      : PRODUCT.device;
+  const cookie = flowCookie(context);
+  const attempt = context.get('attempt');
   const now = Date.now();
   const previous = getCookie(context, cookie);
   const revision = context.req.header(CONSENT_HEADER);
-  if (start && waitUntil && key && revision) {
+  if (start && waitUntil && key && revision && attempt) {
     const flow = crypto.randomUUID();
     setCookie(context, cookie, flow, {
       ...options,
       maxAge: LIMITS.deviceExpires,
     });
+    const db = context.env.DB;
     waitUntil(
-      recordStart(context.env.DB, key, revision, flow, now).catch(
-        () => undefined,
-      ),
+      attempt(flow)
+        .then((id) => recordStart(db, key, revision, id, now))
+        .catch(() => undefined),
     );
     return;
   }
-  if (previous) deleteCookie(context, cookie, options);
+  if (start || previous) deleteCookie(context, cookie, options);
   if (waitUntil && login && eligible(context.env, login.account)) {
-    const flow = isReference(previous) ? previous : '';
+    const flow =
+      attempt && isReference(previous)
+        ? attempt(previous)
+        : Promise.resolve('');
     const db = context.env.DB;
     waitUntil(
-      Promise.resolve()
-        .then(() => saveLogin(db, login, key ?? '', flow, now))
+      flow
+        .then((id) => saveLogin(db, login, key ?? '', id, now))
         .catch(() => undefined),
     );
   }

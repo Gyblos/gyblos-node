@@ -24,7 +24,7 @@ void test('console emits only bounded dimensions after opt-in and aborts in-flig
   client.login();
   await client.flush();
   assert.equal(requests.length, 0);
-  client.allow();
+  client.allow('signed-choice');
   client.action(ACTION.DASHBOARD);
   client.copy('Python');
   client.topup();
@@ -35,11 +35,16 @@ void test('console emits only bounded dimensions after opt-in and aborts in-flig
   assert.ok(request);
   assert.equal(request.headers.get('x-gyblos-workspace'), 'account-scope');
   assert.equal(
+    request.headers.get('x-gyblos-consent-revision'),
+    'signed-choice',
+  );
+  assert.equal(
     request.url,
     'https://console.example/api/console/analytics/events',
   );
   assert.equal(request.keepalive, true);
   const body = await request.text();
+  assert.ok(!body.includes('signed-choice'));
   assert.ok(!body.includes(':2456,') && !body.includes('account-scope'));
   assert.deepEqual(
     parseBatch(body, Date.now())?.map((item) => item.name),
@@ -102,12 +107,16 @@ void test('a landing ticket is removed before consent and can be emitted once on
   assert.equal(cleared, 2);
   await client.flush();
   assert.equal(requests.length, 0);
-  client.allow();
-  client.allow();
+  client.allow('anonymous-choice');
+  client.allow('anonymous-choice');
   await client.flush();
   assert.equal(requests.length, 1);
   const sent = requests.at(0);
   assert.ok(sent);
+  assert.equal(
+    sent.headers.get('x-gyblos-consent-revision'),
+    'anonymous-choice',
+  );
   const events = parseBatch(await sent.text(), Date.now());
   assert.deepEqual(
     events?.map((item) => item.properties),
@@ -116,13 +125,38 @@ void test('a landing ticket is removed before consent and can be emitted once on
   assert.equal(events?.[0]?.name, 'landing_arrived');
   captureArrival('#gyblos-v1=' + ticket, clear);
   client.withdraw();
-  client.allow();
+  client.allow('anonymous-choice');
   await client.flush();
   assert.equal(requests.length, 1);
   captureArrival('#gyblos-v1=' + ticket, () => {
     throw Error('history unavailable');
   });
-  client.allow();
+  client.allow('anonymous-choice');
   await client.flush();
   assert.equal(requests.length, 1);
+});
+
+void test('changing the displayed visit drops queued clicks before a fresh delivery', async () => {
+  const sent: Request[] = [];
+  const client = createInteractions(
+    undefined,
+    async (request) => {
+      sent.push(request);
+      return Response.json({ ok: true });
+    },
+    'https://console.example',
+  );
+  client.allow('first');
+  client.login();
+  client.allow('second');
+  await client.flush();
+  assert.equal(sent.length, 0);
+  client.login();
+  await client.flush();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.headers.get('x-gyblos-consent-revision'), 'second');
+  client.allow(undefined);
+  client.login();
+  await client.flush();
+  assert.equal(sent.length, 1);
 });

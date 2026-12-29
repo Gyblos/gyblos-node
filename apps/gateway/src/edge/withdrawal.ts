@@ -1,13 +1,8 @@
 import { ERRORS, PRODUCT, STATUS } from '../constants';
 import { auth, type Scope } from './auth';
+import { choiceRevision } from './consent-reference';
 import { reject } from './http';
 import type { GatewayEnv } from './types';
-
-export async function choiceRevision(token: string) {
-  const bytes = new TextEncoder().encode('gyblos/consent/v1/' + token);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return btoa(String.fromCharCode(...new Uint8Array(digest)));
-}
 
 async function eraseAccount(
   db: GatewayEnv['DB'],

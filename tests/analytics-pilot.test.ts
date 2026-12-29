@@ -274,7 +274,11 @@ void test('private pilot runs four product Workers over isolated local D1 stores
     (
       await runtime.dispatchFetch(url + 'events', {
         method: 'POST',
-        headers: { ...headers, cookie },
+        headers: {
+          ...headers,
+          cookie,
+          'x-gyblos-consent-revision': choice.revision,
+        },
         body,
       })
     ).status,

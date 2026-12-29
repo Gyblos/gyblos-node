@@ -12,7 +12,11 @@ import worker from '@gyblos/gateway/worker';
 import { EVENT } from '@gyblos/sdk-analytics';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
-import { browserChoices, webMeasurement } from './support/gateway-journey';
+import {
+  arrivingCookies,
+  browserChoices,
+  webMeasurement,
+} from './support/gateway-journey';
 import { listing, summaryPath } from './support/gateway-managed';
 
 const member = { id: '472', login: 'pilot', managedOnly: true };
@@ -128,37 +132,21 @@ async function web(t: TestContext, pending?: Promise<unknown>[]) {
     MANAGED_BUYERS: JSON.stringify([listing()]),
   });
   if (pending) Object.assign(f.env, webMeasurement());
-  const { visit, choices } = browserChoices(f);
+  const { visit, webStart } = browserChoices(f);
   async function start(key = '') {
-    const response = await f.request(
-      direct,
-      {},
-      key,
-      '',
-      f.env.ORIGIN,
-      '',
-      choices.get(key),
-    );
-    assert.equal(response.status, 200);
-    const body = await asMap(response);
-    assert.equal(typeof body.url, 'string');
-    const url = new URL(String(body.url));
-    assert.equal(
-      url.origin + url.pathname,
-      'https://github.com/login/oauth/authorize',
-    );
-    assert.equal(url.searchParams.get('redirect_uri'), f.env.ORIGIN + callback);
-    assert.equal(url.searchParams.get('client_id'), id);
-    assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
-    assert.ok(!url.searchParams.get('scope'));
+    const { response, url, body } = await webStart(key, id, callback);
     flow.challenge = url.searchParams.get('code_challenge') ?? '';
     const state = url.searchParams.get('state');
     assert.ok(state && state.length >= 20);
     assert.ok(!JSON.stringify(body).includes(secret));
-    const cookies = response.headers.getSetCookie();
-    assert.ok(cookies.length);
-    const cookie = cookies.map((line) => line.split(';')[0]).join('; ');
-    return { cookie: key ? key + '; ' + cookie : cookie, state };
+    const cookie = arrivingCookies(undefined, response);
+    assert.ok(cookie);
+    return {
+      cookie: key ? key + '; ' + cookie : cookie,
+      state,
+      response,
+      challenge: flow.challenge,
+    };
   }
   function finish(ticket: { cookie: string; state: string }, extra = '') {
     return f.app.request(
@@ -379,19 +367,28 @@ void test('a declined callback is a hint for its consented visit, never a sessio
   assert.deepEqual(rows(), ['failed']);
 });
 
-void test('GitHub web login ignores a choice that appeared after sign-in started', async (t) => {
-  const tasks: Promise<unknown>[] = [];
-  const f = await web(t, tasks);
-  const ticket = await f.start();
-  const cookie = await f.visit();
-  const reply = await f.finish({
-    ...ticket,
-    cookie: ticket.cookie + '; ' + cookie,
+for (const mode of ['late choice', 'overlap', 'previous build']) {
+  void test('GitHub sign-in ignores a later choice: ' + mode, async (t) => {
+    const tasks: Promise<unknown>[] = [];
+    const f = await web(t, tasks);
+    const ticket = await f.start();
+    const cookie = await f.visit();
+    const current = mode === 'late choice' ? undefined : await f.start(cookie);
+    f.flow.challenge = ticket.challenge;
+    const proof = arrivingCookies(
+      current?.response,
+      ticket.response,
+      mode === 'previous build',
+    );
+    const reply = await f.finish({
+      state: ticket.state,
+      cookie: cookie + '; ' + proof,
+    });
+    assert.equal(reply.headers.get('location'), '/');
+    await Promise.all(tasks);
+    assert.equal(
+      f.db.raw.prepare('SELECT count(*) n FROM product_members').get()?.n,
+      0,
+    );
   });
-  assert.equal(reply.headers.get('location'), '/');
-  await Promise.all(tasks);
-  assert.equal(
-    f.db.raw.prepare('SELECT count(*) n FROM product_members').get()?.n,
-    0,
-  );
-});
+}

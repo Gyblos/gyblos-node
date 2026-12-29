@@ -38,15 +38,12 @@ void test('gateway defaults closed and rejects forged consent, over-limit, cross
     version: 1,
     properties: { surface: 'visit' },
   };
-  assert.equal((await f.request(events, [fake], visitor)).status, 400);
-  assert.equal(
-    (await f.request(events, ['x'.repeat(17000)], visitor)).status,
-    413,
-  );
+  assert.equal((await f.postEvents([fake], visitor)).status, 400);
+  assert.equal((await f.postEvents(['x'.repeat(17000)], visitor)).status, 413);
   Object.assign(f.env, {
     ANALYTICS_LIMITER: { limit: async () => ({ success: false }) },
   });
-  assert.equal((await f.request(events, [fake], visitor)).status, 429);
+  assert.equal((await f.postEvents([fake], visitor)).status, 429);
   assert.deepEqual(f.facts(), []);
 });
 void test('SDK through signed-in gateway and two D1 stores counts one visitor, two clicks, two sessions and one committed key lifecycle', async (t) => {
@@ -57,8 +54,7 @@ void test('SDK through signed-in gateway and two D1 stores counts one visitor, t
     consent: () => true,
     id: () => crypto.randomUUID(),
     now: Date.now,
-    send: async (body) =>
-      (await f.request(events, JSON.parse(body), visitor)).ok,
+    send: async (body) => (await f.postEvents(JSON.parse(body), visitor)).ok,
   });
   ui.track(EVENT.ACTION, { surface: ACTION.VISIT });
   ui.track(EVENT.LOGIN, { provider: 'github' });
@@ -260,8 +256,7 @@ void test('account withdrawal reaches recent clicks even when the originating br
   f.enable();
   const visitor = await f.visit();
   const session = await f.signin(visitor);
-  const reply = await f.request(
-    events,
+  const reply = await f.postEvents(
     [
       {
         name: EVENT.TOPUP,
@@ -272,8 +267,6 @@ void test('account withdrawal reaches recent clicks even when the originating br
       },
     ],
     session,
-    '',
-    f.env.ORIGIN,
     '7',
   );
   assert.equal(reply.status, 200);

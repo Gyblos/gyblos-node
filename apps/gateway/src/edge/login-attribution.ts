@@ -2,8 +2,9 @@ import { EVENT } from '@gyblos/sdk-analytics';
 
 import { PRODUCT } from '../constants';
 import type { VerifiedLogin } from './auth';
+import { choiceRevision } from './consent-reference';
 import type { GatewayEnv } from './types';
-import { choiceRevision, discardWithdrawnChoice } from './withdrawal';
+import { discardWithdrawnChoice } from './withdrawal';
 
 export async function recordStart(
   db: GatewayEnv['DB'],

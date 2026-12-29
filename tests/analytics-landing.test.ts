@@ -296,8 +296,7 @@ void test('a gateway binds arrival to its HttpOnly visit only, never to a client
     time: Date.now(),
     properties: { ticket },
   };
-  const post = (body: unknown, visit = '') =>
-    f.request('/api/console/analytics/events', [body], visit);
+  const post = (body: unknown, visit = '') => f.postEvents([body], visit);
   assert.equal((await post(signal)).status, 403);
   const visit = await f.visit();
   assert.equal(

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { EVENT } from '@gyblos/sdk-analytics';
 
 import { asMap } from './support/gateway';
-import { journey as fixture } from './support/gateway-journey';
+import { arrivingCookies, journey as fixture } from './support/gateway-journey';
 
 const consent = '/api/console/analytics/consent';
 const day = 86400000;
@@ -336,6 +336,34 @@ for (const mode of [
       );
       await f.cron();
       assert.deepEqual(f.facts(), []);
+    },
+  );
+}
+
+for (const previousBuild of [false, true]) {
+  void test(
+    'overlapping device sign-ins cannot enroll a delayed choice, previous build ' +
+      previousBuild,
+    async (t) => {
+      const f = await fixture(t);
+      f.enable();
+      const earlier = await f.start('');
+      const key = await f.visit();
+      const current = await f.start(key, 'guest');
+      await f.flush();
+      const proof = arrivingCookies(current, earlier, previousBuild);
+      const reply = await f.request('/api/auth/device', {}, key + '; ' + proof);
+      assert.equal(reply.status, 200);
+      await f.flush();
+      const counts = f.db.raw
+        .prepare(
+          'SELECT (SELECT count(*) FROM product_members) members,(SELECT count(*) FROM product_deliveries) deliveries,count(*) attempts,count(completed) completed FROM product_logins',
+        )
+        .get();
+      assert.deepEqual(
+        { ...counts },
+        { members: 0, deliveries: 0, attempts: 1, completed: 0 },
+      );
     },
   );
 }

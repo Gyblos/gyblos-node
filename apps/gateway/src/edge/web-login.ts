@@ -1,6 +1,7 @@
 import { ERRORS, GITHUB_WEB, LIMITS, STATUS } from '../constants';
 import { limitedText, parseAccounts, parseJson, record } from '../contract';
 import { auth, type Scope } from './auth';
+import { bindAttempt } from './consent-reference';
 import { webInvitations } from './github';
 import { payload, reject } from './http';
 import type { GatewayEnv, GatewayPorts } from './types';
@@ -24,7 +25,7 @@ export async function startWeb(context: Scope) {
   allowed(context);
   if (Object.keys(await payload(context.req.raw)).length) return reject();
   try {
-    return await auth(context.env).api.beginWeb({
+    return await auth(context.env, undefined, undefined, context).api.beginWeb({
       headers: new Headers({ origin: context.env.ORIGIN }),
       asResponse: true,
     });
@@ -40,6 +41,8 @@ export async function finishWeb(context: Scope, ports: GatewayPorts) {
     const params = new URL(context.req.url).searchParams;
     const code = params.get('code');
     const state = params.get('state');
+    if (state && state.length <= LIMITS.connectionKeyMax)
+      bindAttempt(context, state);
     if (!state || !code || params.size !== 2) return failure();
     const proof = await auth(bindings, undefined, ports).api.finishWeb({
       headers: new Headers({ cookie: context.req.header('cookie') ?? '' }),
