@@ -159,6 +159,8 @@ reduces that requirement.
 When both sides agree to count cache reads, check `cachedInputTokens` on the
 [signed receipt](/en/reference/data-and-privacy#receipts). A missing count means the number of reads is
 unknown. A count of `0` means the engine measured no reads. Both leave the input at the regular rate.
+If the quote has a lower rate and you stop an answer before the engine reports its reads, all the input is charged at
+that lower rate and the count shows the whole input.
 A positive count saves money only if the signed quote offers a lower rate for those tokens.
 
 Above 256 KiB, the limit you set for each answer must be higher than what you will be charged, because Gyblos sets

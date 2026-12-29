@@ -10,13 +10,14 @@ interoperability and public deployment require separate verification.
       [engine adapters](../tests/cached-input.test.ts). Propagate them through
       [free execution](../tests/inference-pipeline.test.ts),
       [paid terminals](../tests/batch-cache-price.test.ts),
-      [streamed checkpoints and cancellations](../tests/session-blocks-cache.test.ts)
-      and [promotional reports](../tests/free-credits-cache.test.ts). Check the
+      [streamed checkpoints](../tests/session-blocks-cache.test.ts),
+      [stopped answers](../tests/stopped-answer-cache.test.ts) and
+      [promotional reports](../tests/free-credits-cache.test.ts). Check the
       subset against total input. A buyer cannot independently establish
       physical reuse.
 - [x] Leave the original public listing and unnegotiated result unchanged.
-      Exercise [current and earlier peers](../tests/cached-price-quote.test.ts),
-      the
+      Exercise [current](../tests/cached-price-quote.test.ts) and
+      [earlier peers](../tests/cached-price-routing.test.ts), the
       [signed quote with its ceiling](../tests/control-cache-vectors.test.ts),
       [free receipt](../tests/free-receipt-policy.test.ts),
       [channel receipt](../tests/paid-cache-receipts.test.ts) and
@@ -29,9 +30,9 @@ interoperability and public deployment require separate verification.
       [Auto limits](../tests/buyer-auto-cli.test.ts),
       [funded renewals](../tests/buyer-cache-renewal.test.ts) and
       [promo refusal](../tests/control-quotes-promo.test.ts). A refused coupon
-      is sent only once. A retry cannot silently remove a hard read ceiling.
-      Price the worst case for reservation, round the combined cost once and
-      keep seller costs outside the buyer charge.
+      is sent only once. A retry without a hard read ceiling lowers the input
+      ceiling to it. Price the worst case for reservation, round the combined
+      cost once and keep seller costs outside the buyer charge.
 
 ## Reproduce the local proof
 

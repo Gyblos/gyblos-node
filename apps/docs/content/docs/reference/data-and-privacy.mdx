@@ -116,7 +116,8 @@ received. A receipt contains:
 
 When both peers agree to count cache reads, a free or paid receipt can include `cachedInputTokens`, the number
 of input tokens the engine reports reading from its cache. A missing count means unknown. A measured zero
-remains `0`. A paid receipt can also include the quoted rate `cachedInputAtomicPerMtok`. The discovery index
+remains `0`. An answer cut before the engine reports its reads, with a lower rate in the quote, shows the whole
+input as its count. A paid receipt can also include the quoted rate `cachedInputAtomicPerMtok`. The discovery index
 lists only the regular input and output prices. The receipt contains no cached text.
 
 Reasoning is answer content. Receipts can include the level and reasoning token count. Reasoning text stays out of receipts, diagnostics and telemetry.
@@ -291,7 +292,8 @@ The designated seller receives your signed credit grant and a one-use
 authorization tied to its quote. The grant includes your buyer node address,
 grant ID, initial amount and issue time. The seller reports input and output token counts. When both peers
 agree to count cache reads, the credit service also receives the cache rate and the read count.
-The seller sends `null` for an unknown count and `0` for a measured zero. Usage records include the seller node,
+The seller sends `null` for an unknown count, `0` for a measured zero and the whole input for an answer cut before
+the engine reports its reads. Usage records include the seller node,
 model, rates, reservation and final cost. The
 credit service does not receive prompts or GitHub access tokens.
 

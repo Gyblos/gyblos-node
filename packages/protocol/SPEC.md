@@ -370,10 +370,14 @@ input price. For `C` measured reads, replace the input term above with
 Discounts apply before that calculation. Output is unchanged and the sum still
 rounds up once. A partial block cannot promise a later discount. Before seal
 its approval uses the minimum input rate and only verified output. The final
-block binds the available measurement.
+block binds the available measurement. For an answer cut before the engine
+reports its reads, a quoted read price makes that count the whole input, on
+channels and on welcome credit, so the cut answer costs the input at the read
+price plus the delivered output.
 
 The optional terminal field `usage.cachedInputTokens` is an integer in
-`[0, inputTokens]`. Zero means measured zero. Omission means unknown and
+`[0, inputTokens]`. Zero means measured zero. The whole input can also mean an
+answer cut before a measurement, as above. Omission means unknown and
 charges ordinary input. Writes count as ordinary input. A receiver rejects
 unsolicited or out-of-range counts. Signed free and channel receipts can
 include the same subset and channel receipts may include the quoted read

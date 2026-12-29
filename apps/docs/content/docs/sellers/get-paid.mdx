@@ -67,8 +67,12 @@ Writing tokens to the cache counts as regular input. Set `cached_input_per_mtok`
 If you omit it, all input costs the regular rate. A rate above `input_per_mtok` fails validation.
 
 The public listing still shows the regular input and output rates. Your seller includes the cache rate in a signed quote
-when the buyer requests cache accounting and the seller accepts. Without that agreement or a valid measurement,
-the regular input rate applies. A free offer stays free.
+when the buyer requests cache accounting and the seller accepts. Without that agreement, or when a finished answer
+has no valid measurement, the regular input rate applies. An answer cut before your engine reports its reads charges
+all its input at the cache rate. A free offer stays free.
+
+Until the buyer approves the final part of an answer, the difference between the regular and the cached input price
+is also unpaid. A lower cached price, and most of all `"0"`, raises the amount you can be left without.
 
 ## 2. Fund the fee payer [#fund-the-fee-payer]
 

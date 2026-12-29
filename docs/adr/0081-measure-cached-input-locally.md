@@ -28,6 +28,9 @@ when both peers negotiate it in the signed quote.
   distinct from an unknown count. Cache writes count as ordinary input. The
   buyer checks the bounds and [charge](../payment-sessions.md#cache-reads). The
   maximum always covers a cache miss.
+- An answer cut before the engine reports its reads costs all its input at the
+  quoted read rate. Stopping then never costs more than finishing. A finished
+  answer without a measurement pays the regular rate.
 - The seller keeps totals by model and UTC day in `cached-input.json` in its own
   home for seven days. `gyblos seller status` shows them. A failed write never
   changes an answer.

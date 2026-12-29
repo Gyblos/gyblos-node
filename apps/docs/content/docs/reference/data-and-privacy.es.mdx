@@ -120,7 +120,8 @@ sobre lo que recibió. Un recibo contiene:
 
 Si ambas partes acuerdan contar las lecturas de caché, el recibo de una respuesta gratuita o de pago puede
 incluir `cachedInputTokens`, la cantidad de tokens de entrada que el motor informa haber leído de su caché.
-Si falta el conteo, se desconoce la medición. Un cero medido se conserva como `0`. Un recibo de pago también
+Si falta el conteo, se desconoce la medición. Un cero medido se conserva como `0`. Una respuesta cortada antes de
+que el motor informe sus lecturas, con una tarifa menor en la cotización, muestra la entrada completa como conteo. Un recibo de pago también
 puede incluir la tarifa cotizada `cachedInputAtomicPerMtok`. El índice de descubrimiento solo publica los precios
 normales de entrada y salida. El recibo no contiene el texto en caché.
 
@@ -305,7 +306,8 @@ autorización de un solo uso vinculada a su cotización. El crédito incluye la
 dirección del nodo comprador, el identificador del crédito, el importe inicial
 y la fecha de emisión. El vendedor informa del número de tokens de entrada y de salida. Si ambas partes
 acuerdan contar las lecturas de caché, el servicio de créditos también recibe la tarifa de caché y el conteo
-de lecturas. El vendedor envía `null` cuando falta la medición y `0` cuando midió cero. El registro de uso incluye el nodo vendedor, el modelo,
+de lecturas. El vendedor envía `null` cuando falta la medición, `0` cuando midió cero y la entrada completa cuando la respuesta se
+cortó antes de que el motor informara sus lecturas. El registro de uso incluye el nodo vendedor, el modelo,
 los precios, la reserva y el coste final. El servicio
 de créditos no recibe tus preguntas ni el token de acceso de GitHub.
 

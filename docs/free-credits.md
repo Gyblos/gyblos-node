@@ -143,10 +143,12 @@ generation, assuming no cache hits.
   integer from zero through `inputTokens`. The Worker rejects a report of the
   wrong shape with `INVALID_REQUEST` and leaves the reservation outstanding.
 
-The seller sends `null` when there is no valid measurement, including an
-interrupted answer without final evidence. It sends `0` for a measured zero.
-Both leave all input at the ordinary rate. Only a v2 report omits the field. The
-[inference result](payment-sessions.md#cache-reads) omits unknown reads.
+The seller sends `null` when there is no valid measurement. It sends `0` for a
+measured zero. Both leave all input at the ordinary rate. For an answer cut
+before its final usage, with a read rate in the quote, it sends the whole input
+as the count, so a cut answer never costs more than the finished one. Only a v2
+report omits the field. The [inference result](payment-sessions.md#cache-reads)
+omits unknown reads.
 
 For total input `I`, output `O` and eligible reads `C` (zero for v2 or `null`),
 the Worker charges

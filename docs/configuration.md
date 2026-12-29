@@ -335,8 +335,10 @@ Set `input_per_mtok` and `output_per_mtok` as decimal strings in USDC per
 million tokens, with `currency = "USDC"`. Each priced offer can also set
 `cached_input_per_mtok` for
 [negotiated cache reads](payment-sessions.md#cache-reads). Omit it to use the
-regular input rate, or set it to `"0"` to make measured reads free. The same
-decimal rules apply to all three fields.
+regular input rate, or set it to `"0"` to make measured reads free. A lower
+cache rate raises the seller's
+[unpaid exposure](payment-sessions.md#block-checkpoints). The same decimal rules
+apply to all three fields.
 
 - Trailing fractional zeros are dropped: `"0.10"`, `"1.50"` and `"2.0"` become
   `"0.1"`, `"1.5"` and `"2"`.

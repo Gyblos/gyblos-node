@@ -70,8 +70,14 @@ medidas sean gratis. Si omites el campo, toda la entrada se cobra a la tarifa no
 `input_per_mtok` falla la validación.
 
 El catálogo público sigue mostrando las tarifas normales de entrada y salida. Tu vendedor incluye la tarifa de caché
-en la cotización firmada cuando el comprador solicita el conteo de lecturas y el vendedor acepta. Sin ese acuerdo
-o sin una medición válida, se aplica la tarifa normal de entrada. Una oferta gratuita sigue siendo gratuita.
+en la cotización firmada cuando el comprador solicita el conteo de lecturas y el vendedor acepta. Sin ese acuerdo,
+o si una respuesta terminada no tiene una medición válida, se aplica la tarifa normal de entrada. Una respuesta
+cortada antes de que tu motor informe sus lecturas cobra toda la entrada a la tarifa de caché. Una oferta gratuita
+sigue siendo gratuita.
+
+Hasta que el comprador aprueba la parte final de una respuesta, la diferencia entre el precio normal y el precio en
+caché de la entrada también queda sin pagar. Un precio en caché más bajo, y sobre todo `"0"`, aumenta lo que puedes
+dejar de cobrar.
 
 ## 2. Carga el pagador de comisiones [#carga-el-pagador-de-comisiones]
 

@@ -170,7 +170,9 @@ provider reports within byte limits the buyer checks. See [Get paid](/en/sellers
 
 The optional `price.cached_input_per_mtok` uses the same decimal format. It must be between `"0"` and
 `price.input_per_mtok` inclusive. Omitting it keeps the regular input rate. Zero makes
-[measured cache reads](/en/sellers/get-paid#cache-reads) free when both sides agree to count them.
+[measured cache reads](/en/sellers/get-paid#cache-reads) free when both sides agree to count them. Until the final
+part of an answer is approved, the difference between both input prices is also unpaid, so a lower cached price
+raises the amount you can be left without.
 
 ### Engines [#engine-compatibility-at-startup]
 

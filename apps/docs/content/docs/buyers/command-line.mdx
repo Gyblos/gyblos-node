@@ -33,6 +33,10 @@ stopping any running `gyblos` first), because Windows keeps the running `gyblos`
 release exists, every `gyblos buyer` command prints an `Update:` line on stderr; the check runs at most once
 a day, and `GYBLOS_UPDATE_CHECK=0` turns it off.
 
+To go back to beta.20, stop the buyer first. Move `receipts-v1.json` out of `~/.gyblos/buyer/receipts` and keep it:
+beta.20 can't read receipts that count cache reads. Don't move or delete anything in the `payments` folder. Also
+remove `cached_input_usdc_per_mtok` from the buyer's `config.toml` if you set it.
+
 ## Set up the buyer [#set-up]
 
 ```sh
