@@ -91,6 +91,7 @@ async function spending(t: TestContext) {
   const service = f.serve(undefined, home.open());
   return {
     ...f,
+    askWith: f.ask,
     ask: (requestId: string, maxAtomic = '1000', grant?: string) =>
       f.ask({ requestId, maxAtomic }, grant),
     answer: async (request: unknown) => {
@@ -135,7 +136,7 @@ void test('only a definite refusal of the credit service returns the budget', as
     ['exhausted', refusal(402), 0],
     ['forbidden', refusal(403), 0],
     ['limited', refusal(429), 0],
-    ['recorded', refusal(409), MOST],
+    ['recorded', refusal(409), 0],
     ['unavailable', refusal(503), MOST],
     ['unreadable', () => new Response('{'), MOST],
     ['lost', lost, MOST],
@@ -154,6 +155,38 @@ void test('only a definite refusal of the credit service returns the budget', as
     FREE_EXECUTION_CODES.UNSUPPORTED,
   );
   assert.equal(await spent(), MOST);
+});
+
+void test('a use the credit service already recorded spends no budget when it comes back', async (t) => {
+  const f = await spending(t);
+  const { live, calls, request } = f;
+  const ready = live.readiness();
+  live.readiness = () => ({ ...ready, validUntil: Number.MAX_SAFE_INTEGER });
+  const ids = [useId(1), useId(2), useId(3)];
+  for (const id of ids) assert.equal(await f.answer(await f.ask(id)), 'answer');
+  const own = await f.spent();
+  assert.equal(own, 3 * 18);
+  f.expire();
+  assert.equal(
+    await f.answer(await f.ask(useId(4))),
+    FREE_EXECUTION_CODES.EXPIRED,
+  );
+  calls.length = 0;
+  const issuedAt = request.quote.offer.expiresAt;
+  for (const requestId of ids) {
+    const repeated = await f.askWith({
+      requestId,
+      issuedAt,
+      expiresAt: issuedAt + 30_000,
+      maxAtomic: '1000',
+    });
+    assert.equal(await f.answer(repeated), FREE_EXECUTION_CODES.UNSUPPORTED);
+    assert.equal(await f.spent(), own);
+  }
+  assert.deepEqual(
+    calls,
+    ids.map(() => FREE_CREDIT.reservePath),
+  );
 });
 
 void test('a 20 dollar budget serves many short questions signed for 1 USDC each', async (t) => {

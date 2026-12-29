@@ -59,6 +59,7 @@ const REFUSED_STATUSES: readonly number[] = [
   HTTP_STATUS.badRequest,
   HTTP_STATUS.paymentRequired,
   HTTP_STATUS.forbidden,
+  CONFLICT,
   HTTP_STATUS.payloadTooLarge,
   HTTP_STATUS.tooManyRequests,
 ];

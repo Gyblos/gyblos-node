@@ -96,10 +96,12 @@ larger maximum that the buyer signed does not count. Each model has its own
 total for the UTC day. Preserve this file across restarts.
 
 The seller returns the whole amount when the service refuses the reservation
-(status 400, 402, 403, 413 or 429), and the unused part once the service accepts
-the usage report. It keeps the amount after a timeout, a network failure, a 409,
-a 5xx or an unreadable answer, because the service may have recorded the use. An
-amount is never returned to a later UTC day.
+(status 400, 402, 403, 409, 413 or 429), because no answer follows, and the
+unused part once the service accepts the usage report. A 409 means the use was
+already recorded, and the amount counted for its first attempt does not change.
+The seller keeps the amount after a timeout, a network failure, a 5xx or an
+unreadable answer, because the service may have recorded the use. An amount is
+never returned to a later UTC day.
 
 An exhausted budget answers `FREE_EXECUTION_DAILY_CAP_EXHAUSTED`. A corrupt
 file, a clock behind the recorded day or a storage failure also blocks credit
@@ -306,9 +308,9 @@ These steps need the founder. None runs from a validation check.
    set to the pilot list before deploying that binding.
 2. Generate an Ed25519 key pair. Store the PKCS#8 base64 private key as the
    secret `CREDIT_GRANT_PRIVATE_KEY` and the base58 public key as
-   `CREDIT_GRANT_PUBLIC_KEY`. Set `WELCOME_GRANT_PUBLIC_KEY` to the same public key:
-   the configuration test compares both, and sellers refuse grants signed with
-   another key until they install a release that carries it.
+   `CREDIT_GRANT_PUBLIC_KEY`. Set `WELCOME_GRANT_PUBLIC_KEY` to the same public
+   key: the configuration test compares both, and sellers refuse grants signed
+   with another key until they install a release that carries it.
 3. Set `CREDIT_DESIGNATED_SELLERS` to the seller node keys in base58 and verify
    the model list and campaign defaults before enabling claims.
 4. `CREDITS_DB` is bound in the `mainnet` environment, so pass `--env mainnet`
