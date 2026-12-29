@@ -34,6 +34,12 @@ void test('welcome usage separates reservations from consumption, spendable and 
     "UPDATE credit_grants SET remaining_usd_micros=4800000 WHERE id='1';UPDATE credit_reservations SET state='reported',actual_usd_micros=200000",
   );
   const spent = await grantTotals(db, now);
+  const {grantReport}=await import('@gyblos/free-credits/operator');
+  const first=await grantReport(db,now);
+  const observed=t.mock.method(db,'prepare');
+  assert.deepEqual(await grantReport(db,now+299999),first);
+  assert.ok(first && first.asOf===now);
+  assert.ok(!observed.mock.calls.some(call=>call.arguments[0].includes('credit_usage_totals')));
   assert.equal(spent?.consumed, 200000);
   assert.equal(spent?.spendable, 44800000);
   assert.equal(spent?.reserved, 0);
@@ -41,6 +47,7 @@ void test('welcome usage separates reservations from consumption, spendable and 
     "UPDATE credit_grants SET remaining_usd_micros=remaining_usd_micros+1 WHERE id='1';UPDATE credit_grants SET remaining_usd_micros=remaining_usd_micros-1 WHERE id='2'",
   );
   assert.equal(await grantTotals(db, now), null);
+  assert.equal(await grantReport(db,now+300000),null);
 });
 void test('operational totals use the latest balance per owner, suppress rare routes and skip order starts', async (t) => {
   const db = createSqliteCreditsD1(
@@ -122,7 +129,17 @@ void test('operational totals use the latest balance per owner, suppress rare ro
   assert.equal(result.routes.length, 1);
   assert.equal(result.routes[0]?.accounts, 10);
   assert.doesNotMatch(JSON.stringify(result), /private-|secret|hidden/);
+  const options={REPORTS_ENABLED:'1'};
+  const current=await gatewayTotals(db,now,7,options);
+  assert.equal(current.balanceAsOf,now);
+  assert.equal(current.money?.available,82500000);
+  const read=t.mock.method(db,'prepare');
+  const next=await gatewayTotals(db,now+299999,7,options);
+  assert.equal(next.balanceAsOf,now);
+  assert.deepEqual({...next.money},{...current.money});
+  assert.ok(!read.mock.calls.some(call=>call.arguments[0].includes('lag(l.available')));
   db.raw.exec("UPDATE credit_orders SET cents=cents+1 WHERE owner='private-0'");
+  assert.equal((await gatewayTotals(db,now+300000,7,options)).money,null);
   assert.equal((await gatewayTotals(db, now)).money, null);
   db.raw.exec(
     "UPDATE credit_orders SET cents=cents-1 WHERE owner='private-0';UPDATE credit_ledger SET available=available+1,held=held-1 WHERE operation='hold/open0'",
