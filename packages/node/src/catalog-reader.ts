@@ -344,6 +344,7 @@ interface Renewed {
   until: number;
   retryAt: number;
   offers: Map<string, CatalogSellerChoice>;
+  replaced: Set<string>;
   done: Promise<void>;
 }
 
@@ -361,6 +362,7 @@ export function renewalReader(
       until: now() + NETWORK_CATALOG.REFRESH_MS,
       retryAt: now() + NETWORK_CATALOG.RETRY_MS,
       offers,
+      replaced: new Set<string>(),
       done: read(query, offers).then(
         () => undefined,
         () => undefined,
@@ -372,11 +374,12 @@ export function renewalReader(
       renewed.delete(old);
     return next;
   };
-  const live = ({ offers }: Renewed, id: string) => {
+  const live = ({ offers, replaced }: Renewed, id: string) => {
+    if (replaced.has(id)) return undefined;
     const choice = offers.get(id);
     return choice && choice.expiresAt > now() ? { ...choice } : undefined;
   };
-  return async function renew(
+  async function renew(
     query: string,
     id: string,
   ): Promise<CatalogSellerChoice | undefined> {
@@ -390,5 +393,8 @@ export function renewalReader(
     const next = start(query);
     await next.done;
     return live(next, id);
-  };
+  }
+  const replace = (query: string, id: string) =>
+    renewed.get(query)?.replaced.add(id);
+  return Object.assign(renew, { replace });
 }

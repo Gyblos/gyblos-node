@@ -87,11 +87,15 @@ function heldOffers(now: () => number) {
     replace(
       previous: ReadonlyMap<string, CatalogSellerChoice>,
       listed: ReadonlySet<string>,
+      current: ReadonlyMap<string, CatalogSellerChoice>,
+      renew: ReturnType<typeof renewalReader>,
     ) {
       offers = new Map(
-        [...offers, ...previous].filter(
-          ([, choice]) => live(choice) && !listed.has(choice.nodeId),
-        ),
+        [...offers, ...previous].filter(([id, choice]) => {
+          if (!listed.has(choice.nodeId)) return live(choice);
+          if (!current.has(id)) renew.replace(choice.modelId, id);
+          return false;
+        }),
       );
     },
     clear: () => offers.clear(),
@@ -107,6 +111,7 @@ function createCatalogView(
   now: () => number,
   signal: AbortSignal,
   network: SolanaNetwork,
+  renew: ReturnType<typeof renewalReader>,
   sink?: DiagnosticSink,
 ) {
   let snapshot = emptyCatalog();
@@ -179,7 +184,7 @@ function createCatalogView(
           refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
           if (!kept) {
             if (model) held.clear();
-            else held.replace(choices, listed);
+            else held.replace(choices, listed, offers, renew);
             choices = offers;
             if (loaded.state !== CATALOG_STATE.ERROR)
               sellers.read(listed, loaded.truncated);
@@ -263,9 +268,6 @@ export function createCatalogSession(
   sink: DiagnosticSink | undefined,
   network: SolanaNetwork,
 ) {
-  const browse = createCatalogView(fetch, now, signal, network, sink);
-  const manual = createCatalogView(fetch, now, signal, network, sink);
-  let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
     browse: new Map<string, string>(),
     manual: new Map<string, string>(),
@@ -276,6 +278,10 @@ export function createCatalogSession(
       readCatalog(fetch, query, now, signal, offers, new Set(), network, sink),
     now,
   );
+  const view = () => createCatalogView(fetch, now, signal, network, renew, sink);
+  const browse = view();
+  const manual = view();
+  let auto: ReturnType<typeof createCatalogView> | undefined;
   const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
     if (catalog.state === CATALOG_STATE.ERROR) return catalog;
     held.clear();
@@ -306,7 +312,7 @@ export function createCatalogSession(
           .then((found) =>
             found.query === model ? remember(listed.manual, found) : found,
           );
-      auto ??= createCatalogView(fetch, now, signal, network, sink);
+      auto ??= view();
       return auto
         .lookup(model)
         .then((found) =>
