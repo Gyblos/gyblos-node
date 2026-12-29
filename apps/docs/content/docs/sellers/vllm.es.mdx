@@ -25,13 +25,13 @@ No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los
 - **Un modelo cuya licencia te permita vender su uso.**
 - **vLLM 0.35.0 o posterior.** Mantenlo al día: las versiones nuevas incluyen arreglos de seguridad.
 
-Este comando comprueba cgroup v2. Debe mostrar `cgroup2fs`:
+Este comando comprueba cgroup v2. La lista que muestra debe incluir `memory`:
 
 ```sh
-stat -fc %T /sys/fs/cgroup
+cat /sys/fs/cgroup/cgroup.controllers
 ```
 
-Si muestra otra cosa, el vendedor no puede arrancar en este equipo: mira `CGROUP_V2_REQUIRED` en
+Si falta `memory` o el archivo no existe, el vendedor no puede arrancar en este equipo: mira `CGROUP_V2_REQUIRED` en
 [errores comunes](#errores).
 
 Este comando le pregunta a vLLM qué modelo sirve:
@@ -532,7 +532,7 @@ Para volver a empezar, ejecuta `gyblos seller service install`. Tu registro sigu
 | `SELLER_OFFER_API_KEY_MISSING`         | La clave de vLLM no está cargada. Revisa `seller.env` y [cárgalo](#clave-de-api) antes de ejecutar `gyblos doctor`                                                                                                                                             |
 | `ENGINE_UNAVAILABLE`                   | Con `WAITING`, lo más probable es que vLLM aún esté cargando: espera. Si ya responde, la dirección o el nombre del modelo está mal. Repite el comando del [paso 1](#requisitos) y compara el puerto y el `id`; después ejecuta `gyblos seller service restart` |
 | `ENGINE_INVALID_RESPONSE`              | La respuesta de vLLM no sirve, a menudo porque solo trae razonamiento oculto, y `gyblos doctor` aun así puede decir `READY`. Revisa [Desactiva el razonamiento](#razonamiento) y ejecuta `gyblos seller service restart`                                       |
-| `CGROUP_V2_REQUIRED`                   | Este Linux no ofrece cgroup v2, así que el vendedor no puede leer la memoria libre ni arrancar. Usa una versión de tu distribución que lo traiga activado, o actívalo y reinicia el equipo                                                                     |
+| `CGROUP_V2_REQUIRED`                   | Este Linux no ofrece cgroup v2 con su controlador de memoria, así que el vendedor no puede leer la memoria libre ni arrancar. Usa una versión de tu distribución que traiga los dos activados, o actívalos y reinicia el equipo                                |
 | `SELLER_MEMORY_HEADROOM`               | Hay menos de 0,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo. `gyblos doctor` no comprueba esto                                                                                                                                 |
 | `SERVICE_COMMAND_FAILED`               | El sistema no pudo iniciar el servicio. La línea anterior al código muestra el comando que falló                                                                                                                                                               |
 | `SERVICE_ROOT_REFUSED`                 | Usaste `root` o `sudo`. Usa tu cuenta normal                                                                                                                                                                                                                   |

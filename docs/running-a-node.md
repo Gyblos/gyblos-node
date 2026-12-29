@@ -200,7 +200,8 @@ Prerequisites:
   Anthropic-compatible engine URL.
 - About 1.5 GiB of free memory for the engine above the seller itself, or 0.5
   GiB for a loopback `openai` engine such as vLLM, which should already hold its
-  model; startup checks it.
+  model; startup checks it. On Linux that check needs cgroup v2 with its memory
+  controller.
 
 Run a dedicated Ollama, used only for selling, on loopback. Leave it running in
 its own terminal:
