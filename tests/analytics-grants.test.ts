@@ -216,16 +216,16 @@ void test('checking grant ownership uses an index instead of scanning every othe
   const { free } = linked(t);
   const plan = free.raw
     .prepare(
-      'EXPLAIN QUERY PLAN SELECT count(*) FROM credit_claims WHERE grant_id=?',
+      'EXPLAIN QUERY PLAN SELECT count(*)=1 AND min(created_at)=? FROM credit_claims WHERE grant_id=?',
     )
-    .all('sample');
+    .all(monday, 'sample');
   assert.ok(
     plan.some((row) => String(row.detail).includes('SEARCH credit_claims')),
   );
 });
 
 void test('reported spend after the UTC cutoff reconciles live balances without changing closed subsidy or exhaustion', async (t) => {
-  const { add, read, free } = linked(t);
+  const { add, read, free, spent } = linked(t);
   for (let i = 1; i <= 10; i++) add(i);
   free.raw.exec(
     'UPDATE credit_reservations SET actual_usd_micros=200000; UPDATE credit_grants SET remaining_usd_micros=4800000',
@@ -239,11 +239,12 @@ void test('reported spend after the UTC cutoff reconciles live balances without 
     .prepare(
       "INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES('later','synthetic-grant-1','seller-canary','model-canary',1,1,100000,100000,'reported',?,?)",
     )
-    .run(monday - 1, monday);
+    .run(spent + day - 1, monday);
   free.raw.exec(
     "UPDATE credit_grants SET remaining_usd_micros=4700000 WHERE id='synthetic-grant-1'",
   );
   assert.deepEqual((await read()).welcome, closed);
+  assert.equal((await grantTotals(free, monday))?.consumed, 2100000);
   free.raw.exec(
     "UPDATE credit_grants SET remaining_usd_micros=4800000 WHERE id='synthetic-grant-1'",
   );
@@ -301,3 +302,53 @@ for (const mutation of [
     },
   );
 }
+
+for (const [field, mutation] of [
+  [
+    'fractional issue',
+    "UPDATE credit_grants SET created_at=created_at+0.5 WHERE id='synthetic-grant-11'",
+  ],
+  [
+    'mismatched issue',
+    "UPDATE credit_grants SET created_at=created_at+1 WHERE id='synthetic-grant-11'",
+  ],
+  [
+    'fractional claim',
+    'UPDATE credit_claims SET created_at=created_at+0.5 WHERE github_user_id=11',
+  ],
+  [
+    'reservation at expiry',
+    "UPDATE credit_grants SET expires_at=(SELECT created_at FROM credit_reservations WHERE grant_id=credit_grants.id) WHERE id='synthetic-grant-11'",
+  ],
+  [
+    'reservation after expiry',
+    "UPDATE credit_grants SET expires_at=(SELECT created_at-1 FROM credit_reservations WHERE grant_id=credit_grants.id) WHERE id='synthetic-grant-11'",
+  ],
+] as const) {
+  void test(
+    'one inconsistent grant among eleven cannot leave a partial report: ' +
+      field,
+    async (t) => {
+      const { add, read, free } = linked(t);
+      for (let i = 1; i <= 11; i++) add(i);
+      assert.equal((await read()).welcome?.subsidy?.accounts, 11);
+      assert.equal((await grantTotals(free, monday))?.consumed, 55000000);
+      free.raw.exec(mutation);
+      assert.deepEqual(
+        [(await read()).welcome, await grantTotals(free, monday)],
+        [null, null],
+      );
+    },
+  );
+}
+
+void test('a reservation made before expiry can be reported after expiry', async (t) => {
+  const { add, read, free, spent } = linked(t);
+  for (let i = 1; i <= 11; i++) add(i);
+  free.raw.prepare('UPDATE credit_grants SET expires_at=?').run(spent);
+  free.raw
+    .prepare('UPDATE credit_reservations SET updated_at=?')
+    .run(spent + 1);
+  assert.equal((await read()).welcome?.subsidy?.reported, 55000000);
+  assert.equal((await grantTotals(free, monday))?.consumed, 55000000);
+});
