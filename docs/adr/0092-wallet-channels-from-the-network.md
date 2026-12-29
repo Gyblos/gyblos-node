@@ -21,16 +21,26 @@ the channels come from.
   then reads the wallet's USDC account and those channels from the same network
   state. The Gyblos RPC proxy refuses that method
   ([ADR 0032](0032-gyblos-rpc-proxy.md)) and stays unchanged.
-- Each seller's current channel in the journal keeps the journal's amount, which
-  knows what was spent and not collected yet. Every other channel, including one
-  the journal replaced, counts its deposit minus what its seller settled. A
-  channel the journal knows as settled is left out.
+- That call also reads each seller's current channel in the journal by its
+  address, so a search that misses a new channel cannot hide it.
+- The reading decides whether a channel holds money; the journal only says what
+  was spent and not collected yet. A channel of the journal counts the deposit
+  the network shows minus the larger of what the journal spent and what its
+  seller settled. Every other channel, including one the journal replaced,
+  counts its deposit minus what its seller settled.
+- A channel of the journal stops counting when the reading proves that its
+  deposit was returned: its account no longer holds it, or the account is gone
+  and the reading is past the slots in which the program keeps it. A missing
+  account without that proof, for an opening the journal knows as confirmed, is
+  a node that is behind, and the reading counts as failed.
 - The network is read before the journal. The journal names a channel before its
   opening is sent, so an own channel never counts as another one.
-- The window counts those channels only while the USDC read with them is the
-  balance it shows. Two RPC nodes can be at different points, and a refund or a
-  new deposit would otherwise be counted twice. When they differ, the window
-  keeps the last matching answer and asks for a newer balance.
+- The window counts channels only while the USDC read with them is the balance
+  it shows, also when the wallet has no other channel. Two RPC nodes can be at
+  different points, and a refund or a new deposit would otherwise be counted
+  twice. When they differ, the window keeps the last matching answer while it
+  still explains the balance, shows no figure otherwise, and asks for a newer
+  balance.
 - A failed search, one that takes over five seconds, an impossible amount or
   more than 99 unfinished channels is unknown, never zero. The last answer is
   kept only while the wallet balance has not changed.
@@ -45,9 +55,11 @@ the channels come from.
 - An RPC that refuses `getProgramAccounts` leaves Total and the open channels
   unknown. Chat repeats the search less and less often, up to every five
   minutes.
-- When the search finds no other channel and none was known, the balance shown
-  is not compared with the one read beside it.
-- An RPC node that is behind and finds no channel at all is not detected when no
-  channel was known before: Total leaves it out until a later search finds it.
+- A refund, an opening or a recharge that landed counts once from the first
+  reading that shows it, also before the journal records it and right after the
+  app starts.
+- A search that misses a channel this profile does not name is not detected when
+  that channel was not known before: Total leaves it out until a later search
+  finds it.
 - **Billing → Channels** still lists only the channels of its profile, because
   using or closing a channel needs the journal.

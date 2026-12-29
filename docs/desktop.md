@@ -124,41 +124,45 @@ channels the network shows for the wallet and this profile's journal does not
 name, each at its deposit minus what its seller already settled (`elsewhere` in
 the list, `walletChannelsAtomic`;
 [ADR 0092](adr/0092-wallet-channels-from-the-network.md)). Main reads the wallet
-balance and those channels together from one network state
-(`buyerWalletChannels`), within five seconds, and the journal after it, so an
-opening of this profile is never counted twice. The window counts them only
-while that balance is the one it shows; when they differ it asks for a newer
-balance, first at once and then less and less often. When that read fails, the
-window keeps the last channels it read while the wallet balance is the same
-(`withLastElsewhere`); otherwise the card and the row read "Not available yet",
-and Chat's Total and open channels "Unknown", and Chat lists again after ten
-seconds and then waits longer after each failure, up to five minutes
-(`unreadPollMs`). More than 99 unfinished channels of the wallet on the network
-also count as a failed read. The Channels tab lists only the pool. A deposit
-that is still pending is never added to that sum; it is named apart as money
-that is opening (`openingChannelsAtomic`), and the card's figure reads "1.50
-opening" when every live channel is still opening. A released opening leaves the
-list. **Available USDC** is the wallet balance as the status bar shows it,
-without subtracting that sum: a channel deposit has already left the wallet.
-Every screen shows the newest balance read for the same wallet and network,
-whichever screen read it (`createSharedBalance` in `buyer-funding-reads.ts`); a
-failed read stays with the screen that made it. The status bar reads it again
-when a request sent from the app ends, and Overview when a deposit enters, opens
-in or leaves a channel. Until the first list arrives both read "Checking
-channels…"; if the list call fails before any list has arrived, they read "Not
-available yet". An empty wallet reads "No USDC in your wallet". **Spent USDC**
-adds the API keys' spending to what the chat paid (`chatSpentAtomic` in
-`spent-detail.ts`): the spending of the active chat budget or, without one,
-every answer paid from this wallet and network since the window opened, also
-after the buyer restarts with a new policy. While charges of earlier answers are
-being confirmed, **Spent USDC** shows what is known and, below it, the sum of
-their maximums ("Up to 0.00001 more being confirmed"; `spentFigure`), counting
-only this wallet, network and, with an active chat budget, its session. **Spent
-USDC** shows no figure while the chat budget or a key reservation is under
-review ("Can't be shown while a payment is being checked") or when the spending
-cannot be read ("Spending could not be read"); `spentDetail` in
-`spent-detail.ts` picks the text. In other cases, such as before the first read,
-the figure is missing without a reason.
+balance and every channel of the wallet, those of this profile included,
+together from one network state (`buyerWalletChannels`), within five seconds,
+and the journal after it. `channelsAsRead` then corrects the journal's rows with
+that reading: a channel whose deposit is already back in the wallet stops
+counting, and a landed opening or recharge counts the deposit the network shows,
+also before the journal records it. The window counts the channels only while
+the balance of that reading is the one it shows (`readBeside`); when they
+differ, Total and the open channels read "Checking…", or keep the last matching
+reading while it still explains the balance (`withLastRead`), and the window
+asks for a newer balance, first at once and then less and less often. When that
+read fails, the window keeps the last channels it read while the wallet balance
+is the same; otherwise the card and the row read "Not available yet", and Chat's
+Total and open channels "Unknown", and Chat lists again after ten seconds and
+then waits longer after each failure, up to five minutes (`unreadPollMs`). More
+than 99 unfinished channels of the wallet on the network also count as a failed
+read. The Channels tab lists only the pool. A deposit that is still pending is
+never added to that sum; it is named apart as money that is opening
+(`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
+live channel is still opening. A released opening leaves the list. **Available
+USDC** is the wallet balance as the status bar shows it, without subtracting
+that sum: a channel deposit has already left the wallet. Every screen shows the
+newest balance read for the same wallet and network, whichever screen read it
+(`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
+the screen that made it. The status bar reads it again when a request sent from
+the app ends, and Overview when a deposit enters, opens in or leaves a channel.
+Until the first list arrives both read "Checking channels…"; if the list call
+fails before any list has arrived, they read "Not available yet". An empty
+wallet reads "No USDC in your wallet". **Spent USDC** adds the API keys'
+spending to what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the
+spending of the active chat budget or, without one, every answer paid from this
+wallet and network since the window opened, also after the buyer restarts with a
+new policy. While charges of earlier answers are being confirmed, **Spent USDC**
+shows what is known and, below it, the sum of their maximums ("Up to 0.00001
+more being confirmed"; `spentFigure`), counting only this wallet, network and,
+with an active chat budget, its session. **Spent USDC** shows no figure while
+the chat budget or a key reservation is under review ("Can't be shown while a
+payment is being checked") or when the spending cannot be read ("Spending could
+not be read"); `spentDetail` in `spent-detail.ts` picks the text. In other
+cases, such as before the first read, the figure is missing without a reason.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
@@ -240,10 +244,11 @@ readings do not restart that wait; another movement of money does. A top-up of
 that same amount, however small, waits the same way. The match is exact, so a
 refund is not recognized when it arrives together with another unexplained
 movement, when the seller settled less than the app recorded, or before the
-first reading after the app starts; Total then counts it twice until the app
-sees the channel closed. When a deposit enters, opens in or leaves a channel,
-and when the first list names a live channel, Total waits for a balance read
-that started after the change (`moneyAgreement`), so a new deposit is never
+first reading after the app starts. Total does not count it twice in those cases
+either, because the reading that brings the new balance also shows that the
+channel no longer holds the deposit. When a deposit enters, opens in or leaves a
+channel, and when the first list names a live channel, Total waits for a balance
+read that started after the change (`moneyAgreement`), so a new deposit is never
 counted twice. A read that overlaps an older one counts as old, because the main
 process may answer both with the older result. If the new read fails, the
 balance is marked "last checked" and the read is tried again at the pace below.
