@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 
 import { forget, receiveBrowser, receiveFacts } from '@gyblos/analytics/app';
+import type { GatewayPorts } from '@gyblos/gateway/edge';
 import worker from '@gyblos/gateway/worker';
 import { EVENT } from '@gyblos/sdk-analytics';
 
@@ -20,9 +21,15 @@ const cookie = (response: Response, match: string) => {
   assert.ok(value, match);
   return value;
 };
-export async function journey(t: TestContext) {
+export async function journey(
+  t: TestContext,
+  custom: Partial<GatewayPorts> = {},
+) {
   const pending: Promise<unknown>[] = [];
-  const f = await setupConsole({ waitUntil: (task) => pending.push(task) });
+  const f = await setupConsole({
+    ...custom,
+    waitUntil: (task) => pending.push(task),
+  });
   const db = createSqliteCreditsD1(
     new URL('../../apps/analytics/migrations/', import.meta.url),
   );

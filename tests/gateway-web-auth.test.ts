@@ -326,3 +326,69 @@ void test('web OAuth attributes only completed consented flows and does not doub
     1,
   );
 });
+
+void test('a declined callback is a hint for its consented visit, never a session or a stored query', async (t) => {
+  const tasks: Promise<unknown>[] = [];
+  const f = await web(t, tasks);
+  Object.assign(f.env, {
+    PRODUCT_ANALYTICS: '1',
+    ANALYTICS_ACCOUNTS: '["472"]',
+    ANALYTICS_LIMITER: { limit: async () => ({ success: true }) },
+    ANALYTICS_EVENTS: { submit: async () => true },
+    ANALYTICS_FACTS: {
+      submitBatch: async () => true,
+      forget: async () => true,
+    },
+  });
+  const visit = async () => {
+    const reply = await f.request('/api/console/analytics/consent', {
+      enabled: true,
+    });
+    const cookie = reply.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(cookie);
+    return cookie;
+  };
+  const first = await visit();
+  const other = await visit();
+  const declined = await f.start(first);
+  const attempt = await f.start(other);
+  await Promise.all(tasks);
+  const hint = async (cookie: string) => {
+    const params = new URLSearchParams({
+      state: declined.state,
+      error: 'access_denied',
+      error_description: 'never-store-canary',
+    });
+    const result = await f.app.request(
+      f.env.ORIGIN + callback + '?' + params,
+      { headers: { cookie } },
+      f.env,
+    );
+    assert.equal(result.status, 302);
+    await Promise.all(tasks);
+  };
+  await hint(declined.cookie.replace(first, other));
+  const rows = () =>
+    f.db.raw
+      .prepare('SELECT reason FROM product_exits ORDER BY rowid')
+      .all()
+      .map((row) => row.reason);
+  assert.deepEqual(rows(), []);
+  await hint(declined.cookie);
+  await hint(declined.cookie);
+  assert.deepEqual(rows(), ['declined']);
+  assert.deepEqual(f.sent, []);
+  await f.finish(attempt, '&state=invalid');
+  await Promise.all(tasks);
+  assert.deepEqual(rows(), ['declined', 'failed']);
+  assert.equal(
+    f.db.raw
+      .prepare(
+        'SELECT count(*) n FROM product_logins WHERE completed IS NOT NULL',
+      )
+      .get()?.n,
+    0,
+  );
+  await f.request('/api/console/analytics/consent', { enabled: false }, first);
+  assert.deepEqual(rows(), ['failed']);
+});
