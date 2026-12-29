@@ -9,7 +9,8 @@ import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { refusePriceRise } from './session-seller-choice';
+import type { ListingGuard } from './confirmed-listing';
+import { lowerCeilings, refusePriceRise } from './session-seller-choice';
 
 export function sameTerms<Winner extends BuyerQuoteWinner>(
   previous: Winner,
@@ -32,6 +33,20 @@ export const UNBOUNDED_PRICE_CEILINGS = {
   inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
   outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
 };
+export function routedLimits(
+  winner: BuyerQuoteWinner,
+  route: TokenPricesV2,
+  request: TokenPricesV2,
+  guard: ListingGuard | undefined,
+) {
+  const limits = lowerCeilings(route, request);
+  if (guard?.marginNodeId === winner.nodeId) return limits;
+  if (guard?.autoCeilings) return lowerCeilings(limits, guard.autoCeilings);
+  return limits.cachedInputAtomicPerMtok === undefined
+    ? undefined
+    : lowerCeilings(limits, limitPrices(winner));
+}
+
 export function renewalPrices(
   previous: BuyerQuoteWinner,
   limits: TokenPricesV2 = UNBOUNDED_PRICE_CEILINGS,

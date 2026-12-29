@@ -271,7 +271,9 @@ Detén el comprador antes de editar [su propio `config.toml`](/es/buyers/payment
 En `[request.price_ceilings]`, fija en `cached_input_usdc_per_mtok` el máximo en USDC que pagarás por millón de
 tokens de entrada leídos de la caché. Usa un decimal entre comillas desde `"0"` hasta `input_usdc_per_mtok`,
 ambos incluidos. Si lo omites, rige el límite normal de entrada. `gyblos buyer auto` conserva un límite más
-estricto incluso después de usar `off` y lo reduce si fijas un límite de entrada inferior.
+estricto incluso después de usar `off` y lo reduce si fijas un límite de entrada inferior. La renovación
+debe respetarlo aunque venza un cupón. Si cambia la tarifa de lectura, el error puede incluir el
+precio anterior y el nuevo en `price_change.cached_input`.
 
 **Relacionado:** [Referencia de la CLI](/es/reference/cli) · [Cambia modelos y límites](/es/sellers/models-offers) ·
 [Datos y privacidad](/es/reference/data-and-privacy).

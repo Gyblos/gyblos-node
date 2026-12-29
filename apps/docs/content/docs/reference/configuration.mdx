@@ -263,7 +263,9 @@ Stop the buyer before editing its [own `config.toml`](/en/buyers/payment-channel
 Under `[request.price_ceilings]`, set `cached_input_usdc_per_mtok` to the most USDC you will pay per million
 input tokens read from cache. Use a quoted decimal from `"0"` to `input_usdc_per_mtok`, inclusive.
 Omit it to use the regular input ceiling. `gyblos buyer auto` keeps a stricter ceiling, even across
-`off`, and lowers it if you set a lower input ceiling.
+`off`, and lowers it if you set a lower input ceiling. A renewal must still respect this ceiling if
+a coupon expires. When the buyer reports a price change involving cache reads, the error can
+include the earlier and new rates in `price_change.cached_input`.
 
 **Related:** [CLI reference](/en/reference/cli) · [Change models and limits](/en/sellers/models-offers) ·
 [Data and privacy](/en/reference/data-and-privacy).

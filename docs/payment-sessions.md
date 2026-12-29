@@ -1324,9 +1324,11 @@ Selection errors:
   with the listed and live prices in atomic units per million tokens for input
   and output, and each `change_basis_points` (`100` is 1 %; `null` when the
   listed price is zero). Send the new listing to accept the new price. A live
-  price is refused only when its input or output rate is above the listing;
-  otherwise it is paid at the live rate. A live quote of zero for both input and
-  output is answered on the free route, and nothing is paid.
+  price must also respect any authorized cache read ceiling, even if a coupon
+  expires or a replacement offer omits the read rate. When read rates enter the
+  comparison, `price_change.cached_input` carries the same fields as `input` and
+  `output`. A live quote of zero for both input and output is answered on the
+  free route, and nothing is paid.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
   `gyblos buyer start` (with `--prepare` too) and `gyblos buyer chat` say which
   one and what to do: the price limits, the maximum per answer, the model, a
