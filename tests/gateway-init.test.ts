@@ -297,3 +297,24 @@ void test('credit attribution needs an explicit source and does not turn on with
   t.after(() => rmSync(invalid.file(''), { recursive: true, force: true }));
   assert.notEqual(invalid.run().status, 0);
 });
+
+void test('only a private analytics service can configure optional queue wakeups and collection remains disabled', (t) => {
+  const analyticsQueue = 'analytics-drain';
+  const f = fixture({
+    ...setup,
+    analyticsService: 'analytics-private',
+    analyticsQueue,
+  });
+  t.after(() => rmSync(f.file(''), { recursive: true, force: true }));
+  assert.equal(f.run().status, 0);
+  const settings = JSON.parse(f.read('wrangler.private.jsonc'));
+  assert.equal(settings.vars.PRODUCT_ANALYTICS, '0');
+  assert.deepEqual(settings.queues.producers, [
+    { binding: 'ANALYTICS_QUEUE', queue: analyticsQueue },
+  ]);
+  assert.equal(settings.queues.consumers[0].queue, analyticsQueue);
+  assert.equal(settings.queues.consumers[0].max_concurrency, 1);
+  const unset = fixture({ ...setup, analyticsQueue });
+  t.after(() => rmSync(unset.file(''), { recursive: true, force: true }));
+  assert.notEqual(unset.run().status, 0);
+});

@@ -358,3 +358,21 @@ void test('Worker ties refusals to valid accounts only and prunes old timing and
   await worker.scheduled({}, { ...bindings, INFERENCE_METRICS: '0' });
   assert.deepEqual({ ...count() }, { timings: 0, access: null });
 });
+
+void test('a large report preserves exact ranks across tied page boundaries beyond 7500 calls', async (t) => {
+  const f = await pilot(t);
+  await (await f.chat()).text();
+  await f.flush();
+  f.db.raw.exec(`
+WITH RECURSIVE xs(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM xs WHERE i<8201)
+INSERT INTO requests(id,owner,key_id,provider,model,status,started) SELECT 'volume-'||i,owner,key_id,provider,model,status,started FROM requests CROSS JOIN xs;
+INSERT INTO inference_timings(id,version,streamed,duration,first_output,first_text,finalized,outcome)
+SELECT id,1,1,10000,CAST(substr(id,8) AS INTEGER),1,1,'ok' FROM requests WHERE id LIKE 'volume-%';
+`);
+  const data = performanceReport.parse((await f.summary()).performance);
+  assert.equal(data.overall.total, 8202);
+  assert.equal(data.overall.first.samples, 8202);
+  assert.equal(data.overall.first.p95, 7791);
+  assert.equal(data.firstOutput.days[0]?.samples, 8202);
+  assert.ok(data.groups.some((row) => row.metrics.total === 8202));
+});

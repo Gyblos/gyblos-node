@@ -191,3 +191,23 @@ void test('grant reports are opt-in, guard the audience twice and isolate unavai
     assert.ok(report.friction);
   }
 });
+
+void test('private grant attribution pages both sources past 500 without averaging page percentiles or exposing small tails', async (t) => {
+  const { add, read, spent, options, calls } = linked(t);
+  for (let i = 1; i <= 1033; i++) add(i, spent + (i <= 975 ? day : 3 * day));
+  const report = await read({
+    ...options,
+    ANALYTICS_ACCOUNTS: JSON.stringify(
+      Array.from({ length: 1021 }, (_, i) => String(i + 1)),
+    ),
+  });
+  assert.deepEqual(report.welcome?.exhaustion, {
+    eligible: 1021,
+    converted: 1021,
+    prior: 0,
+    p50: day,
+    p95: day,
+  });
+  assert.equal(report.welcome?.subsidy?.reported, 1021 * 5000000);
+  assert.ok(calls.every((body) => !body.includes('account-')));
+});
