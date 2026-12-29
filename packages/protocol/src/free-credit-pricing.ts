@@ -1,6 +1,5 @@
 import { FREE_CREDIT, type FreeCreditMessage } from './constants';
 import { CREDIT_CACHE_DOMAINS } from './free-credit-constants';
-import type { InferenceUsage } from './inference';
 import { weightedChargeV2 } from './pricing-v2';
 
 export const hasCacheRate = (value: unknown) =>
@@ -21,6 +20,12 @@ export function creditDomain(kind: FreeCreditMessage, payload: object) {
   return FREE_CREDIT.messages[kind];
 }
 
+export interface FreeCreditUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens?: number | null;
+}
+
 export function freeCreditCost(
   prices: {
     inputUsdMicrosPerMillion: number;
@@ -31,11 +36,11 @@ export function freeCreditCost(
     inputTokens: input,
     outputTokens: output,
     cachedInputTokens,
-  }: InferenceUsage,
+  }: FreeCreditUsage,
 ): bigint {
   const cached = prices.cachedInputUsdMicrosPerMillion;
   return weightedChargeV2(
-    { input, output, cachedInputTokens },
+    { input, output, cachedInputTokens: cachedInputTokens ?? undefined },
     {
       inputAtomicPerMtok: String(prices.inputUsdMicrosPerMillion),
       outputAtomicPerMtok: String(prices.outputUsdMicrosPerMillion),

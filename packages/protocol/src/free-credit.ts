@@ -10,6 +10,7 @@ import {
   creditDomain,
   hasCacheCount,
   hasCacheRate,
+  type FreeCreditUsage,
 } from './free-credit-pricing';
 import {
   bytesHex,
@@ -81,12 +82,9 @@ export interface FreeCreditClaimPayload {
   buyer: string;
 }
 
-interface FreeCreditReportPayload {
+interface FreeCreditReportPayload extends FreeCreditUsage {
   useId: string;
   seller: string;
-  inputTokens: number;
-  cachedInputTokens?: number;
-  outputTokens: number;
 }
 
 type FreeCreditMessagePayload =
@@ -178,7 +176,10 @@ export function parseFreeCreditReportPayload(
       seller: publicAddress(row.seller),
       inputTokens,
       ...(cached && {
-        cachedInputTokens: publicInteger(row.cachedInputTokens, 0, inputTokens),
+        cachedInputTokens:
+          row.cachedInputTokens === null
+            ? null
+            : publicInteger(row.cachedInputTokens, 0, inputTokens),
       }),
       outputTokens: publicInteger(row.outputTokens),
     };

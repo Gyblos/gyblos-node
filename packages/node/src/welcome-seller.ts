@@ -184,7 +184,7 @@ async function report(
     inputTokens,
     outputTokens,
     ...(use.cachedInputUsdMicrosPerMillion !== undefined && {
-      cachedInputTokens: cachedInputTokens ?? 0,
+      cachedInputTokens: cachedInputTokens ?? null,
     }),
   };
   const refund = BigInt(use.maxUsdMicros) - freeCreditCost(use, data);
