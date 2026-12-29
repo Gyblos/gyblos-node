@@ -11,10 +11,10 @@ La API es la versión `2` (`BUYER_API.VERSION` en `@gyblos/protocol`); la instan
 
 ## Lecturas de caché en el uso [#lecturas-de-cache]
 
-Consulta `usage` en la respuesta completa o en el último evento de uso de un stream exitoso. Si falta el conteo de caché, el vendedor no proporcionó una medición. Un `0` explícito indica que el vendedor informó cero lecturas. Esto también se aplica a las respuestas que llaman a herramientas.
+Consulta `usage` en la respuesta completa o en el último evento de uso de un stream exitoso. En Chat Completions y Anthropic Messages, si falta el conteo de caché, el vendedor no proporcionó una medición, y un `0` explícito indica que el vendedor informó cero lecturas. Esto también se aplica a las respuestas que llaman a herramientas.
 
 - Chat Completions incluye la entrada en caché en `prompt_tokens`. El conteo medido aparece en `prompt_tokens_details.cached_tokens`.
-- Responses incluye la entrada en caché en `input_tokens`. El conteo medido aparece en `input_tokens_details.cached_tokens`. Las versiones anteriores devolvían cero incluso si se desconocía el conteo.
+- Responses incluye la entrada en caché en `input_tokens`. El conteo medido aparece en `input_tokens_details.cached_tokens`. El formato de OpenAI exige este campo, así que vale `0` tanto si el vendedor informó cero lecturas como si se desconoce el conteo.
 - Anthropic Messages informa las lecturas de caché por separado en `cache_read_input_tokens`. Suma esa cantidad a `input_tokens` para obtener la entrada total. Si falta el conteo, `input_tokens` ya incluye toda la entrada.
 
 ## Rutas del operador [#rutas-del-operador]

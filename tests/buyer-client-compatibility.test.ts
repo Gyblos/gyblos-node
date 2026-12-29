@@ -103,9 +103,7 @@ function expected(path: string, cached: number | undefined) {
       output_tokens: 4,
       output_tokens_details: { reasoning_tokens: 0 },
       total_tokens: 13,
-      ...(cached !== undefined && {
-        input_tokens_details: { cached_tokens: cached },
-      }),
+      input_tokens_details: { cached_tokens: cached ?? 0 },
     };
   return {
     input_tokens: 9 - (cached ?? 0),

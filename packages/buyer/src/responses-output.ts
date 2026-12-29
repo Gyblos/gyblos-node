@@ -67,16 +67,13 @@ function outputItems(messageId: string, result: ChatResult) {
   ];
 }
 function usage({ usage: used, reasoningLevel }: ChatResult) {
-  const cached = cachedReads(used);
   const uncounted =
     used.reasoningTokens === undefined &&
     reasoningLevel !== undefined &&
     reasoningLevel !== REASONING_LEVELS.OFF;
   return {
     input_tokens: used.inputTokens,
-    ...(cached !== undefined && {
-      input_tokens_details: { cached_tokens: cached },
-    }),
+    input_tokens_details: { cached_tokens: cachedReads(used) ?? 0 },
     output_tokens: used.outputTokens,
     ...(!uncounted && {
       output_tokens_details: { reasoning_tokens: used.reasoningTokens ?? 0 },

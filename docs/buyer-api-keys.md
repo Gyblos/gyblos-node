@@ -29,9 +29,9 @@ already started, and can safely be retried.
 The
 [local buyer API](https://docs.gyblos.com/en/reference/local-buyer-api#cache-reads)
 defines input totals for Chat Completions, Responses and Anthropic Messages.
-Treat a missing cache measurement as unknown. Older Responses builds filled in
-zero when the measurement was missing. Cache counts alone never authorize a
-different price or a larger key limit.
+Treat a missing cache measurement as unknown. Responses always carries the
+field, as the OpenAI format requires, with zero when nothing was measured. Cache
+counts alone never authorize a different price or a larger key limit.
 
 ## Create a key
 

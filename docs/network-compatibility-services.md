@@ -22,10 +22,9 @@ offer.
 
 The
 [usage guide](https://docs.gyblos.com/en/reference/local-buyer-api#cache-reads)
-defines which counts to add. Earlier Responses builds supplied a zero even when
-they had no measurement. Update readers to accept an absent details object
-before relying on measured cache reads. Neither a local counter nor a client
-response authorizes a charge.
+defines which counts to add. Responses always includes the details object, as
+the OpenAI format requires, with zero when nothing was measured. Neither a local
+counter nor a client response authorizes a charge.
 
 ## Credits and receipts
 
