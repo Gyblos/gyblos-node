@@ -3,7 +3,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { ATTRIBUTION } from '@gyblos/worker/attribution';
 import type { D1Database } from '@gyblos/worker/d1';
 
-import { grantConversion, grantTotals } from './operator';
+import { grantConversion, grantReport } from './operator';
 
 export { default } from './worker';
 
@@ -13,9 +13,7 @@ export class GrantReports extends WorkerEntrypoint<{
 }> {
   async read() {
     if (this.env.REPORTS_ENABLED !== '1') return null;
-    const asOf = Date.now();
-    const totals = await grantTotals(this.env.CREDITS_DB, asOf);
-    return totals ? { asOf, ...totals } : null;
+    return grantReport(this.env.CREDITS_DB, Date.now());
   }
 }
 export class GrantAttribution extends WorkerEntrypoint<{

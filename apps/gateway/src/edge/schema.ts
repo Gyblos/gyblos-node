@@ -366,3 +366,5 @@ export const progress = table('product_progress', {
   since: int('since').notNull(),
   checked: int('checked').notNull(),
 });
+
+export { reportSnapshot } from '@gyblos/worker/snapshot';

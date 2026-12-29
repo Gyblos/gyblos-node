@@ -69,3 +69,5 @@ export const creditUsageTotals = sqliteView('credit_usage_totals', {
  (SELECT COALESCE(SUM(reserved_usd_micros),0) FROM ${creditReservations} WHERE state=${CREDIT_RESERVATION_STATES.RESERVED}) AS reserved,
  (SELECT COALESCE(SUM(actual_usd_micros),0) FROM ${creditReservations} WHERE state=${CREDIT_RESERVATION_STATES.REPORTED}) AS consumed
  FROM ${creditGrants}`);
+
+export { reportSnapshot } from '@gyblos/worker/snapshot';

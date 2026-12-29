@@ -291,12 +291,14 @@ export const gateway = z
     welcome: z.optional(z.nullable(attribution)),
     economics: z.optional(economics),
     money: z.nullable(money),
+    balanceAsOf: z.optional(count),
     keys: z.nullable(keys),
     routes: z.array(route).check(z.maxLength(RULES.providers)),
   })
   .check(
     z.refine(
-      ({ money, keys, routes }) =>
+      ({ money, keys, routes, balanceAsOf, asOf }) =>
+        (balanceAsOf === undefined || balanceAsOf <= asOf) &&
         (!money ||
           (money.credited === money.available + money.held + money.consumed &&
             money.orders >= money.payers)) &&

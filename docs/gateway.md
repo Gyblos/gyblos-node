@@ -325,7 +325,7 @@ configuration order, retries and limitations.
 ### Private reporting options
 
 Apply migrations through
-[0008](../apps/gateway/migrations/0008_product_progress.sql) to a local gateway
+[0009](../apps/gateway/migrations/0009_operator_snapshot.sql) to a local gateway
 database before running the private pilot rehearsal. See the
 [analytics runbook](gateway-analytics-plan.md#private-pilot-measurements) for
 sample requirements, units, retention, validation and rollout order. An operator
@@ -339,9 +339,10 @@ read uses the named `GatewayReports` service binding, never a public API route.
   batch and three retries. A wakeup carries no user data. Without the queue the
   same outbox drains on cron. Keep the maintenance schedule enabled to process
   withdrawals.
-- Apply the Free Credits
-  [grant index](../apps/free-credits/migrations/0004_claims_by_grant.sql) before
-  enabling optional attribution.
+- Apply Free Credits migrations through the
+  [snapshot](../apps/free-credits/migrations/0005_operator_snapshot.sql) before
+  serving the reports. Balance totals may lag the source by five minutes. Each
+  source reports its calculation time.
 - `ANALYTICS_MODELS` is a JSON array of up to 128 approved public names
   including their provider prefix, such as
   `["managed/example","openai/example"]`. Include a desired but unavailable

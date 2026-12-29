@@ -1,4 +1,5 @@
 import type { D1Database } from '@gyblos/worker/d1';
+import { snapshot } from '@gyblos/worker/snapshot';
 
 import { CREDIT_RESERVATION_STATES, REPORT_MINIMUM } from './constants';
 
@@ -18,3 +19,13 @@ export async function grantTotals(db: D1Database, now: number) {
   return result.results[0] ?? null;
 }
 export { grantConversion } from './attribution';
+
+export async function grantReport(db: D1Database, now: number) {
+  const { asOf, data } = await snapshot(
+    db,
+    now,
+    ['budget', 'reserved', 'consumed', 'spendable', 'expired'],
+    () => grantTotals(db, now),
+  );
+  return data ? { asOf, ...data } : null;
+}

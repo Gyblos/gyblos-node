@@ -1,4 +1,5 @@
 import type { D1Database } from '@gyblos/worker/d1';
+import { snapshot } from '@gyblos/worker/snapshot';
 
 import {
   CREDIT_EVENT,
@@ -55,15 +56,26 @@ export async function gatewayTotals(
   db: D1Database,
   now: number,
   days: number = LIMITS.week,
-  settings: Settings = {},
+  settings: Settings & { REPORTS_ENABLED?: string } = {},
 ) {
   if (days !== LIMITS.week && days !== 2 * LIMITS.week)
     throw Error('Invalid period');
   const through = now - (now % LIMITS.day);
 
   const since = through - days * LIMITS.day;
-  const [balance, keys, usage, logins, queue] = await db.batch([
-    db.prepare(money).bind(now, REPORT_MINIMUM),
+  const read = async () =>
+    (await db.prepare(money).bind(now, REPORT_MINIMUM).all()).results[0] ??
+    null;
+  const balance =
+    settings.REPORTS_ENABLED === '1'
+      ? await snapshot(
+          db,
+          now,
+          ['payers', 'orders', 'credited', 'consumed', 'available', 'held'],
+          read,
+        ).catch(() => null)
+      : { asOf: now, data: await read() };
+  const [keys, usage, logins, queue] = await db.batch([
     db
       .prepare(
         'SELECT issued,owners,revoked,active FROM gateway_key_totals WHERE owners>=?',
@@ -86,7 +98,6 @@ export async function gatewayTotals(
     db.prepare(backlog).bind(now - OBSERVATION.hour, now - OBSERVATION.hour),
   ]);
   if (
-    !balance?.results ||
     !keys?.results ||
     !usage?.results ||
     !logins?.results ||
@@ -104,7 +115,10 @@ export async function gatewayTotals(
       lagging: queue.results[0].lagging === 1,
       erasing: queue.results[0].erasing === 1,
     },
-    money: balance.results[0] ?? null,
+    money: balance?.data ?? null,
+    ...(settings.REPORTS_ENABLED === '1' && {
+      balanceAsOf: balance?.asOf ?? now,
+    }),
     keys: keys.results[0] ?? null,
     routes: usage.results,
   };

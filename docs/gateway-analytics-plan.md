@@ -791,9 +791,9 @@ credential into the dashboard.
 
 - [ ] Verify full keyboard traversal, independent source reconciliation and
       service isolation in an authorized staging deployment. Review query plans
-      and latency at scale. The lifetime ledger and grant scans run on each
-      read. Check freshness against producer delivery before interpreting any
-      figure.
+      and latency at scale. Measure both cold reads and five-minute balance
+      refreshes. Check freshness against producer delivery before interpreting
+      any figure.
 - [ ] Confirm production coverage and unit economics with independent settlement
       evidence before drawing business conclusions.
 
@@ -864,6 +864,19 @@ assignments. Free Credits owns reported promotional spend.
   best effort. A missing observation cannot establish zero loss.
 
 #### Marketplace accounting
+
+- The operational Workers keep independent
+  [numeric snapshots](../packages/worker/src/snapshot.ts) of the lifetime
+  balance and grant totals. A read within five minutes of the last calculation
+  reuses that row and shows its own cutoff. An expired row cannot satisfy a new
+  read. An invalid source returns unavailable. The source ledger and grants
+  remain authoritative for transactions. Only the administrator's totals use
+  this projection. Simultaneous cold readers can compute the same totals and the
+  newest completed cutoff wins.
+- [x] [Source tests](../tests/analytics-sources.test.ts) verify that a second
+      read at 299,999 ms prepares neither lifetime query, and that inconsistent
+      balances disappear at exactly 300,000 ms. A fresh owner query still
+      detects inconsistent intermediate holds immediately.
 
 - [Financial reports](../apps/gateway/src/edge/operator.ts) validate each
   movement in ledger sequence per owner. A posted top-up needs its order,

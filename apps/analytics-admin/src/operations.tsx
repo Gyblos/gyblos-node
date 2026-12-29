@@ -49,7 +49,7 @@ export function Sources({
         <h2>Inference credits</h2>
         {network && balance ? (
           <>
-            <Cutoff value={network.asOf} now={now} />
+            <Cutoff value={network.balanceAsOf ?? network.asOf} now={now} />
             {amounts({
               Credited: balance.credited,
               Consumed: balance.consumed,

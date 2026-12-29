@@ -64,6 +64,13 @@
       "when": 1798508021266,
       "tag": "0008_product_progress",
       "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798508591107,
+      "tag": "0009_operator_snapshot",
+      "breakpoints": false
     }
   ]
 }
