@@ -958,6 +958,7 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 | Expression                | Why Drizzle can't express it                                                                                                                                                                       |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `excluded.seller_policy`  | No builder for the incoming row. The upsert reuses the single bound proof or clears it with the incoming `NULL` on a legacy publication.                                                           |
 | `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                    |
 | `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                          |
 | Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                       |
@@ -990,6 +991,7 @@ Migrations, applied in order:
 | `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                                  |
 | `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
 | `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
+| `0016_seller_policy.sql`      | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1100,6 +1102,9 @@ are not counted. The counts come from a small synthetic dataset; rows read grow
 with the data. A full scan is a statement whose local SQLite plan has a `SCAN`
 step, which includes small tables and intermediate results such as a `WITH`
 clause, so the count flags a plan change rather than a cost by itself.
+
+Both catalog sizes retain the same bound-parameter limits with and without a
+signed seller policy.
 
 `tests/d1-load.test.ts` caps every operation at these counts, so a change that
 sends more statements, round trips, batches, bound parameters or full scans

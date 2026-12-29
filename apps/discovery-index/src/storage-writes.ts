@@ -23,6 +23,7 @@ import { NODE_PUBLISH_QUOTA } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
 import { catalogs, models, nodes, presence, withdrawals } from './schema';
 import {
+  excludedField,
   maximum,
   publicationCount,
   singleRow,
@@ -236,7 +237,11 @@ export function recordQueries(database: DiscoveryDatabase, entry: StoredEntry) {
       )
       .onConflictDoUpdate({
         target: catalogs.nodeId,
-        set: { owner: entry.owner, ...fields, policy: entry.policy ?? null },
+        set: {
+          owner: entry.owner,
+          ...fields,
+          policy: excludedField(catalogs.policy),
+        },
       }),
     database
       .delete(models)
