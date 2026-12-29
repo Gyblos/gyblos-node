@@ -141,3 +141,17 @@ void test('a deposit still being freed for a fixed seller is not answered by a f
       freeing,
     );
 });
+
+void test('a free seller answers a question with a level before an ordinary idle channel closes', async () => {
+  const idle = { holder: 'idle', closesIdle: true } as const;
+  for (const [asked, nodeId, paid] of [
+    [idle, 'F', 1],
+    [{ ...idle, busy: 'F', busyFor: 3 }, 'F', 1],
+    [{ ...idle, free: false }, 'A', 2],
+    [{ ...idle, stopped: 'closes' }, 'A', 2],
+  ] as const) {
+    const seen = seenBy();
+    assert.equal(await askWithFree(shortWallet, HIGH, asked, seen), nodeId);
+    assert.equal(seen.paid, paid);
+  }
+});
