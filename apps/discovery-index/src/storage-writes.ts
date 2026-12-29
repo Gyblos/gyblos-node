@@ -237,6 +237,7 @@ export function recordQueries(database: DiscoveryDatabase, entry: StoredEntry) {
       )
       .onConflictDoUpdate({
         target: catalogs.nodeId,
+        setWhere: lt(catalogs.sequence, excludedField(catalogs.sequence)),
         set: {
           owner: entry.owner,
           ...fields,
