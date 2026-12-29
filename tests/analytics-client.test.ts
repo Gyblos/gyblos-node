@@ -110,6 +110,11 @@ void test('client percentiles use only valid linked complete streams, include ze
   const html = await page.text();
   assert.match(html, /Playground client timing/);
   assert.match(html, /94 ms/);
+  assert.ok(
+    html.includes('\n[data-slot=table-container]{container-type:inline-size}'),
+  );
+  assert.match(html, /data-heading="Timing"[^>]*>First text</);
+  assert.match(html, /data-heading="Completed streams"[^>]*>100</);
   assert.doesNotMatch(html, /playground_response|[0-9a-f]{8}-[0-9a-f]{4}-4/);
   const invalid = {
     ...result,

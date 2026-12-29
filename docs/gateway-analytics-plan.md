@@ -842,10 +842,17 @@ credential into the dashboard.
       executes the named report binding against local D1, verifies audit and
       expiry and preserves closed HTTP. Run these with the source fixtures and
       the prior phase suites.
-- [x] In Firefox at 390 and 1440 CSS pixels, Tab reached all 30 interactive
-      stops in a populated synthetic report. Enter operated the disclosure and
-      the 14-day navigation. Neither the page nor the compact metric matrices
-      overflowed the viewport. Wide tables scroll within their own region.
+- [x] The expanded synthetic dashboard initially had four clipped metric tables
+      at 390 CSS pixels. The layout now uses the width of each table container,
+      with labeled cells on narrow screens. The
+      [client report test](../tests/analytics-client.test.ts) caught the missing
+      row label before the change. In Firefox, Tab reached all 38 interactive
+      stops at 390, 768, 1024 and 1440 CSS pixels. Enter operated the disclosure
+      and the 14-day navigation worked. The page and metric matrices fit each
+      viewport. Additional size checks from 320 to 1440 pixels and visual
+      inspection covered acquisition, the client clock and review queues. Links
+      and section targets resolved in all twelve local window and provider
+      combinations. The example numbers are synthetic.
 
 - [ ] Verify full keyboard traversal, independent source reconciliation and
       service isolation in an authorized staging deployment. Review query plans

@@ -43,10 +43,11 @@ a{color:#066658;text-underline-offset:4px}h1{letter-spacing:-.04em;font-size:cla
 [data-slot=card]{background:white;border:1px solid #dae2e2;border-radius:14px;padding:20px;min-width:0}
 strong{display:block;overflow-wrap:anywhere;font-size:24px;letter-spacing:-.03em}small{display:block;font-size:13px}
 [data-slot=table-container]{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;padding:13px;border-bottom:1px solid #e4ebeb}td:first-child,th:first-child{text-align:left;padding-left:0}thead{color:#52656b;font-size:13px}tbody tr:hover{background:#f5faf9}mark{display:block;background:#fff0cc;color:#804700;padding:12px;border-radius:8px}footer{font-size:14px;color:#52656b}svg{color:#087562}:focus-visible{outline:3px solid #136fcf;outline-offset:2px}
-#economics>.pair,#friction>[data-slot=card]+.pair{margin-top:16px}
-#friction [data-slot=table-container],#economics [data-slot=table-container]{container-type:inline-size}
-@container (max-width:480px){
- .matrix{white-space:normal;display:block}.matrix thead{position:absolute;clip-path:inset(100%);width:1px;overflow:hidden}
+#economics>.pair,#friction>[data-slot=card]+.pair,#landing>.pair+[data-slot=card],#client>.pair+[data-slot=card]{margin-top:16px}
+[data-slot=table-container]{container-type:inline-size}
+.matrix{white-space:normal;overflow-wrap:anywhere}
+@container (max-width:820px){
+ .matrix{display:block}.matrix thead{position:absolute;clip-path:inset(100%);width:1px;overflow:hidden}
  .matrix tbody{display:block}
  .matrix tbody tr{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr));padding:13px 0;border-top:1px solid #e4ebeb}
  .matrix td{border:none;text-align:left;padding:0;overflow-wrap:anywhere;font-size:14px}

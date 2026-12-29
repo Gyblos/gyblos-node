@@ -43,6 +43,7 @@ export function ClientTiming({ period }: Pick<Report, 'period'>) {
           <Results
             title="First text on completed streams"
             headings={[
+              'Timing',
               'Completed streams',
               'Accounts',
               'p50',
@@ -52,6 +53,7 @@ export function ClientTiming({ period }: Pick<Report, 'period'>) {
             ]}
             rows={[
               [
+                'First text',
                 text.samples,
                 text.accounts,
                 text.p50 + ' ms',
