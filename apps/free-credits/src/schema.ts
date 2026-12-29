@@ -30,6 +30,9 @@ export const creditReservations = sqliteTable(
     seller: text('seller').notNull(),
     modelId: text('model_id').notNull(),
     inputUsdMicrosPerMillion: integer('input_usd_micros_per_million').notNull(),
+    cachedInputUsdMicrosPerMillion: integer(
+      'cached_input_usd_micros_per_million',
+    ),
     outputUsdMicrosPerMillion: integer(
       'output_usd_micros_per_million',
     ).notNull(),

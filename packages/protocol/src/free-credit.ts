@@ -7,6 +7,11 @@ import {
   type FreeCreditMessage,
 } from './constants';
 import {
+  creditDomain,
+  hasCacheCount,
+  hasCacheRate,
+} from './free-credit-pricing';
+import {
   bytesHex,
   publicAddress,
   publicAddressBytes,
@@ -17,6 +22,7 @@ import {
 } from './public-validation';
 import { sign, verify, type Signer } from './signing';
 
+export { freeCreditCost } from './free-credit-pricing';
 export {
   WELCOME_OFFER_DIGEST,
   CLAIM_ERRORS,
@@ -62,6 +68,7 @@ export interface FreeCreditUsePayload {
   seller: string;
   modelId: string;
   inputUsdMicrosPerMillion: number;
+  cachedInputUsdMicrosPerMillion?: number;
   outputUsdMicrosPerMillion: number;
   maxUsdMicros: number;
 }
@@ -78,6 +85,7 @@ interface FreeCreditReportPayload {
   useId: string;
   seller: string;
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
 }
 
@@ -126,18 +134,29 @@ export function parseFreeCreditUsePayload(
   value: unknown,
 ): FreeCreditUsePayload {
   return boundary(() => {
-    const row = publicObject(value, USE_KEYS);
-    if (
-      row.inputUsdMicrosPerMillion === 0 &&
-      row.outputUsdMicrosPerMillion === 0
-    )
+    const cached = hasCacheRate(value);
+    const row = publicObject(
+      value,
+      cached ? [...USE_KEYS, 'cachedInputUsdMicrosPerMillion'] : USE_KEYS,
+    );
+    const inputUsdMicrosPerMillion = publicInteger(
+      row.inputUsdMicrosPerMillion,
+    );
+    if (inputUsdMicrosPerMillion === 0 && row.outputUsdMicrosPerMillion === 0)
       return fail();
     return {
       grantId: publicHex(row.grantId, FREE_CREDIT.idBytes),
       useId: publicHex(row.useId, FREE_CREDIT.idBytes),
       seller: publicAddress(row.seller),
       modelId: publicIdentifier(row.modelId),
-      inputUsdMicrosPerMillion: publicInteger(row.inputUsdMicrosPerMillion),
+      inputUsdMicrosPerMillion,
+      ...(cached && {
+        cachedInputUsdMicrosPerMillion: publicInteger(
+          row.cachedInputUsdMicrosPerMillion,
+          0,
+          inputUsdMicrosPerMillion,
+        ),
+      }),
       outputUsdMicrosPerMillion: publicInteger(row.outputUsdMicrosPerMillion),
       maxUsdMicros: publicInteger(row.maxUsdMicros, 1),
     };
@@ -148,11 +167,19 @@ export function parseFreeCreditReportPayload(
   value: unknown,
 ): FreeCreditReportPayload {
   return boundary(() => {
-    const row = publicObject(value, REPORT_KEYS);
+    const cached = hasCacheCount(value);
+    const row = publicObject(
+      value,
+      cached ? [...REPORT_KEYS, 'cachedInputTokens'] : REPORT_KEYS,
+    );
+    const inputTokens = publicInteger(row.inputTokens);
     return {
       useId: publicHex(row.useId, FREE_CREDIT.idBytes),
       seller: publicAddress(row.seller),
-      inputTokens: publicInteger(row.inputTokens),
+      inputTokens,
+      ...(cached && {
+        cachedInputTokens: publicInteger(row.cachedInputTokens, 0, inputTokens),
+      }),
       outputTokens: publicInteger(row.outputTokens),
     };
   });
@@ -261,7 +288,7 @@ export async function signFreeCreditMessage(
   signer: Signer,
 ): Promise<string> {
   const payload = parseMessage(kind, value);
-  const signature = await sign(FREE_CREDIT.messages[kind], payload, signer);
+  const signature = await sign(creditDomain(kind, payload), payload, signer);
   if (signature.length !== FREE_CREDIT.signatureBytes)
     return fail(FREE_CREDIT_CODES.SIGNATURE);
   return base64Encode(signature);
@@ -277,7 +304,7 @@ export async function verifyFreeCreditMessage(
   const bytes = decodeSignature(signature);
   if (bytes === null) return false;
   return verify(
-    FREE_CREDIT.messages[kind],
+    creditDomain(kind, payload),
     payload,
     publicAddressBytes(publicKey),
     bytes,

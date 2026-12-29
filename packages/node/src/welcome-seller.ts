@@ -6,11 +6,11 @@ import {
   ENGINE_DONE_REASONS,
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
-  V2_PRICING,
 } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import type { EngineInput } from '@gyblos/protocol/engine';
 import {
+  freeCreditCost,
   signFreeCreditMessage,
   type FreeCreditUsePayload,
 } from '@gyblos/protocol/free-credit';
@@ -24,6 +24,7 @@ import type {
   InferenceResult,
   InferenceUsage,
 } from '@gyblos/protocol/inference';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 import {
   createDiagnostics,
@@ -169,31 +170,24 @@ export const creditUsage = (
     boundDeclaredUsage(input, answer)) ||
   answer.usage;
 
-function cost(use: FreeCreditUsePayload, input: number, output: number) {
-  const scale = BigInt(V2_PRICING.tokensPerUnit);
-  return (
-    (BigInt(input) * BigInt(use.inputUsdMicrosPerMillion) +
-      BigInt(output) * BigInt(use.outputUsdMicrosPerMillion) +
-      scale -
-      1n) /
-    scale
-  );
-}
-
 async function report(
   seller: WelcomeSeller,
   use: FreeCreditUsePayload,
-  inputTokens: number,
-  outputTokens: number,
+  { inputTokens, outputTokens, cachedInputTokens }: InferenceUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+  },
 ) {
   const data = {
     useId: use.useId,
     seller: use.seller,
     inputTokens,
     outputTokens,
+    ...(use.cachedInputUsdMicrosPerMillion !== undefined && {
+      cachedInputTokens: cachedInputTokens ?? 0,
+    }),
   };
-  const refund =
-    BigInt(use.maxUsdMicros) - cost(use, inputTokens, outputTokens);
+  const refund = BigInt(use.maxUsdMicros) - freeCreditCost(use, data);
   if (refund < 0n) return fail(FREE_EXECUTION_CODES.LIMIT);
   const sellerSignature = await signFreeCreditMessage(
     'report',
@@ -258,7 +252,7 @@ async function reportCut(
   inputTokens: number,
   request: FreeExecutionRequest,
 ) {
-  if (!stream?.text) return report(seller, use, 0, 0);
+  if (!stream?.text) return report(seller, use);
   const { input } = request;
   const { text, final, live, running } = stream;
   const usage = final
@@ -266,12 +260,14 @@ async function reportCut(
     : stoppedResult(live, input, inputTokens, { text }, running).usage;
   if (usage.outputTokens > input.maxTokens)
     return refused(seller, FREE_CREDIT.reportPath, undefined);
-  await report(
-    seller,
-    use,
-    Math.min(usage.inputTokens, inputTokens),
-    usage.outputTokens,
-  );
+  await report(seller, use, {
+    inputTokens: Math.min(usage.inputTokens, inputTokens),
+    outputTokens: usage.outputTokens,
+    ...(usage.cachedInputTokens !== undefined &&
+      usage.cachedInputTokens <= inputTokens && {
+        cachedInputTokens: usage.cachedInputTokens,
+      }),
+  });
 }
 
 async function reserveWelcome(
@@ -291,12 +287,18 @@ async function reserveWelcome(
     offer.network !== MAINNET ||
     offer.mint !== MAINNET_USDC ||
     offer.prices.inputAtomicPerMtok !== prices.inputAtomicPerMtok ||
+    (cacheUsageEnabled(offer) &&
+      offer.prices.cachedInputAtomicPerMtok !==
+        prices.cachedInputAtomicPerMtok) ||
     offer.prices.outputAtomicPerMtok !== prices.outputAtomicPerMtok
   )
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
   const use = welcomeUse(quote, credit.grant);
   if (
-    cost(use, inputTokens, request.input.maxTokens) > BigInt(use.maxUsdMicros)
+    freeCreditCost(use, {
+      inputTokens,
+      outputTokens: request.input.maxTokens,
+    }) > BigInt(use.maxUsdMicros)
   )
     return fail(FREE_EXECUTION_CODES.LIMIT);
   const sellerSignature = await signFreeCreditMessage(
@@ -362,11 +364,7 @@ export async function serveWelcome(
     )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
     usage = response.result?.usage;
-    if (
-      !usage ||
-      cost(use, usage.inputTokens, usage.outputTokens) >
-        BigInt(use.maxUsdMicros)
-    )
+    if (!usage || freeCreditCost(use, usage) > BigInt(use.maxUsdMicros))
       return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
     await reportCut(seller, use, progress, inputTokens, request).catch(
@@ -376,8 +374,8 @@ export async function serveWelcome(
   }
   try {
     if (response.result && received(response.result))
-      await report(seller, use, usage.inputTokens, usage.outputTokens);
-    else await report(seller, use, 0, 0);
+      await report(seller, use, usage);
+    else await report(seller, use);
   } catch (error) {
     if (!progress?.text) throw error;
     refused(seller, FREE_CREDIT.reportPath, error);
