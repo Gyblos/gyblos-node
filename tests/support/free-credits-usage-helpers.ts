@@ -69,7 +69,7 @@ export async function reportBody(
   sellerKey = seller,
   sellerAddress = seller.address,
   outputTokens = 0,
-  cachedInputTokens?: number,
+  cachedInputTokens?: number | null,
 ) {
   const report = {
     useId,

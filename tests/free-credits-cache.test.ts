@@ -106,7 +106,7 @@ void test('a cache-priced promotion keeps the full reservation, rounds the weigh
   assert.equal(row?.actual_usd_micros, 1);
 });
 
-void test('a zero rate discounts all cached input and a missing read charges the regular input rate', async (t) => {
+void test('a zero rate discounts all cached input and zero measured reads cost the regular input rate', async (t) => {
   const { credit, grant } = await claimedFixture();
   t.after(() => credit.sqlite.raw.close());
   for (const [useId, cached] of [
@@ -162,11 +162,12 @@ void test('credit use and report parsers reject invalid cache rates and counts, 
         }),
       FreeCreditError,
     );
-    assert.throws(
-      () =>
-        parseFreeCreditReportPayload({ ...report, cachedInputTokens: wrong }),
-      FreeCreditError,
-    );
+    if (wrong !== null)
+      assert.throws(
+        () =>
+          parseFreeCreditReportPayload({ ...report, cachedInputTokens: wrong }),
+        FreeCreditError,
+      );
   }
   assert.equal(
     parseFreeCreditUsePayload({ ...use, cachedInputUsdMicrosPerMillion: 10 })
@@ -200,6 +201,12 @@ void test('altered or removed cache terms and malformed reports cannot change th
   assert.equal(remaining(credit), BUDGET);
   assert.equal((await credit.post(reservePath, cached)).status, 200);
   const report = await reportWithCache(4);
+  const zero = await reportWithCache(0);
+  assert.equal(
+    (await credit.post(reportPath, { ...zero, cachedInputTokens: null })).body
+      .error,
+    CREDIT_CODES.SELLER_SIGNATURE_INVALID,
+  );
   assert.equal(
     (await credit.post(reportPath, { ...report, cachedInputTokens: 11 }))
       .status,
@@ -218,20 +225,23 @@ void test('altered or removed cache terms and malformed reports cannot change th
   assert.equal((await credit.post(reportPath, report)).status, 200);
   const second = await reserveBody(grant, { useId: USE_B });
   assert.equal((await credit.post(reservePath, second)).status, 200);
-  assert.equal(
-    (
-      await credit.post(
-        reportPath,
-        await reportBody(USE_B, 10, seller, seller.address, 0, 1),
-      )
-    ).status,
-    400,
-  );
+  for (const count of [1, 0, null]) {
+    const mixedReport = await reportBody(
+      USE_B,
+      10,
+      seller,
+      seller.address,
+      0,
+      count,
+    );
+    assert.equal((await credit.post(reportPath, mixedReport)).status, 400);
+  }
   assert.equal(remaining(credit), BUDGET - 8 - second.use.maxUsdMicros);
 });
 
 for (const [cached, price, cost] of [
   [4, '0', 14],
+  [0, '0', 18],
   [undefined, '0', 18],
   [4, undefined, 18],
 ] as const) {
@@ -244,6 +254,7 @@ for (const [cached, price, cost] of [
       { price },
     );
     t.after(() => credit.sqlite.raw.close());
+    const requests = t.mock.method(credit, 'post');
     const auth = request.credit;
     assert.ok(auth);
     assert.equal(
@@ -270,6 +281,13 @@ for (const [cached, price, cost] of [
     assert.ok(response.result);
     const result = await matchFreeExecutionResponse(response, request);
     assert.equal(result.usage.cachedInputTokens, cached);
+    const posted = requests.mock.calls.find(
+      (call) => call.arguments[0] === reportPath,
+    )?.arguments[1];
+    assert.ok(
+      posted && typeof posted === 'object' && 'cachedInputTokens' in posted,
+    );
+    assert.equal(posted.cachedInputTokens, cached ?? null);
     assert.equal(remaining(credit), BUDGET - cost);
     const [row] = credit.dump('credit_reservations');
     assert.equal(row?.reserved_usd_micros, 1000);
