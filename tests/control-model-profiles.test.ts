@@ -5,7 +5,7 @@ import {
   acceptControlQuote,
   createControlQuote,
 } from '@gyblos/core/control-quotes';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, EXECUTION_PROFILES } from '@gyblos/protocol/constants';
 import { parseControlQuery } from '@gyblos/protocol/control-requests';
 import { parseOfferV2, signOfferV2 } from '@gyblos/protocol/offer-v2';
 import {
@@ -19,7 +19,7 @@ import { selectionFixture } from './support/buyer-selection';
 import { controlFixture } from './support/control-fixture';
 import { select, seller } from './support/seller-selection-fixture';
 
-const base = 'base-v1';
+const base = EXECUTION_PROFILES.BASE;
 const future = 'future-v2';
 
 async function profiled(profiles: string[]) {
@@ -43,15 +43,15 @@ void test('a future model preserves the complete signed catalog and the base lis
       { ...first, modelId: 'another-model', profiles: [future] },
     ],
   };
+  const { catalog: _previous, ...trust } = f.trust();
   const signed = await signPublicV2(catalog, f.nodeSigner);
   const digest = await catalogDigestV2(catalog);
-  assert.deepEqual(await verifyPublicV2(signed, f.trust()), catalog);
+  assert.deepEqual(await verifyPublicV2(signed, trust), catalog);
   catalog.models[0]!.profiles.reverse();
   assert.notEqual(await catalogDigestV2(catalog), digest);
-  await assert.rejects(
-    verifyPublicV2({ ...signed, record: catalog }, f.trust()),
-    { code: CONTROL_CODES.SIGNATURE },
-  );
+  await assert.rejects(verifyPublicV2({ ...signed, record: catalog }, trust), {
+    code: CONTROL_CODES.SIGNATURE,
+  });
   assert.equal(await catalogDigestV2(signed.record), digest);
 });
 

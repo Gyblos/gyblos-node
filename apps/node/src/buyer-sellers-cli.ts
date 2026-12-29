@@ -13,6 +13,7 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import { settingsFailure } from './buyer-home-failure';
 import { CLI_FAILURE_CODES } from './cli-constants';
@@ -42,10 +43,14 @@ function indexRows(
   model: string | undefined,
   pinnedNodeId: string | undefined,
 ): SellerRow[] {
-  return sellers.map((seller) => {
+  return sellers.flatMap((seller) => {
     const catalog = seller.catalog;
     const models = catalog.models
-      .filter((listing) => model === undefined || listing.modelId === model)
+      .filter(
+        (listing) =>
+          supportsBaseProfile(listing) &&
+          (model === undefined || listing.modelId === model),
+      )
       .map((listing) => ({
         modelId: listing.modelId,
         inputAtomic: listing.pricing.inputAtomicPerMtok,
@@ -54,6 +59,7 @@ function indexRows(
           listing.pricing.inputAtomicPerMtok === '0' &&
           listing.pricing.outputAtomicPerMtok === '0',
       }));
+    if (!models.length) return [];
     return {
       nodeId: catalog.nodeId,
       owner: catalog.owner,
@@ -210,7 +216,8 @@ export async function main(
     }
   }
   if (!config) return missingConfig(output, err, parsed.values.json);
-  const model = parsed.values.model ?? config.request.selection.modelId;
+  const filter = parsed.values.model;
+  const model = filter ?? config.request.selection.modelId;
   const rows = [...configRows(config)];
   let degraded = false;
   let note: string | undefined;
@@ -220,25 +227,24 @@ export async function main(
   if (config.discovery && baseUrl) {
     const index = { baseUrl, fetch: deps.fetchImpl ?? fetch };
     try {
-      const result = await fetchSellers({
+      const { sellers } = await fetchSellers({
         ...index,
         model,
         now: deps.now ?? Date.now,
       });
-      rows.push(
-        ...indexRows(result.sellers, parsed.values.model, config.pinnedNodeId),
-      );
+      const compatible = indexRows(sellers, filter, config.pinnedNodeId);
+      rows.push(...compatible);
       note = filterNote(
         model,
         {
-          found: result.sellers.length > 0,
+          found: compatible.length > 0,
           configured: config.sellers.length > 0,
         },
-        parsed.values.model !== undefined,
+        filter !== undefined,
       );
     } catch (error) {
       if (
-        parsed.values.model !== undefined &&
+        filter !== undefined &&
         error instanceof DiscoveryError &&
         error.code === DISCOVERY_ERROR_CODES.INVALID_INPUT
       )

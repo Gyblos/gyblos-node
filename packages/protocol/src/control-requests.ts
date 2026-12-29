@@ -25,6 +25,7 @@ import {
   controlInteger,
   controlNetwork,
   controlObject,
+  controlProfile,
   controlReasoning,
   controlText,
 } from './control-validation';
@@ -77,6 +78,7 @@ export function parseControlQuery(value: unknown): ControlQuery {
 function parseOfferParams(value: unknown): ControlOfferParams {
   const present = (key: string) =>
     !!value && typeof value === 'object' && Object.hasOwn(value, key);
+  const profiled = present('profile');
   const tools = present('tools');
   const sized = present('inputTokens');
   const promo = present('promoCode');
@@ -84,6 +86,7 @@ function parseOfferParams(value: unknown): ControlOfferParams {
   const longInput = present('longInput');
   const optional = present('options');
   const params = controlObject(value, [
+    ...(profiled ? ['profile'] : []),
     ...(tools ? ['tools'] : []),
     ...(sized ? ['inputTokens'] : []),
     ...(promo ? ['promoCode'] : []),
@@ -102,6 +105,7 @@ function parseOfferParams(value: unknown): ControlOfferParams {
     'catalogDigest',
   ]);
   return {
+    ...(profiled ? { profile: controlProfile(params.profile) } : {}),
     buyer: controlAddress(params.buyer),
     buyerNodeId: controlHex(params.buyerNodeId),
     selection: parseModelSelection(params.selection),

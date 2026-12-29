@@ -278,7 +278,8 @@ export function createCatalogSession(
       readCatalog(fetch, query, now, signal, offers, new Set(), network, sink),
     now,
   );
-  const view = () => createCatalogView(fetch, now, signal, network, renew, sink);
+  const view = () =>
+    createCatalogView(fetch, now, signal, network, renew, sink);
   const browse = view();
   const manual = view();
   let auto: ReturnType<typeof createCatalogView> | undefined;

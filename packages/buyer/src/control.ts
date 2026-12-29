@@ -6,7 +6,10 @@ import type { Endpoint, EndpointAddr } from '@number0/iroh';
 
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
-import { acceptControlQuote } from '@gyblos/core/control-quotes';
+import {
+  acceptControlQuote,
+  catalogListing,
+} from '@gyblos/core/control-quotes';
 import {
   CONTROL_ACCESS_VERSION,
   CONTROL_CODES,
@@ -29,6 +32,7 @@ import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { verifyPromoCode } from '@gyblos/protocol/promo-code';
 import {
+  baseProfileSelection,
   catalogDigestV2,
   validatePublicV2Time,
   verifyPublicV2,
@@ -228,6 +232,11 @@ class BuyerControlClient {
   ) {
     if (!this.catalog) await this.getCatalog(signal);
     const current = this.catalog!;
+    if (current.record.kind !== PUBLIC_RECORD_KINDS.CATALOG)
+      return controlFail();
+    const listing = catalogListing(current.record, params.selection);
+    if (!listing) return controlFail(CONTROL_CODES.MODEL);
+    const selected = baseProfileSelection(listing);
     const { promoCode: _unsent, ...terms } = params;
     const scoped = await scopedPromoCode(
       this.trust.promoCode,
@@ -240,6 +249,7 @@ class BuyerControlClient {
         requestId: requestId(),
         method: CONTROL_METHODS.OFFER,
         params: {
+          ...selected,
           ...terms,
           buyerNodeId: this.transport.localNodeId,
           catalogDigest: await catalogDigestV2(current.record),

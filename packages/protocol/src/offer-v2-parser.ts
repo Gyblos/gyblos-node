@@ -20,6 +20,7 @@ import {
   controlInteger,
   controlNetwork,
   controlObject,
+  controlProfile,
   controlReasoning,
   controlText,
 } from './control-validation';
@@ -132,10 +133,12 @@ const OFFER_KEYS = [
 export function parseOfferV2(value: unknown): InferenceOfferV2 {
   const present = (key: string) =>
     !!value && typeof value === 'object' && Object.hasOwn(value, key);
+  const profiled = present('profile');
   const authenticated = present('buyerAccess');
   const optional = present('options');
   const input = controlObject(value, [
     ...OFFER_KEYS,
+    ...(profiled ? ['profile'] : []),
     ...(authenticated ? ['buyerAccess'] : []),
     ...(optional ? ['options'] : []),
   ]);
@@ -158,6 +161,7 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
   const capabilities = capabilitiesV2(input.capabilities);
   return {
     ...(authenticated ? { buyerAccess: true as const } : {}),
+    ...(profiled ? { profile: controlProfile(input.profile) } : {}),
     ...(optional ? { options: parseOptionNames(input.options) } : {}),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,

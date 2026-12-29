@@ -281,3 +281,42 @@ void test('buyer access envelope has stable bytes and preserves v1 terms while t
     { code: CONTROL_CODES.SIGNATURE },
   );
 });
+
+void test('base profile catalog, request and signed offer digests match the extended control vector', async () => {
+  const vector: Vector = JSON.parse(
+    await readFile(
+      new URL(
+        import.meta.resolve('@gyblos/protocol/vectors/control-v2-mtok.json'),
+      ),
+      'utf8',
+    ),
+  );
+  const catalog = parsePublicV2(vector.records[0]!.record);
+  assert.equal(catalog.kind, PUBLIC_RECORD_KINDS.CATALOG);
+  catalog.models[0]!.profiles = ['future-v2', 'base-v1'];
+  const catalogDigest = await catalogDigestV2(catalog);
+  assert.equal(
+    catalogDigest,
+    '3596906cb45d022f74888f66e4f9fdb82ec3f60e65decb13f164d27e8cb8aa07',
+  );
+  const request = parseOfferQuery(vector.request);
+  const profile = 'base-v1';
+  const requestDigest = await controlRequestDigest({
+    ...request,
+    params: { ...request.params, profile, catalogDigest },
+  });
+  assert.equal(
+    requestDigest,
+    'f9f3da2f04760b53f57f1c1b534715e473dd9dc2dcce9696f4e78aaff0bd4d06',
+  );
+  const digest = await offerDigestV2({
+    ...vector.signedOffer.offer,
+    profile,
+    catalogDigest,
+    requestDigest,
+  });
+  assert.equal(
+    digest,
+    '1800371f05a3d7b0dfa5599c5e84fc26374c06efbea5d1490761709b50dccff2',
+  );
+});
