@@ -26,13 +26,18 @@ async function seller() {
   const source = await discoverySeller({ modelId: MODEL });
   const model = source.catalog.models[0]!;
   return async (
-    listings: { variant: string; profiles?: string[]; free?: boolean }[],
+    listings: {
+      variant: string;
+      profiles?: string[];
+      free?: boolean;
+      rate?: string;
+    }[],
     sequence = 1,
   ) => {
     const catalog = {
       ...source.catalog,
       sequence,
-      models: listings.map(({ free, ...listing }) => ({
+      models: listings.map(({ free, rate, ...listing }) => ({
         ...model,
         ...listing,
         pricing: {
@@ -40,7 +45,7 @@ async function seller() {
           network: DEVNET,
           asset: DEVNET_USDC,
           inputAtomicPerMtok: '0',
-          outputAtomicPerMtok: free ? '0' : '10',
+          outputAtomicPerMtok: free ? '0' : (rate ?? '10'),
         },
       })),
     };
@@ -139,11 +144,16 @@ for (const { when, anotherSeller, suspended } of [
   });
 }
 
-for (const updated of ['browse', 'search']) {
+for (const [updated, change] of [
+  ['browse', 'removal'],
+  ['search', 'removal'],
+  ['search', 'repricing'],
+]) {
   void test(
     'both Desktop views honor a signed exclusion via ' +
       updated +
-      ' despite delayed renewal',
+      ' despite delayed renewal and ' +
+      change,
     async (context) => {
       const chosen = await seller();
       const second = { variant: 'other' };
@@ -199,7 +209,16 @@ for (const updated of ['browse', 'search']) {
         false,
       );
       assert.equal(browse.summary().models.length, 1);
-      listings = [await chosen([{ variant: 'paid' }, second], 5)];
+      const replacement =
+        change === 'removal'
+          ? [second]
+          : [{ variant: 'paid', rate: '12' }, second];
+      listings = [await chosen(replacement, 5)];
+      const newer = await search.lookup(MODEL);
+      assert.equal(await resolve(id), undefined);
+      for (const row of newer.models)
+        assert.ok(row.offerId && (await resolve(row.offerId)));
+      listings = [await chosen([{ variant: 'paid' }, second], 7)];
       await search.lookup(MODEL);
       assert.ok(await resolve(id));
     },

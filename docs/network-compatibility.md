@@ -51,7 +51,9 @@ working older contract remains available throughout an upgrade.
       on a newly incompatible listing across browsing and search, including a
       renewal already in flight. Remove the
       [retained menu row](../tests/desktop-catalog-shown.test.ts) on verified
-      exclusion while preserving the behavior for missing reads.
+      exclusion while preserving the behavior for missing reads. Confirm a
+      sibling listing or a changed price cannot restore the original offer ID.
+      Restore it only when the original terms are available again.
 - [x] Publish through the
       [in-process discovery index](../tests/discovery-index-client.test.ts)
       using memory and SQLite-backed D1. Compare compatible models with direct

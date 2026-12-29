@@ -140,8 +140,6 @@ export function catalogListing(
 function selectedModel(query: OfferQuery, catalog: PublicCatalogV2) {
   const model = catalogListing(catalog, query.params.selection);
   if (!model) return controlFail(CONTROL_CODES.MODEL);
-  if (baseProfileSelection(model).profile !== query.params.profile)
-    return controlFail(CONTROL_CODES.POLICY);
   if (!model.reasoning.includes(query.params.reasoning))
     return controlFail(CONTROL_CODES.LEVEL);
   if (query.params.maxTokens > model.contextTokens)
@@ -190,6 +188,9 @@ async function buildQuote(
   catalog: PublicCatalogV2,
   now: number,
 ): Promise<InferenceOfferV2> {
+  const digest = await catalogDigestV2(catalog);
+  if (digest !== query.params.catalogDigest)
+    return controlFail(CONTROL_CODES.STALE);
   const listed = selectedModel(query, catalog);
   const mapped = context.models.find((item) =>
     sameSelection(item.selection, query.params.selection),
@@ -235,7 +236,7 @@ async function buildQuote(
     buyerNodeId: query.params.buyerNodeId,
     requestId: query.requestId,
     requestDigest: await controlRequestDigest(query),
-    catalogDigest: query.params.catalogDigest,
+    catalogDigest: digest,
     selection: query.params.selection,
     reasoning: query.params.reasoning,
     network: query.params.network,
@@ -298,10 +299,13 @@ export async function createControlQuote(
   const now = controlInteger(context.now());
   const initialCatalog = catalogSnapshot(context.catalog) ?? controlFail();
   const catalog = await trustedCatalog(context, now);
-  if (query.params.catalogDigest !== (await catalogDigestV2(catalog)))
-    return controlFail(CONTROL_CODES.STALE);
   // Selection refusal precedes availability observations, signing and all runtime work.
-  selectedModel(query, catalog);
+  const selected = selectedModel(query, catalog);
+  if (baseProfileSelection(selected).profile !== query.params.profile) {
+    const current =
+      query.params.catalogDigest === (await catalogDigestV2(catalog));
+    return controlFail(current ? CONTROL_CODES.POLICY : CONTROL_CODES.STALE);
+  }
   const mapped = context.models.find((item) =>
     sameSelection(item.selection, query.params.selection),
   );
@@ -366,6 +370,8 @@ export async function acceptControlQuote(
   )
     return controlFail(CONTROL_CODES.POLICY);
   const model = selectedModel(query, catalog);
+  if (offer.profile !== baseProfileSelection(model).profile)
+    return controlFail(CONTROL_CODES.POLICY);
   let expected = tokenPricesOf(model);
   if (query.params.promoCode !== undefined) {
     const payload = await verifyPromoDiscount(

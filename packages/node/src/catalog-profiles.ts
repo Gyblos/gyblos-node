@@ -1,20 +1,54 @@
+import { createHash } from 'node:crypto';
+
+import { usdcNetwork, type SolanaNetwork } from '@gyblos/config/network';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import type {
-  ModelSelection,
   PublicCatalogV2,
+  PublicModelV2,
 } from '@gyblos/protocol/control-types';
 import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import { NETWORK_CATALOG, type AnnouncedModel } from './catalog-model';
-import { sellerFingerprint } from './catalog-reader';
 
 interface Revision {
   sequence: number;
-  excluded: Set<string>;
+  offers: Set<string>;
 }
 
-const key = ({ modelId, variant, quantization }: ModelSelection) =>
-  JSON.stringify([modelId, variant, quantization]);
+type Pricing = PublicModelV2['pricing'];
+
+export const isFree = (pricing: Pricing) =>
+  pricing.inputAtomicPerMtok === '0' && pricing.outputAtomicPerMtok === '0';
+
+export const isPayable = (pricing: Pricing, network: SolanaNetwork) =>
+  !isFree(pricing) &&
+  usdcNetwork({ network: pricing.network, mint: pricing.asset }) === network;
+
+export function sellerFingerprint(nodeId: string) {
+  return createHash('sha256').update(nodeId).digest('hex');
+}
+
+export function announcementKey(
+  catalog: PublicCatalogV2,
+  model: PublicModelV2,
+) {
+  return JSON.stringify([
+    model.modelId,
+    model.variant,
+    model.quantization,
+    model.contextTokens,
+    isFree(model.pricing)
+      ? null
+      : [
+          catalog.nodeId,
+          catalog.owner,
+          model.pricing.inputAtomicPerMtok,
+          model.pricing.outputAtomicPerMtok,
+        ],
+  ]);
+}
+export const offerDigest = (key: string) =>
+  createHash('sha256').update(key).digest('hex');
 
 export class CatalogProfiles {
   private latest = new Map<string, Revision>();
@@ -37,27 +71,32 @@ export class CatalogProfiles {
     other.latest = this.latest;
   }
 
-  observe = (catalog: PublicCatalogV2) => {
+  observe = (catalog: PublicCatalogV2, network: SolanaNetwork) => {
     const seller = sellerFingerprint(catalog.nodeId);
     const previous = this.latest.get(seller);
     if (previous && previous.sequence >= catalog.sequence) return;
     this.record(seller, {
       sequence: catalog.sequence,
-      excluded: new Set(
-        catalog.models.filter((model) => !supportsBaseProfile(model)).map(key),
+      offers: new Set(
+        catalog.models
+          .filter(
+            (model) =>
+              supportsBaseProfile(model) && isPayable(model.pricing, network),
+          )
+          .map((model) => offerDigest(announcementKey(catalog, model))),
       ),
     });
   };
 
-  allows = (model: AnnouncedModel | BuyerSellerChoice) => {
-    const seller =
-      'nodeId' in model
-        ? sellerFingerprint(model.nodeId)
-        : model.sellerFingerprint;
-    return !seller || !this.latest.get(seller)?.excluded.has(key(model));
-  };
+  allows = ({ sellerFingerprint, offerId }: AnnouncedModel) =>
+    !sellerFingerprint ||
+    !offerId ||
+    this.latest.get(sellerFingerprint)?.offers.has(offerId) === true;
 
-  current(choice?: BuyerSellerChoice) {
-    return choice && this.allows(choice) ? choice : undefined;
+  current(id: string, choice?: BuyerSellerChoice) {
+    return choice &&
+      this.latest.get(sellerFingerprint(choice.nodeId))?.offers.has(id)
+      ? choice
+      : undefined;
   }
 }

@@ -250,3 +250,15 @@ void test('a pinned remembered seller is refreshed when a previously incompatibl
   );
   assert.equal(result.ok, true);
 });
+
+void test('legacy selection errors retain precedence over a stale digest for an absent model', async () => {
+  const f = await controlFixture();
+  const selection = { ...f.request.params.selection, modelId: 'unavailable' };
+  const request = {
+    ...f.request,
+    params: { ...f.request.params, selection, catalogDigest: '0'.repeat(64) },
+  };
+  await assert.rejects(createControlQuote(request, f.context, f.ownerSigner), {
+    code: CONTROL_CODES.MODEL,
+  });
+});

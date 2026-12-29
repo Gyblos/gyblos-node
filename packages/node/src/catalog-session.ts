@@ -346,6 +346,7 @@ export function createCatalogSession(
     },
     resolve: (id: string) =>
       profiles.current(
+        id,
         browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
       ),
     async refresh(id: string) {
@@ -353,7 +354,7 @@ export function createCatalogSession(
         listed.manual.get(id) ?? listed.auto.get(id) ?? listed.browse.get(id);
       return query === undefined
         ? undefined
-        : profiles.current(await renew(query, id));
+        : profiles.current(id, await renew(query, id));
     },
   };
 }

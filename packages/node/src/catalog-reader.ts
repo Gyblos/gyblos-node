@@ -1,8 +1,6 @@
 // Projects verified listings. Paid offers retain a main-process binding to one seller and price pair.
-import { createHash } from 'node:crypto';
-
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { usdcNetwork, type SolanaNetwork } from '@gyblos/config/network';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   fetchModels,
   fetchSellers,
@@ -28,23 +26,19 @@ import {
   type AnnouncedModel,
   type NetworkCatalog,
 } from './catalog-model';
+import {
+  announcementKey,
+  isFree,
+  isPayable,
+  offerDigest,
+  sellerFingerprint,
+} from './catalog-profiles';
 
-type Pricing = DiscoveredSeller['catalog']['models'][number]['pricing'];
-
-const isFree = (pricing: Pricing) =>
-  pricing.inputAtomicPerMtok === '0' && pricing.outputAtomicPerMtok === '0';
-
-// A paid listing is shown only when its price is in an asset this app can show and pay.
-const isShown = (pricing: Pricing, network: SolanaNetwork) =>
-  isFree(pricing) ||
-  usdcNetwork({ network: pricing.network, mint: pricing.asset }) === network;
-
-export function sellerFingerprint(nodeId: string) {
-  return createHash('sha256').update(nodeId).digest('hex');
-}
+export { sellerFingerprint };
 export { CATALOG_DIAGNOSTICS } from './catalog-constants';
 export type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
 
+// A paid listing is shown only when its price is in an asset this app can show and pay.
 function shownUntil(
   seller: DiscoveredSeller,
   model: DiscoveredSeller['catalog']['models'][number],
@@ -58,7 +52,7 @@ function shownUntil(
   );
   return model.modelId !== modelId ||
     expiresAt <= checkedAt ||
-    !isShown(model.pricing, network)
+    (!isFree(model.pricing) && !isPayable(model.pricing, network))
     ? null
     : expiresAt;
 }
@@ -79,20 +73,7 @@ function project(
       if (expiresAt === null) continue;
       listed?.add(seller.catalog.nodeId);
       if (!supportsBaseProfile(model)) continue;
-      const key = JSON.stringify([
-        model.modelId,
-        model.variant,
-        model.quantization,
-        model.contextTokens,
-        isFree(model.pricing)
-          ? null
-          : [
-              seller.catalog.nodeId,
-              seller.catalog.owner,
-              model.pricing.inputAtomicPerMtok,
-              model.pricing.outputAtomicPerMtok,
-            ],
-      ]);
+      const key = announcementKey(seller.catalog, model);
       const { inputAtomicPerMtok, outputAtomicPerMtok } = model.pricing;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -101,9 +82,7 @@ function project(
         held.announcements += 1;
         held.expiresAt = Math.min(held.expiresAt, expiresAt);
       } else if (models.size < NETWORK_CATALOG.MAX_MODELS) {
-        const offerId = isFree(model.pricing)
-          ? undefined
-          : createHash('sha256').update(key).digest('hex');
+        const offerId = isFree(model.pricing) ? undefined : offerDigest(key);
         if (offerId)
           choices?.set(offerId, {
             nodeId: seller.catalog.nodeId,
@@ -201,7 +180,7 @@ export async function readAnnouncements(
   const checkedAt = now();
   const rows = [...sellers.values()];
   if (observe && !signal.aborted)
-    for (const seller of rows) observe(seller.catalog);
+    for (const seller of rows) observe(seller.catalog, network);
   const result = project(rows, model, checkedAt, network, choices, listed);
   return {
     state: result.models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
@@ -226,7 +205,10 @@ export interface CatalogBrowseOptions {
   baseUrl?: string;
   onReadFailure?: (model: string) => void;
   named?: Set<string>;
-  observe?: (catalog: DiscoveredSeller['catalog']) => void;
+  observe?: (
+    catalog: DiscoveredSeller['catalog'],
+    network: SolanaNetwork,
+  ) => void;
 }
 
 export async function browseAnnouncements(
