@@ -5,7 +5,8 @@
 // call) the most output; no token holds more than declaredMaxTokenBytes either. The seller bills within the
 // same bounds and never past the quote's maxAtomic, so an honest bill is always approved; the buyer refuses
 // anything else, and the seller is not paid for it. Pure.
-import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { cachedInput } from '@gyblos/core/engine-provider';
+import { chargeUsageV2 } from '@gyblos/core/pricing-v2';
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { INFERENCE_CODES } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
@@ -113,12 +114,18 @@ export function boundDeclaredUsage(
     bounds.output,
     credibleOutput(result),
   );
+  const inputTokens = Math.max(
+    1,
+    Math.min(result.usage.inputTokens, bounds.input, credibleInput(input)),
+  );
+  const cachedInputTokens = cachedInput(
+    result.usage.cachedInputTokens,
+    Math.min(result.usage.inputTokens, inputTokens),
+  );
   return {
-    inputTokens: Math.max(
-      1,
-      Math.min(result.usage.inputTokens, bounds.input, credibleInput(input)),
-    ),
+    inputTokens,
     outputTokens,
+    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
     ...(hidden ? {} : reasoningOf(result.usage, outputTokens)),
   };
 }
@@ -158,13 +165,16 @@ export function verifyDeclaredUsage(
   } catch {
     throw new InferenceError(INFERENCE_CODES.INVALID);
   }
-  const { inputTokens, outputTokens, reasoningTokens } = result.usage;
+  const { inputTokens, outputTokens, reasoningTokens, cachedInputTokens } =
+    result.usage;
   const bounds = declaredBounds(input, result);
   if (
     !count(inputTokens) ||
     !count(outputTokens) ||
     inputTokens < 1 ||
     inputTokens > bounds.input ||
+    (cachedInputTokens !== undefined &&
+      cachedInput(cachedInputTokens, inputTokens) === undefined) ||
     outputTokens > bounds.output ||
     outputTokens < bounds.outputFloor ||
     (reasoningTokens !== undefined &&
@@ -175,6 +185,7 @@ export function verifyDeclaredUsage(
     inputTokens,
     outputTokens,
     ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
+    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
   };
 }
 
@@ -183,10 +194,7 @@ export const declaredCharge = (
   usage: InferenceUsage,
   offer: Pick<InferenceOfferV2, 'prices' | 'maxAtomic'>,
 ) => {
-  const charge = chargeV2(
-    { input: usage.inputTokens, output: usage.outputTokens },
-    offer.prices,
-  );
+  const charge = chargeUsageV2(usage, offer.prices);
   const ceiling = BigInt(offer.maxAtomic);
   return String(charge < ceiling ? charge : ceiling);
 };
