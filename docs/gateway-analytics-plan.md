@@ -14,6 +14,22 @@ developer console and public Explorer. Build private operator views only after
 the underlying events and aggregates reconcile. No PostHog installation, new
 inference protocol, payment path or change to a seller is required.
 
+## What to verify first
+
+| Area                                                          | Implemented locally                                                                                                                                                               | Release evidence still required                                                                                                                               |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Conversion](#phase-1-preserve-conversion-evidence)           | Consent and erasure, [website attribution](#landing-attribution-across-repositories), verified facts, activation and retention, and a paged outbox with an optional queue wakeup. | Compare eligible traffic against independent source counts and measure lag under production load.                                                             |
+| [Inference](#phase-2-measure-inference-consistently)          | Gateway distributions, a separate [Playground clock](#client-timing-evidence) and [device-only chat summaries](#local-client-summaries).                                          | Verify real providers, interruptions and the cost of long histories. Third-party API clients can measure their own first text with the opt-in client entry.   |
+| [Operator dashboard](#phase-3-operate-the-business-dashboard) | Read-only application, ten-account minimum, weekly internal alerts, connection and credit friction, reservation age and amount, disputes, matched claims and source freshness.    | Verify Access and private bindings on an approved deployment. Reconcile balances and seller settlements independently before using the figures for decisions. |
+
+The [local verification section](#local-verification) links each scenario to its
+executable evidence.
+[Reproduce the integrated checks](#reproduce-the-integrated-checks) with
+temporary profiles. Use the [acceptance checklist](#local-acceptance-checklist)
+to distinguish fixture results from unresolved checks. Keep the web pilot,
+gateway collection, optional inference metrics and dashboard disabled until
+separate approval. No remote migrations are part of local validation.
+
 ## Evidence and ownership
 
 Start from the hosted gateway code with the key policy, usage totals, successful
@@ -346,26 +362,31 @@ are self-reported, unsuitable for pricing or payout attribution.
 [Worker configuration](../apps/analytics/wrangler.jsonc) ships with collection
 disabled, an unassigned local D1 identifier, no routes, no workers.dev or
 preview URLs, and logs and traces disabled. The default fetch handler always
-returns an empty 404. The Worker exposes no read, export or administration
-methods. Never give the browser either binding. No gateway route, service
-binding, account or remote database is configured by this change.
+returns an empty 404. The [named entrypoints](../apps/analytics/src/worker.ts)
+are private. Only the operator binding can read aggregate reports. No binding
+offers a generic database or export API. Keep all four bindings out of the
+browser. Local validation provisions no remote account, route or database.
 
 Use one dedicated database per environment and gateway deployment. The named
 entrypoint identifies the source. Do not share this database across issuers or
-tenants. A binding grants write authority to the service that holds it. The
+tenants. Each binding grants its methods to the service that holds it. The
 allowed origin is a consistency check, never proof of identity. Grant the
 following capabilities separately and only to approved server code.
 
-| Named service binding | RPC contract                    | Required caller behavior                                                                                                                                                                                                                   |
-| --------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `BrowserEvents`       | `submit(body, origin, consent)` | Read a bounded same-origin JSON request. Derive the original Origin header from the request, check session eligibility where required and determine consent independently. Never forward caller-supplied consent or an account identifier. |
-| `ServerFacts`         | `submit(body)`                  | Construct the fact from committed backend state with a pseudonymous owner and stable operation UUID. Never proxy a browser body to this binding.                                                                                           |
+| Named service binding | RPC contract                                             | Required caller behavior                                                                                                                                                               |
+| --------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LandingEvents`       | `record(body, origin, consent)`                          | The public site Worker validates a consented invitation view or click and handles withdrawal. A new view returns a one-use code. Subsequent clicks or erasures return a boolean.       |
+| `BrowserEvents`       | `submit(body, origin, consent, visit?)`                  | The gateway bounds same-origin JSON, checks session and workspace eligibility and derives consent and visit from local state. Only eligible signed-in clients can submit timings.      |
+| `ServerFacts`         | `submit(body)`, `submitBatch(body)`, `forget(reference)` | The gateway constructs committed facts with a pseudonymous owner and stable operation UUID. Keep erasure available when collection stops. Never proxy browser bodies to this binding.  |
+| `OperatorReports`     | `read(operator, days?)`                                  | The dashboard authenticates the operator and sends a reader alias. Only complete windows of 7 or 14 days are supported. An unavailable or denied result must not be displayed as zero. |
 
-Both methods return a boolean promise. True acknowledges a committed insert or
-identical replay. False includes denied, throttled, invalid, conflicting and
-uncertain writes. Keep the same IDs and occurrence times on retries. Never retry
-the underlying login, key, credit or inference operation on that basis.
-Host-side timeouts and failures must stay outside the primary path. The
+An accepted fact or ordinary browser intent can be a committed insert or
+identical replay. A failure can indicate a denied, throttled, invalid,
+conflicting or uncertain write. Keep IDs and occurrence times stable on retries.
+Never retry the underlying login, key, credit or inference operation. Single-use
+landing codes follow their own
+[lifecycle](#landing-attribution-across-repositories). Host-side timeouts and
+failures must stay outside the primary path. The
 [SDK](../packages/sdk-analytics/src/index.ts) bounds caller waiting. An aborted
 wait cannot retract a committed RPC.
 
@@ -374,21 +395,23 @@ wait cannot retract a committed RPC.
   `ANALYTICS_ORIGIN` and boolean consent. Unknown or absent values fail closed.
   A shared limiter uses separate gateway browser and server keys. A missing or
   failing limiter denies writes. The 300 calls per minute configuration limits
-  each stream locally. The future gateway must enforce per-client limits and cap
-  the body before forwarding.
+  each stream locally. The [gateway](../apps/gateway/src/edge/consent.ts) limits
+  consent and event writes per connecting IP and caps the event body at 16 KiB
+  before forwarding.
 - The [schema](../apps/analytics/src/schema.ts) stores only projected fields.
   Browser batches use the SDK limit of 20 items, 16 KiB and five-minute skew.
   Rows contain a lowercase UUIDv4, version, name, permitted dimension and
   occurrence and receipt timestamps. There is no arbitrary payload or owner.
-  Trusted facts accept one JSON string up to 1 KiB, at most five minutes ahead
-  and less than 30 days old. Raw credentials, prompts, headers, financial
-  values, IPs and provider account IDs have no columns.
-- Event ID identifies a click. Fact name and operation identify a trusted
-  transition. The partial unique index allows one retained signup per owner. An
-  exact replay does no update and retains the original receipt timestamp. When
-  an ID is reused with different fields, the conditional upsert violates a
-  required column deliberately. D1 rolls the whole transaction back, including
-  earlier rows in that batch. No exception text is sent to callers.
+  Trusted facts accept one JSON string up to 1 KiB or a batch of up to 64 facts
+  and 16 KiB. Times can be at most five minutes ahead and must be less than 30
+  days old. Raw credentials, prompts, headers, financial values, IPs and
+  provider account IDs have no columns.
+- Event ID identifies a browser observation. Fact name and operation identify a
+  trusted transition. The partial unique index allows one retained signup per
+  owner. An exact replay does no update and retains the original receipt
+  timestamp. When an ID is reused with different fields, the conditional upsert
+  violates a required column deliberately. D1 rolls the whole transaction back,
+  including earlier rows in that batch. No exception text is sent to callers.
 - Every five minutes cleanup removes records received at least 30 days ago,
   including while collection is disabled. Each run processes at most 16 pages of
   2,000 rows per table. Larger backlogs roll forward. This is a bounded cleanup
@@ -481,12 +504,13 @@ ORDER BY signup_day DESC LIMIT 30;
 
 ### Storage and counting rules
 
-The first migration covers raw intents and trusted transitions. The following
-keys describe the target model. The implementation below covers daily
-acquisition cohorts. Cross-source reconciliation and general activity summaries
-remain pending.
+The first migration covers raw intents and trusted transitions. Later migrations
+add daily acquisition cohorts, activity summaries, read audits and attribution.
+The source adapters reconcile synthetic balances and compare recognized credits
+with orders. Operators still need to compare the deployed services against
+independent billing and settlement records.
 
-| Proposed projection | Unique identity                                                       | Update policy                                                                      |
+| Projection          | Unique identity                                                       | Update policy                                                                      |
 | ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Optional events     | Source, environment, event ID                                         | Insert once, expire by policy. No generic payload blob.                            |
 | Milestones          | Account reference, milestone kind                                     | Earliest verified timestamp, evidence source and history completeness.             |
@@ -505,8 +529,8 @@ remain pending.
   orders until terminal. Recompute affected day partitions instead of
   incrementing on replay. Persist a cursor only after the write. Reconcile
   before source cleanup and flag any gap beyond available history.
-- Proposed pilot retention is 30 days for optional raw events and 90 days for
-  daily account activity. Define a deletion schedule for milestones, account
+- Local pilot retention is 30 days for optional raw events and 90 days for daily
+  account activity. Define a deletion schedule for milestones, account
   unlinking, suppression and aggregate retention before launch. Do not extend
   financial or operational retention as a side effect. Exclude staff, test
   tenants, bots and probes using trusted classification. Show unknown coverage.
@@ -715,9 +739,11 @@ that deployment. Do not use this role for customer or tenant-specific access.
 **Configuration for a later approved rollout**
 
 1. Apply the generated analytics migration through
-   [visit attribution](../apps/analytics/migrations/0005_consented_visits.sql)
-   before updating the analytics Worker. Keep its scheduled cleanup running.
-   Each read records an opaque operator alias and time in the same batch as the
+   [landing attribution](../apps/analytics/migrations/0006_landing_attribution.sql)
+   before updating the analytics Worker. The
+   [source runbook](gateway.md#private-reporting-options) covers the independent
+   gateway and Free Credits migrations. Keep its scheduled cleanup running. Each
+   read records an opaque operator alias and time in the same batch as the
    product queries. Remove records after 30 days even if collection is paused.
    Failed or denied authentication does not write to D1. Use Access audit
    records for access policy denials.
@@ -1209,7 +1235,7 @@ device and never contributes to the private dashboard.
       namespace. The corrected
       [boundary test](../tooling/boundaries/analytics.test.ts) now exercises its
       buyer dependency and rejects the unscoped path. The full check passed
-      across 4,914 modules. The
+      across 4,916 modules after integration. The
       [Worker privacy check](../tests/worker-observability.test.ts) requires
       both collection switches to be explicitly off in the example
       configuration.
@@ -1364,11 +1390,11 @@ No deployment, live account data or funded transactions are needed for fixtures.
       order counts, captures, unresolved holds and release.
 - [x] Test default denial, exact origin and consent, limiter errors, invalid
       envelopes, wrong writer, concurrent retries and conflict rollback.
-- [x] Apply the generated migration to local Miniflare D1 and run both named
-      service bindings in workerd. Confirm a repeated signup with a different
-      operation fails and HTTP receives an empty 404. Replay the browser fixture
-      through the SDK and verify the two concurrently recorded SDK sessions map
-      to their own owners.
+- [x] Apply the generated migrations to local Miniflare D1 and run the gateway
+      writer and operator report bindings in workerd. Confirm a repeated signup
+      with a different operation fails and HTTP receives an empty 404. Replay
+      the browser fixture through the SDK and verify the two concurrently
+      recorded SDK sessions map to their own owners.
 - [x] Inject a failure before commit and lost acknowledgement after commit.
       Verify retry safety and prune 2,020 expired intents across pages while
       retaining the newer row. Check cleanup with ingestion disabled.
@@ -1475,25 +1501,92 @@ or deploy for these checks.
 | 2     | Gateway stream, managed-stream, view and console tests, [collector first text](../tests/metrics-collector-first-text.test.ts) and [buyer telemetry](../tests/buyer-telemetry.test.ts) | Timing vectors, coverage, histogram bounds, load comparison and failure isolation               |
 | 3     | Gateway credits, billing UI, managed recheck and USDC tests, [Free Credits atomicity](../tests/free-credits-usage-atomicity.test.ts)                                                  | Independent ledger reconciliation, access matrix, cohort fixtures and UI evidence               |
 
-On a gateway checkout, examples of focused checks are:
+### Reproduce the integrated checks
 
-```sh
-export GYBLOS_HOME="$(mktemp -d)"
-export GYBLOS_LAB_HOME="$(mktemp -d)"
-node --import tsx --test tests/gateway-web-auth.test.ts tests/gateway-console.test.ts
-node --import tsx --test tests/gateway-stream.test.ts tests/gateway-managed-stream.test.ts
-node --import tsx --test tests/gateway-credits.test.ts tests/gateway-managed-recheck.test.ts
-node --import tsx --test tests/metrics-collector-first-text.test.ts tests/free-credits-usage-atomicity.test.ts
-pnpm boundaries
+The following acceptance evidence uses isolated synthetic fixtures. The two
+website configurations exercise the same cases. Count each configuration
+separately. These results cover the selected product paths and local builds.
+Hosted CI, a deployed Worker and real-provider capacity are outside this check.
+
+| Check                                                            | Passed | Failed | Cancelled | Skipped |
+| ---------------------------------------------------------------- | -----: | -----: | --------: | ------: |
+| Product, 134 files                                               |    952 |      0 |         0 |       0 |
+| Lab, 4 files including native local buyer and Chromium rendering |     11 |      0 |         0 |       0 |
+| Architecture tooling, 6 files                                    |     31 |      0 |         0 |       0 |
+| Documentation static export                                      |     16 |      0 |         0 |       0 |
+| Website Worker with pilot off                                    |    166 |      0 |         0 |       0 |
+| Website Worker with pilot on                                     |    166 |      0 |         0 |       0 |
+
+- [x] Validate the frozen workspace lockfile offline, TypeScript, Drizzle
+      histories for all three D1 databases, the ADR index, module reachability,
+      scoped lint, formatting and source comment budgets. The existing function
+      length and website Fast Refresh warnings are outside the new paths.
+- [x] Bundle the gateway, analytics receiver, Free Credits and admin Worker
+      locally. Also check the admin pilot configuration with its switch off.
+      Verify that no Worker is published and no remote migrations run.
+- [x] Build the Desktop application and inspect the CLI bundle inputs. Run the
+      CLI ownership and coverage checks. The lab renderer needs the installed
+      executable in `CHROME_BIN` when it is outside the search path.
+- [x] Validate a consented Spanish campaign through the public site Worker,
+      console gateway and private receiver on loopback with temporary databases.
+      Verify the impression, first click, linked arrival, consumed code and
+      erasure on withdrawal. The source records contain only catalog values and
+      opaque references.
+
+Use a Bash or Zsh shell in the analytics checkout with the repository Node
+version and a frozen workspace install. Worker, Iroh and browser fixtures need
+local sockets. On macOS set `CHROME_BIN` to the installed browser executable.
+The lab uses its own temporary profile. Keep the suites serial and report each
+group separately. These checks include the integrated CLI diagnostics and OpenAI
+content-list fixtures.
+
+```bash
+(
+  set -eu
+  scratch="$(mktemp -d /tmp/gyba.XXXXXXXX)"
+  trap 'rm -rf "$scratch"' EXIT
+  mkdir "$scratch/home"
+  if [ "$(uname -s)" = Darwin ]; then
+    export CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  fi
+  function check_gyblos_analytics_group() {
+    env -i PATH="$PATH" HOME="$scratch/home" TMPDIR="$scratch" \
+      GYBLOS_HOME="$scratch/product" GYBLOS_LAB_HOME="$scratch/lab" \
+      RAYON_NUM_THREADS=2 WRANGLER_SEND_METRICS=false \
+      CHROME_BIN="${CHROME_BIN:-google-chrome}" \
+      node --import tsx --test --test-concurrency=1 --test-timeout=60000 "$@"
+  }
+  check_gyblos_analytics_group \
+    tests/analytics-*.test.ts tests/sdk-analytics*.test.ts \
+    tests/local-client-analytics.test.ts tests/gateway-*.test.ts \
+    tests/free-credits*.test.ts tests/drizzle-migrations.test.ts \
+    tests/worker-{observability,entrypoints}.test.ts tests/docs-content.test.ts \
+    tests/docs-{links,pr-numbers}.test.ts tests/{buyer-telemetry,metrics-collector-first-text}.test.ts \
+    tests/{buyer-chat-*,buyer-cli-*,buyer-json-output,desktop-buyer-stream*}.test.ts \
+    tests/{desktop-buyer-stop*,desktop-x402-*,config-ownership,local-home}.test.ts \
+    tests/{engine-*openai,docs-vllm-guide,memory-observation,cli-json-verbs}.test.ts \
+    tests/{free-credit-protocol,free-credit-token-bytes}.test.ts
+  check_gyblos_analytics_group \
+    tests/lab/{desktop-chat-stream,buyer-chat-history,cli-e2e-buyer-commands,cli-e2e-buyer-json}.test.ts
+  check_gyblos_analytics_group \
+    tooling/boundaries/{analytics,gateway,worker-layer,privacy,reachability,reachability-gate}.test.ts
+)
 pnpm typecheck
+pnpm boundaries
+pnpm reachability:check
+pnpm comments:check
+pnpm --filter @gyblos/analytics --filter @gyblos/gateway --filter @gyblos/free-credits db:check
 ```
 
-Register teardown for the two temporary homes before running checks and remove
-only owned disposable data after processes exit. Keep unresolved failure
-evidence private. Run relevant new SDK and operator tests too. Record each
-case's owner, source revision, fixture, assertion, result and remaining gap with
-its implementation. Report red and green counts and skips separately in the
-handoff. Leave boxes open if data is missing.
+The private Worker configuration must keep both `ANALYTICS_ENABLED` and
+`LANDING_ENABLED` at `0`. After a local Desktop build, verify that the timing
+meter is present in the main process bundle and absent from both the renderer
+and buyer utility. For the CLI, inspect the esbuild input manifest for
+`apps/node/src/bin.ts`. The only SDK inputs should be `client.ts` and
+`constants.ts`. The browser import test checks that the OpenAI catalog loads
+without Node dependencies. The website is a separate checkout. Use the
+[landing verification procedure](#landing-attribution-across-repositories) in
+both switch positions.
 
 Roll out disabled first. Validate a synthetic tenant, then approved internal
 traffic before broader enablement. Track ingestion lag, version rejects, drops,
