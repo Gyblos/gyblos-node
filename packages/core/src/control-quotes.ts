@@ -190,9 +190,6 @@ async function buildQuote(
   catalog: PublicCatalogV2,
   now: number,
 ): Promise<InferenceOfferV2> {
-  const digest = await catalogDigestV2(catalog);
-  if (digest !== query.params.catalogDigest)
-    return controlFail(CONTROL_CODES.STALE);
   const listed = selectedModel(query, catalog);
   const mapped = context.models.find((item) =>
     sameSelection(item.selection, query.params.selection),
@@ -238,7 +235,7 @@ async function buildQuote(
     buyerNodeId: query.params.buyerNodeId,
     requestId: query.requestId,
     requestDigest: await controlRequestDigest(query),
-    catalogDigest: digest,
+    catalogDigest: query.params.catalogDigest,
     selection: query.params.selection,
     reasoning: query.params.reasoning,
     network: query.params.network,
@@ -301,6 +298,8 @@ export async function createControlQuote(
   const now = controlInteger(context.now());
   const initialCatalog = catalogSnapshot(context.catalog) ?? controlFail();
   const catalog = await trustedCatalog(context, now);
+  if (query.params.catalogDigest !== (await catalogDigestV2(catalog)))
+    return controlFail(CONTROL_CODES.STALE);
   // Selection refusal precedes availability observations, signing and all runtime work.
   selectedModel(query, catalog);
   const mapped = context.models.find((item) =>

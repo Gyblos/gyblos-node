@@ -22,6 +22,7 @@ import {
 } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 import {
+  EXECUTION_PROFILES,
   PUBLIC_PRESENCE_STATE,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
@@ -345,7 +346,7 @@ eachStorage(
     const catalog = seller.sign({
       ...template,
       models: [
-        { ...model, profiles: ['future-v2', 'base-v1'] },
+        { ...model, profiles: ['future-v2', EXECUTION_PROFILES.BASE] },
         { ...model, variant: 'next', profiles: ['future-v2'] },
       ],
     });
@@ -365,10 +366,8 @@ eachStorage(
         now: () => clock.now,
       });
     assert.equal((await publish(catalog)).status, 201);
-    assert.equal(
-      (await publish(await seller.presence(2, catalog))).status,
-      201,
-    );
+    const presence = await seller.presence(2, catalog);
+    assert.equal((await publish(presence)).status, 201);
     const result = await list();
     assert.equal(result.dropped, 0);
     assert.deepEqual(result.sellers[0]?.catalog, record);

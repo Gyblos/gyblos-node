@@ -38,14 +38,20 @@ working older contract remains available throughout an upgrade.
 - [x] Select the shared profile for free and priced offers. Reject malformed
       arrays, missing or injected choices, altered quotes and incompatible
       pinned sellers before dispatch. See
-      [control tests](../tests/control-model-profiles.test.ts).
+      [control tests](../tests/control-model-profiles.test.ts). Refresh a
+      remembered seller when it restores compatibility. Check the
+      [catalog refresh](../tests/model-verifier-quotes.test.ts) in both
+      directions between implicit and explicit base support.
 - [x] Exercise the [verifier](../tests/model-verifier-quotes.test.ts),
       [probe](../tests/seller-probe.test.ts) and
       [CLI](../tests/buyer-sellers-cli.test.ts) with mixed listings. Keep the
       complete public record for verification.
 - [x] Verify
       [Desktop paid offer invalidation](../tests/desktop-network-catalog-profiles.test.ts)
-      on a newly incompatible listing, including a renewal already in flight.
+      on a newly incompatible listing across browsing and search, including a
+      renewal already in flight. Remove the
+      [retained menu row](../tests/desktop-catalog-shown.test.ts) on verified
+      exclusion while preserving the behavior for missing reads.
 - [x] Publish through the
       [in-process discovery index](../tests/discovery-index-client.test.ts)
       using memory and SQLite-backed D1. Compare compatible models with direct
@@ -174,5 +180,5 @@ Targeted profile regression checks, from an isolated checkout with temporary
 buyer and lab homes, use the pinned toolchain from [AGENTS.md](../AGENTS.md).
 
 ```sh
-node --import tsx --test tests/discovery-index-client.test.ts tests/control-model-profiles.test.ts tests/control-vectors.test.ts tests/control-public-v2.test.ts tests/buyer-sellers-cli.test.ts tests/desktop-network-catalog-profiles.test.ts tests/model-verifier-quotes.test.ts tests/seller-probe.test.ts
+node --import tsx --test tests/discovery-index-client.test.ts tests/control-model-profiles.test.ts tests/control-vectors.test.ts tests/control-public-v2.test.ts tests/buyer-sellers-cli.test.ts tests/desktop-network-catalog-profiles.test.ts tests/desktop-catalog-shown.test.ts tests/model-verifier-quotes.test.ts tests/seller-probe.test.ts
 ```

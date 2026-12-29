@@ -148,6 +148,7 @@ export async function readAnnouncements(
   listed?: Set<string>,
   baseUrl: string = DISCOVERY_INDEX_URLS[network],
   limit: number = NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
+  observe?: CatalogBrowseOptions['observe'],
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -198,14 +199,10 @@ export async function readAnnouncements(
     }
   }
   const checkedAt = now();
-  const result = project(
-    [...sellers.values()],
-    model,
-    checkedAt,
-    network,
-    choices,
-    listed,
-  );
+  const rows = [...sellers.values()];
+  if (observe && !signal.aborted)
+    for (const seller of rows) observe(seller.catalog);
+  const result = project(rows, model, checkedAt, network, choices, listed);
   return {
     state: result.models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
     query: model,
@@ -229,6 +226,7 @@ export interface CatalogBrowseOptions {
   baseUrl?: string;
   onReadFailure?: (model: string) => void;
   named?: Set<string>;
+  observe?: (catalog: DiscoveredSeller['catalog']) => void;
 }
 
 export async function browseAnnouncements(
@@ -274,6 +272,8 @@ export async function browseAnnouncements(
           undefined,
           listed,
           baseUrl,
+          undefined,
+          options.observe,
         );
         pages[index] = page;
         rows += page.models.length;
@@ -344,7 +344,6 @@ interface Renewed {
   until: number;
   retryAt: number;
   offers: Map<string, CatalogSellerChoice>;
-  replaced: Set<string>;
   done: Promise<void>;
 }
 
@@ -362,7 +361,6 @@ export function renewalReader(
       until: now() + NETWORK_CATALOG.REFRESH_MS,
       retryAt: now() + NETWORK_CATALOG.RETRY_MS,
       offers,
-      replaced: new Set<string>(),
       done: read(query, offers).then(
         () => undefined,
         () => undefined,
@@ -374,12 +372,11 @@ export function renewalReader(
       renewed.delete(old);
     return next;
   };
-  const live = ({ offers, replaced }: Renewed, id: string) => {
-    if (replaced.has(id)) return undefined;
+  const live = ({ offers }: Renewed, id: string) => {
     const choice = offers.get(id);
     return choice && choice.expiresAt > now() ? { ...choice } : undefined;
   };
-  async function renew(
+  return async function renew(
     query: string,
     id: string,
   ): Promise<CatalogSellerChoice | undefined> {
@@ -393,8 +390,5 @@ export function renewalReader(
     const next = start(query);
     await next.done;
     return live(next, id);
-  }
-  const replace = (query: string, id: string) =>
-    renewed.get(query)?.replaced.add(id);
-  return Object.assign(renew, { replace });
+  };
 }

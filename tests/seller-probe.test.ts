@@ -10,6 +10,7 @@ import { address } from '@solana/kit';
 import { homeLayout, ROLE_KEY_FILES } from '@gyblos/config';
 import { sellerProbeLayout } from '@gyblos/config/home-seller-probe';
 import {
+  EXECUTION_PROFILES,
   FREE_EXECUTION_CODES,
   P2P_ROLES,
   REASONING_LEVELS,
@@ -90,7 +91,10 @@ void test('a future-only profile does not take a free probe slot', () => {
     nodeId: 'b'.repeat(64),
     models: [
       { ...model('unsupported'), profiles: ['other-v1'] },
-      { ...model('compatible'), profiles: ['other-v1', 'base-v1'] },
+      {
+        ...model('compatible'),
+        profiles: ['other-v1', EXECUTION_PROFILES.BASE],
+      },
     ],
   };
   assert.deepEqual(

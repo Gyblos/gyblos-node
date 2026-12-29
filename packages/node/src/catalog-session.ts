@@ -18,6 +18,7 @@ import {
   validCatalogQuery,
   type NetworkCatalog,
 } from './catalog-model';
+import { CatalogProfiles } from './catalog-profiles';
 import {
   browseAnnouncements,
   freshUntil,
@@ -61,6 +62,7 @@ function readCatalog(
   offers: Map<string, CatalogSellerChoice>,
   listed: Set<string>,
   network: SolanaNetwork,
+  profiles: CatalogProfiles,
   sink?: DiagnosticSink,
   limit?: number,
 ) {
@@ -77,8 +79,11 @@ function readCatalog(
         listed,
         undefined,
         limit,
+        profiles.observe,
       )
-    : browseAnnouncements(fetch, now, signal, offers, network, listed);
+    : browseAnnouncements(fetch, now, signal, offers, network, listed, {
+        observe: profiles.observe,
+      });
 }
 function heldOffers(now: () => number) {
   let offers = new Map<string, CatalogSellerChoice>();
@@ -87,15 +92,11 @@ function heldOffers(now: () => number) {
     replace(
       previous: ReadonlyMap<string, CatalogSellerChoice>,
       listed: ReadonlySet<string>,
-      current: ReadonlyMap<string, CatalogSellerChoice>,
-      renew: ReturnType<typeof renewalReader>,
     ) {
       offers = new Map(
-        [...offers, ...previous].filter(([id, choice]) => {
-          if (!listed.has(choice.nodeId)) return live(choice);
-          if (!current.has(id)) renew.replace(choice.modelId, id);
-          return false;
-        }),
+        [...offers, ...previous].filter(
+          ([, choice]) => live(choice) && !listed.has(choice.nodeId),
+        ),
       );
     },
     clear: () => offers.clear(),
@@ -111,7 +112,7 @@ function createCatalogView(
   now: () => number,
   signal: AbortSignal,
   network: SolanaNetwork,
-  renew: ReturnType<typeof renewalReader>,
+  profiles: CatalogProfiles,
   sink?: DiagnosticSink,
 ) {
   let snapshot = emptyCatalog();
@@ -123,7 +124,16 @@ function createCatalogView(
   let pending: PendingLookup | null = null;
   function summary() {
     snapshot = expireListings(snapshot, now());
-    return parseNetworkCatalog(snapshot);
+    const models = snapshot.models.filter(profiles.allows);
+    return parseNetworkCatalog(
+      models.length === snapshot.models.length
+        ? snapshot
+        : {
+            ...snapshot,
+            models,
+            state: models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
+          },
+    );
   }
   function close() {
     closed = true;
@@ -176,6 +186,7 @@ function createCatalogView(
           offers,
           listed,
           network,
+          profiles,
           sink,
           limit,
         );
@@ -184,7 +195,7 @@ function createCatalogView(
           refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
           if (!kept) {
             if (model) held.clear();
-            else held.replace(choices, listed, offers, renew);
+            else held.replace(choices, listed);
             choices = offers;
             if (loaded.state !== CATALOG_STATE.ERROR)
               sellers.read(listed, loaded.truncated);
@@ -261,6 +272,14 @@ function createCatalogView(
   };
 }
 
+function remember(held: Map<string, string>, catalog: NetworkCatalog) {
+  if (catalog.state === CATALOG_STATE.ERROR) return catalog;
+  held.clear();
+  for (const model of catalog.models)
+    if (model.offerId) held.set(model.offerId, catalog.query);
+  return catalog;
+}
+
 export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
@@ -268,6 +287,12 @@ export function createCatalogSession(
   sink: DiagnosticSink | undefined,
   network: SolanaNetwork,
 ) {
+  const profiles = new CatalogProfiles();
+  const view = () =>
+    createCatalogView(fetch, now, signal, network, profiles, sink);
+  const browse = view();
+  const manual = view();
+  let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
     browse: new Map<string, string>(),
     manual: new Map<string, string>(),
@@ -275,21 +300,19 @@ export function createCatalogSession(
   };
   const renew = renewalReader(
     (query, offers) =>
-      readCatalog(fetch, query, now, signal, offers, new Set(), network, sink),
+      readCatalog(
+        fetch,
+        query,
+        now,
+        signal,
+        offers,
+        new Set(),
+        network,
+        profiles,
+        sink,
+      ),
     now,
   );
-  const view = () =>
-    createCatalogView(fetch, now, signal, network, renew, sink);
-  const browse = view();
-  const manual = view();
-  let auto: ReturnType<typeof createCatalogView> | undefined;
-  const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
-    if (catalog.state === CATALOG_STATE.ERROR) return catalog;
-    held.clear();
-    for (const model of catalog.models)
-      if (model.offerId) held.set(model.offerId, catalog.query);
-    return catalog;
-  };
   const browsed = (catalog: NetworkCatalog) => {
     for (const { offerId, modelId } of catalog.models) {
       if (!offerId) continue;
@@ -305,6 +328,7 @@ export function createCatalogSession(
   };
   return {
     ...browse,
+    profiles,
     browse: () => browse.browse().then(browsed),
     lookup(model: string, automatic = false) {
       if (!automatic)
@@ -321,11 +345,15 @@ export function createCatalogSession(
         );
     },
     resolve: (id: string) =>
-      browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
+      profiles.current(
+        browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
+      ),
     async refresh(id: string) {
       const query =
         listed.manual.get(id) ?? listed.auto.get(id) ?? listed.browse.get(id);
-      return query === undefined ? undefined : renew(query, id);
+      return query === undefined
+        ? undefined
+        : profiles.current(await renew(query, id));
     },
   };
 }
@@ -334,6 +362,7 @@ export function createOfferResolver(
   catalog: ReturnType<typeof createCatalogSession>,
   search: ReturnType<typeof createCatalogSession>,
 ) {
+  catalog.profiles.share(search.profiles);
   const resolve = (offerId: string) =>
     catalog.resolve(offerId) ?? search.resolve(offerId);
   return async (offerId: string) => {

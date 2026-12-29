@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import {
   acceptControlQuote,
   createControlQuote,
@@ -203,3 +205,48 @@ for (const free of [false, true]) {
     },
   );
 }
+
+void test('a pinned remembered seller is refreshed when a previously incompatible model becomes usable', async (context) => {
+  const run = await selectionFixture(true);
+  context.after(() => run.wire.close());
+  const dependencies = {
+    ...run.dependencies,
+    snapshots: createSnapshotCache(),
+    connect: async () => run.client,
+  };
+  const modelId = 'fresh-model';
+  run.context.catalog = await signPublicV2(
+    {
+      ...run.catalog,
+      models: [
+        ...run.catalog.models,
+        { ...run.catalog.models[0]!, modelId, profiles: [future] },
+      ],
+    },
+    run.nodeSigner,
+  );
+  assert.equal(
+    (await selectVerifiedBuyerQuote(run.config, dependencies)).ok,
+    true,
+  );
+  const selection = { ...run.config.request.selection, modelId };
+  const catalog = {
+    ...run.catalog,
+    sequence: 10,
+    models: [...run.catalog.models, { ...run.catalog.models[0]!, modelId }],
+  };
+  run.context.catalog = await signPublicV2(catalog, run.nodeSigner);
+  run.context.models = [
+    ...run.context.models,
+    { ...run.context.models[0]!, selection },
+  ];
+  const result = await selectVerifiedBuyerQuote(
+    {
+      ...run.config,
+      pinnedNodeId: run.config.sellers[0]!.nodeId,
+      request: { ...run.config.request, selection },
+    },
+    dependencies,
+  );
+  assert.equal(result.ok, true);
+});

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CATALOG_STATE, NETWORK_CATALOG } from '@gyblos/node/catalog-model';
+import { createOfferResolver } from '@gyblos/node/catalog-session';
 import { EXECUTION_PROFILES } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
@@ -136,4 +137,71 @@ for (const { when, anotherSeller, suspended } of [
     assert.equal(await session.refresh(initial.offerId), undefined);
     if (sibling?.offerId) assert.ok(session.resolve(sibling.offerId));
   });
+}
+
+for (const updated of ['browse', 'search']) {
+  void test(
+    'both Desktop views honor a signed exclusion via ' +
+      updated +
+      ' despite delayed renewal',
+    async (context) => {
+      const chosen = await seller();
+      const second = { variant: 'other' };
+      let listings = [await chosen([{ variant: 'paid' }, second])];
+      let now = DISCOVERY_NOW;
+      let pause = false;
+      const started = batchDeferred<void>();
+      const pending = batchDeferred<void>();
+      context.after(() => pending.resolve());
+      const session = () =>
+        devnetCatalogSession(
+          async (url) => {
+            if (new URL(url).pathname.endsWith('/models'))
+              return jsonResponse(200, {
+                models: [{ id: MODEL, sellers: 1 }],
+                generatedAt: now,
+              });
+            const response = jsonResponse(200, sellersBody(listings));
+            if (pause) {
+              started.resolve();
+              await pending.promise;
+            }
+            return response;
+          },
+          () => now,
+          context.signal,
+        );
+      const browse = session();
+      const search = session();
+      const resolve = createOfferResolver(browse, search);
+      const initial = (await browse.browse()).models.find(
+        (row) => row.variant === 'paid',
+      );
+      assert.ok(initial?.offerId);
+      const id = initial.offerId;
+      await search.lookup(MODEL);
+      assert.ok(search.resolve(id) && browse.resolve(id));
+      pause = true;
+      const renewal = (updated === 'browse' ? search : browse).refresh(id);
+      await started.promise;
+      pause = false;
+      now += NETWORK_CATALOG.OPENING_READ_MS;
+      listings = [
+        await chosen([{ variant: 'paid', profiles: future }, second], 3),
+      ];
+      if (updated === 'browse') await browse.browse();
+      else await search.lookup(MODEL);
+      pending.resolve();
+      assert.equal(await renewal, undefined);
+      assert.equal(await resolve(id), undefined);
+      assert.equal(
+        browse.summary().models.some((row) => row.offerId === id),
+        false,
+      );
+      assert.equal(browse.summary().models.length, 1);
+      listings = [await chosen([{ variant: 'paid' }, second], 5)];
+      await search.lookup(MODEL);
+      assert.ok(await resolve(id));
+    },
+  );
 }

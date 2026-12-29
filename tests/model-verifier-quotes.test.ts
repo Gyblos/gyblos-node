@@ -3,7 +3,10 @@ import test from 'node:test';
 
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import { createFreeQuoter } from '@gyblos/model-verifier/quotes';
-import { CONTROL_METHODS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_METHODS,
+  EXECUTION_PROFILES,
+} from '@gyblos/protocol/constants';
 import type { ControlQuery } from '@gyblos/protocol/control-types';
 import { parseOfferV2 } from '@gyblos/protocol/offer-v2';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -63,7 +66,7 @@ void test('the verifier skips an incompatible variant and requests the shared pr
       ...f.catalog,
       models: [
         { ...model, variant: 'future', profiles: ['other-v1'] },
-        { ...model, profiles: ['base-v1'] },
+        { ...model, profiles: [EXECUTION_PROFILES.BASE] },
       ],
     },
     f.nodeSigner,
@@ -72,7 +75,7 @@ void test('the verifier skips an incompatible variant and requests the shared pr
   assert.equal(selection.variant, model.variant);
   assert.equal(
     parseOfferV2((await run.quoter.quote(100)).offer).profile,
-    'base-v1',
+    EXECUTION_PROFILES.BASE,
   );
 });
 
@@ -201,4 +204,31 @@ void test('verifier access is short lived, node-bound and revoked on close', asy
   assert.ok(log.includes(MODEL_VERIFIER_CODES.AUTH_REQUIRED));
   assert.ok(!log.includes(session.accessToken));
   assert.ok(!log.includes(session.refreshToken));
+});
+
+void test('quotes refresh when the seller switches between implicit and explicit base support', async () => {
+  const run = await seller();
+  await run.quoter.open();
+  const f = run.fixture;
+  f.context.catalog = await signPublicV2(
+    {
+      ...f.catalog,
+      sequence: f.catalog.sequence + 1,
+      models: f.catalog.models.map((model) => ({
+        ...model,
+        profiles: [EXECUTION_PROFILES.BASE],
+      })),
+    },
+    f.nodeSigner,
+  );
+  assert.equal(
+    parseOfferV2((await run.quoter.quote(100)).offer).profile,
+    EXECUTION_PROFILES.BASE,
+  );
+  await run.renew();
+  assert.equal(
+    parseOfferV2((await run.quoter.quote(100)).offer).profile,
+    undefined,
+  );
+  assert.equal(run.catalogs(), 3);
 });

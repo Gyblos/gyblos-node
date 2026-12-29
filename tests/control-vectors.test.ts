@@ -15,6 +15,7 @@ import {
   CONTROL_LIMITS,
   CONTROL_METHODS,
   CONTROL_VERSION,
+  EXECUTION_PROFILES,
   PUBLIC_RECORD_KINDS,
   PUBLIC_V2_DOMAINS,
 } from '@gyblos/protocol/constants';
@@ -293,14 +294,14 @@ void test('base profile catalog, request and signed offer digests match the exte
   );
   const catalog = parsePublicV2(vector.records[0]!.record);
   assert.equal(catalog.kind, PUBLIC_RECORD_KINDS.CATALOG);
-  catalog.models[0]!.profiles = ['future-v2', 'base-v1'];
+  catalog.models[0]!.profiles = ['future-v2', EXECUTION_PROFILES.BASE];
   const catalogDigest = await catalogDigestV2(catalog);
   assert.equal(
     catalogDigest,
     '3596906cb45d022f74888f66e4f9fdb82ec3f60e65decb13f164d27e8cb8aa07',
   );
   const request = parseOfferQuery(vector.request);
-  const profile = 'base-v1';
+  const profile = EXECUTION_PROFILES.BASE;
   const requestDigest = await controlRequestDigest({
     ...request,
     params: { ...request.params, profile, catalogDigest },
