@@ -19,7 +19,7 @@ what is optional.
 | [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                   | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
 | [Seller name](#seller-name)               | The discovery index                                                                                         | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
 | [GitHub sign-in](#buyer-github)           | GitHub and `auth.gyblos.com`                                                                                | When you sign in, and when the session renews                                           | No. Free and paid models need it                                                          |
-| [Welcome credit](#buyer-github)           | Gyblos's credit service and the designated seller                                                           | When you open Billing, claim, or use the credit                                         | You choose whether to claim it                                                            |
+| [Welcome credit](#buyer-github)           | Gyblos's credit service and the designated seller                                                           | While API keys or Billing is open, and when you claim or use the credit                 | You choose whether to claim it                                                            |
 | [Solana reads](#rpc-proxy)                | `rpc.gyblos.com` and its RPC provider                                                                       | When the buyer shows a balance or pays                                                  | See [Gyblos RPC proxy](#rpc-proxy)                                                        |
 | [Update checks](#update-checks)           | The GitHub API                                                                                              | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
 | [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                     | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
@@ -277,9 +277,9 @@ addresses for rate limiting and stores none.
 During a limited pilot, only invited GitHub accounts can claim credit or check their balance.
 
 The session service also stores your GitHub account creation date. Opening
-Billing during the campaign sends the credit service a signed eligibility
-check with your numeric account ID, account creation date and public buyer
-node key. While you use the credit, the app also
+**API keys**, the app's first screen, or **Billing** during the campaign sends the credit service a signed
+eligibility check with your numeric account ID, account creation date and public buyer
+node key. While one of them stays open, the app repeats the check when your session renews, about every four minutes. While you use the credit, the app also
 checks it when it starts and before each answer. Only **Claim** reserves a place. The service keeps the claim against
 your account to prevent duplicate grants and records your balance and expiry.
 The designated seller receives your signed credit grant and a one-use

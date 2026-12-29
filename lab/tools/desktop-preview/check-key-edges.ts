@@ -9,7 +9,7 @@ export async function checkKeyEdges() {
     accountId: string;
     expiresAt: number;
     useUsdc: boolean;
-    welcome: { status: string };
+    welcome?: { status: string };
   };
   const host = window as unknown as {
     desktopUsdcApiKeys: { run(input: Input): Promise<State> };
@@ -21,6 +21,8 @@ export async function checkKeyEdges() {
   const WAIT_MS = 8_000;
   const POLL_MS = 30;
   const MAX_KEYS = 32;
+  const SHORT_WINDOW = '560px';
+  const CHATS_PX = 160;
   const until = async <T>(find: () => T | null | undefined | false) => {
     const deadline = Date.now() + WAIT_MS;
     while (Date.now() < deadline) {
@@ -63,16 +65,18 @@ export async function checkKeyEdges() {
   });
   const listeners = new Set<(state: Login) => void>();
   let welcome = 'eligible';
-  const announce = () => {
+  let asked = 0;
+  const publish = (state: Pick<Login, 'welcome'>) => {
     for (const listener of listeners)
       listener({
         phase: 'active',
         accountId: '1',
         expiresAt: Date.now() + WAIT_MS,
         useUsdc: true,
-        welcome: { status: welcome },
+        ...state,
       });
   };
+  const announce = () => publish({ welcome: { status: welcome } });
   host.desktopLogin = {
     ...host.desktopLogin,
     subscribe(listener) {
@@ -80,6 +84,7 @@ export async function checkKeyEdges() {
       return () => listeners.delete(listener);
     },
     send(action) {
+      if (action === 'credit-status') asked++;
       if (action === 'credit-claim') welcome = 'unavailable';
       setTimeout(announce);
     },
@@ -104,6 +109,32 @@ export async function checkKeyEdges() {
   await press('Claim');
   await text('Your credit can’t be checked right now.');
 
+  const renewed = () => {
+    const before = asked;
+    publish({});
+    return asked - before;
+  };
+  if (renewed() !== 1)
+    throw new Error('API keys does not ask for the credit after a renewal');
+  await press('Ways to use');
+  await until(() => document.querySelector('.ways'));
+  if (renewed() !== 0)
+    throw new Error('A screen without the credit asks for it after a renewal');
+  await press('Chat');
+  const chats = await until(() => document.querySelector('.side-chats'));
+  const frame = document.querySelector<HTMLElement>('.app.desktop-frame');
+  if (!frame) throw new Error('No app frame');
+  frame.style.setProperty('height', SHORT_WINDOW, 'important');
+  frame.style.setProperty('min-height', '0', 'important');
+  if (frame.getBoundingClientRect().height > parseInt(SHORT_WINDOW))
+    throw new Error('The test window is not short');
+  const foot = document.querySelector('.side-foot')?.getBoundingClientRect();
+  const room = chats.getBoundingClientRect();
+  if (!foot || room.height < CHATS_PX || room.bottom > foot.top)
+    throw new Error('A short window leaves no room for the saved chats');
+  frame.removeAttribute('style');
+  await press('API keys');
+
   hold = true;
   await submit();
   await until(() => release);
@@ -115,6 +146,18 @@ export async function checkKeyEdges() {
   const current = await run({ action: 'status' });
   if (finished[0] !== current.snapshot?.keys[0]?.id)
     throw new Error('Leaving during creation keeps the key copyable');
+
+  await press('API keys');
+  await press('Create API key');
+  await submit();
+  await press('Done');
+  const newest = (await run({ action: 'status' })).snapshot?.keys.at(-1);
+  await press('Connect agents');
+  const chosen = await until(() =>
+    document.querySelector('.preview-guide-key-trigger'),
+  );
+  if (!newest || chosen.textContent?.trim() !== newest.name)
+    throw new Error('Connect agents does not start with the newest key');
 
   await press('API keys');
   await press('Create API key');
