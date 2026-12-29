@@ -72,7 +72,7 @@ import { loadSellerSettings, type SellerSettings } from './seller-settings';
 import { openSellerStatus, type SellerStatusFile } from './seller-status';
 import { serveSellerTransport } from './seller-transport';
 import { createLocalTelemetry } from './telemetry-startup';
-import { configuredWelcome } from './welcome-seller';
+import { configuredWelcome } from './welcome-promotion';
 
 // Refresh refusals that a later observation can clear.
 const TRANSIENT = new Set<string>([
@@ -112,6 +112,7 @@ function offerStatus(settings: SellerSettings, offers: SellerOfferSet) {
     index: engine.index,
     modelId: offer.modelId,
     engine: engine.engine.kind,
+    maxConcurrentRequests: offer.maxConcurrentRequests,
     listed: listed.has(engine.index),
   }));
 }
@@ -191,7 +192,10 @@ async function warmOffers(
   status: SellerStatusFile,
   cachedInput: CachedInputRecorder,
 ) {
-  const capacity = sellerCapacity(settings.limits, settings.offers.length);
+  const capacity = sellerCapacity(
+    settings.limits,
+    settings.offers.map(({ offer }) => offer),
+  );
   const dependencies = {
     capacity,
     create: options.createEngine,

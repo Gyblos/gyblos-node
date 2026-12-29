@@ -159,8 +159,11 @@ export async function liveSellerOffer(
   >,
 ): Promise<LiveSellerOffer> {
   const { prepared, settings } = warmed;
-  const { perOffer = 1, slots = new GenerationSlots(perOffer) } =
-    dependencies.capacity ?? {};
+  const perOffer =
+    settings.offer.maxConcurrentRequests ??
+    dependencies.capacity?.perOffer ??
+    1;
+  const slots = dependencies.capacity?.slots ?? new GenerationSlots(perOffer);
   // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
   const reading = readingSpeedEngine(prepared.engine, (answer) =>
     dependencies.cachedInput?.record(settings.offer.modelId, answer),

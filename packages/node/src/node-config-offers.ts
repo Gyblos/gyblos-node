@@ -38,6 +38,7 @@ import {
   type ConfigTable,
   type IssueList,
 } from './node-config-fields';
+import { readOfferPolicy, type OfferPolicy } from './node-config-offer-policy';
 import { distinctItems, offerOptions } from './node-config-options';
 import { readPriceDecimal } from './node-config-price';
 
@@ -66,7 +67,7 @@ export type OfferPricing =
       promoRequired?: boolean;
     };
 
-export interface NodeOffer {
+export interface NodeOffer extends OfferPolicy {
   model: OfferModel;
   engine: OfferEngine;
   reasoning: ReasoningLevel[];
@@ -74,15 +75,6 @@ export interface NodeOffer {
   pricing: OfferPricing;
 }
 
-const OFFER_KEYS = [
-  'model',
-  'custom',
-  'engine',
-  'reasoning',
-  'options',
-  'price',
-  'free',
-];
 const PRICE_KEYS = ['input_per_mtok', 'output_per_mtok', 'currency'];
 const FREE_KEYS = [
   'daily_token_cap',
@@ -350,7 +342,12 @@ function readOffer(
   const options = offerOptions(entry, engine?.kind, path, issues);
   const listed = issues.cleanSince(mark);
   const pricing = offerPricing(entry, path, issues);
-  unknownKeys(entry, path, OFFER_KEYS, issues);
+  const policy = readOfferPolicy(
+    entry,
+    path,
+    issues,
+    pricing?.kind === OFFER_PRICING_KINDS.PAID,
+  );
   if (
     engine?.kind === ENGINE_KINDS.OPENAI &&
     engine.thinking === undefined &&
@@ -364,6 +361,7 @@ function readOffer(
     return undefined;
   return {
     model: resolved.model,
+    ...policy,
     engine,
     reasoning,
     ...(options ? { options } : {}),

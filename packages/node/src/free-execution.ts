@@ -21,7 +21,6 @@ import {
 import type {
   ModelSelection,
   SignedPublicV2,
-  TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import {
   EngineError,
@@ -65,16 +64,16 @@ import {
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
 import { uncountedFreeAnswer } from './stopped-generation';
+import type { WelcomeOffer } from './welcome-promotion';
 import {
   creditUsage,
   serveWelcome,
   welcomeAnswer,
   type WelcomeOutput,
-  type WelcomeSeller,
 } from './welcome-seller';
 
 export interface SellerFreeExecutionOptions {
-  welcome?: { seller: WelcomeSeller; prices: TokenPricesV2 };
+  welcome?: WelcomeOffer;
   receipts?: SellerReceiptOptions;
   telemetry?: {
     sink: TelemetrySink;

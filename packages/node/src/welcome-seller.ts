@@ -1,5 +1,4 @@
 import { MAINNET, MAINNET_USDC } from '@gyblos/config';
-import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
   CONTROL_METERING_MODES,
@@ -8,7 +7,6 @@ import {
   FREE_EXECUTION_CODES,
   V2_PRICING,
 } from '@gyblos/protocol/constants';
-import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import type { EngineInput } from '@gyblos/protocol/engine';
 import {
   signFreeCreditMessage,
@@ -24,17 +22,16 @@ import type {
   InferenceResult,
   InferenceUsage,
 } from '@gyblos/protocol/inference';
-import type { Signer } from '@gyblos/protocol/signing';
 import {
   createDiagnostics,
   diagnosticCause,
-  type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
 import type { DeclaredEstimate } from './declared-estimate';
 import { boundDeclaredUsage } from './declared-usage';
 import type { FreeMeter } from './free-meter';
 import { runningUsage, stoppedResult } from './stopped-generation';
+import type { WelcomeOffer, WelcomeSeller } from './welcome-promotion';
 
 const WELCOME_DIAGNOSTICS = {
   component: 'seller-credit',
@@ -56,35 +53,6 @@ function refused(seller: WelcomeSeller, path: string, error: unknown) {
 const CONFLICT = 409;
 const POST_MS = 10000;
 const MAX_REPLY_BYTES = 4096;
-export interface WelcomeSeller {
-  origin: string;
-  nodes: readonly { id: string; node: string }[];
-  sign: Signer;
-  send: typeof fetch;
-  diagnostics?: DiagnosticSink;
-}
-
-export function configuredWelcome(
-  network: string,
-  node: string,
-  sign: Signer,
-  diagnostics: DiagnosticSink,
-): WelcomeSeller | undefined {
-  if (
-    network !== MAINNET ||
-    process.env.GYBLOS_WELCOME_CREDIT !== '1' ||
-    !WELCOME_NODES.some((row) => row.node === node)
-  )
-    return;
-  return {
-    origin: 'https://credits.gyblos.com',
-    nodes: WELCOME_NODES,
-    sign,
-    send: fetch,
-    diagnostics,
-  };
-}
-
 async function sendPost(
   seller: WelcomeSeller,
   path: string,
@@ -275,8 +243,7 @@ async function reportCut(
 }
 
 async function reserveWelcome(
-  seller: WelcomeSeller,
-  prices: TokenPricesV2,
+  { seller, prices, promotionBudgetUsdMicros }: WelcomeOffer,
   request: FreeExecutionRequest,
   inputTokens: number,
   signal: AbortSignal,
@@ -305,6 +272,15 @@ async function reserveWelcome(
     seller.sign,
   );
   signal.throwIfAborted();
+  if (
+    !(await seller.reserveBudget(
+      offer.selection.modelId,
+      promotionBudgetUsdMicros,
+      use.maxUsdMicros,
+    ))
+  )
+    return fail(FREE_EXECUTION_CODES.LIMIT);
+  signal.throwIfAborted();
   await post(
     seller,
     FREE_CREDIT.reservePath,
@@ -326,7 +302,7 @@ function generationWindow(signal: AbortSignal, remainingMs?: () => number) {
 }
 
 export async function serveWelcome(
-  { seller, prices }: { seller: WelcomeSeller; prices: TokenPricesV2 },
+  promotion: WelcomeOffer,
   request: FreeExecutionRequest,
   inputTokens: number,
   signal: AbortSignal,
@@ -337,13 +313,8 @@ export async function serveWelcome(
   stream?: WelcomeStream,
   remainingMs?: () => number,
 ) {
-  const use = await reserveWelcome(
-    seller,
-    prices,
-    request,
-    inputTokens,
-    signal,
-  );
+  const { seller } = promotion;
+  const use = await reserveWelcome(promotion, request, inputTokens, signal);
   const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
   let usage: InferenceUsage | undefined;

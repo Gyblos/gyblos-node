@@ -314,7 +314,7 @@ export const NODE_CONFIG_LIMITS = {
 } as const;
 
 export const SELLER_LIMIT_CEILINGS = {
-  maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxSessions,
+  maxConcurrentRequests: 16,
   maxConnections: 64,
   requestsPerMinute: 120,
   globalRequestsPerMinute: 1024,
@@ -793,4 +793,11 @@ export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
 );
 export const OPENING_PROGRESS_PHASES = {
   OPENING: 'opening',
+} as const;
+
+export const PROMOTION_DIAGNOSTICS = {
+  component: 'seller-credit',
+  operation: 'budget',
+  phases: ['persist', 'release'],
+  codes: ['CREDIT_BUDGET_FAILED', 'CREDIT_BUDGET_UNLOCK_FAILED'],
 } as const;

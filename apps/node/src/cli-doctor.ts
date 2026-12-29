@@ -16,7 +16,7 @@ import {
   type SellerRentTotals,
 } from '@gyblos/payments-upto/seller-rent-state';
 
-import { issueLine, solAmount, urlOrigin } from './cli-format';
+import { issueLine, offerCapacity, solAmount, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
 import { jsonSuccess } from './cli-json';
 import { commandsFor, solFunding } from './cli-next';
@@ -38,9 +38,13 @@ const identityHeading = (
     'Seller identity (public; `gyblos seller register` enrolls it in discovery):\n',
   );
 
-function atOnce(requests: number | undefined) {
+function atOnce(requests: number | undefined, individual: boolean) {
+  if (individual && requests === undefined)
+    return 'per-offer limits above, default 1 answer';
   if (requests === undefined) return '1 answer per offer';
   if (requests === 1) return '1 answer in total';
+  if (individual)
+    return `${requests} answers in total, subject to per-offer limits`;
   return `${requests} answers in total; set the engine to serve at least ${requests} too (Ollama: OLLAMA_NUM_PARALLEL)`;
 }
 
@@ -56,11 +60,13 @@ function perBuyer({
 function writeLimits(
   write: (text: string) => void,
   limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
-  offers: readonly unknown[] | undefined,
+  offers: Awaited<ReturnType<typeof sellerDoctor>>['offers'],
 ) {
   const { transport, maxFreeBuyers } = limits;
+  const individual =
+    offers?.some((offer) => offer.maxConcurrentRequests !== undefined) ?? false;
   write('Limits (effective; config.toml [limits] over the defaults):\n');
-  write(`  at once     ${atOnce(limits.maxConcurrentRequests)}\n`);
+  write(`  at once     ${atOnce(limits.maxConcurrentRequests, individual)}\n`);
   write(`  connections ${transport.maxConnections} total\n`);
   write(
     `  requests    ${perBuyer(transport)}, ${transport.globalRequestsPerWindow}/min total\n`,
@@ -68,6 +74,22 @@ function writeLimits(
   if (offers) write(`  free buyers ${maxFreeBuyers}/day across all offers\n`);
   write(
     `  long paid   ${limits.longRequests ? 'on' : 'off'} (over 128 output tokens or 64 KiB of input)\n`,
+  );
+}
+
+function writeListing(
+  write: (text: string) => void,
+  report: Awaited<ReturnType<typeof sellerDoctor>>,
+) {
+  if (!report.offers) return;
+  write('Listing:\n');
+  report.offers.forEach((offer, index) =>
+    write(
+      `  offer[${index + 1}] ${offer.kind} ${offer.modelId}${offerCapacity(offer.maxConcurrentRequests)}\n`,
+    ),
+  );
+  write(
+    `  publish ${report.publication ? urlOrigin(report.publication) : 'off'}\n`,
   );
 }
 
@@ -97,7 +119,10 @@ function doctorDocument(
           channels: rentRecovery.channels,
         }
       : null,
-    offers: report.offers ?? null,
+    offers:
+      report.offers?.map(
+        ({ promotionBudgetUsdMicros: _budget, ...offer }) => offer,
+      ) ?? null,
     publication: report.publication ? urlOrigin(report.publication) : null,
     limits: report.limits ?? null,
   };
@@ -165,15 +190,7 @@ export async function doctor(
         `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${solFunding(network).sol} first)\n`,
       );
   }
-  if (report.offers) {
-    write('Listing:\n');
-    report.offers.forEach((offer, index) =>
-      write(`  offer[${index + 1}] ${offer.kind} ${offer.modelId}\n`),
-    );
-    write(
-      `  publish ${report.publication ? urlOrigin(report.publication) : 'off'}\n`,
-    );
-  }
+  writeListing(write, report);
   if (report.limits) writeLimits(write, report.limits, report.offers);
   const failures = report.checks.filter(
     (check) => check.status === DOCTOR_STATUS.FAIL,
