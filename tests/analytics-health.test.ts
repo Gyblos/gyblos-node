@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
-import { readDashboard } from '@gyblos/analytics/app';
+import { expire, readDashboard } from '@gyblos/analytics/app';
 import { gatewayTotals } from '@gyblos/gateway/operator';
 import worker from '@gyblos/gateway/worker';
 import { EVENT } from '@gyblos/sdk-analytics';
@@ -37,7 +37,10 @@ async function fixture(t: TestContext, people = 10, volume = 10) {
     );
   const show = await operator();
   const page = async () => {
-    const response = await show('/', analytics, gateway);
+    const response = await show('/', analytics, async () => ({
+      ...(await gateway()),
+      asOf: Date.now(),
+    }));
     assert.equal(response.status, 200);
     return response.text();
   };
@@ -77,7 +80,10 @@ void test('a lost acknowledgement remains pending until replay and counts duplic
   await f.cron();
   const before = await f.gateway();
   assert.equal(before.health?.volume?.acknowledged, 0);
-  assert.match(await f.page(), /Delivery pending/);
+  const pending = await f.page();
+  assert.match(pending, /Delivery pending/);
+  assert.match(pending, /Pending delivery<\/[^>]+><[^>]+>20</);
+  assert.match(pending, /Coverage/);
   f.lose(false);
   await f.cron();
   const data = await f.analytics();
@@ -105,6 +111,19 @@ void test('Data Health catches missing rows and equal-volume timestamp drift wit
   assert.ok(!html.includes(digest));
 });
 
+void test('a substituted operation on an identical account, timestamp and event cannot impersonate a single expected call', async (t) => {
+  const f = await fixture(t);
+  await f.cron();
+  assert.match(await f.page(), /Delivery matched/);
+  f.dbAnalytics
+    .prepare(
+      'UPDATE analytics_facts SET operation=? WHERE rowid=(SELECT rowid FROM analytics_facts WHERE name=? LIMIT 1)',
+    )
+    .run(crypto.randomUUID(), EVENT.EXTERNAL);
+  const page = await f.page();
+  assert.match(page, /Delivery mismatch/);
+  assert.match(page, /100%/);
+});
 void test('the ten-account rule applies to independently counted coverage at each source', async (t) => {
   const f = await fixture(t, 9, 100);
   await f.cron();
@@ -135,8 +154,42 @@ void test('history lost at expiry stays visible after the outbox empties, includ
     .prepare('UPDATE product_progress SET gap=NULL,scanned=?')
     .run(Date.now() - 2 * hour);
   assert.match(await f.page(), /Scanner overdue/);
+  f.db.raw
+    .prepare('UPDATE product_progress SET gap=NULL,scanned=NULL,checked=?')
+    .run(expired);
+  await f.cron();
+  assert.ok(
+    (await f.gateway()).health?.gap,
+    'legacy progress before the retention boundary must warn',
+  );
 });
 
+void test('one bounded five-minute cleanup expires a uniform ten-million-event day at the 30-day cutoff', async (t) => {
+  const f = await fixture(t);
+  const now = Date.now();
+  const cutoff = now - 30 * day;
+  const interval = Math.ceil(10_000_000 / (24 * 12));
+  f.dbAnalytics
+    .prepare(
+      `WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<?)
+ INSERT INTO analytics_facts(owner,name,operation,occurred,received,version)
+ SELECT ?,?,printf('synthetic-%d',n),?,?+CASE WHEN n>? THEN 1 ELSE 0 END,1 FROM ids`,
+    )
+    .run(
+      interval + 1,
+      crypto.randomUUID(),
+      EVENT.EXTERNAL,
+      cutoff,
+      cutoff,
+      interval,
+    );
+  await expire(f.source, now);
+  const remaining = f.dbAnalytics
+    .prepare('SELECT count(*) n,min(received) first FROM analytics_facts')
+    .get();
+  assert.equal(remaining?.n, 1);
+  assert.equal(remaining?.first, cutoff + 1);
+});
 void test('a backlog at one timestamp advances a bounded row cursor and revisits delayed successes without duplicate effects', async (t) => {
   const f = await fixture(t, 10, 3370);
   const messages: string[] = [];
