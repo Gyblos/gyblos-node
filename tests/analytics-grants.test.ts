@@ -211,3 +211,9 @@ void test('private grant attribution pages both sources past 500 without averagi
   assert.equal(report.welcome?.subsidy?.reported, 1021 * 5000000);
   assert.ok(calls.every((body) => !body.includes('account-')));
 });
+
+void test('checking grant ownership uses an index instead of scanning every other claim', t=>{
+ const {free}=linked(t);
+ const plan=free.raw.prepare('EXPLAIN QUERY PLAN SELECT count(*) FROM credit_claims WHERE grant_id=?').all('sample');
+ assert.ok(plan.some(row=>String(row.detail).includes('SEARCH credit_claims')));
+});
