@@ -204,12 +204,7 @@ async function buildQuote(
   const promo = await promoDiscountBps(query, context, now);
   const discountBps = promo?.discountBps;
   const agreed = agreedOptions(query, mapped);
-  const prices = quotedPrices(
-    listed,
-    agreed,
-    mapped.cachedInputAtomicPerMtok,
-    discountBps,
-  );
+  const prices = quotedPrices(listed, agreed, mapped, discountBps);
   if (free && mapped.promoRequired && discountBps === undefined)
     return controlFail(CONTROL_CODES.POLICY);
   const maxAtomic = free ? '0' : query.params.maxAtomic;

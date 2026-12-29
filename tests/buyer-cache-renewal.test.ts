@@ -50,7 +50,7 @@ for (const chosen of [false, true]) {
         const renew = paidRequote(
           async (_exclude, _signal, route) => {
             requested = route.priceCeilings.cachedInputAtomicPerMtok;
-            return { nodeId, quote: replacement };
+            return { nodeId, quote: replacement, listedPrices };
           },
           new AbortController().signal,
           chosen,

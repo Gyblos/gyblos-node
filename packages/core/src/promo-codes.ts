@@ -41,7 +41,9 @@ export function tokenPricesOf(model: PublicModelV2): TokenPricesV2 {
 export function quotedPrices(
   model: PublicModelV2,
   agreed: { options?: readonly string[] },
-  readRate: string | undefined,
+  {
+    cachedInputAtomicPerMtok: readRate,
+  }: Pick<TokenPricesV2, 'cachedInputAtomicPerMtok'>,
   discountBps: number | undefined,
 ) {
   const prices = tokenPricesOf(model);
