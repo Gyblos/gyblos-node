@@ -302,8 +302,11 @@ bytes. Require the site's `GATEWAY_ATTRIBUTION=1` runtime switch and a private
 `LANDING_ORIGIN` there to the canonical HTTPS site origin and
 `LANDING_ENABLED=1` only on a separately approved rollout. Preserve those
 bindings and origins while draining erasures. A paused producer can still
-request withdrawal. This path uses no Google reporting API or shared cookies.
-Leave all switches off for the disabled pilot.
+request withdrawal. A
+[mixed-batch regression](../tests/analytics-landing.test.ts) failed before the
+receiver isolated a paused landing integration. Its optional arrival no longer
+drops independent console actions in the same batch. This path uses no Google
+reporting API or shared cookies. Leave all switches off for the disabled pilot.
 
 | Message    | Allowed fields in addition to version 1 and a random page UUID named `view`                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |

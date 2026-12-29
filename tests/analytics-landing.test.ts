@@ -324,3 +324,41 @@ void test('a gateway binds arrival to its HttpOnly visit only, never to a client
     0,
   );
 });
+
+void test('disabling the website integration cannot discard unrelated console events in one batch', async (t) => {
+  const f = setup(t);
+  const { ticket } = await f.show();
+  const events = [
+    {
+      name: EVENT.ARRIVAL,
+      version: VERSION,
+      id: crypto.randomUUID(),
+      time: at,
+      properties: { ticket },
+    },
+    {
+      name: EVENT.LOGIN,
+      version: VERSION,
+      id: crypto.randomUUID(),
+      time: at,
+      properties: { provider: 'github' },
+    },
+  ];
+  const result = await receiveBrowser(
+    { ...f.env, LANDING_ENABLED: '0' },
+    JSON.stringify(events),
+    origin,
+    true,
+    at,
+    crypto.randomUUID(),
+  );
+  assert.equal(result, true);
+  assert.equal(
+    f.db.raw.prepare('SELECT count(visit) n FROM analytics_landings').get()?.n,
+    0,
+  );
+  assert.equal(
+    f.db.raw.prepare('SELECT name FROM analytics_intents').get()?.name,
+    EVENT.LOGIN,
+  );
+});

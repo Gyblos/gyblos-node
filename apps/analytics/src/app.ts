@@ -65,18 +65,18 @@ export async function receiveBrowser(
     const items = parseBatch(body, now);
     if (!items || items.some((item) => item.id !== item.id.toLowerCase()))
       return false;
-    if (
-      items.some((item) => item.name === EVENT.ARRIVAL) &&
-      (!visit ||
-        bindings.LANDING_ENABLED !== INGEST.enabled ||
-        !bindings.LANDING_ORIGIN)
-    )
-      return false;
+    const landingEnabled =
+      bindings.LANDING_ENABLED === INGEST.enabled && !!bindings.LANDING_ORIGIN;
+    const accepted = landingEnabled
+      ? items
+      : items.filter((item) => item.name !== EVENT.ARRIVAL);
+    if (!accepted.length) return false;
     const statements = await Promise.all(
-      items.map(async (item) => {
-        if (item.name === EVENT.ARRIVAL && visit)
+      accepted.map(async (item) => {
+        if (item.name === EVENT.ARRIVAL) {
+          if (!visit) throw Error('Missing visit');
           return arrival(bindings, item.properties.ticket, visit, now);
-        if (item.name === EVENT.ARRIVAL) throw Error('Missing visit');
+        }
         const value =
           item.name === EVENT.LOGIN
             ? item.properties.provider
