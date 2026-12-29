@@ -173,6 +173,10 @@ enteros y seis decimales. Cualquier modelo puede tener precio: el comprador recu
 cobran el uso que informa tu proveedor, dentro de límites por bytes que revisa el comprador. Lee [Cobrar](/es/sellers/get-paid) antes de
 ponerle precio a una oferta.
 
+El campo opcional `price.cached_input_per_mtok` usa el mismo formato decimal. Debe estar entre `"0"` y
+`price.input_per_mtok`, ambos incluidos. Si lo omites, rige la tarifa normal de entrada. Con cero, las
+[lecturas de caché medidas](/es/sellers/get-paid#cache-reads) son gratis cuando ambas partes acuerdan contarlas.
+
 ### Motores [#compatibilidad-de-motores-al-iniciar]
 
 - **Ollama:**

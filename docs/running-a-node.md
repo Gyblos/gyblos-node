@@ -454,11 +454,12 @@ engine read from its prompt cache over the last 7 UTC days, today included, from
 `cached-input.json`. Only answers whose engine reported a count enter the share;
 the line says how many did, and an engine that reports none shows
 `not reported by the engine`. vLLM needs `--enable-prompt-tokens-details` and
-SGLang `--enable-cache-report`. The file holds no buyer or request, is never
-uploaded and does not change what buyers pay
-([ADR 0081](adr/0081-measure-cached-input-locally.md)). With `--json` the same
-totals are in `cachedInput`, which is `null` when the file cannot be read. A
-seller that starts with an unreadable file counts again from zero.
+SGLang `--enable-cache-report`. The file holds no buyer or request and stays
+local. Only a count for the individual answer can affect a
+[negotiated cache price](payment-sessions.md#cache-reads) or appear in a
+[receipt](receipts.md). With `--json` the same totals are in `cachedInput`,
+which is `null` when the file cannot be read. A seller that starts with an
+unreadable file counts again from zero.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller

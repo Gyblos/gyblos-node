@@ -327,8 +327,12 @@ A larger Ollama context uses more memory.
 
 #### `price`
 
-`price = { input_per_mtok, output_per_mtok, currency = "USDC" }`: USDC per
-million tokens, as decimal strings.
+Set `input_per_mtok` and `output_per_mtok` as decimal strings in USDC per
+million tokens, with `currency = "USDC"`. Each priced offer can also set
+`cached_input_per_mtok` for
+[negotiated cache reads](payment-sessions.md#cache-reads). Omit it to use the
+regular input rate, or set it to `"0"` to make measured reads free. The same
+decimal rules apply to all three fields.
 
 - Trailing fractional zeros are dropped: `"0.10"`, `"1.50"` and `"2.0"` become
   `"0.1"`, `"1.5"` and `"2"`.
@@ -336,7 +340,8 @@ million tokens, as decimal strings.
   `NON_CANONICAL_DECIMAL`.
 - More than 4 integer digits, or more than 6 decimals after dropping trailing
   zeros, is `PRICE_OUT_OF_RANGE`.
-- Both sides zero is `PRICE_ZERO`.
+- A cache rate above `input_per_mtok` is `PRICE_OUT_OF_RANGE`.
+- Input and output both zero is `PRICE_ZERO`.
 
 Protocol v2 charges USDC atomic units (10^-6 USDC) per million tokens. Because a
 price has at most 6 decimals, the conversion is exact.
@@ -548,8 +553,10 @@ OpenAI-compatible APIs):
   `SELLER_OFFER_ENGINE_UNSUPPORTED`, and a dot-only model name with
   `SELLER_OFFER_MODEL_UNSUPPORTED`.
 - The key goes only in the `x-api-key` header to that URL.
-- A translating proxy that already folds cached tokens into `input_tokens` is
-  counted twice.
+- The adapter adds fresh `input_tokens`, `cache_creation_input_tokens` and
+  `cache_read_input_tokens` once. Only the last count qualifies for the cache
+  rate. A proxy that includes cached tokens in `input_tokens` and also reports
+  them separately causes double counting. An unsafe total fails validation.
 - A `billing_error`, or a 400 whose message names the credit balance, is quota
   exhaustion; a 529 is unavailable.
 - A compatible server must implement `POST /v1/messages` and

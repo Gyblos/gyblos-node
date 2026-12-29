@@ -151,8 +151,14 @@ the part of the tool call that never arrived.
 8,192-token fallback above. It is never more than a request can carry: at most 209,715 tokens when only paid
 sellers offer the model, and 52,428 when a free seller offers it too.
 
-Your tool sends the whole conversation again at each step, and you pay for all of it each time. Compacting a
-long conversation makes the next steps cheaper.
+Your tool sends the whole conversation again at each step. Your buyer automatically asks the seller to count
+cache reads. A signed quote can offer a lower rate for the input the engine reports reading from its cache.
+The spending limit still needs to cover the request at the regular input rate. Compacting a long conversation
+reduces that requirement.
+
+Check the [local buyer API](/en/reference/local-buyer-api) for the usage fields in each response format.
+A missing cache count means the measurement is unknown. A reported `0` means the engine read nothing from
+its cache. Both leave the input at the regular rate. A positive count alone does not promise a discount.
 
 Above 256 KiB, the limit you set for each answer must be higher than what you will be charged, because Gyblos sets
 aside an amount that covers any kind of text. For source code it is about 2.4 times the cost of the conversation.

@@ -1164,6 +1164,40 @@ and its next question to that seller [releases it](#multiple-sellers). Once
 verified usage is durably approved, stopping can't revoke it; recovery only
 resends that original approval.
 
+### Cache reads
+
+The buyer requests `cache_usage_v1` in the options of `offer.request`. Only the
+seller's signed `offer.options` can confirm it. An older seller can omit the
+option, and an older buyer never asks. Either case retains the original rates
+and usage fields. The discovery catalog still lists just input and output.
+
+If a seller explicitly rejects the offer request as invalid, the buyer can ask
+once without the automatic option when the caller supplied no options and no
+cache price ceiling. This retry happens before execution. It never replays a
+prompt, a reservation or a payment.
+
+With the option, the quote can include `prices.cachedInputAtomicPerMtok` from
+the [seller's configuration](configuration.md#price). It ranges from zero
+through the regular input rate. Missing means the regular rate. A free or paid
+result can carry `usage.cachedInputTokens` even without a separate rate. The
+field counts engine-reported reads within total input. A measured zero is
+explicit. An unavailable count is omitted and gives no discount. The buyer
+rejects a count outside the input total or one sent without agreement. Even a
+pinned tokenizer cannot prove which tokens the engine reused.
+
+Promo codes reduce the read rate along with input and output. A separate cache
+price ceiling applies to the effective read rate, so dropping a discount can
+exceed that ceiling even if the regular input rate falls.
+
+For a completed answer let `I` and `O` be the input and output totals and `C`
+the valid read count, using zero for the calculation when absent. Using the
+signed rates per million, the metered price in atomic units is
+`ceil(((I - C) × inputRate + C × readRate + O × outputRate) / 1,000,000)`. The
+calculation rounds up once, after summing all three products. The charge still
+respects the signed maximum. The reservation covers the entire input at the
+regular rate. A discount never raises a spending limit or changes the request's
+payment path.
+
 ### Block checkpoints
 
 When both peers support block checkpoints and the model's tokenizer has
@@ -1189,6 +1223,12 @@ response:
    delivering it.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
+
+With a negotiated read discount, interim checkpoints include no cache count.
+They value all input at the lower rate so a later cache hit cannot require
+reducing a signed amount. The sealed final block uses the measured reads or,
+without a measurement, the regular input rate. An interrupted response keeps the
+amounts already approved.
 
 The seller's unpaid exposure is one intermediate block, not a fixed amount. A
 block ends only at a certified boundary, so text without one (for example, text

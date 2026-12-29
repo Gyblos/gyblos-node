@@ -56,6 +56,23 @@ Los precios tienen como máximo 6 decimales, y entrada y salida no pueden ser ce
 gratis o con precio, nunca las dos cosas. Tú fijas el precio neto; los compradores lo ven **más la comisión del
 4 % de Gyblos**, sujeto al [redondeo atómico](/es/getting-started/how-it-works#ofertas-y-precios).
 
+### Cobra menos por las lecturas de caché [#cache-reads]
+
+Si tu motor [informa las lecturas de caché](/es/sellers/requests-at-once#cache-de-prefijo), puedes reemplazar la línea de precio anterior por esta.
+
+```toml
+price = { input_per_mtok = "0.05", cached_input_per_mtok = "0.01", output_per_mtok = "0.20", currency = "USDC" }
+```
+
+De 1.000 tokens de entrada con 600 leídos de la caché, cobras 600 a la tarifa reducida y 400 a la normal.
+Escribir tokens en la caché cuenta como entrada normal. Usa `cached_input_per_mtok = "0"` para que las lecturas
+medidas sean gratis. Si omites el campo, toda la entrada se cobra a la tarifa normal. Una tarifa superior a
+`input_per_mtok` falla la validación.
+
+El catálogo público sigue mostrando las tarifas normales de entrada y salida. Tu vendedor incluye la tarifa de caché
+en la cotización firmada cuando el comprador solicita el conteo de lecturas y el vendedor acepta. Sin ese acuerdo
+o sin una medición válida, se aplica la tarifa normal de entrada. Una oferta gratuita sigue siendo gratuita.
+
 ## 2. Carga el pagador de comisiones [#carga-el-pagador-de-comisiones]
 
 Ejecuta `gyblos doctor` (vendedor Docker: `docker compose run --rm seller gyblos doctor`) y copia la dirección
@@ -81,8 +98,8 @@ Un vendedor que cobra necesita un RPC de mainnet confiable: consulta [Tu propio 
 Aplica el cambio como se explica en
 [Opera y actualiza](/es/sellers/operate#aplica-cambios-de-configuración-o-entorno). Antes de reiniciar,
 `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
-`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) muestra el precio en la línea de la oferta, por ejemplo
-`0.05 in / 0.20 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) muestra el precio en la línea de la oferta.
+Con la tarifa de caché anterior, busca `0.05 in / 0.01 cached in / 0.2 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
 `offer[1] paid qwen3:0.6b`, y `gyblos seller status` indica `RUNNING`.
 
 ## Cómo te paga un comprador [#como-funciona-el-pago]
@@ -146,9 +163,10 @@ a la vez.
 Los compradores deben actualizar e iniciar sesión con GitHub primero: un vendedor actualizado rechaza a los que no
 iniciaron sesión.
 
-Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
-primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
-la lee no paga nada. Tu vendedor cuenta el tiempo sin pago por comprador. Cada solicitud pagada, de cualquier
+Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. Si la cotización incluye una tarifa
+reducida para la caché, la primera parte cobra toda la entrada a esa tarifa. La última ajusta el importe según
+las lecturas reales. Si el comprador detiene la solicitud mientras tu vendedor lee la entrada, no paga nada.
+Tu vendedor cuenta el tiempo sin pago por comprador. Cada solicitud pagada, de cualquier
 tamaño, que el comprador corta sin firmar suma su duración. La mayoría suma al menos 75 segundos, 75 más por
 cada 4.096 tokens adicionales que recibió, y 300 como máximo. Un comprador que detiene una respuesta paga
 normalmente por el texto que recibió, y eso nunca suma. Si todavía no había llegado texto, no paga nada. Una

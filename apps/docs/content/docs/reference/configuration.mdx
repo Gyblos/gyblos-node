@@ -168,6 +168,10 @@ digits. Any model can be priced: the buyer recounts the Qwen3 family, `qwen3.6-3
 `deepseek-v4.1-flash-1214`; other models bill the usage your
 provider reports within byte limits the buyer checks. See [Get paid](/en/sellers/get-paid) before you price an offer.
 
+The optional `price.cached_input_per_mtok` uses the same decimal format. It must be between `"0"` and
+`price.input_per_mtok` inclusive. Omitting it keeps the regular input rate. Zero makes
+[measured cache reads](/en/sellers/get-paid#cache-reads) free when both sides agree to count them.
+
 ### Engines [#engine-compatibility-at-startup]
 
 - **Ollama:**
