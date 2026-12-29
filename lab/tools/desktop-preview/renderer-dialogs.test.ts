@@ -26,7 +26,7 @@ before(async () => {
   );
 });
 after(async () => {
-  if (root) await rm(root, { recursive: true, force: true });
+  if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
 async function probe(file: string, invoke: string) {

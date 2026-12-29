@@ -25,8 +25,14 @@ import {
   connectionSource,
   createConnectionAdmission,
   isPaidAlpn,
+  takesPlace,
 } from './admission';
-import { admitBatchQuery } from './batch-admission';
+import {
+  admitBatchQuery,
+  admitBatchTurn,
+  createTurnlessApprovals,
+  uncountedBusy,
+} from './batch-admission';
 import {
   handleBatchChannelConnection,
   type BatchChannelService,
@@ -46,6 +52,7 @@ import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
 import { createPeerConnections, slotOf } from './peer-connections';
+import { createConnectionPlaces } from './quiet-places';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
 import { decodeRequest, encodeResponse } from './wire';
@@ -68,7 +75,8 @@ export function serveIroh(
   const limiter = createPeerLimiter(Date.now, limits);
   const admission = createConnectionAdmission(undefined, limits);
   const sessionQueries = new ControlAdmission(() => performance.now());
-  const connections = new Set<Connection>();
+  const places = createConnectionPlaces();
+  const collect = createTurnlessApprovals(Math.ceil(limits.maxConcurrent / 2));
   const streamPeers = new Set<string>();
   const held = createPeerConnections();
   let streamsActive = 0;
@@ -168,46 +176,34 @@ export function serveIroh(
   }
 
   async function batchConnection(
+    alpn: string,
     connection: Connection,
     signal: AbortSignal,
     peer: string,
     mine: ReturnType<typeof held.hold>,
   ) {
     if (!batchSessions) return;
-    const blocks =
-      Buffer.from(connection.alpn()).toString() === SESSION_BLOCKS.alpn;
+    const turn = {
+      limiter,
+      queries: sessionQueries,
+      peer,
+      allowed: () => routeAllowed(connection),
+      serve: mine.serve,
+      collect,
+    };
     await handleBatchChannelConnection(
       connection,
-      mine.watch(batchSessions),
+      uncountedBusy(mine.watch(batchSessions), () => limiter.restore(peer)),
       signal,
-      async (querySignal) => {
-        if (!routeAllowed(connection)) return undefined;
-        const served = mine.serve();
-        const lease = await limiter.waitQuery(peer, querySignal);
-        const release = () => {
-          served();
-          lease?.();
-        };
-        if (!lease || querySignal.aborted || !routeAllowed(connection)) {
-          release();
-          return undefined;
-        }
-        try {
-          // Keep the endpoint lease and original ingress deadline while the query bucket refills.
-          await admitBatchQuery(sessionQueries, peer, querySignal);
-          return release;
-        } catch {
-          release();
-          return undefined;
-        }
-      },
+      (querySignal) => admitBatchTurn(turn, querySignal),
       () => closed,
       () => routeAllowed(connection),
       {
         admit: () => limiter.consume(peer),
         delivered: () => limiter.delivered(peer),
       },
-      blocks,
+      alpn === SESSION_BLOCKS.alpn,
+      mine.first,
     );
   }
 
@@ -232,25 +228,25 @@ export function serveIroh(
         allowed,
       );
     if (alpn !== SESSION_STOP.alpn)
-      return batchConnection(connection, signal, peer, mine);
+      return batchConnection(alpn, connection, signal, peer, mine);
     const stops = held.stopping(service);
-    return handleStopConnection(connection, stops, signal, isClosed, allowed);
+    const mayStop = () => allowed() && answering(peer);
+    return handleStopConnection(connection, stops, signal, isClosed, mayStop);
   }
 
+  const answering = (peer: string) => held.answering(peer, batchSessions);
+
   function leasesFor(peer: string, alpn: string, paid: boolean) {
+    if (!held.expects(peer, alpn, batchSessions)) return undefined;
     const family = connectionFamily(alpn);
-    const releasePeer = admission.established(
+    const register = paid ? limiter.registerQuery : limiter.register;
+    return admission.established(
       peer,
       family,
       paid ? () => held.replace(slotOf(peer, alpn)) : undefined,
+      places.oldestQuiet,
+      () => register(peer, family),
     );
-    if (!releasePeer) return undefined;
-    const releaseQuota = paid
-      ? limiter.registerQuery(peer, family)
-      : limiter.register(peer, family);
-    if (releaseQuota) return [releaseQuota, releasePeer];
-    releasePeer();
-    return undefined;
   }
 
   async function handle(connection: Connection) {
@@ -258,14 +254,14 @@ export function serveIroh(
     const alpn = Buffer.from(connection.alpn()).toString();
     const paid = isPaidAlpn(alpn) && batchSessions !== undefined;
     const refusal = () => refusalClose(alpn, limiter.limitedMs(peer));
-    const leases = leasesFor(peer, alpn, paid);
-    if (!leases) return connection.close(...refusal());
-    connections.add(connection);
+    const first = await held.firstStream(peer, alpn, connection);
+    const release = leasesFor(peer, alpn, paid);
+    if (!release) return connection.close(...refusal());
+    places.take(connection, release, takesPlace(alpn));
+    const leave = () => places.leave(connection);
     const controller = new AbortController();
-    void connection.closed().then(
-      () => controller.abort(),
-      () => controller.abort(),
-    );
+    const abort = () => controller.abort();
+    void connection.closed().then(abort, abort);
     try {
       if (alpn === RECEIPT_CHANNEL.alpn && receiptServer) {
         await receiptConnection(connection, controller.signal, peer);
@@ -304,7 +300,11 @@ export function serveIroh(
         return;
       }
       if (paid) {
-        const mine = held.hold(slotOf(peer, alpn), connection, leases);
+        const stopEnds = () => {
+          if (!answering(peer)) held.replace(slotOf(peer, SESSION_STOP.alpn));
+        };
+        const slot = slotOf(peer, alpn);
+        const mine = held.hold(slot, connection, leave, stopEnds, first);
         await servePaid(
           alpn,
           connection,
@@ -325,8 +325,7 @@ export function serveIroh(
       );
     } finally {
       controller.abort();
-      connections.delete(connection);
-      for (const release of leases) release();
+      leave();
     }
   }
 
@@ -384,15 +383,14 @@ export function serveIroh(
   })();
   void running.catch(() => {
     closed = true;
-    for (const connection of connections) connection.close(streamCloseCode, []);
+    places.closeAll();
     void endpoint.close();
   });
   return {
     running,
     async close() {
       closed = true;
-      for (const connection of connections)
-        connection.close(streamCloseCode, []);
+      places.closeAll();
       await endpoint.close();
       await running;
     },

@@ -35,6 +35,7 @@ export const BATCH_SESSION_DEFAULTS = {
   openingConfirmPollMs: 2 * 1000,
   openingConfirmFirstPollMs: 300,
   openingProgressMs: 5 * 1000,
+  openingHeldMs: 10 * 60 * 1000,
   openingQuoteMs: 10 * 1000,
   busyResendMs: 500,
   busyResendMaxMs: 2 * 1000,
@@ -77,6 +78,12 @@ export const CHANNEL_RECHARGE = {
   questionWaitMs: 60 * 1000,
   settleMs: 3 * 60 * 1000,
   attempts: 2,
+} as const;
+
+export const SELLER_IDLE_PLACE = {
+  quietMs: 10 * 60 * 1000,
+  maxCloses: 16,
+  windowMs: 60 * 60 * 1000,
 } as const;
 
 export const SELLER_LONG_REQUESTS = {

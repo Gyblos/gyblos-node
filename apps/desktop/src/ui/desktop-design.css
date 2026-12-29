@@ -1743,6 +1743,13 @@ html .app.desktop-frame .content .preview-model-summary {
   font-weight: 500;
   white-space: nowrap;
 }
+.desktop-frame .pk-tag[data-wrap] {
+  min-width: 20ch;
+  height: auto;
+  margin-block: 8px;
+  line-height: 16px;
+  white-space: normal;
+}
 .desktop-frame .pk-tag[data-pill] {
   border-radius: var(--radius-badge);
 }

@@ -72,6 +72,7 @@ export async function channelSettingsJson(environment: HomeEnvironment) {
     return JSON.stringify({
       whenExhausted: session.whenExhausted ?? null,
       continueBudgetAtomic: session.renewalBudgetAtomic ?? null,
+      savedContinueBudgetAtomic: session.savedRenewalBudgetAtomic,
       maxChannels: session.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels,
     });
   } catch {

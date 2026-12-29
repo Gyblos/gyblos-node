@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runCli, type CliContext } from '@gyblos/node-app/cli';
 import { main as tokenizerMain } from '@gyblos/node-app/tokenizer';
 import { SELLER_LIMIT_CEILINGS } from '@gyblos/node/constants';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import {
   doctor,
@@ -19,6 +20,7 @@ import { INVALID_FIXTURES } from './support/node-config-invalid';
 import {
   daemonReady,
   installUnit,
+  NOW,
   system,
   withHome,
 } from './support/status-fixture';
@@ -140,6 +142,21 @@ void test('tokenizer --json writes one success document and keeps the human line
   assert.deepEqual(human, ['Pinned tokenizer verified.\n']);
 });
 
+void test('tokenizer --model prepares the selected model profile', async () => {
+  const models: Array<string | undefined> = [];
+  const documents: string[] = [];
+  const code = await tokenizerMain(
+    ['--model', MODEL_IDS.QWEN3_6_35B_A3B, '--json'],
+    async (modelId) => {
+      models.push(modelId);
+    },
+    (value) => void documents.push(value),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(models, [MODEL_IDS.QWEN3_6_35B_A3B]);
+  assert.deepEqual(payload(documents[0]!), { tokenizer: 'verified' });
+});
+
 void test('tokenizer --json hides the failure behind one document', async () => {
   const documents: string[] = [];
   const code = await tokenizerMain(
@@ -218,6 +235,34 @@ void test('seller status --json gives the requests answered at once, or null whe
         status: system(home),
       });
       assert.equal(payload(result.stdout).maxConcurrentRequests, shown);
+    }
+  }));
+
+void test('seller status --json gives the cached input by model, none without a file, or null when unreadable', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    await installUnit(home);
+    const total = {
+      modelId: 'qwen3-0.6b',
+      answers: 3,
+      reported: 2,
+      inputTokens: 200,
+      cachedTokens: 40,
+    };
+    const day = Math.floor(NOW / 86_400_000);
+    const file = join(home.seller, 'cached-input.json');
+    for (const [written, shown] of [
+      [undefined, []],
+      [JSON.stringify({ version: 1, days: [{ day, ...total }] }), [total]],
+      ['{', null],
+    ] as const) {
+      if (written !== undefined) await writeFile(file, written);
+      const result = await run(['seller', 'status', '--json'], {
+        env: { GYBLOS_HOME: home.home },
+        cwd: home.root,
+        status: system(home),
+      });
+      assert.deepEqual(payload(result.stdout).cachedInput, shown);
     }
   }));
 

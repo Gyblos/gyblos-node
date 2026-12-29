@@ -2,9 +2,11 @@ import { AssertionError } from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { createModelTokenizer } from '@gyblos/engine-ollama';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import { cliE2eMoney } from '../../cli-e2e-money';
+import { cliE2eTokenizer } from '../../cli-e2e-tokenizer';
 import { cliE2eUntil } from '../../cli-e2e-wait';
 import { keepRigCurrent } from '../../concurrency-load/rig-clock';
 import { agentBench } from '../bench';
@@ -146,11 +148,21 @@ const failureOf = ({ status = 0 }: RealCall) =>
 export async function realRun(options: RealRunOptions): Promise<RealResult> {
   const { agent, model, round, situation, ledger, signal } = options;
   const before = ledger.total();
+  const files = await model.tokenizer?.();
+  const tokenizer = files && (await cliE2eTokenizer(files.artifacts, model.id));
   const provider = await realProvider({
     ...options,
+    ...(files && {
+      meter: createModelTokenizer(files.artifacts, files.pin),
+    }),
     oneTool: situation?.oneTool,
   });
+  const closeEngine = async () => {
+    await provider.close();
+    await tokenizer?.close();
+  };
   const bench = await agentBench(agent, {
+    ...(tokenizer && { tokenizerEnv: tokenizer.env }),
     engine: () => Promise.resolve(provider),
     engineToken: provider.token,
     model,
@@ -163,7 +175,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     profile: realSandbox,
     ...situation?.bench,
   }).catch(async (error: unknown) => {
-    await provider.close();
+    await closeEngine();
     throw error;
   });
   const rig = keepRigCurrent(bench.host);
@@ -283,7 +295,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     return result;
   } finally {
     await rig.stop();
-    await bench.close();
+    await bench.close().finally(() => tokenizer?.close());
   }
 }
 

@@ -12,6 +12,7 @@ import {
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 
+import { DECLARED_SELECTION } from './support/batch-declared-seller';
 import { batchStreamFixture } from './support/batch-stream-fixture';
 
 const MIB = 1024 * 1024;
@@ -58,6 +59,7 @@ async function declaredQuote() {
     offer: {
       ...quote.offer,
       meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
       maxAtomic: '1000000000',
       model: { ...quote.offer.model, contextTokens: 2 * MIB },
     },

@@ -13,24 +13,22 @@ import {
 } from './desktop-transcript-scroll-browser';
 import type {
   BaselineResult,
-  HideScenario,
-  InterruptScenario,
   JumpPreparation,
   JumpStart,
   NormalResults,
   ReducedResults,
   ScrollMetrics,
   ScrollTraceEntry,
-  SmoothScenario,
   TimedScrollSample,
   WheelMove,
-  WheelScenario,
 } from './desktop-transcript-scroll-case';
 
 const PAGE_WIDTH = 900;
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
 const PROBE_READY_MS = 5000;
+const SCROLL_STEP_PX = 600;
+const SMOOTH_SAMPLES_MS = [60, 150, 500, 1000, 1600, 2200];
 
 async function runNormal(
   root: string,
@@ -47,6 +45,8 @@ async function runNormal(
         evaluate<T>(devtools, sessionId, expression);
       const send = (method: string, params: Record<string, unknown>) =>
         command(devtools, sessionId, method, params);
+      const metrics = () =>
+        read<ScrollMetrics>('window.transcriptScrollProbe.metrics()');
       async function waitProbe() {
         const deadline = Date.now() + PROBE_READY_MS;
         while (Date.now() < deadline) {
@@ -71,7 +71,7 @@ async function runNormal(
       async function scrollWheel() {
         await send('Input.dispatchMouseEvent', {
           deltaX: 0,
-          deltaY: -600,
+          deltaY: -SCROLL_STEP_PX,
           pointerType: 'mouse',
           type: 'mouseWheel',
           x: 450,
@@ -87,20 +87,21 @@ async function runNormal(
           windowsVirtualKeyCode: 33,
         });
       }
-      async function timedSamples(times: number[]) {
-        const started = Date.now();
-        const samples: TimedScrollSample[] = [];
-        for (const time of times) {
-          const wait = time - (Date.now() - started);
-          if (wait > 0) await delay(wait);
-          samples.push({
-            elapsed: time,
-            ...(await read<ScrollMetrics>(
-              'window.transcriptScrollProbe.metrics()',
-            )),
-          });
+      async function traceUntil(at: number) {
+        let recorded = 0;
+        let deadline = Date.now() + PROBE_READY_MS;
+        while (Date.now() < deadline) {
+          const trace = await read<ScrollTraceEntry[]>(
+            'window.transcriptScrollProbe.trace()',
+          );
+          if (trace.some((entry) => entry.at >= at)) return trace;
+          if (trace.length > recorded) {
+            recorded = trace.length;
+            deadline = Date.now() + PROBE_READY_MS;
+          }
+          await delay(100);
         }
-        return samples;
+        throw new Error('transcript page stopped drawing frames');
       }
       async function startJump() {
         const preparation = await read<JumpPreparation>(
@@ -112,15 +113,19 @@ async function runNormal(
         );
         return { preparation, start };
       }
+      async function startInterruptibleJump() {
+        await startJump();
+        const deadline = Date.now() + PROBE_READY_MS;
+        while (Date.now() < deadline) {
+          const position = await metrics();
+          if (position.top >= 3 * SCROLL_STEP_PX) return position;
+          await delay(25);
+        }
+        throw new Error('smooth jump did not leave room for upward input');
+      }
       async function finishScenario(waitMs: number) {
         await delay(waitMs);
-        const final = await read<ScrollMetrics>(
-          'window.transcriptScrollProbe.metrics()',
-        );
-        const trace = await read<ScrollTraceEntry[]>(
-          'window.transcriptScrollProbe.trace()',
-        );
-        return { final, trace };
+        return metrics();
       }
 
       await freshPage();
@@ -129,19 +134,15 @@ async function runNormal(
       );
 
       await freshPage();
+      await read<void>('window.transcriptScrollProbe.stepClockByFrame()');
       const smoothStart = await startJump();
-      const samples = await timedSamples([60, 150, 500, 1000, 1600, 2200]);
-      let final: ScrollMetrics = samples.at(-1)!;
-      const deadline = Date.now() + 4000;
-      while (final.bottom - final.top > 1 && Date.now() < deadline) {
-        await delay(100);
-        final = await read<ScrollMetrics>(
-          'window.transcriptScrollProbe.metrics()',
-        );
-      }
-      const trace = await read<ScrollTraceEntry[]>(
-        'window.transcriptScrollProbe.trace()',
-      );
+      const { startedAt } = smoothStart.start;
+      const trace = await traceUntil(startedAt + SMOOTH_SAMPLES_MS.at(-1)!);
+      const samples = SMOOTH_SAMPLES_MS.map((elapsed): TimedScrollSample => {
+        const entry = trace.find((item) => item.at >= startedAt + elapsed)!;
+        return { ...entry, elapsed };
+      });
+      const final: ScrollMetrics = samples.at(-1)!;
       const smooth = {
         ...smoothStart,
         final,
@@ -150,93 +151,68 @@ async function runNormal(
       };
 
       await freshPage();
-      await startJump();
-      await delay(250);
-      const wheelInitial = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const wheelInitial = await startInterruptibleJump();
       const moves: WheelMove[] = [];
       for (let index = 0; index < 6; index += 1) {
-        const before = await read<ScrollMetrics>(
-          'window.transcriptScrollProbe.metrics()',
-        );
+        const before = await metrics();
         await scrollWheel();
         await delay(80);
-        const after = await read<ScrollMetrics>(
-          'window.transcriptScrollProbe.metrics()',
-        );
+        const after = await metrics();
         moves.push({ after: after.top, before: before.top });
       }
-      const wheelRest = await finishScenario(900);
-      const wheel = { initial: wheelInitial, moves, ...wheelRest };
+      const wheel = {
+        initial: wheelInitial,
+        moves,
+        final: await finishScenario(900),
+      };
 
       await freshPage();
       await read<void>('window.transcriptScrollProbe.focusScroller()');
-      await startJump();
-      await delay(250);
-      const keyboardInitial = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
-      const keyboardBefore = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      await startInterruptibleJump();
       await pageUp('keyDown');
       await pageUp('keyUp');
-      await delay(350);
-      const keyboardAfter = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
+      const keyboardBefore = await read<ScrollMetrics | undefined>(
+        'window.transcriptScrollProbe.pageUpStart',
       );
-      const keyboardRest = await finishScenario(700);
+      if (!keyboardBefore) throw new Error('scroller did not receive PageUp');
+      await delay(350);
+      const keyboardAfter = await metrics();
       const keyboard = {
         after: keyboardAfter,
         before: keyboardBefore,
-        initial: keyboardInitial,
-        ...keyboardRest,
+        final: await finishScenario(700),
       };
 
       await freshPage();
-      await startJump();
-      await delay(250);
-      const directInitial = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
-      const directBefore = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const directBefore = await startInterruptibleJump();
       await read<void>(
-        `window.transcriptScrollProbe.setScrollTop(${directBefore.top - 600})`,
+        `window.transcriptScrollProbe.setScrollTop(${directBefore.top - SCROLL_STEP_PX})`,
       );
       await delay(150);
-      const directAfter = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
-      const directRest = await finishScenario(700);
+      const directAfter = await metrics();
       const direct = {
         after: directAfter,
         before: directBefore,
-        initial: directInitial,
-        ...directRest,
+        final: await finishScenario(700),
       };
 
       await freshPage();
       await startJump();
       await delay(150);
-      const hideInitial = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const hideInitial = await metrics();
       await read<void>('window.transcriptScrollProbe.setActive(false)');
       await delay(400);
-      const hidden = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const hidden = await metrics();
       await read<void>('window.transcriptScrollProbe.setActive(true)');
       await delay(150);
-      const shown = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const shown = await metrics();
       await read<void>('window.transcriptScrollProbe.grow()');
-      const hideRest = await finishScenario(500);
-      const hide = { hidden, initial: hideInitial, shown, ...hideRest };
+      const hide = {
+        hidden,
+        initial: hideInitial,
+        shown,
+        final: await finishScenario(500),
+      };
 
       return { baseline, direct, hide, keyboard, smooth, wheel };
     },
@@ -269,13 +245,14 @@ async function runReduced(
       const animation = await read<ReducedResults['animation']>(
         'window.transcriptScrollProbe.animation()',
       );
-      const preparation = await read<JumpPreparation>(
-        'window.transcriptScrollProbe.beginJump()',
-      );
-      await read<JumpStart>('window.transcriptScrollProbe.jump(false)');
-      const zero = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const { preparation, zero } = await read<
+        Pick<ReducedResults, 'preparation' | 'zero'>
+      >(`(() => {
+        const probe = window.transcriptScrollProbe;
+        const preparation = probe.beginJump();
+        probe.jump(false);
+        return { preparation, zero: probe.metrics() };
+      })()`);
       await read<void>('window.transcriptScrollProbe.grow()');
       await delay(80);
       const corrected = await read<ScrollMetrics>(

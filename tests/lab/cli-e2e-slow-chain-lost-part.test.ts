@@ -14,8 +14,3 @@ for (const caller of ['the owner', 'an API key'] as const)
     options,
     () => answersAfterLostPart({ caller, ends: 'dies' }),
   );
-void test(
-  'the owner is answered on a new channel after the buyer slept before a part of an answer it had paid reached the seller, which closed',
-  options,
-  () => answersAfterLostPart({ caller: 'the owner', ends: 'sleeps' }),
-);

@@ -1,12 +1,12 @@
 // Renders a conversation with the pinned Qwen3 chat template: no tools, thinking off, generation prompt added.
 import type { ChatMessage } from '@gyblos/protocol/chat';
 
-import { MODEL_LIMITS } from './constants';
+import { MODEL_LIMITS, QWEN_CONTROL_MARKER } from './constants';
 
 export { MODEL } from './constants';
 
 // Template control tokens and thinking tags are never content: they would let text forge turns.
-const CONTROL = /<\|.*?\|>|<\/?think>/;
+const CONTROL = new RegExp(`${QWEN_CONTROL_MARKER}|</?think>`);
 
 // The pinned public Qwen3 template's no-tools branch: an optional system turn, then each user and
 // assistant turn, then the assistant's opening with an empty thought (enable_thinking=false). A lone user

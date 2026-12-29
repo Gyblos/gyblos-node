@@ -1,6 +1,5 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { untilFinal } from '@gyblos/payments-upto/batch-session';
-import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -113,7 +112,10 @@ export async function closeBatchChannel<Remote extends BatchDestination>(
   const settled = await finalSettlement(context, signal);
   if (
     !settled ||
-    (reported && canonicalJson(settled) !== canonicalJson(reported))
+    (reported &&
+      settled.refundedAtomic !== null &&
+      (settled.chargedAtomic !== reported.chargedAtomic ||
+        settled.refundedAtomic !== reported.refundedAtomic))
   )
     return batchFail(SESSION_CODES.UNVERIFIED);
   return settled;

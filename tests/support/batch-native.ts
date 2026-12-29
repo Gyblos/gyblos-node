@@ -137,16 +137,23 @@ export async function batchNativeFinancial(
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     facilitator: batchFacilitatorFor(vm.signer, terms),
     observe,
+    openingNeverLanded: async () => false,
     chainStatus: async (id) => {
       const found = await channelState(id);
-      return found && { status: found.status, slot: vm.slot() };
+      return (
+        found && {
+          status: found.status,
+          settled: BigInt(found.settledAtomic),
+          slot: vm.slot(),
+        }
+      );
     },
     chainDeposit: async (id) => (await channelState(id))?.depositAtomic,
     observeOpening: async (opening) => {
       const channel = await channelState(opening.voucher!.channelId);
       if (
         channel?.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN ||
-        channel.depositAtomic !== terms.depositAtomic
+        BigInt(channel.depositAtomic) < BigInt(terms.depositAtomic)
       )
         return false;
       const bytes = getTransactionDecoder().decode(

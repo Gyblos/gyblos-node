@@ -12,6 +12,7 @@ import { batchPrepareFixture } from './support/batch-prepare';
 import { sessionRig } from './support/batch-session';
 
 const SELLER_STALE_MS = BATCH_SESSION_DEFAULTS.chainStaleMs;
+const FAR_SLOTS = 5_000_000n;
 
 void test('a buyer forced exit between seller polls still settles every accepted voucher', async (t) => {
   const rig = await sessionRig();
@@ -73,6 +74,20 @@ void test('a node that stopped advancing keeps answering open, and does not rene
   rig.frozenNode(false);
   assert.equal(await rig.seller().tick(), undefined);
   await rig.seller().reserve(rig.request(3), rig.terms.buyerNodeId);
+});
+
+void test('one read with a slot far ahead stops a seller for at most the stale bound', async (t) => {
+  const rig = await sessionRig({ lifetimeMs: 4 * SELLER_STALE_MS });
+  t.after(rig.dispose);
+  await rig.open();
+  await rig.serve(1, '1');
+  rig.nodeAheadBy(FAR_SLOTS);
+  assert.equal(await rig.seller().tick(), undefined);
+  rig.nodeAheadBy(0n);
+  rig.time(rig.now() + SELLER_STALE_MS + 1_000);
+  for (let poll = 0; poll < 2; poll++)
+    assert.equal(await rig.seller().tick(), undefined);
+  await rig.seller().reserve(rig.request(2), rig.terms.buyerNodeId);
 });
 
 void test('a poll that answers after a newer one does not take back its proof', async (t) => {

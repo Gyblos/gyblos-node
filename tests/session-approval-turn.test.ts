@@ -10,6 +10,8 @@ import {
   BatchChannelError,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -123,6 +125,49 @@ void test('a seller serving another buyer still accepts the signature of a deliv
   assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '40');
   assert.equal(f.session.snapshot().cumulativeAtomic, '40');
   assert.equal(f.offers.generations(), 1);
+});
+
+void test('answers with nothing to pay count as unpaid work even when the buyer approves them', async (t) => {
+  const f = await batchPrepareFixture();
+  t.after(f.close);
+  let shared: Awaited<ReturnType<typeof sellerWith>> | undefined;
+  const refused: string[] = [];
+  f.intercept(async (...args) => {
+    const { method } = args[0];
+    if (method === BATCH_METHODS.OPEN) return f.service.exchange(...args);
+    shared ??=
+      f.rig.seller().snapshot().channelId === ''
+        ? undefined
+        : await sellerWith(t, f.rig, f.offers);
+    if (!shared) return f.service.exchange(...args);
+    try {
+      return await shared.host.service.exchange(...args);
+    } catch (error) {
+      if (error instanceof BatchChannelError) refused.push(error.code);
+      throw error;
+    }
+  });
+  f.offers.generate(async () => ({
+    text: '',
+    finishReason: ENGINE_DONE_REASONS.LENGTH,
+    usage: {
+      inputTokens: 2,
+      outputTokens: 0,
+      totalDurationNs: 0,
+      loadDurationNs: 0,
+      inputDurationNs: 0,
+      outputDurationNs: 0,
+    },
+  }));
+  const { maxCuts } = SELLER_LONG_REQUESTS;
+  for (let index = 1; index <= maxCuts; index++)
+    await f.buyer.execute(await f.offers.quote(index), f.offers.input);
+  assert.deepEqual(refused, []);
+  assert.equal(f.session.snapshot().cumulativeAtomic, '0');
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(maxCuts + 1), f.offers.input),
+  );
+  assert.deepEqual(refused, [PAID_EXECUTION_CODES.BUDGET_EXHAUSTED]);
 });
 
 void test('a buyer that pays each answer keeps asking the same seller', async (t) => {

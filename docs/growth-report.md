@@ -154,8 +154,8 @@ a dated snapshot; `meta-llama/llama-3.3-70b-instruct` has no date in its record.
 `hugging-face-card` when the repo cites a Hugging Face card for the Gyblos ID
 and the record's `hugging_face_id` is that card. It is
 `name-and-hugging-face-id` when the repo cites no card, and the match rests on
-the model name and the record's `hugging_face_id`. `glm-5.3` and `qwen4-35b-a3b`
-are matched that second way. The identity basis for each entry is in
+the model name and the record's `hugging_face_id`. `glm-5.3` is matched that
+second way. The identity basis for each entry is in
 [ADR 0039](adr/0039-growth-report-price-comparison.md).
 
 - The file changes only through a reviewed pull request, with each price copied

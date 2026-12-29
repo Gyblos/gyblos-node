@@ -226,14 +226,11 @@ IP privacy or Sybil resistance is established by a signature.
 ### Shared model catalog
 
 `MODEL_CATALOG` / `resolveModel` live at `./models`. The canonical IDs are the
-names in `MODEL_IDS` (`packages/protocol/src/constants.ts`): nine model names
-plus `qwen3-0.6b` for small tests. Explicit aliases currently cover
-`qwen3:30b-a3b-q4_K_M` (the hybrid build; Ollama's bare `qwen3:30b-a3b` tag now
-points at a thinking-only build) and `qwen3:0.6b` from documented setup
-examples. Matching is exact and
-case-sensitive; suffixes/quantizations are not stripped. Unknown valid IDs are
-returned as `custom`; membership is naming metadata, not proof of availability,
-model weights, a license or an audit. Entries and aliases are frozen.
+names in `MODEL_IDS` (`packages/protocol/src/constants.ts`). Aliases are exact
+catalog entries. Matching is exact and case-sensitive; suffixes/quantizations
+are not stripped. Unknown valid IDs are returned as `custom`; membership is
+naming metadata, not proof of availability, model weights, a license or an
+audit. Entries and aliases are frozen.
 
 `reasoning` lists the levels a model supports (`levels`, in `REASONING_LEVELS`
 order, plus `defaultReasoning`, one of them) from the closed set `off`, `low`,
@@ -245,12 +242,24 @@ golden vector.
 
 `openWeights: null` means not verified from primary model/license sources in
 this catalog. A nullable tokenizer similarly makes missing metadata explicit.
-Only Qwen3 0.6B carries the already pinned repository/revision/tokenizer SHA-256
-from the existing Ollama adapter; that reference is not a new fetch or license
-audit. All other tokenizer references are unknown. In particular, marketing
-names copied from the website must not be treated as verified releases.
-Website, init and discovery consumers and the Ollama adapter do not read this
-catalog yet; primary-source model metadata curation is later work.
+The pinned Qwen3 hybrid entries share the `qwen3-v1` metering profile and one
+exact artifact set. `qwen3.6-35b-a3b` pins the `qwen36-v1` profile,
+including its separate chat-template hash. `qwen4-35b-a3b` pins the `qwen4-v1`
+profile from the repository's `tokenizer-compat/` directory, and its renderer
+follows the model's reference encoder, which counts message text as data
+([ADR 0082](../../docs/adr/0082-qwen4-control-segment-recount.md)). `deepseek-v4.1-flash-1214` pins the
+`deepseek-v41-v1` profile, whose renderer follows the model's reference
+`encoding.py` without pinning its Jinja port
+([ADR 0080](../../docs/adr/0080-deepseek-v41-encoding-renderer.md)).
+Metering-profile specifications own
+renderer identity, artifact layout and certified output
+capabilities ([ADR 0076](../../docs/adr/0076-metering-profile-tokenizer-pins.md)).
+Every profile counts tool definitions, calls and results
+([ADR 0079](../../docs/adr/0079-recount-tools-for-every-model.md)).
+Node artifact preparation reads these pins and the inference adapter verifies
+them; a pinned model is bought recounted, while an unpinned model uses
+provider-declared usage. In particular, marketing names copied from the
+website must not be treated as verified releases.
 
 ### Public golden vectors
 
@@ -823,10 +832,30 @@ facilitator, does not check the devnet payment program or load the auxiliary
 payment signers, and advertises only control and free ALPNs. Transport allows one control connection, one data connection and one top-up connection per
 authenticated peer at a time (the global connection pool and the per-peer
 request quota stay shared). A new paid connection from the same authenticated
-peer closes and replaces its previous paid connection when no request is being
-served on it, or when that peer has already sent a stop notice for the request
-being served. Any other request in progress keeps its connection and the new one
-is refused. A new stop connection always replaces the same peer's previous one.
+peer closes and replaces its previous paid connection with its first request,
+when no request is being served on the previous one, or when that peer has
+already sent a stop notice for the request being served. Until then the new
+connection waits, for up to 30 seconds, and the previous one keeps working. At
+most four connections per peer and eight in total wait; one more replaces the
+previous one at once
+([ADR 0078](../../docs/adr/0078-a-connection-takes-over-with-its-first-request.md)).
+Any other request in progress keeps its connection and the new one is refused. When every request place is taken, or one is not free within 2.5
+seconds, the seller answers `PAID_EXECUTION_BUSY` to an execution and
+`PAYMENT_SESSION_BUSY` to any other session request, keeps the connection open
+and runs nothing. The one exception is the buyer's signature for an answer, or a
+part of one, that the seller already delivered: the seller checks it in memory
+against the bill that waits for it and then accepts it without a request place,
+at most as many at once as requests it answers at once and one for each buyer. A
+stop connection is accepted only while the seller is running a request of that
+peer or that request waits for its turn. It replaces the same peer's previous
+stop connection and takes no place in the global connection pool, so a buyer can
+stop its own answer when the pool is full. A top-up connection is accepted only
+while that peer has an open session channel, and takes no place in the pool
+either. When the pool is full and another connection arrives, the seller closes
+the one that has been quiet longest, if it has been quiet for at least one
+second. A connection with a request in progress, or with a bill that waits for
+the buyer's signature, is never closed for that reason. A buyer whose connection
+was closed opens a new one for its next request.
 The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.
@@ -1980,8 +2009,12 @@ stream stays open for the terminal and the approval.
 - The notice carries no signature and no amount. It authorizes no payment: the
   stopped request ends with the ordinary terminal and bill, or is declined with
   `PAYMENT_SESSION_REQUEST_DECLINED` when nothing was delivered.
+- A seller that is running no request of that peer, and has none of its requests
+  waiting for a turn, closes the connection. The buyer reads that as
+  `stopped: false`.
 - The notice can arrive before the seller starts the request. The buyer repeats
-  it on the same connection until it is acknowledged or the answer ends.
+  it, on a new connection if the seller closed the last one, until it is
+  acknowledged or the answer ends.
 - A seller without the protocol refuses the connection's ALPN and keeps every
   other connection.
 
@@ -2029,6 +2062,8 @@ session channel. It runs on its own connection, so an answer in progress on
   incomplete. `PAYMENT_SESSION_UNAVAILABLE`: the buyer has no open session here,
   the payment SDK refused the transaction (for example, another amount), it
   failed on chain, or it is not confirmed yet. This code does not say which.
+- The seller accepts the connection only from a buyer with an open session
+  channel, and it takes no place in the seller's global connection pool.
 - A top-up in progress keeps its connection, and a new top-up connection of the
   same buyer is refused.
 - A seller without the protocol refuses the connection's ALPN and keeps every

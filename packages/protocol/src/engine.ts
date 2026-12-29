@@ -10,6 +10,7 @@ import { isConversation, type ChatMessage } from './chat';
 import {
   ENGINE_ERROR_CODES,
   REQUEST_OPTIONS,
+  type ControlMeteringMode,
   type EngineDoneReason,
   type EngineErrorCode,
   type ReasoningLevel,
@@ -33,6 +34,14 @@ export class EngineError extends Error {
     this.name = 'EngineError';
   }
 }
+
+const refusesRequest = (error: unknown): boolean =>
+  error instanceof EngineError && error.code === ENGINE_ERROR_CODES.REJECTED;
+
+export const engineAnswered = (error: unknown): boolean =>
+  refusesRequest(error) ||
+  (error instanceof EngineError &&
+    error.code === ENGINE_ERROR_CODES.INVALID_RESPONSE);
 
 export interface EngineCapabilities {
   reportsUsage: boolean;
@@ -91,6 +100,7 @@ export type EngineInput = (
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
+  onCachedInput?: (tokens: number) => void;
   onBegan?: () => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
@@ -103,8 +113,7 @@ export const refusesOptions = (
   error: unknown,
   engine: Pick<Engine, 'sendsOneToolCall'>,
 ): boolean =>
-  error instanceof EngineError &&
-  error.code === ENGINE_ERROR_CODES.REJECTED &&
+  refusesRequest(error) &&
   requestedOptions({ options }).some(
     (name) =>
       name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS ||
@@ -184,6 +193,14 @@ export interface ChatTokenizer extends RecountTokenizer {
   // What a result that called tools costs: its text and calls as the template writes an assistant turn.
   output?(text: string, toolCalls?: readonly ToolCall[]): number;
 }
+
+export type MeterFor = (
+  modelId: string,
+  mode: ControlMeteringMode,
+) => ChatTokenizer;
+export type MeteringPorts =
+  | { meter: ChatTokenizer; meterFor?: MeterFor }
+  | { meter?: undefined; meterFor: MeterFor };
 
 export function inferenceWireUsage(usage: EngineUsage): EngineWireUsage {
   return {

@@ -7,6 +7,7 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 import type { RouteProbe } from '@gyblos/transport-iroh';
+import type { BatchTurn } from '@gyblos/transport-iroh/batch-admission';
 import type {
   BatchConnection,
   BatchEndpoint,
@@ -35,9 +36,12 @@ export async function batchLoopback(
   // The path the seller observes, as an Iroh connection would report it; none over plain TCP.
   route?: RouteProbe,
   topUpIdleMs?: number,
+  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn> = () =>
+    () => {},
 ) {
   const sockets = new Set<Socket>();
   const serverSockets = new Set<Socket>();
+  const cutPorts = new Set<number>();
   const running = new Set<Promise<void>>();
   let connections = 0;
   // Iroh admits one data connection per buyer whichever batch protocol it asks for
@@ -72,7 +76,7 @@ export async function batchLoopback(
         ids.buyerNodeId,
         () => socket.destroy(),
         connection.signal,
-        () => () => {},
+        enter,
         () => true,
         { blocks: blockStreams },
       );
@@ -213,10 +217,22 @@ export async function batchLoopback(
           });
           void lost.catch(() => undefined);
           await Promise.race([once(socket, 'connect'), lost]);
-          controllers.add(
-            await Promise.race([peer(socket.localPort!).promise, lost]),
-          );
-          return stream;
+          const localPort = socket.localPort!;
+          cutPorts.delete(localPort);
+          controllers.add(await Promise.race([peer(localPort).promise, lost]));
+          const { recv, send } = stream;
+          return {
+            recv: {
+              readExact: (size) => recv.readExact(size),
+              async read(size) {
+                const bytes = await recv.read(size);
+                if (!bytes.length && cutPorts.has(localPort))
+                  throw new Error('Synthetic connection cut');
+                return bytes;
+              },
+            },
+            send,
+          };
         },
       };
       const idle =
@@ -236,7 +252,10 @@ export async function batchLoopback(
     connections: () => connections,
     settled: () => Promise.allSettled([...running]),
     reset() {
-      for (const socket of serverSockets) socket.resetAndDestroy();
+      for (const socket of serverSockets) {
+        cutPorts.add(socket.remotePort!);
+        socket.resetAndDestroy();
+      }
     },
     async close() {
       for (const socket of sockets) socket.destroy();

@@ -2,12 +2,14 @@ import {
   parseWelcome,
   LOGIN_STATE as S,
   WELCOME_STATUS as W,
+  WELCOME_OFFER,
   type LoginState,
   type Welcome,
 } from '@gyblos/config/desktop-login';
 import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
+  BUYER_AUTH_ERRORS as ERROR,
   type BuyerSession,
 } from '@gyblos/protocol/buyer-auth';
 import { CLAIM_STATUS } from '@gyblos/protocol/free-credit';
@@ -22,8 +24,7 @@ import {
 import type { BuyerProfile } from './profile-session';
 
 interface Options {
-  linkedAccount?: string;
-  sibling?: BuyerProfile;
+  otherProfile: () => Promise<BuyerProfile | undefined>;
   profile: BuyerProfile;
   nodeId: string;
   request: SessionRequest;
@@ -32,13 +33,25 @@ interface Options {
   wait: (delay: number, signal: AbortSignal) => Promise<void>;
 }
 
+async function linkedAccount(otherProfile: Options['otherProfile']) {
+  return (await (await otherProfile())?.read())?.accountId;
+}
+
+async function signOutOther({ otherProfile, request }: Options, all: boolean) {
+  const other = await otherProfile();
+  if (other)
+    await (all ? other.suspend(true) : buyerSignOut(other, false, request));
+}
+
+type Activate = (
+  session: BuyerSession | undefined,
+  welcome?: Welcome,
+  mode?: boolean,
+) => Promise<void>;
+
 function devicePrompt(
-  { profile, nodeId, request, publish, now, wait, linkedAccount }: Options,
-  active: (
-    session: BuyerSession | undefined,
-    welcome?: Welcome,
-    mode?: boolean,
-  ) => void,
+  { profile, nodeId, request, publish, now, wait, otherProfile }: Options,
+  active: Activate,
 ) {
   let pending: AbortController | undefined;
   let confirm: ((answer: boolean) => void) | undefined;
@@ -51,14 +64,20 @@ function devicePrompt(
     let mismatch = false;
     try {
       const previous = await profile.read();
+      const linked = await linkedAccount(otherProfile);
+      if (previous && linked && previous.accountId !== linked)
+        return publish({ phase: S.MISMATCH });
+      signal.throwIfAborted();
       await buyerSignIn(
         {
           ...profile,
           async login(value, confirmed, expected) {
+            const current = await linkedAccount(otherProfile);
             signal.throwIfAborted();
             mismatch =
               (!!previous && previous.accountId !== value.accountId) ||
-              (!!linkedAccount && linkedAccount !== value.accountId);
+              (!!linked && linked !== value.accountId) ||
+              (!!current && current !== value.accountId);
             if (mismatch) throw new Error('Account mismatch');
             pending = undefined;
             await profile.login(value, confirmed, expected);
@@ -86,7 +105,7 @@ function devicePrompt(
         },
       );
       const stored = await profile.read();
-      active(
+      await active(
         stored?.session && (await profile.checked(stored.session)),
         undefined,
         stored?.useUsdc,
@@ -122,13 +141,16 @@ export function desktopLogin(options: Options) {
       busy = false;
     }
   }
-  function active(
+  async function active(
     session: BuyerSession | undefined,
     welcome?: Welcome,
     useUsdc?: boolean,
+    signal?: AbortSignal,
   ) {
     if (!session) return publish({ phase: S.OUT });
-    if (options.linkedAccount && options.linkedAccount !== session.accountId)
+    const linked = await linkedAccount(options.otherProfile);
+    if (signal?.aborted) return;
+    if (linked && linked !== session.accountId)
       return publish({ phase: S.MISMATCH });
     publish({
       phase: S.ACTIVE,
@@ -147,7 +169,7 @@ export function desktopLogin(options: Options) {
     if (busy) return;
     busy = true;
     try {
-      active(
+      await active(
         rotate
           ? await scheduledBuyerSession(profile, request, options.now)
           : await currentBuyerSession(profile, request),
@@ -166,11 +188,9 @@ export function desktopLogin(options: Options) {
     busy = true;
     publish({ phase: S.ENDING });
     try {
-      const other = options.sibling;
       const results = await Promise.allSettled([
         buyerSignOut(profile, all, request),
-        other &&
-          (all ? other.suspend(true) : buyerSignOut(other, false, request)),
+        signOutOther(options, all),
       ]);
       if (results.some((result) => result.status === 'rejected'))
         return publish({ phase: S.REVOKE_FAILED });
@@ -187,7 +207,12 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (session: BuyerSession, status: Welcome, useUsdc?: boolean) => void,
+  active: (
+    session: BuyerSession,
+    status?: Welcome,
+    useUsdc?: boolean,
+    signal?: AbortSignal,
+  ) => Promise<void>,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -196,86 +221,97 @@ function creditReader(
     pending = undefined;
   }
   async function welcome(claim: boolean, confirmWallet = false) {
-    if (busy() || pending) return;
+    if (busy() || (pending && !confirmWallet)) return;
+    cancel();
     const check = new AbortController();
     pending = check;
     try {
       const current = await profile.read();
       const saved = current?.session;
       const session = saved && (await profile.checked(saved));
+      const linked = await linkedAccount(options.otherProfile);
       if (
         !session ||
         session.expiresAt <= options.now() ||
-        (options.linkedAccount && options.linkedAccount !== session.accountId)
+        (linked && linked !== session.accountId)
       )
         return;
       if (check.signal.aborted) return;
-      if (claim)
-        await profile.setWelcomeMode(
+      const prior = current?.useUsdc;
+      const choose = (useUsdc: boolean | undefined, from: typeof prior) =>
+        profile.setWelcomeMode(
           session.refreshToken,
-          false,
+          useUsdc,
           check.signal,
-          current?.useUsdc,
+          from,
         );
-      const status = await readWelcome(
+      if (claim) await choose(false, prior);
+      else if (confirmWallet && prior === false) {
+        await choose(true, false);
+        if (check.signal.aborted) return;
+        await active(session, undefined, true, check.signal);
+      }
+      const { status, refused } = await readWelcome(
         request,
         claim,
         session.refreshToken,
         check.signal,
       );
       if (check.signal.aborted || session.expiresAt <= options.now()) return;
-      if (!claim && confirmWallet && current?.useUsdc === false)
-        await profile.setWelcomeMode(
-          session.refreshToken,
-          true,
-          check.signal,
-          false,
-        );
+      if (claim && refused && prior !== false) await choose(prior, false);
       else if (
         !claim &&
-        current?.useUsdc === undefined &&
+        prior === undefined &&
         (status.status === W.GRANTED || status.status === W.EXPIRED)
       )
-        await profile.setWelcomeMode(
-          session.refreshToken,
-          false,
-          check.signal,
-          undefined,
-        );
+        await choose(false, undefined);
       const latest = await profile.read();
       if (
         !check.signal.aborted &&
         latest?.session?.refreshToken === session.refreshToken
       )
-        active(session, status, latest.useUsdc);
+        await active(session, status, latest.useUsdc, check.signal);
     } finally {
       if (pending === check) pending = undefined;
     }
   }
   return { welcome, cancel };
 }
-const OFFER_MICROS = 10_000_000;
-const OFFER_DAYS = 30;
+const REFUSED_CLAIM: ReadonlySet<string> = new Set([
+  W.FULL,
+  W.YOUNG,
+  ERROR.INVALID,
+  ERROR.UNAUTHORIZED,
+  ERROR.DENIED,
+  ERROR.EXPIRED,
+  ERROR.RATE_LIMITED,
+]);
 export async function readWelcome(
   request: SessionRequest,
   claim: boolean,
   refreshToken: string,
   signal: AbortSignal,
-): Promise<Welcome> {
+): Promise<{ status: Welcome; refused: boolean }> {
+  let refusal = '';
   const data = await request(
     claim ? BUYER_AUTH_ROUTES.CREDIT_CLAIM : BUYER_AUTH_ROUTES.CREDIT_STATUS,
     { refreshToken },
     signal,
-  ).catch(() => undefined);
+  ).catch((error: unknown) => {
+    if (error instanceof Error) refusal = error.message;
+    return undefined;
+  });
 
-  const status = parseWelcome(data);
-  return status.status === CLAIM_STATUS.ELIGIBLE &&
+  const parsed = parseWelcome(data);
+  const status: Welcome =
+    parsed.status === CLAIM_STATUS.ELIGIBLE &&
     (!data ||
       typeof data !== 'object' ||
       !('valueUsdMicros' in data) ||
-      data.valueUsdMicros !== OFFER_MICROS ||
+      data.valueUsdMicros !== WELCOME_OFFER.valueUsdMicros ||
       !('grantTtlDays' in data) ||
-      data.grantTtlDays !== OFFER_DAYS)
-    ? { status: W.UNAVAILABLE }
-    : status;
+      data.grantTtlDays !== WELCOME_OFFER.grantTtlDays)
+      ? { status: W.UNAVAILABLE }
+      : parsed;
+  return { status, refused: REFUSED_CLAIM.has(refusal || status.status) };
 }

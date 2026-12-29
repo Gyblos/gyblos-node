@@ -128,7 +128,7 @@ void test('a seller that refuses the connection of a new buyer was not reached, 
 });
 
 for (const blocks of [false, true])
-  for (const step of ['PREPARE', 'OPEN', 'EXECUTE'] as const)
+  for (const step of ['OPEN', 'EXECUTE'] as const)
     void test(`a connection refused at ${step} of a later question${blocks ? ' paid in parts' : ''} twice says that it was not sent, and the same question is answered next`, async (t) => {
       const { offer, ask, spent, refuse } = await refusingSeller(t, blocks);
       await ask(1);
@@ -143,6 +143,18 @@ for (const blocks of [false, true])
       assert.equal(offer.generations(), 2);
       assert.equal(Number(await spent()), 2 * Number(before));
     });
+
+for (const blocks of [false, true])
+  void test(`a connection refused once at PREPARE of a later question${blocks ? ' paid in parts' : ''} is opened again, and the question is answered and charged once`, async (t) => {
+    const { f, offer, ask, spent, refuse } = await refusingSeller(t, blocks);
+    await ask(1);
+    const before = Number(await spent());
+    refuse(STEPS.PREPARE);
+    await ask(2);
+    assert.equal(offer.generations(), 2);
+    assert.equal(Number(await spent()), 2 * before);
+    assert.deepEqual(f.a.calls, ['deposit']);
+  });
 
 for (const blocks of [false, true])
   for (const step of ['PREPARE', 'OPEN', 'EXECUTE'] as const)

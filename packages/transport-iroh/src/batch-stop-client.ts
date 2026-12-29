@@ -1,3 +1,4 @@
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import {
   parseSessionStopReply,
   parseSessionStopRequest,
@@ -18,7 +19,7 @@ export function createSessionStopClient<Remote extends BatchDestination>(
   sellerNodeId: string,
   options: BatchClientOptions = {},
 ) {
-  const { exchange, close } = createControlExchange(
+  const { connect, exchange, drop, close } = createControlExchange(
     endpoint,
     destination,
     sellerNodeId,
@@ -29,6 +30,7 @@ export function createSessionStopClient<Remote extends BatchDestination>(
       replyBytes: SESSION_STOP.frameBytes,
     },
   );
+  let refusals = 0;
   return {
     async stop({ channelId, requestId }: SessionStopTarget): Promise<boolean> {
       const request = parseSessionStopRequest({
@@ -36,8 +38,20 @@ export function createSessionStopClient<Remote extends BatchDestination>(
         channelId,
         requestId,
       });
-      return parseSessionStopReply(await exchange(request)).stopped;
+      await connect();
+      let reply: unknown;
+      try {
+        reply = await exchange(request);
+      } catch (error) {
+        if (error instanceof BatchChannelError) throw error;
+        refusals++;
+        drop();
+        return false;
+      }
+      refusals = 0;
+      return parseSessionStopReply(reply).stopped;
     },
+    refusals: () => refusals,
     close,
   };
 }

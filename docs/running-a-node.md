@@ -51,7 +51,7 @@ seller side by side without sharing keys or journals:
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
 | `<home>/buyer/`                   | Buyer keys, role, `config.toml`, `api-token`, payment journals, locks, receipts, logs.      |
 | `<home>/seller/`                  | Seller keys, role, status, engine readiness, public sequence, registration, receipts, logs. |
-| `<home>/artifacts/tokenizer/`     | The pinned public tokenizer (safe to download again).                                       |
+| `<home>/artifacts/tokenizer/`     | Pinned public tokenizers by metering profile (safe to download again).                      |
 | `<home>/artifacts/ollama-models/` | Lab-only cache of the pinned model for the lab's own Ollama.                                |
 
 Lab state lives in a separate `GYBLOS_LAB_HOME` (default `.local/lab`); see
@@ -185,6 +185,7 @@ setup on every run for this reason.
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
+| `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
 | `diagnostics/`                                      | both   | Local operational logs, read with `pnpm gyblos logs` ([diagnostics.md](diagnostics.md)).                               |
@@ -446,6 +447,17 @@ the failed phase, its static code and a hint, such as `SELLER_RELAY_OFFLINE`
 when no Gyblos relay answered (check HTTPS and UDP 7842). Receipt counts cover
 at most 256 records over 7 days, so a busy seller sees a lower bound. It writes
 nothing and prints no buyer, prompt, key or home location.
+
+A `cached input` line for each model shows the share of input tokens that the
+engine read from its prompt cache over the last 7 UTC days, today included, from
+`cached-input.json`. Only answers whose engine reported a count enter the share;
+the line says how many did, and an engine that reports none shows
+`not reported by the engine`. vLLM needs `--enable-prompt-tokens-details` and
+SGLang `--enable-cache-report`. The file holds no buyer or request, is never
+uploaded and does not change what buyers pay
+([ADR 0081](adr/0081-measure-cached-input-locally.md)). With `--json` the same
+totals are in `cachedInput`, which is `null` when the file cannot be read. A
+seller that starts with an unreadable file counts again from zero.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -732,9 +744,8 @@ Behavior worth knowing when you change the script:
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
   advance, so it must be signed. Install it with `brew install cosign` on macOS,
-  `scoop install cosign` on Windows (or the release binary saved as `cosign.exe`
-  on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
-  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  `sudo apt install cosign` on Debian testing or unstable (Debian 13 ships 2.5.0
+  and Ubuntu 24.04 none), the `.rpm` from
   [cosign's releases](https://github.com/sigstore/cosign/releases/latest)
   checked against `cosign_checksums.txt` on Fedora and RHEL, or
   `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else;
@@ -1217,15 +1228,16 @@ optional `promo_code`. Root keys come before the first table, so
 `pinned_node_id`, `catalog_models`, `quote_window_ms`, `failover` and
 `promo_code` stay above `[request]`. `when_exhausted` is `"continue"` with
 `continue_budget_usdc` (automatic recharge or same-seller replacement while the
-deposits of channels still open stay within that limit), `"ask"` alone (one
-owner confirmation per replacement), or `"stop"` alone (only channels already
-open; no new deposit). An omitted key means `"continue"` with no continue limit
-(your wallet balance is the limit) when the file is read, without rewriting the
-file. The command-line buyer refuses to start from a `[channels]` table that
-still sets `total_deposit_usdc` or `channel_id`, with a message to remove that
-line; any buyer settings command rewrites the file without it, and the desktop
-app removes it by itself when it starts the buyer. `routing` optionally
-configures busy-seller handling.
+deposits of channels still open stay within that limit), `"ask"` (one owner
+confirmation per replacement), or `"stop"` (only channels already open; no new
+deposit). With `"ask"` or `"stop"`, `continue_budget_usdc` only keeps the limit
+for the next time you choose `"continue"`. An omitted key means `"continue"`
+with no continue limit (your wallet balance is the limit) when the file is read,
+without rewriting the file. The command-line buyer refuses to start from a
+`[channels]` table that still sets `total_deposit_usdc` or `channel_id`, with a
+message to remove that line; any buyer settings command rewrites the file
+without it, and the desktop app removes it by itself when it starts the buyer.
+`routing` optionally configures busy-seller handling.
 
 The desktop app also records the prices of each listing you choose. When it
 prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
@@ -1325,7 +1337,8 @@ details matter when you change or debug the endpoint:
   offers the level, the buyer uses the closest lower one, down to `off`, and
   never a higher one. An answer to a request that named a level carries the
   level used in `gyblos_reasoning_level`. Free and welcome-credit answers, and
-  the catalog's Qwen3 models (whose tokens the buyer recounts), always use
+  the catalog's Qwen3 models, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and
+  `deepseek-v4.1-flash-1214` (whose tokens the buyer recounts), always use
   `off`. A quote above the level asked for fails before payment.
   `GET /v1/models` reports `reasoning_levels` from reachable verified offers.
   Reasoning is billed output, returned separately in Chat Completions
@@ -1534,7 +1547,11 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
   anything is sent.
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
-the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
+their pinned public tokenizer. `pnpm buyer:setup` prepares the shared Qwen3
+profile; prepare another pinned profile before first use, for example with
+`gyblos tokenizer --model qwen3.6-35b-a3b`,
+`gyblos tokenizer --model qwen4-35b-a3b` or
+`gyblos tokenizer --model deepseek-v4.1-flash-1214`. Other models can use
 provider-declared usage without the tokenizer (see
 [Payment sessions](payment-sessions.md#prerequisites)).
 
@@ -1569,6 +1586,10 @@ curl http://127.0.0.1:4031/v1/chat/completions \
 With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
+`gyblos buyer agent` sends the token to port 4031 only after the program there
+proves that it knows it ([ADR 0084](adr/0084-buyer-proves-the-token-first.md)).
+Start your own tools while the buyer is running.
+
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
 > up to `request.max_usdc` of the buyer wallet's USDC per request, and an
 > on-chain payment cannot be undone. Run the paid buyer only on a machine you
@@ -1578,11 +1599,11 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),
-`BUYER_PAID_MODEL_UNSUPPORTED` (a recounted quote for a model outside the Qwen3
-family, or a declared quote for one; declared quotes buy any other model; this
-is the last check before payment, because the selection already drops such a
-quote as that seller's failure, `CONTROL_POLICY_MISMATCH`, and asks another
-seller), `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry
+`BUYER_PAID_MODEL_UNSUPPORTED` (a mismatch between the quote's metering mode and
+whether the model has a pinned tokenizer; declared quotes buy any model without
+one; this is the last check before payment, because the selection already drops
+such a quote as that seller's failure, `CONTROL_POLICY_MISMATCH`, and asks
+another seller), `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry
 `startPaidBuyer` serves only `request.selection`; the automatic buyer serves the
 `models` list), `BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
 `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
@@ -1721,19 +1742,21 @@ seller home. A partial discount re-prices a paid offer inside the signed quote,
 so payment channels charge the discounted rates.
 
 Each offer learns how fast its engine reads a prompt, in input tokens per
-second, only from the engine's own timing of the input in each completed answer
-(prompts under 256 tokens, and engines that do not time the input, do not
-count). A timeout teaches it nothing, since its time also holds queueing, model
-loading and hidden reasoning. Buyers send every seller they ask a rough estimate
-of each request's size in the quote request, rounded up to a multiple of 1024
-tokens, and an offer that would not finish reading it with 15 seconds left
-before its deadline refuses the quote with `CONTROL_TOO_SLOW_TO_READ`; the buyer
-picks another seller before any prompt is sent. The seller that answered the
-conversation's previous turn less than 4 minutes ago is not sent the size, since
-its prompt cache likely still holds most of it. A seller from before this field
-refuses the sized quote as invalid; the buyer asks it once more without the size
-and does not count the refusal against it. The estimate lives in memory: after a
-restart the offer accepts every size until it measures again.
+second, only from the engine's own timing of the input in each completed answer.
+Tokens that the engine reports as read from its cache are left out. An answer
+with fewer than 256 tokens really read, or from an engine that does not time the
+input, does not count. A timeout teaches it nothing, since its time also holds
+queueing, model loading and hidden reasoning. Buyers send every seller they ask
+a rough estimate of each request's size in the quote request, rounded up to a
+multiple of 1024 tokens, and an offer that would not finish reading it with 15
+seconds left before its deadline refuses the quote with
+`CONTROL_TOO_SLOW_TO_READ`; the buyer picks another seller before any prompt is
+sent. The seller that answered the conversation's previous turn less than 4
+minutes ago is not sent the size, since its prompt cache likely still holds most
+of it. A seller from before this field refuses the sized quote as invalid; the
+buyer asks it once more without the size and does not count the refusal against
+it. The estimate lives in memory: after a restart the offer accepts every size
+until it measures again.
 
 ### Token caps
 
@@ -1764,8 +1787,9 @@ channel authorizes payment.
 Every quote carries the offer's metering mode:
 
 - **Recounted**: the model's public tokenizer is pinned (the catalog's Qwen3
-  hybrid models). The seller counts the prompt and output with it, as the buyer
-  can.
+  hybrid models, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and
+  `deepseek-v4.1-flash-1214`). The seller counts the prompt and output with it,
+  as the buyer can.
 - **Declared**: any other model, served through the `openai` or `anthropic`
   engine. The usage is the provider's, which the buyer cannot check. The seller
   therefore:
@@ -1801,10 +1825,14 @@ Buyer cancellation or a failed response write during generation leaves cached
 engine readiness intact. A seller that leaves discovery while it answers signs
 its catalog and publishes it again as soon as the answer ends, unless that would
 exceed the index quota or an earlier publication failed; then a later check
-publishes it. An engine failure or a seller deadline invalidates readiness,
-except when the engine refuses a request that carried options. The seller
-rechecks as soon as the engine is idle, and quotes stay closed until a check
-succeeds.
+publishes it. An engine failure or a seller deadline invalidates readiness. The
+seller rechecks as soon as the engine is idle, and quotes stay closed until a
+check succeeds. Two failures can come from one request and not from the engine:
+the engine refuses the request (HTTP 400, 413 or 422), or its answer is not
+valid, for example a tool call that the model wrote wrong. These keep the offer
+open; the seller checks the engine within about 10 seconds and closes quotes
+only when that check fails. An engine that is really broken can therefore stay
+listed for about 10 seconds more.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

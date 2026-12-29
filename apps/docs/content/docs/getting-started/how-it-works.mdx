@@ -56,12 +56,11 @@ it never authorizes more than that amount.
 2. It checks the seller's NodeId and owner in the 8004 agent registry before sending anything.
 3. It connects to the seller through the relays and asks for a quote.
 4. For a free quote, the seller runs the model and streams the answer back.
-5. For a priced quote, the buyer signs a maximum for this request and deposits it in a **payment
-   channel** on Solana. The seller answers, measures the tokens and settles the channel. The
-   seller's owner receives the price, Gyblos receives its fee and the rest returns to the buyer.
-6. For a free request or a payment session, both sides sign a **receipt**: a record of the model, token
-   counts and timing, without the prompt or the answer. A single priced request without a session
-   produces no receipt.
+5. For a priced quote, the buyer pays from a **payment channel** on Solana. It uses its open channel with that
+   seller, or opens one with a deposit that covers many answers. When the channel closes, the seller's owner
+   receives the price, Gyblos receives its fee and the rest returns to the buyer.
+6. For every answer, free or paid, both sides sign a **receipt**: a record of the model, token
+   counts and timing, without the prompt or the answer.
 
 The [mainnet](/en/sellers/get-paid#mainnet) uses real USDC. On the devnet test network, payments use **devnet USDC**, which has no market value. A reusable **payment
 session**, where one deposit pays for many answers, works with sellers that publish priced offers. See

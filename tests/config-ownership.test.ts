@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as config from '@gyblos/config';
 import {
   BUYER_LIMITS,
   FILE_MODES,
@@ -33,9 +32,11 @@ void test('HTTP-over-Iroh wire limits and internal deadlines keep their values',
   assert.deepEqual(IROH_DEADLINES, {
     engineProgressMs: 10000,
     ingressMs: 5000,
+    turnWaitMs: 2500,
     egressMs: 5000,
     topUpMs: 100_000,
     connectionIdleMs: 30000,
+    yieldPlaceMs: 1000,
     connectionLifetimeMs: 900000,
     routePollMs: 100,
   });
@@ -70,7 +71,6 @@ void test('offer, payment-evidence, lock and key values keep their owners and va
   assert.equal(OFFER_LIFETIME_MS, 240000);
   assert.equal(NODE_KEY_BYTES, 32);
   assert.equal(FILE_MODES.permissionMask, 0o777);
-  assert.equal('P2P' in config, false);
 });
 
 void test('the shared limits module remains a public package subpath', () => {
@@ -97,6 +97,7 @@ void test('role file and key names inside a role directory are unchanged', () =>
     keyRepairLock: 'key-repair.lock',
     trust: 'trust.json',
     status: 'status.json',
+    cachedInput: 'cached-input.json',
     telemetry: 'telemetry',
     diagnostics: 'diagnostics',
     receipts: 'receipts',

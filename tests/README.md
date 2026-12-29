@@ -13,9 +13,9 @@ plus opt-in acceptance runs that compose real processes over native transport.
 | `pnpm test:all`     | Product, standalone package and lab tests.                                                                                                       |
 | `pnpm tooling:test` | Tests of the boundary checker and lint rules, `tooling/**/*.test.ts`.                                                                            |
 
-The three suites run twice the machine's available parallelism, capped at 16.
-Most files wait on child processes and sockets rather than compute, so keeping
-more of them in flight finishes sooner than one file per core.
+The product, lab and combined suites run twice the machine's available
+parallelism, with a minimum of four workers and a maximum of eight. The cap
+limits contention between native transports, browsers and CLI subprocesses.
 
 Run one file, or only the tests in it whose name matches `PATTERN`:
 
@@ -175,6 +175,20 @@ CLI_E2E_SLOW_CHAIN=1 node --import tsx --test tests/lab/cli-e2e-renewal.test.ts
 - `tests/fixtures/identity-devnet-accounts.json`: two public registry accounts,
   captured by `lab/tools/identity-fixtures.ts`. `pnpm identity:fixtures`
   recaptures them from devnet with read-only RPC calls and overwrites the file.
+- `tests/fixtures/qwen36-*`: pinned public Qwen3.6 tokenizer, chat-template and
+  reference-count fixtures. The large tokenizer is zstd-compressed and its
+  decompressed bytes must match the catalog hash. Vector metadata records the
+  Hugging Face revision, artifact hashes and generator settings needed to audit
+  or regenerate it; public model artifacts only.
+- `tests/fixtures/qwen4-*` and `tests/fixtures/Qwen4-LICENSE`: pinned public
+  Qwen4 compatibility tokenizer and chat template, with segments, renderings and
+  token counts from the model's reference encoder.
+- `tests/fixtures/deepseek-v41-*` and `tests/fixtures/DeepSeek-V41-LICENSE`:
+  pinned public DeepSeek V4.1 Flash tokenizer, authoritative encoding reference
+  and reference-count fixtures. The large tokenizer is zstd-compressed and its
+  decompressed bytes must match the catalog hash. Vector metadata records the
+  Hugging Face revision, artifact and reference hashes and generator settings
+  needed to audit or regenerate it; public model artifacts only.
 - `packages/protocol/vectors/public-discovery-v1.json`: synthetic keys and
   signatures only.
 - Raw evidence, measurements and private notes stay out of Git. Keep manual or
@@ -327,9 +341,11 @@ and no retry. The case stops asking after 150 seconds. A run that does not pass
 30 prints `NOT TESTED`, the count and the longest wait: it was a slow machine,
 or a limit, and the case does not tell which.
 
-The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
-call. In the second case of each file the answer reaches the output limit: a
-tool may stop there, but only what arrived is charged.
+Each coding agent gets two 40 KB files dense with numbers. It writes one in a
+single tool call and hits the output limit on the other. Codex and Pi write the
+CSV in full, and Claude Code and OpenCode write the SVG in full. Both formats
+exercise both outcomes. A tool may stop at the output limit, and the buyer pays
+only for what arrived.
 
 The long conversation case prints 28 KB in each of 30 steps, more than the
 context that the endpoint announces for a paid model, at four bytes per token.
@@ -345,14 +361,15 @@ each output and compacts at the size its settings give.
 
 The cases of 80 quick steps and of the long conversation have one file per
 agent, because the cases of a file run one after another and the four together
-set the time of the whole `lab` job.
+set the time of the whole `lab` job. The ten-step and provider-limit scenarios
+run their Codex cases together in a separate file for the same reason.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
 
 ```sh
 pnpm --dir lab/tools/coding-agents install --frozen-lockfile
-node --import tsx --test tests/lab/cli-e2e-coding-agents-steps.test.ts
+node --import tsx --test "tests/lab/cli-e2e-coding-agents-steps*.test.ts"
 ```
 
 A missing tool skips its cases by name, and CI fails on a skip. Each agent runs

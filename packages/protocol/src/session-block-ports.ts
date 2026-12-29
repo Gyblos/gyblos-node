@@ -43,7 +43,10 @@ export interface SessionBlockBuyer extends SessionBuyer {
     { intent: SessionBlockIntent; voucher: SessionVoucher } | undefined
   >;
 }
+export type SessionApproval =
+  { bill: SessionBill; voucher: SessionVoucher } | SessionBlockApproval;
 export interface SessionBlockSeller extends SessionSeller {
+  awaitsApproval?(approval: SessionApproval, peer: string): Promise<boolean>;
   resumeBlock(
     approval: SessionBlockApproval,
     peer: string,

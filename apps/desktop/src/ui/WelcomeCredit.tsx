@@ -25,6 +25,7 @@ export function BillingCredit() {
   const [credit, setCredit] = useState<Welcome>();
   const [wallet, setWallet] = useState<boolean>();
   const [pending, setPending] = useState(false);
+  const [claimed, setClaimed] = useState(false);
   useEffect(() => {
     const login = window.desktopLogin;
     if (!login) return;
@@ -34,15 +35,15 @@ export function BillingCredit() {
         setCredit(undefined);
         return;
       }
-      if (state.welcome) {
-        setWallet(state.useUsdc);
-        setCredit(state.welcome);
-      } else login.send(A.CREDIT_STATUS);
+      setWallet(state.useUsdc);
+      if (state.welcome) setCredit(state.welcome);
+      else login.send(A.CREDIT_STATUS);
     });
     login.send(A.CREDIT_STATUS);
     return unsubscribe;
   }, []);
-  if (!credit || credit.status === W.UNAVAILABLE) return null;
+  const unread = credit?.status === W.UNAVAILABLE;
+  if (!credit || (unread && wallet === undefined && !claimed)) return null;
   return (
     <WelcomeCredit
       credit={credit}
@@ -55,6 +56,7 @@ export function BillingCredit() {
       pending={pending}
       claim={() => {
         setPending(true);
+        setClaimed(true);
         window.desktopLogin?.send(A.CREDIT_CLAIM);
       }}
     />
@@ -103,14 +105,19 @@ interface CreditProps {
   creditSelected?: boolean;
   useWallet(): void;
 }
+function canSwitch({ credit, creditSelected, wallet }: CreditProps) {
+  return (
+    creditSelected ||
+    (wallet && credit.status === W.UNAVAILABLE) ||
+    credit.status === W.GRANTED ||
+    credit.status === W.EXPIRED
+  );
+}
 export function WelcomeCredit(props: CreditProps) {
   const { credit, claim, wallet, useWallet, pending = false } = props;
   const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const [confirm, setConfirm] = useState(false);
-  const switchable =
-    props.creditSelected ||
-    credit.status === W.GRANTED ||
-    credit.status === W.EXPIRED;
+  const switchable = canSwitch(props);
   const close = () => setOpen(false);
   const { eligible, expiry, balance, unavailable } = presentation(credit);
   if (!eligible && !expiry && !unavailable) return null;
@@ -124,7 +131,7 @@ export function WelcomeCredit(props: CreditProps) {
           </span>
           <div className="preview-method-copy">
             <span className="preview-method-name">
-              <h3>{unavailable ? 'Welcome credit' : '$10 welcome credit'}</h3>
+              <h3>{eligible ? '$5 welcome credit' : 'Welcome credit'}</h3>
               {!!expiry && (
                 <Tag tone={TONE.SUCCESS} dot>
                   Active
@@ -212,10 +219,12 @@ function presentation(credit: Welcome) {
         : welcome === W.EXPIRED
           ? 'Your 30-day credit has expired.'
           : welcome === 'spent'
-            ? 'You used all $10 of your welcome credit.'
+            ? 'You used all of your welcome credit.'
             : welcome === W.OTHER
               ? 'Already claimed on another buyer node.'
-              : null;
+              : welcome === W.UNAVAILABLE
+                ? 'Your credit can’t be checked right now.'
+                : null;
 
   return { eligible, expiry, balance, unavailable };
 }
@@ -232,7 +241,7 @@ function CreditDialog({
 }) {
   return (
     <Modal
-      title={expiry ? 'Eligible nodes and models' : '$10 welcome credit'}
+      title={expiry ? 'Eligible nodes and models' : '$5 welcome credit'}
       size="md"
       close={close}
     >
@@ -244,8 +253,9 @@ function CreditDialog({
           </p>
         )}
         <p>
-          Share $10 across the model and node pairs below for 30 days from
-          claim. Other nodes are excluded, even if they offer the same model.
+          Share {expiry ? 'your credit' : '$5'} across the model and node pairs
+          below for 30 days from claim. Other nodes are excluded, even if they
+          offer the same model.
         </p>
         <div
           className="preview-settings-rows"

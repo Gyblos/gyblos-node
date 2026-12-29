@@ -4,12 +4,23 @@ import type { BiStream, Connection } from '@number0/iroh';
 import { TRANSPORT_LIMITS } from '@gyblos/config';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
+import { markQuiet } from './quiet-places';
+
+export function boundStreams(connection: Connection, receiveBytes: number) {
+  connection.setReceiveWindow(
+    BigInt(receiveBytes) * BigInt(TRANSPORT_LIMITS.maxPeerConcurrent),
+  );
+  connection.setMaxConcurrentBiStreams(
+    BigInt(TRANSPORT_LIMITS.maxPeerConcurrent),
+  );
+  connection.setMaxConcurrentUniStreams(0n);
+}
 
 export async function handleIrohConnection(
   connection: Connection,
   respond: (stream: BiStream) => Promise<void>,
   isClosed: () => boolean,
-  options: { idleMs?: number; receiveBytes?: number } = {},
+  options: { idleMs?: number; receiveBytes?: number; first?: BiStream } = {},
 ) {
   let inFlight = 0;
   let retiring = false;
@@ -21,6 +32,7 @@ export async function handleIrohConnection(
   const armIdle = () => {
     clearTimeout(idle);
     if (inFlight === 0 && !isClosed() && !finished) {
+      markQuiet(connection, true);
       if (retiring) closeIfIdle();
       else
         idle = setTimeout(
@@ -34,19 +46,16 @@ export async function handleIrohConnection(
     closeIfIdle();
   }, IROH_DEADLINES.connectionLifetimeMs);
   try {
-    connection.setReceiveWindow(
-      BigInt(
-        options.receiveBytes ??
-          HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes,
-      ) * BigInt(TRANSPORT_LIMITS.maxPeerConcurrent),
+    boundStreams(
+      connection,
+      options.receiveBytes ??
+        HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes,
     );
-    connection.setMaxConcurrentBiStreams(
-      BigInt(TRANSPORT_LIMITS.maxPeerConcurrent),
-    );
-    connection.setMaxConcurrentUniStreams(0n);
     armIdle();
+    let { first } = options;
     while (!isClosed()) {
-      const stream = await connection.acceptBi();
+      const stream = first ?? (await connection.acceptBi());
+      first = undefined;
       if (retiring) {
         void stream.recv
           .stop(HTTP_OVER_IROH.streamCloseCode)
@@ -59,6 +68,7 @@ export async function handleIrohConnection(
       }
       clearTimeout(idle);
       inFlight++;
+      markQuiet(connection, false);
       void respond(stream)
         .catch(() => connection.close(HTTP_OVER_IROH.streamCloseCode, []))
         .finally(() => {

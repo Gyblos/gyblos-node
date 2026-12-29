@@ -119,14 +119,34 @@ That means beta.19 buyers cannot use their free or paid offers.
   and checks your session when your computer wakes up.
 - When you switch or restore a wallet, the desktop app refreshes the balance once the buyer switches
   to that address. If the balance is unavailable, the app keeps trying in the background.
+- A paid conversation can hold up to 1 MiB and an answer up to 32,768 tokens. An open channel can be
+  recharged without closing it. This needs a seller running beta.20.
+- To pay for answers from \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\` with the CLI, first run
+  \`gyblos tokenizer --model <model>\`. The buyer now counts their tokens itself.
+- If a payment is interrupted and its seller does not close the channel, a running buyer starts closing it
+  ten minutes after the channel expires. You pay the network fees in SOL.
 
 ### For sellers
 
 Wait until the new desktop app and CLI are available before updating your node.
+After you update, stay online so that existing channels can settle.
 Remove \`disable_thinking\` from your engine settings before restarting. Gyblos now rejects that option.
 For OpenAI-compatible engines that need this setting, use \`thinking = "chat_template"\` with a compatible
 local server or \`thinking = "enable_thinking"\` with a compatible hosted provider. Keep \`reasoning = ["off"]\`
 on the offer.
+
+- If you sell \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\`, run the beta.20 command
+  \`gyblos tokenizer --model <model>\` before restarting. In Docker, run
+  \`docker compose run --rm seller tokenizer --model <model>\`. If \`install.sh\` stops at the packaged seller's
+  doctor, \`gyblos\` is still the old version: run the new one from
+  \`app/gyblos-$version-<target>/bin/gyblos\` in your Gyblos home and repeat the install.
+  Gyblos now counts their tokens with the public tokenizer instead of using the engine's count. Until you do, \`gyblos doctor\` reports \`TOKENIZER_UNAVAILABLE\`.
+- The catalog model \`deepseek-v4.1-flash\` is now \`deepseek-v4.1-flash-1214\`. Change the model name in your
+  offer, or \`gyblos config validate\` answers \`UNKNOWN_MODEL\`.
+- Set \`max_concurrent_requests\` under \`[limits]\`, from 1 to 16, to choose how many requests your node answers
+  at once. Without it, each offer answers one request at a time and different offers can answer together.
+  Set it to 1 to answer one request in total.
+- To connect a vLLM server you already run, follow https://docs.gyblos.com/en/sellers/vllm.
 
 ### Known limits
 
@@ -179,13 +199,8 @@ Seller and installer flags and exit codes are in the [CLI reference](https://doc
 
 ## Going back
 
-Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
-
-Some beta.19 settings make older releases refuse their config, so remove them before you go back:
-
-- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line before starting the seller.
-- A buyer on beta.18 or earlier refuses a buyer config that has \`[[confirmed_listings]]\` entries, which this release's desktop app and \`gyblos buyer chat\` write. Delete those tables, and the older buyer loads the rest of the file.
-- A buyer on beta.18 or earlier refuses a buyer config that sets \`catalog_models = true\`, which you can set by hand. Remove that line.
+Do not go back to an earlier version of the app after updating to beta.20.
+Do not go back to beta.19 after updating.
 
 ## Verify a download
 

@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { questionSent } from '@gyblos/buyer/model-routes';
-import { sessionMeter } from '@gyblos/buyer/session-requirements';
+import { sessionMeter } from '@gyblos/buyer/session-meters';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';

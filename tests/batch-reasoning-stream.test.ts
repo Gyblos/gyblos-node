@@ -14,12 +14,18 @@ import {
   batchConversation,
   CONVERSATION_INPUT,
 } from './support/batch-conversation';
+import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+  useDeclaredModel,
+} from './support/batch-declared-seller';
 
 void test('a buyer delivers reasoning separately on a high quote', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   f.offers.live.meter = DECLARED_METER;
   f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  useDeclaredModel(f.offers);
   f.offers.live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
   f.offers.generate(async (input) => {
     await input.onReasoning?.('think');
@@ -43,6 +49,8 @@ void test('a buyer delivers reasoning separately on a high quote', async (t) => 
     await f.quote(1, {
       reasoning: REASONING_LEVELS.HIGH,
       meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
+      model: DECLARED_MODEL,
     }),
     CONVERSATION_INPUT,
     new AbortController().signal,
@@ -58,6 +66,7 @@ void test('an off quote never streams reasoning, even when its engine emits it',
   t.after(f.close);
   f.offers.live.meter = DECLARED_METER;
   f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  useDeclaredModel(f.offers);
   f.offers.live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
   f.offers.generate(async (input) => {
     await input.onReasoning?.('think');
@@ -81,6 +90,8 @@ void test('an off quote never streams reasoning, even when its engine emits it',
       await f.quote(1, {
         reasoning: REASONING_LEVELS.OFF,
         meteringMode: CONTROL_METERING_MODES.DECLARED,
+        selection: DECLARED_SELECTION,
+        model: DECLARED_MODEL,
       }),
       CONVERSATION_INPUT,
       new AbortController().signal,
@@ -98,6 +109,7 @@ void test('a buyer that can stop the answer still receives reasoning marked as r
     offer(offers) {
       offers.live.meter = DECLARED_METER;
       offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+      useDeclaredModel(offers);
       offers.live.offer.reasoning = [
         REASONING_LEVELS.OFF,
         REASONING_LEVELS.HIGH,
@@ -127,6 +139,8 @@ void test('a buyer that can stop the answer still receives reasoning marked as r
     await f.offers.quote(1, {
       reasoning: REASONING_LEVELS.HIGH,
       meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
+      model: DECLARED_MODEL,
     }),
     f.offers.input,
     undefined,

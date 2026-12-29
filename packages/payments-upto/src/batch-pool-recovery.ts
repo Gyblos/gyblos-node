@@ -7,6 +7,7 @@ import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
+import { canonicalJson } from '@gyblos/protocol';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -254,7 +255,7 @@ async function creditPoolRecovery(
     result.notCreated
       ? !batchOpeningAbsent(verified)
       : verified.state !== SESSION_STATES.CLOSED ||
-        verified.settlement?.transaction !== result.settlement!.transaction
+        canonicalJson(verified.settlement) !== canonicalJson(result.settlement)
   )
     return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
   if (retired && !store.published) return;
@@ -274,7 +275,7 @@ async function creditPoolRecovery(
           const bounded = credited > priorSpent ? credited : priorSpent;
           if (bounded === 0n) delete next.priorSpentAtomic;
           else next.priorSpentAtomic = String(bounded);
-        } else next.refundedAtomic = result.settlement.refundedAtomic;
+        } else next.refundedAtomic = result.settlement.refundedAtomic ?? '0';
       }
       if (!retired) {
         next.requestId = null;

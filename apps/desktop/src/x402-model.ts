@@ -1,6 +1,4 @@
 // Public spending metadata only; no credentials, signed payloads or RPC configuration.
-import { isSignature } from '@solana/kit';
-
 import {
   DEVNET,
   DEVNET_USDC,
@@ -30,6 +28,7 @@ import {
   parseX402ResultReply,
   type X402ResultReply,
 } from './x402-result-reply';
+import { cachedX402Signature } from './x402-signature-cache';
 import { parseUncharged, type UnchargedAnswer } from './x402-uncharged';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -184,7 +183,7 @@ export function x402PolicyExplorer(
   return x402Explorer(transaction, recordNetwork(policy.network));
 }
 export function x402Signature(value: string) {
-  return isSignature(value);
+  return cachedX402Signature(value);
 }
 function parseRecord(input: unknown): X402Record {
   if (!input || typeof input !== 'object') throw new Error('Invalid payment');
@@ -215,7 +214,7 @@ function parseRecord(input: unknown): X402Record {
         !x402Signature(record.transaction))) ||
     (record.free
       ? record.transaction !== null || record.chargeAtomic !== '0'
-      : !approval && record.transaction === null)
+      : !approval && record.transaction === null && record.chargeAtomic === '0')
   )
     throw new Error('Invalid payment');
   return {
@@ -272,9 +271,10 @@ export function parseX402Summary(input: unknown): X402Summary {
   const currentRecords = records.filter(
     (record) => record.sessionId === value.sessionId,
   );
+  const expectedPolicy = JSON.stringify(policy);
   if (
     currentRecords.some(
-      (record) => JSON.stringify(record.policy) !== JSON.stringify(policy),
+      (record) => JSON.stringify(record.policy) !== expectedPolicy,
     ) ||
     currentRecords.reduce(
       (total, record) => total + BigInt(record.chargeAtomic),

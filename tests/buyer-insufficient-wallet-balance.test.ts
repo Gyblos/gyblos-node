@@ -119,7 +119,6 @@ void test('a short wallet classifies as a 402 neverSent refusal carrying the str
   };
   const view = classifyPaidError(new InsufficientWalletBalanceError(shortfall));
   assert.equal(view?.code, PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE);
-  assert.equal(view?.code, 'INSUFFICIENT_WALLET_BALANCE');
   assert.equal(view?.status, HTTP_STATUS.paymentRequired);
   assert.equal(view?.neverSent, true);
   assert.deepEqual(view?.wallet, shortfall);

@@ -17,7 +17,7 @@ import { batchOfferFixture } from '../support/batch-iroh-offer';
 import { sellerRegistryRig } from '../support/seller-session-registry';
 
 void test(
-  'expired pristine seller reservation refreshes under the same slot while attempted opening stays protected',
+  'an expired pristine reservation holds no slot and returns with new terms while an attempted opening stays protected',
   {},
   async (t) => {
     let now = 1_800_000_000_000;
@@ -96,7 +96,8 @@ void test(
     assert.equal(rig.vm.sends(), before);
     assert.equal(
       await registry.permits(rig.buyers[1]!.terms.buyerNodeId),
-      false,
+      true,
+      'preparing holds no slot',
     );
     const initialBalance = await rig.vm.balance(terms.buyer);
     rig.vm.loseConfirmation(true);
@@ -110,6 +111,11 @@ void test(
     assert.equal(
       await rig.vm.balance(terms.buyer),
       initialBalance - BigInt(terms.depositAtomic),
+    );
+    assert.equal(
+      await registry.permits(rig.buyers[1]!.terms.buyerNodeId),
+      false,
+      'an attempted opening keeps its slot',
     );
     await assert.rejects(
       host.service.exchange(

@@ -54,6 +54,23 @@ export function providerCount(value: unknown) {
   return value;
 }
 
+export const cachedInput = (value: unknown, inputTokens: number) =>
+  typeof value === 'number' &&
+  Number.isSafeInteger(value) &&
+  value >= 0 &&
+  value <= inputTokens
+    ? value
+    : undefined;
+
+export function reportCachedInput(
+  { onCachedInput }: Pick<EngineInput, 'onCachedInput'>,
+  value: unknown,
+  inputTokens: number,
+) {
+  const tokens = cachedInput(value, inputTokens);
+  if (tokens !== undefined) onCachedInput?.(tokens);
+}
+
 // The `error` object of a refused request's body, read within maxBytes and never kept; undefined when
 // the body is unreadable or has none.
 export async function errorFields(response: Response, maxBytes: number) {

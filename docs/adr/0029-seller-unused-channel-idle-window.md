@@ -5,6 +5,8 @@
 - Owners: Gyblos maintainers
 - Amends: [ADR 0020](0020-buyer-default-channel-lifetime.md), its seller idle
   close paragraph, for channels that never served a request
+- Amended by: [ADR 0088](0088-full-seller-closes-a-quiet-channel.md), when every
+  place of the seller is taken
 
 ## Context
 

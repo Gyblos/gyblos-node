@@ -45,13 +45,14 @@ buyer's channel stays open, and the buyer waits in the same way.
 | `max_sessions`            | Open payment channels, 16 at most, also when idle | Up to 24 hours, over many paid answers |
 
 A buyer with an open channel that isn't asking anything takes no place. So 16 buyers can hold a channel with a
-seller that answers 5 at once.
+seller that answers 5 at once. When all 16 are open, a new buyer can take the place of one that has not used its
+channel for 10 minutes ([Get paid](/en/sellers/get-paid)).
 
 ## Connections [#connections]
 
 You don't need to set `max_connections`: it becomes 4 for each request, and at least 8. If you do set it, use at least 3
 for each request, or your seller won't start (`INVALID_LIMIT`). Each request can use three connections: one to
-ask for a price, one for the answer and one to stop it.
+ask for a price, one for the answer and one for its receipt.
 
 ## Set your engine [#set-your-engine]
 
@@ -133,6 +134,20 @@ the more requests at once, the sooner old conversations are dropped.
 
 **The price is the same.** Gyblos has no lower price for cached text today: buyers pay your input price for all
 the text they send, cached or not.
+
+**See how much was cached.** `gyblos seller status` shows a `cached input` line for each model, with the share of input
+that the engine read from its cache in the last 7 days. Only you see it. The engine has to report it:
+
+| Engine                         | What to do                                                    |
+| ------------------------------ | ------------------------------------------------------------- |
+| vLLM                           | Start it with `--enable-prompt-tokens-details`                |
+| SGLang                         | Start it with `--enable-cache-report`                         |
+| llama.cpp server               | Nothing                                                       |
+| Ollama                         | Nothing, but use a recent version: older ones don't report it |
+| OpenAI-compatible provider API | Nothing, if the provider reports it                           |
+| Anthropic API                  | It shows 0%: Gyblos doesn't ask Anthropic to use its cache    |
+
+An engine that doesn't report it shows `not reported by the engine`.
 
 ## Check it [#check]
 

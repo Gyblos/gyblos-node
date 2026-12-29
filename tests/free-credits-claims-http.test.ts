@@ -237,7 +237,7 @@ void test('the credit Worker restricts status and Claim to signed pilot accounts
   setAccess(other + ',' + id);
   assert.deepEqual(await (await request(PATH.CREDIT_STATUS)).json(), {
     status: 'eligible',
-    valueUsdMicros: 10000000,
+    valueUsdMicros: 5000000,
     grantTtlDays: 30,
   });
   assert.equal(claims(), 0);
@@ -251,6 +251,6 @@ void test('the credit Worker restricts status and Claim to signed pilot accounts
   assert.equal(restored.status, 200);
   const result: unknown = await restored.json();
   assert.ok(result && typeof result === 'object' && 'valueUsdMicros' in result);
-  assert.equal(result.valueUsdMicros, 10000000);
+  assert.equal(result.valueUsdMicros, 5000000);
   assert.equal(claims(), 1);
 });

@@ -4,7 +4,11 @@ import {
   type SessionRequest,
 } from '@gyblos/buyer/profile-login';
 import type { BuyerProfile } from '@gyblos/buyer/profile-session';
-import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
+import {
+  WELCOME_STATUS as W,
+  type Welcome,
+} from '@gyblos/config/desktop-login';
+import type { BuyerSession } from '@gyblos/protocol/buyer-auth';
 
 import { ERRORS, HOST, STATUS } from '../constants';
 import type { Offer } from './catalog';
@@ -25,6 +29,37 @@ function accessFor(
     return session;
   };
 }
+
+async function claimWelcome(
+  profile: BuyerProfile,
+  request: SessionRequest,
+  session: BuyerSession,
+  preview: Welcome,
+  signal: AbortSignal,
+) {
+  const saved = await profile.read();
+  signal.throwIfAborted();
+  if (
+    saved?.session?.refreshToken !== session.refreshToken ||
+    saved.accountId !== session.accountId ||
+    session.expiresAt <= Date.now()
+  )
+    throw Error(ERRORS.AUTH);
+  const prior = saved.useUsdc;
+  if (prior !== false)
+    await profile.setWelcomeMode(session.refreshToken, false, signal, prior);
+  if (preview.status === W.GRANTED) return preview;
+  const { status, refused } = await readWelcome(
+    request,
+    true,
+    session.refreshToken,
+    signal,
+  );
+  if (refused && prior !== false)
+    await profile.setWelcomeMode(session.refreshToken, prior, signal, false);
+  return status;
+}
+
 export function sponsored(
   profile: BuyerProfile,
   request: SessionRequest,
@@ -43,7 +78,7 @@ export function sponsored(
   async function status(claim: boolean, signal: AbortSignal) {
     const session = await current();
     if (!session) throw Error(ERRORS.AUTH);
-    const preview = await readWelcome(
+    const { status: preview } = await readWelcome(
       request,
       false,
       session.refreshToken,
@@ -54,16 +89,7 @@ export function sponsored(
       (preview.status !== W.ELIGIBLE && preview.status !== W.GRANTED)
     )
       return preview;
-    const saved = await profile.read();
-    if (saved?.useUsdc !== false)
-      await profile.setWelcomeMode(
-        session.refreshToken,
-        false,
-        signal,
-        saved?.useUsdc,
-      );
-    if (preview.status === W.GRANTED) return preview;
-    return readWelcome(request, true, session.refreshToken, signal);
+    return claimWelcome(profile, request, session, preview, signal);
   }
   async function describe(claim: boolean, signal: AbortSignal) {
     if (!enabled) return Response.json({ state: HOST.disabled });

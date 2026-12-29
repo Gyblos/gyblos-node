@@ -184,7 +184,11 @@ export async function createMerchantBuyer(
       if (opening) return sessionFail(SESSION_CODES.BUSY);
       signal?.throwIfAborted();
       if (!native.snapshot().channelId) return undefined;
-      return native.reconcile((id) => backend.observe(id, signal));
+      return native.reconcile(async (id) => {
+        const observed = await backend.observe(id, signal);
+        if (observed?.unproven) return sessionFail(SESSION_CODES.UNVERIFIED);
+        return observed;
+      });
     },
     async dispose() {
       closed = true;

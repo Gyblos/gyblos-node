@@ -1,5 +1,4 @@
 // Prepares replacement terms and finishes the previous channel before replacement authority begins.
-import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BatchChannelError,
   matchBatchTerms,
@@ -21,7 +20,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
-  RefusedChannelPreparation,
+  recountForModel,
   rejectUnfinishedClose,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
@@ -71,16 +70,6 @@ export async function switchingPermitted<Remote extends BatchDestination>(
     (await options.switchingAllowed?.(quote.offer.requestId)) === true
   );
 }
-export async function verifyPreparationRefusal(
-  error: unknown,
-  inspect: State<BatchDestination>['options']['inspect'],
-  sellerNodeId: string,
-) {
-  if (error instanceof RefusedChannelPreparation) {
-    const stored = await inspect();
-    if (!stored || stored.empty) throw new UnsentSellerBusyError(sellerNodeId);
-  }
-}
 export async function verifyQuestion<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2,
@@ -88,7 +77,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { options } = state;
-  const checked = await recountSessionInput(quote, input, options.meter);
+  const checked = await recountForModel(options, quote, input);
   await bounded(options.verify(quote, signal), signal);
   if (await bounded(options.unresolved(), signal))
     return sessionFail(SESSION_CODES.UNVERIFIED);

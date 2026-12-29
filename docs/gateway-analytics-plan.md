@@ -794,7 +794,7 @@ credential into the dashboard.
 
 **Local implementation.** The default configuration collects no product data.
 Use the [operator settings](gateway.md#private-reporting-options),
-[decision record](adr/0078-private-gateway-analytics.md) and
+[decision record](adr/0100-private-gateway-analytics.md) and
 [four-Worker rehearsal](../tests/analytics-pilot.test.ts) together. The
 dashboard has no access to signing keys, raw grant claims, customer operations
 or payment tools. The gateway owns exceptions to admission, captures and seller

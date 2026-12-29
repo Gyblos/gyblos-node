@@ -11,7 +11,7 @@ import {
   type PreviewExhausted,
 } from '../../lab/tools/desktop-preview/constants';
 import { previewExhaustedAfterLimit } from '../../lab/tools/desktop-preview/funding';
-import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 import { previewStyles } from '../support/desktop-preview-styles';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
@@ -21,7 +21,7 @@ const WIDE = 1200;
 
 let root = '';
 let dist = '';
-let serial = 0;
+const render = testPages(WIDE);
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'gyblos-model-menu-'));
   dist = await buildPreview(join(root, 'dist'));
@@ -32,7 +32,7 @@ after(async () => {
 async function chatHtml() {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = '?screen=chat';
-  return render(join(root, 'browser-' + serial++), url, WIDE);
+  return render(url);
 }
 function networkRow(html: string, id: string) {
   const start = html.indexOf('data-model-row="' + id + '"');

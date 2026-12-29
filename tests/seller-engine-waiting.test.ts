@@ -224,6 +224,17 @@ void test('the daemon prints one line for an engine failure and for an engine it
   );
 });
 
+function statusEngine(...answers: Answer[]): typeof createSellerEngine {
+  const { create } = engines({ 'acme-a': answers });
+  return (entry, dependencies) => {
+    const prepared = create(entry, dependencies);
+    return {
+      ...prepared,
+      readiness: { ...prepared.readiness, localResources: false },
+    };
+  };
+}
+
 void test(
   'a seller start writes waiting with its code, then goes on once the engine answers',
   { skip: NATIVE_CAPABILITY.bindingSkip },
@@ -250,16 +261,13 @@ void test(
       );
       const read = async () =>
         JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
-      const { create } = engines({
-        'acme-a': [ENGINE_ERROR_CODES.UNAVAILABLE, 'ok'],
-      });
-      const notified: unknown[] = [];
       let seen: Promise<Record<string, unknown>> | undefined;
       const node = createNode({
-        createEngine: create,
+        createEngine: statusEngine(ENGINE_ERROR_CODES.UNAVAILABLE, 'ok'),
         engineRetryMs: 1,
         engineWaiting: (code) => {
-          notified.push(code);
+          assert.equal(code, ENGINE_ERROR_CODES.UNAVAILABLE);
+          assert.equal(seen, undefined);
           seen = read();
         },
         bind: async () => {
@@ -267,14 +275,14 @@ void test(
         },
       });
       await assert.rejects(node.start(), /synthetic bind/);
-      assert.deepEqual(notified, [ENGINE_ERROR_CODES.UNAVAILABLE]);
-      const waiting = await seen!;
+      const waiting = await seen;
+      assert.ok(waiting);
       assert.equal(waiting.status, SELLER_DAEMON_STATES.WAITING);
       assert.equal(waiting.phase, 'private-engine-warmup');
       assert.equal(waiting.code, ENGINE_ERROR_CODES.UNAVAILABLE);
       assert.equal((await read()).phase, 'iroh-endpoint');
       const refused = createNode({
-        createEngine: engines({ 'acme-a': [ENGINE_ERROR_CODES.AUTH] }).create,
+        createEngine: statusEngine(ENGINE_ERROR_CODES.AUTH),
         engineWaiting: () => assert.fail('waited'),
       });
       await assert.rejects(refused.start(), { code: ENGINE_ERROR_CODES.AUTH });

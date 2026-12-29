@@ -7,6 +7,17 @@ import { batchOpeningAbsent } from './batch-opening-proof';
 import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchRecord } from './batch-session-types';
 
+function closesAtLeast({ closing, voucher }: BatchRecord) {
+  if (closing?.type !== 'refund' && closing?.type !== 'seal') return false;
+  if (!closing.voucher || !voucher) return false;
+  return (
+    canonicalJson(closing.voucher) === canonicalJson(voucher) ||
+    (closing.voucher.channelId === voucher.channelId &&
+      BigInt(closing.voucher.maxClaimableAmount) >
+        BigInt(voucher.maxClaimableAmount))
+  );
+}
+
 export function coherentRecord(record: BatchRecord) {
   batchOpeningAbsent(record);
   const cumulative = BigInt(record.cumulativeAtomic);
@@ -58,7 +69,7 @@ export function coherentRecord(record: BatchRecord) {
     (record.closing.type === 'refund' || record.closing.type === 'seal') &&
     (canonicalJson(record.closing.channelConfig) !==
       canonicalJson(record.opening?.channelConfig) ||
-      canonicalJson(record.closing.voucher) !== canonicalJson(record.voucher))
+      !closesAtLeast(record))
   )
     sessionFail();
   if (record.state === SESSION_STATES.CLOSED && !record.settlement)
@@ -66,11 +77,10 @@ export function coherentRecord(record: BatchRecord) {
   if (
     record.settlement &&
     (record.settlement.channelId !== record.channelId ||
-      BigInt(record.settlement.chargedAtomic) >
-        BigInt(record.cumulativeAtomic) ||
-      BigInt(record.settlement.refundedAtomic) +
-        BigInt(record.settlement.chargedAtomic) <
-        BigInt(confirmedDeposit(record)))
+      (record.settlement.refundedAtomic !== null &&
+        BigInt(record.settlement.refundedAtomic) +
+          BigInt(record.settlement.chargedAtomic) <
+          BigInt(confirmedDeposit(record))))
   )
     sessionFail();
 }

@@ -30,6 +30,7 @@ export {
 export interface BuyerSessionPolicy {
   depositAtomic: string;
   renewalBudgetAtomic?: string;
+  savedRenewalBudgetAtomic?: string;
   whenExhausted?: ChannelWhenExhausted;
   lifetimeMs: number;
   withdrawDelaySeconds: number;
@@ -39,13 +40,16 @@ export interface BuyerSessionPolicy {
 function checkModeCombination(
   whenExhausted: ChannelWhenExhausted | undefined,
   renewalBudgetAtomic: string | undefined,
+  savedRenewalBudgetAtomic: string | undefined,
 ) {
+  const inactive =
+    whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+    whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP;
   if (
     (whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
       renewalBudgetAtomic === undefined) ||
-    ((whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
-      whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) &&
-      renewalBudgetAtomic !== undefined)
+    (inactive && renewalBudgetAtomic !== undefined) ||
+    (!inactive && savedRenewalBudgetAtomic !== undefined)
   )
     sessionFail();
 }
@@ -54,6 +58,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     if (!value || typeof value !== 'object') return sessionFail();
     const optional = Object.hasOwn(value, 'withdrawDelaySeconds');
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
+    const hasSaved = Object.hasOwn(value, 'savedRenewalBudgetAtomic');
     const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const hasMode = Object.hasOwn(value, 'whenExhausted');
     const hasMax = Object.hasOwn(value, 'maxChannels');
@@ -61,6 +66,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       'depositAtomic',
       'lifetimeMs',
       ...(hasBudget ? ['renewalBudgetAtomic'] : []),
+      ...(hasSaved ? ['savedRenewalBudgetAtomic'] : []),
       ...(optional ? ['withdrawDelaySeconds'] : []),
       ...(hasAuto ? ['automaticChannels'] : []),
       ...(hasMode ? ['whenExhausted'] : []),
@@ -71,13 +77,20 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     const renewalBudgetAtomic = hasBudget
       ? positiveTotal(row.renewalBudgetAtomic)
       : undefined;
+    const savedRenewalBudgetAtomic = hasSaved
+      ? positiveTotal(row.savedRenewalBudgetAtomic)
+      : undefined;
     const whenExhausted = hasMode
       ? Object.values(CHANNEL_WHEN_EXHAUSTED).find(
           (mode) => mode === row.whenExhausted,
         )
       : undefined;
     if (hasMode && !whenExhausted) sessionFail();
-    checkModeCombination(whenExhausted, renewalBudgetAtomic);
+    checkModeCombination(
+      whenExhausted,
+      renewalBudgetAtomic,
+      savedRenewalBudgetAtomic,
+    );
     if (
       (renewalBudgetAtomic !== undefined &&
         BigInt(renewalBudgetAtomic) < BigInt(depositAtomic)) ||
@@ -91,6 +104,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
         ? row.automaticChannels === true
         : BATCH_SESSION_DEFAULTS.automaticChannels,
       ...(renewalBudgetAtomic && { renewalBudgetAtomic }),
+      ...(savedRenewalBudgetAtomic && { savedRenewalBudgetAtomic }),
       ...(whenExhausted && { whenExhausted }),
       ...(hasMax && {
         maxChannels: controlInteger(

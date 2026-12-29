@@ -32,6 +32,7 @@ import {
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
+import { answerBuyerChallenge } from './buyer-proof';
 import { withReread } from './catalog-reread';
 import { routedSettings } from './catalog-routes';
 import {
@@ -351,6 +352,7 @@ export async function startFreeBuyerHttp(
       requestTimeout: FREE_BUYER.requestMs,
     },
     async (request, response) => {
+      if (answerBuyerChallenge(options.token, request, response)) return;
       if (paused) {
         response.writeHead(HTTP_STATUS.serviceUnavailable).end();
         return;
@@ -358,9 +360,8 @@ export async function startFreeBuyerHttp(
       const work = request.url !== BUYER_API.BALANCE_PATH;
       if (work) inflight++;
       try {
-        await runWithRequestTimer(createRequestTimer(), () =>
-          handle(request, response),
-        );
+        const handling = () => handle(request, response);
+        await runWithRequestTimer(createRequestTimer(), handling);
       } finally {
         if (work) inflight--;
       }

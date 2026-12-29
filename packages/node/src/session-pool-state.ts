@@ -3,12 +3,14 @@ import type {
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type { MeteringPorts } from '@gyblos/protocol/engine';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { PreparedChannel } from './buyer-channel-prepare';
 import {
   createPoolAdmissions,
   poolChannelBackend,
+  type PoolLease,
 } from './buyer-pool-admission';
 import type { summarizePool } from './buyer-pool-summary';
 import {
@@ -24,16 +26,17 @@ import { markRequestDispatch } from './request-timing';
 
 export type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
-  'inspect' | 'backend'
-> & {
-  inspect(): Promise<BatchPoolEntry[]>;
-  pool(): Promise<BatchBuyerPool>;
-  askedAt?(requestId: string): number | undefined;
-  withdrawExpired?: ExpiryOptions['withdrawExpired'];
-  probeOpening?: ExpiryOptions['probeOpening'];
-  keysBlocked?: ExpiryOptions['keysBlocked'];
-  operationMs?: number;
-};
+  'inspect' | 'backend' | 'meter' | 'meterFor'
+> &
+  MeteringPorts & {
+    inspect(): Promise<BatchPoolEntry[]>;
+    pool(): Promise<BatchBuyerPool>;
+    askedAt?(requestId: string): number | undefined;
+    withdrawExpired?: ExpiryOptions['withdrawExpired'];
+    probeOpening?: ExpiryOptions['probeOpening'];
+    keysBlocked?: ExpiryOptions['keysBlocked'];
+    operationMs?: number;
+  };
 export interface PoolState<Remote extends BatchDestination> {
   options: Options<Remote>;
   lifetime: AbortController;
@@ -81,6 +84,15 @@ export async function awaitsDeposit<Remote extends BatchDestination>(
     return true;
   }
 }
+export async function releaseUnsent<Remote extends BatchDestination>(
+  options: Options<Remote>,
+  lease: PoolLease,
+) {
+  if (!lease.sent)
+    await options
+      .unsentRelease?.(lease.requestId)?.()
+      .catch(() => undefined);
+}
 export async function resolveUnsentQuestion<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   id: string,
@@ -108,7 +120,7 @@ export function manager<Remote extends BatchDestination>(
       transport: {
         ...state.options.transport,
         beforeExecute: (request, path) => {
-          state.admission.beforeExecute(id);
+          state.admission.beforeExecute(id, request.quote.offer.requestId);
           markRequestDispatch(path);
           state.options.transport?.beforeExecute?.(request, path);
         },

@@ -7,11 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { codeHint } from '@gyblos/node-app/cli-hints';
 import { startupFailure } from '@gyblos/node-app/daemon';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { modelTokenizer } from '@gyblos/node/artifacts';
+import { DOCTOR_CODES, NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
+import { offerMeter } from '@gyblos/node/seller-offers';
 import { previousFailure } from '@gyblos/node/seller-status';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { CONTROL_METERING_MODES, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 import {
@@ -135,6 +138,22 @@ void test('the daemon entry prints a startup NodeError as one line with its hint
   assert.doesNotMatch(startupFailure(wrapped) ?? '', /relay said no/);
   assert.equal(startupFailure(new Error('boom')), undefined);
   assert.equal(startupFailure('boom'), undefined);
+});
+
+void test('a seller start without its tokenizer files says what doctor says', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tokenizer-'));
+  try {
+    const line = await offerMeter({
+      mode: CONTROL_METERING_MODES.RECOUNTED,
+      tokenizer: () => modelTokenizer({ GYBLOS_HOME: join(home, 'home') }),
+    }).then(() => undefined, startupFailure);
+    assert.equal(
+      line,
+      `gyblos seller: startup failed: ${DOCTOR_CODES.TOKENIZER_UNAVAILABLE} (${codeHint(DOCTOR_CODES.TOKENIZER_UNAVAILABLE)})\n`,
+    );
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 void test('a start carries the previous failure: its own failed status, or one a killed start was carrying', async () => {

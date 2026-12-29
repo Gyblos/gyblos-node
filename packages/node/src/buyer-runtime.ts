@@ -1,6 +1,7 @@
 // Exclusive lifetime ownership of a buyer home across financial modes; no key loading or chain access.
 import { type HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 import {
   acquireProcessLock,
   ensurePrivatePaymentPaths,
@@ -14,7 +15,7 @@ interface BuyerRuntimeHost {
   inspectAndClose?(
     digest: string,
     signal?: AbortSignal,
-  ): Promise<{ chargedAtomic: string; refundedAtomic: string } | undefined>;
+  ): Promise<SettledAmounts | undefined>;
 }
 function acquireRuntime(environment: HomeEnvironment) {
   const paths = batchPoolPathsIn(environment);

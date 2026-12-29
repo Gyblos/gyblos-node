@@ -57,9 +57,12 @@ instead of surfacing as a refusal.
   and channel id never change.
 - **A5 uncertainty containment**: an uncertain row keeps its channel, leaves
   uncertainty with no unaccepted request left behind, and gains either nothing
-  or exactly one request's charge. Admission is gated upstream, per seller, by
-  `unresolved()`, so the suite asserts that gate's effect rather than the gate
-  itself.
+  or exactly one request's charge. A single request can reconcile a restored
+  channel and then replace it. The funding callback captures the old row before
+  replacement. It must show the original channel settled, the refund recorded
+  and no pending request. The new row must carry the exact settled charge into
+  prior spending. Admission is gated upstream, per seller, by `unresolved()`, so
+  the suite asserts that gate's effect rather than the gate itself.
 - **A6 no credit from recovery**: prior spending never falls and never grows
   faster than the record proves: a settled generation contributes its settlement
   charge, an unsettled retired one its cumulative charge.

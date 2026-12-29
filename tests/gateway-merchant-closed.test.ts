@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
+
 import { JOURNAL_PHASE as PHASE } from '@gyblos/gateway/merchant-journal';
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
+import { batchSessionObserver } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { asMap } from './support/gateway';
 import { merchantFlow } from './support/gateway-merchant-flow';
+import { OFFLINE_RPC_URL } from './support/unsent-opening';
 
 void test('a confirmed seller close recovers the exact approved batch after a lost acknowledgement', async (t) => {
   const f = await merchantFlow(t);
@@ -35,6 +40,53 @@ void test('a confirmed seller close recovers the exact approved batch after a lo
   assert.equal(await runtime.buyer.buyer.recoverApproval(), undefined);
   assert.deepEqual(await operator.closeChannel(), closed);
   assert.equal(f.paths.length, before);
+  assert.deepEqual(f.calls, [input.requestId]);
+  assert.deepEqual(f.rig.calls, ['deposit', 'refund']);
+});
+
+void test('a missing distribution cannot stand in for a seller acknowledgement after restart', async (t) => {
+  const f = await merchantFlow(t);
+  const input = f.input();
+  f.behavior.lostAck = true;
+  assert.equal((await f.run(input)).status, 502);
+  const closed = await f.service().runtime.seller.close();
+  await f.restart();
+  const { terms, buyerOptions } = f.rig;
+  let slot = 1_000_000_000;
+  const rpc = createBuyerObservationRpc(OFFLINE_RPC_URL, async (_, init) => {
+    const { id, method } = JSON.parse(String(init.body));
+    const results: Record<string, unknown> = {
+      getGenesisHash: terms.network.split(':')[1],
+      getEpochInfo: { absoluteSlot: slot, blockHeight: 10 },
+      getAccountInfo: { context: { slot }, value: null },
+      getSignaturesForAddress: [],
+    };
+    assert.ok(Object.hasOwn(results, method));
+    return Response.json({ jsonrpc: '2.0', id, result: results[method] });
+  });
+  const { settlement } = batchSessionObserver({
+    paths: buyerOptions.paths,
+    terms,
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc,
+  });
+  assert.equal(await settlement(closed.channelId), undefined);
+  slot += UPTO_CHANNEL_ACCOUNT.openSlotWindow + 1;
+  const estimate = await settlement(closed.channelId);
+  assert.equal(estimate?.unproven, true);
+  assert.equal(estimate?.chargedAtomic, closed.chargedAtomic);
+  const temporary = t.mock.method(f.rig, 'observeAt', async () => estimate);
+  const { buyer, operator } = f.service();
+  await operator.recover();
+  assert.equal(buyer.findRequest(input.requestId)?.phase, PHASE.APPROVED);
+  await assert.rejects(operator.closeChannel());
+  temporary.mock.restore();
+  await f.restart();
+  await f.service().operator.recover();
+  assert.equal(
+    f.service().buyer.findRequest(input.requestId)?.phase,
+    PHASE.ACKNOWLEDGED,
+  );
   assert.deepEqual(f.calls, [input.requestId]);
   assert.deepEqual(f.rig.calls, ['deposit', 'refund']);
 });

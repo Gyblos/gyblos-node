@@ -7,24 +7,29 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from './build';
-import { render } from './preview-render';
+import { testPages } from './test-pages';
+
+const WIDE = 1280;
+const NARROW = 900;
+const pages = { [WIDE]: testPages(WIDE), [NARROW]: testPages(NARROW) };
 
 let probeBuild: Promise<{ root: string; output: string }> | undefined;
 let probeCount = 0;
 test.after(async () => {
   const build = await probeBuild;
-  if (build) await rm(build.root, { recursive: true, force: true });
+  if (build)
+    await rm(build.root, { recursive: true, force: true, maxRetries: 5 });
 });
 async function previewProbe(
   probeName: string,
   invoke: string,
   search: string,
-  width: number,
+  width: keyof typeof pages,
 ) {
   probeBuild ??= mkdtemp(join(tmpdir(), 'gyblos-preview-probe-')).then(
     async (root) => ({ root, output: await buildPreview(join(root, 'dist')) }),
   );
-  const { root, output } = await probeBuild;
+  const { output } = await probeBuild;
   const id = String(++probeCount);
   const probe = await readFile(new URL(probeName, import.meta.url), 'utf8');
   await writeFile(
@@ -47,13 +52,11 @@ async function previewProbe(
   );
   const url = pathToFileURL(entry);
   url.search = search;
-  return /data-layout-passed="([^"]+)"/.exec(
-    await render(join(root, 'browser-' + id), url, width),
-  )?.[1];
+  return /data-layout-passed="([^"]+)"/.exec(await pages[width](url))?.[1];
 }
 
 for (const platform of ['darwin', 'linux', 'web'])
-  for (const width of [1280, 900])
+  for (const width of [WIDE, NARROW] as const)
     for (const theme of ['dark', 'light'])
       void test(`the ${platform} title bar keeps history buttons clear of the rail at ${width} px in ${theme}`, async () => {
         assert.equal(
@@ -73,7 +76,7 @@ void test('the darwin full-screen title bar aligns history buttons with the side
       'check-window-chrome.ts',
       "checkWindowChrome('darwin', true)",
       'screen=chat',
-      1280,
+      WIDE,
     ),
     'darwin',
   );
@@ -85,7 +88,7 @@ void test('a dialog opens with focus on its title and no close-button tooltip', 
       'check-window-chrome.ts',
       'checkDialogFocus()',
       'screen=settings&review=buttons',
-      1280,
+      WIDE,
     ),
     'focused',
   );

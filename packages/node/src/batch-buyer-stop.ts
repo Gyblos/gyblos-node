@@ -105,7 +105,12 @@ function stopExecution<Remote extends BatchDestination>(
           AbortSignal.timeout(BUYER_STOP.noticeMs),
         ))
       )
-        await sleep(BUYER_STOP.retryMs);
+        await sleep(
+          Math.min(
+            BUYER_STOP.retryMs * 2 ** client.refusals(),
+            BUYER_STOP.retryMaxMs,
+          ),
+        );
     } catch {
       if (!ended) connection.refused();
     } finally {

@@ -68,11 +68,13 @@ function openChannel<Remote extends BatchDestination>(
   { options, terms }: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
-  return () => {
+  const check = () => {
     signal.throwIfAborted();
     if (options.now() >= terms.expiresAt)
       return batchFail(SESSION_CODES.CLOSED);
   };
+  check();
+  return check;
 }
 function failedBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -110,6 +112,7 @@ function failedBlocks<Remote extends BatchDestination>(
 interface RecountedInput {
   input: BatchExecutionRequest['input'];
   inputTokens: number;
+  meter: ChatTokenizer;
 }
 function verificationMeter(
   input: BatchExecutionRequest['input'],
@@ -152,7 +155,7 @@ function blockCallbacks<Remote extends BatchDestination>(
 } {
   const { options } = context;
   const { input, inputTokens } = recounted;
-  const meter = verificationMeter(input, inputTokens, options.meter);
+  const meter = verificationMeter(input, inputTokens, recounted.meter);
   let partial = false;
   let paid = false;
   let revealed = false;
@@ -264,7 +267,6 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
   };
   const baseAtomic = buyer.snapshot().cumulativeAtomic;
   const check = openChannel(context, signal);
-  check();
   await beginBuyerBlocks(
     buyer,
     pending,

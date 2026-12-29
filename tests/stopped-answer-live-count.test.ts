@@ -12,7 +12,11 @@ import {
 
 import answers from './fixtures/dense-answers.json' with { type: 'json' };
 import { blockProduct } from './support/batch-block-product';
-import { DECLARED, PRICES } from './support/batch-declared-seller';
+import {
+  DECLARED,
+  PRICES,
+  useDeclaredModel,
+} from './support/batch-declared-seller';
 import { INTRO } from './support/two-call-stream';
 
 const TEXT = 6;
@@ -33,6 +37,7 @@ for (const [counted, tokens] of COUNTS) {
       offer(offers) {
         offers.live.meter = DECLARED_METER;
         offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+        useDeclaredModel(offers);
         Object.assign(offers.live.offer, { prices: PRICES });
       },
     });

@@ -7,6 +7,7 @@ import {
 import {
   BATCH_SESSION_DEFAULTS,
   channelDepositInRange,
+  NO_SPENDING_CAP_ATOMIC,
 } from '@gyblos/config/batch-session';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -160,10 +161,16 @@ async function withWhenExhausted(
     );
   const raw = record(value);
   const session = record(raw.session);
+  const limit =
+    config.session.renewalBudgetAtomic ??
+    config.session.savedRenewalBudgetAtomic;
   delete session.renewalBudgetAtomic;
+  delete session.savedRenewalBudgetAtomic;
   session.whenExhausted = setting.mode;
   if (setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE)
     session.renewalBudgetAtomic = setting.budgetAtomic;
+  else if (limit !== undefined && limit !== NO_SPENDING_CAP_ATOMIC)
+    session.savedRenewalBudgetAtomic = limit;
   const next = { ...raw, session };
   parseBuyerSelectionConfig(next);
   return next;

@@ -73,7 +73,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.PAID_NETWORK]:
     'request.network and request.asset must match the network of the role mint (mainnet for mainnet USDC, devnet otherwise), and role.json rpcUrl must serve that network',
   [FREE_BUYER_STARTUP.PAID_MODEL]:
-    'a Qwen3 model is bought recounted with its pinned tokenizer, never on declared usage; other models are bought only on declared usage',
+    'a model with a pinned tokenizer is bought recounted, never on declared usage; other models are bought only on declared usage',
   [FREE_BUYER_STARTUP.PAID_MODELS]:
     'this explicit paid entry serves only request.selection; remove models or use the automatic buyer',
   [FREE_BUYER_STARTUP.PAID_KEY]:
@@ -81,7 +81,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.SELLER_UNKNOWN]:
     'the --seller nodeId is not one of the configured sellers; run `gyblos buyer sellers` to list them',
   [FREE_BUYER_STARTUP.TOKENIZER]:
-    'the public tokenizer is missing or altered; run `gyblos buyer setup`',
+    'the public tokenizer is missing or altered; run `gyblos buyer setup` for the shared Qwen3 profile or `gyblos tokenizer --model <model>` for another pinned one',
   [FREE_BUYER_STARTUP.JOURNAL]: UNREADABLE_RECORDS,
   [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:
     'sign in with `gyblos buyer login`, then retry',

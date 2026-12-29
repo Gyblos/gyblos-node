@@ -1,6 +1,5 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { recountSessionInput } from '@gyblos/core/session-input';
 import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
@@ -15,6 +14,8 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import {
   channelTurnAuthority,
   prepareOpening,
+  recountForModel,
+  UnsentChannelRequestError,
   unsentQuestion,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
@@ -55,6 +56,7 @@ import {
   maintained,
   manager,
   previousLanded,
+  releaseUnsent,
   resolveUnsent,
   resolveUnsentQuestion,
   type Options,
@@ -71,7 +73,7 @@ async function execute<Remote extends BatchDestination>(
   onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
-    (await recountSessionInput(quote, input, state.options.meter)).input,
+    (await recountForModel(state.options, quote, input)).input,
   );
   await state.options.verify(quote, signal);
   await checkPoolInterrupted(
@@ -82,7 +84,7 @@ async function execute<Remote extends BatchDestination>(
     state.admission.ownsRequest,
   );
   await finishPreviousClose(state, quote, signal);
-  const { terms, fresh, quoted } = await poolTerms(
+  const { terms, fresh, quoted, openingHeld } = await poolTerms(
     state,
     quote,
     signal,
@@ -95,7 +97,7 @@ async function execute<Remote extends BatchDestination>(
   );
   const preparation = fresh
     ? await prepareOpening(
-        state.options,
+        { ...state.options, openingHeld },
         quote,
         terms,
         signal,
@@ -207,10 +209,12 @@ async function run<Remote extends BatchDestination>(
     await waitForPreparation(first, quote, state.options, signal);
   const lease = state.admission.enter(id, quote.offer.requestId);
   const current = AbortSignal.any([signal, state.lifetime.signal]);
-  const said = async (error: unknown) =>
-    (await awaitsDeposit(state, id))
+  const said = async (error: unknown) => {
+    await releaseUnsent(state.options, lease);
+    return (await awaitsDeposit(state, id))
       ? error
       : unsentQuestion(id, error, current);
+  };
   return state.admission.track(
     Promise.resolve().then(async () => {
       try {
@@ -222,7 +226,9 @@ async function run<Remote extends BatchDestination>(
             (!lease.sent || error instanceof UnsentSellerBusyError) &&
             (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
-            const unreached = connectionLost(error) && !current.aborted;
+            const cause =
+              error instanceof UnsentChannelRequestError ? error.cause : error;
+            const unreached = connectionLost(cause) && !current.aborted;
             if (remoteBusy(error) || unreached)
               throw new UnsentSellerBusyError(id, true, unreached);
             throw await said(
@@ -254,7 +260,7 @@ async function prepare<Remote extends BatchDestination>(
       await state.options.verify(quote, signal);
       if (await previousLanded(state, quote, signal)) return false;
       await finishPreviousClose(state, quote, signal);
-      const { terms, fresh, quoted } = await poolTerms(
+      const { terms, fresh, quoted, openingHeld } = await poolTerms(
         state,
         quote,
         signal,
@@ -268,7 +274,7 @@ async function prepare<Remote extends BatchDestination>(
         return sessionFail(SESSION_CODES.REPLACEMENT_REQUIRED);
       try {
         const preparation = await prepareOpening(
-          state.options,
+          { ...state.options, openingHeld },
           quote,
           terms,
           signal,

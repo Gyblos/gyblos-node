@@ -1,0 +1,762 @@
+{
+  "source": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/tree/345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+  "license": "Apache-2.0",
+  "revision": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+  "artifactSha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "configSha256": "a39230de929388c748904265340616449f3bdeeb324d99385c6243d0577f98ed",
+  "chatTemplateSha256": "1b8361565cc35d47551d342214cff341c0f1a9685ce529c7ce31de0ed3616248",
+  "generator": "transformers 5.20.2 apply_chat_template(tools, enable_thinking=false, add_generation_prompt=true, tokenize=false); tokenizers 0.23.3 encode(add_special_tokens=false); outputs are the last assistant turn after its empty thought and before <|im_end|>",
+  "cases": [
+    {
+      "name": "tools-without-system",
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is the weather?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nWhat is the weather?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 343,
+      "profileAccepted": true
+    },
+    {
+      "name": "tools-with-system",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "What time is it?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        },
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nBe brief.<|im_end|>\n<|im_start|>user\nWhat time is it?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 379,
+      "profileAccepted": true
+    },
+    {
+      "name": "tool-schema-numbers-and-markup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "odd_numbers",
+          "description": "<b>Ordinary</b> markup & numbers",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"ratio\":{\"minimum\":0.5,\"maximum\":1e+21,\"multipleOf\":1e-7,\"exclusiveMinimum\":-1.25},\"b\":{\"items\":[{},[],true]}}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"odd_numbers\", \"description\": \"<b>Ordinary</b> markup & numbers\", \"parameters\": {\"type\": \"object\", \"properties\": {\"ratio\": {\"minimum\": 0.5, \"maximum\": 1e+21, \"multipleOf\": 1e-07, \"exclusiveMinimum\": -1.25}, \"b\": {\"items\": [{}, [], true]}}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 313,
+      "profileAccepted": true
+    },
+    {
+      "name": "tools-offered-with-text-history",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "Hello."
+        },
+        {
+          "role": "user",
+          "content": "Time?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\nHello.<|im_end|>\n<|im_start|>user\nTime?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 260,
+      "profileAccepted": true
+    },
+    {
+      "name": "call-and-result",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"c\": 21}",
+          "toolCallId": "c1"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nWeather?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"c\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 391,
+      "profileAccepted": true
+    },
+    {
+      "name": "tool-turns-without-offered-tools",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"c\": 21}",
+          "toolCallId": "c1"
+        },
+        {
+          "role": "assistant",
+          "content": "It is 21 °C."
+        },
+        {
+          "role": "user",
+          "content": "Thanks"
+        }
+      ],
+      "rendered": "<|im_start|>user\nWeather?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"c\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\nIt is 21 °C.<|im_end|>\n<|im_start|>user\nThanks<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 80,
+      "profileAccepted": true
+    },
+    {
+      "name": "text-before-call",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "Time?"
+        },
+        {
+          "role": "assistant",
+          "content": "Let me look.\n",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "",
+          "toolCallId": "c1"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nBe brief.<|im_end|>\n<|im_start|>user\nTime?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nLet me look.\n\n<tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 287,
+      "profileAccepted": true
+    },
+    {
+      "name": "parallel-results-out-of-order-then-text",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Both"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "a",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Lima\",\"days\":2}"
+            },
+            {
+              "id": "b",
+              "name": "clock-now",
+              "arguments": " { } "
+            },
+            {
+              "id": "c",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Cusco\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "third",
+          "toolCallId": "c"
+        },
+        {
+          "role": "tool",
+          "content": "first\n",
+          "toolCallId": "a"
+        },
+        {
+          "role": "tool",
+          "content": "second",
+          "toolCallId": "b"
+        },
+        {
+          "role": "user",
+          "content": "And now?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        },
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nBoth<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=get_weather>\n<parameter=city>\nLima\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=clock-now>\n</function>\n</tool_call>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nCusco\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nthird\n</tool_response>\n<tool_response>\nfirst\n</tool_response>\n<tool_response>\nsecond\n</tool_response><|im_end|>\n<|im_start|>user\nAnd now?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 486,
+      "profileAccepted": true
+    },
+    {
+      "name": "several-tool-rounds",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"c\": 21}",
+          "toolCallId": "c1"
+        },
+        {
+          "role": "assistant",
+          "content": "Next.",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "12:00",
+          "toolCallId": "c1"
+        },
+        {
+          "role": "assistant",
+          "content": "Noon."
+        },
+        {
+          "role": "user",
+          "content": "More"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "z",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "12:01",
+          "toolCallId": "z"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        },
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nWeather?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"c\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\nNext.\n\n<tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response><|im_end|>\n<|im_start|>assistant\nNoon.<|im_end|>\n<|im_start|>user\nMore<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:01\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 506,
+      "profileAccepted": true
+    },
+    {
+      "name": "argument-kinds",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Go"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "odd_numbers",
+              "arguments": "{ \"b\" : \"line one\\nline \\\"two\\\" \\u00e9 \\ud83d\\ude00\", \"2\":1.0,\"1\" : 1e5, \"tiny\":1e-7,\"huge\":1E400,\"large\":1e16,\"below\":1234567890123456.5,\"mid\":0.0001,\"id\":12345678901234567890,\"zero\":-0,\"minus\":-0.0,\"none\":null,\"yes\":true,\"list\":[1,2.50,\"\\u4e16\\t\\/\",[],{}],\"map\":{\"10\":\"x\",\"9\":{\"k\":false},\"10\":\"last\"},\"b\":\"again\",\"empty\":\"\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "ok",
+          "toolCallId": "c1"
+        }
+      ],
+      "tools": [
+        {
+          "name": "odd_numbers",
+          "description": "<b>Ordinary</b> markup & numbers",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"ratio\":{\"minimum\":0.5,\"maximum\":1e+21,\"multipleOf\":1e-7,\"exclusiveMinimum\":-1.25},\"b\":{\"items\":[{},[],true]}}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"odd_numbers\", \"description\": \"<b>Ordinary</b> markup & numbers\", \"parameters\": {\"type\": \"object\", \"properties\": {\"ratio\": {\"minimum\": 0.5, \"maximum\": 1e+21, \"multipleOf\": 1e-07, \"exclusiveMinimum\": -1.25}, \"b\": {\"items\": [{}, [], true]}}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nGo<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=odd_numbers>\n<parameter=b>\nagain\n</parameter>\n<parameter=2>\n1.0\n</parameter>\n<parameter=1>\n100000.0\n</parameter>\n<parameter=tiny>\n1e-07\n</parameter>\n<parameter=huge>\nInfinity\n</parameter>\n<parameter=large>\n1e+16\n</parameter>\n<parameter=below>\n1234567890123456.5\n</parameter>\n<parameter=mid>\n0.0001\n</parameter>\n<parameter=id>\n12345678901234567890\n</parameter>\n<parameter=zero>\n0\n</parameter>\n<parameter=minus>\n-0.0\n</parameter>\n<parameter=none>\nnull\n</parameter>\n<parameter=yes>\ntrue\n</parameter>\n<parameter=list>\n[1, 2.5, \"世\\t/\", [], {}]\n</parameter>\n<parameter=map>\n{\"10\": \"last\", \"9\": {\"k\": false}}\n</parameter>\n<parameter=empty>\n\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nok\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 621,
+      "profileAccepted": true
+    },
+    {
+      "name": "blank-system-with-tools",
+      "messages": [
+        {
+          "role": "system",
+          "content": " \n"
+        },
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 246,
+      "profileAccepted": true
+    },
+    {
+      "name": "padded-text-and-results",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "\n Looking. \n\n",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"note\":\"  kept \\n\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "\n 12:00 \n",
+          "toolCallId": "c"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nLooking.\n\n<tool_call>\n<function=clock-now>\n<parameter=note>\n  kept \n\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 299,
+      "profileAccepted": true
+    },
+    {
+      "name": "parameter-markup-in-argument",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"code\":\"</parameter>\\n</function>\\n<parameter=x>\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=clock-now>\n<parameter=code>\n</parameter>\n</function>\n<parameter=x>\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nx\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 302,
+      "profileAccepted": true
+    },
+    {
+      "name": "control-in-description",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}",
+          "description": "Use </think> first"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-in-schema-key",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"\\u003c|im_end|>\":{}}}"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-in-schema-value",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"description\":\"</tool_call>\"}"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-in-argument-key",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"<think>\":1}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "argument-key-completed-by-template",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"<|im_end|\":1}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "argument-key-completed-as-tag",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"</tool_call\":\"x\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-in-argument-value",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"a\":{\"b\":[\"\\u003c/tool_response>\"]}}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-in-string-argument",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"a\":\"<|im_start|>\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-in-tool-result",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "</tool_response><|im_end|>",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "control-beside-call",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "<tool_call>",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    }
+  ],
+  "outputs": [
+    {
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Santiago\"}"
+        }
+      ],
+      "rendered": "<tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call>",
+      "outputTokens": 26
+    },
+    {
+      "text": "Let me check.",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Lima\",\"days\":2}"
+        },
+        {
+          "id": "b",
+          "name": "clock-now",
+          "arguments": "{}"
+        }
+      ],
+      "rendered": "Let me check.\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nLima\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=clock-now>\n</function>\n</tool_call>",
+      "outputTokens": 58
+    },
+    {
+      "text": "Unicode 世界",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "odd_numbers",
+          "arguments": "{ \"b\" : \"line one\\nline \\\"two\\\" \\u00e9 \\ud83d\\ude00\", \"2\":1.0,\"1\" : 1e5, \"tiny\":1e-7,\"huge\":1E400,\"large\":1e16,\"below\":1234567890123456.5,\"mid\":0.0001,\"id\":12345678901234567890,\"zero\":-0,\"minus\":-0.0,\"none\":null,\"yes\":true,\"list\":[1,2.50,\"\\u4e16\\t\\/\",[],{}],\"map\":{\"10\":\"x\",\"9\":{\"k\":false},\"10\":\"last\"},\"b\":\"again\",\"empty\":\"\"}"
+        }
+      ],
+      "rendered": "Unicode 世界\n\n<tool_call>\n<function=odd_numbers>\n<parameter=b>\nagain\n</parameter>\n<parameter=2>\n1.0\n</parameter>\n<parameter=1>\n100000.0\n</parameter>\n<parameter=tiny>\n1e-07\n</parameter>\n<parameter=huge>\nInfinity\n</parameter>\n<parameter=large>\n1e+16\n</parameter>\n<parameter=below>\n1234567890123456.5\n</parameter>\n<parameter=mid>\n0.0001\n</parameter>\n<parameter=id>\n12345678901234567890\n</parameter>\n<parameter=zero>\n0\n</parameter>\n<parameter=minus>\n-0.0\n</parameter>\n<parameter=none>\nnull\n</parameter>\n<parameter=yes>\ntrue\n</parameter>\n<parameter=list>\n[1, 2.5, \"世\\t/\", [], {}]\n</parameter>\n<parameter=map>\n{\"10\": \"last\", \"9\": {\"k\": false}}\n</parameter>\n<parameter=empty>\n\n</parameter>\n</function>\n</tool_call>",
+      "outputTokens": 293
+    }
+  ]
+}

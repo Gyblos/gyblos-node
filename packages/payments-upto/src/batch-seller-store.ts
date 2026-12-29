@@ -1,6 +1,6 @@
 // One private index reserves buyer slots before deposit submission; each child's journal owns its terms.
 // Interrupted initial publication is repaired only from its exact pristine prepared state.
-import { opendir } from 'node:fs/promises';
+import { opendir, rm, rmdir } from 'node:fs/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
@@ -71,7 +71,7 @@ function parse(value: unknown): Record {
 }
 export function sellerRegistryPaths(
   paths: BatchSellerPaths,
-  row: SellerRegistryRow,
+  row: Pick<SellerRegistryRow, 'buyerNodeId' | 'legacy'>,
 ) {
   return row.legacy
     ? paths.legacy
@@ -203,6 +203,12 @@ export async function openSellerRegistryStore(
   };
 }
 
+export async function discardSellerRecord(
+  own: ReturnType<typeof sellerRegistryPaths>,
+) {
+  await withBatchState(own, () => rm(own.state, { force: true }));
+  await rmdir(own.directory);
+}
 async function seed(
   paths: BatchSellerPaths,
   row: SellerRegistryRow,
@@ -213,12 +219,10 @@ async function seed(
   const own = sellerRegistryPaths(paths, row);
   await ensurePrivatePaymentPaths(own);
   const existing = await readBatchRecord(own);
-  // A returning released buyer's session is the same empty preparation, apart from its mark.
-  const { released: _released, ...preparation } = existing ?? {};
   if (
     existing &&
-    canonicalJson(preparation) !==
-      canonicalJson(initialRecord(terms, existing.lastActivity))
+    (existing.terms.buyerNodeId !== row.buyerNodeId ||
+      !batchSessionHoldsNothing(storedBatchSession(existing)))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (!existing)

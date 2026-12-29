@@ -7,7 +7,7 @@ import test from 'node:test';
 import { SecretKey } from '@number0/iroh';
 
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
-import { FILE_MODES, ROLE_FILES } from '@gyblos/config';
+import { FILE_MODES, LOCALHOST, ROLE_FILES } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
@@ -126,8 +126,7 @@ void test(
       });
       await host.close();
       assert.equal(host.telemetry().closed, true);
-      assert.ok('url' in host);
-      assert.equal(typeof host.url, 'string');
+      assert.equal(new URL(host.url).hostname, LOCALHOST);
       assert.equal(binds, 1);
       assert.equal(rpcCalls, 0);
     } finally {

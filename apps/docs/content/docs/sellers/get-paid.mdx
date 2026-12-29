@@ -10,7 +10,7 @@ without real funds, use [devnet](#devnet).
 
 | How you sell             | Who can buy             | Tools (agents) | Availability                |
 | ------------------------ | ----------------------- | -------------- | --------------------------- |
-| **Free**                 | Any buyer               | Yes            | Every seller                |
+| **Free**                 | Any signed-in buyer     | Yes            | Every seller                |
 | Priced, reusable channel | Any authenticated buyer | Yes            | Sellers with a priced offer |
 
 Reusable channels support conversations with tools.
@@ -19,7 +19,11 @@ Reusable channels support conversations with tools.
 
 - A registered seller ([Register and publish](/en/sellers/register-publish)).
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
-  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, the buyer recounts the tokens. For any other model you are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
+  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, and for
+  `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and `deepseek-v4.1-flash-1214`, which have their own pinned tokenizers, the buyer recounts
+  the tokens, including those of tools. Before you start a seller with one of these three, run `gyblos tokenizer --model <model>`
+  (Docker: `docker compose run --rm seller tokenizer --model <model>`); without it the seller doesn't start. For any other model you
+  are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
   maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
@@ -27,9 +31,8 @@ Reusable channels support conversations with tools.
   declared input against the text that was sent, and your declared output against the text you delivered. Both are
   counted by kind of text, so honest counts with numbers, code or base64 stay within them. The input also has room for
   your model's chat template, and Gyblos's seller code never bills more input than that. A buyer that sees a higher
-  count pays it and prefers other sellers. A small
-  excess in the input goes no further than that. After three larger ones in 24 hours it stops sending you paid requests
-  for one hour. Your free offers stay available.
+  count pays it and prefers other sellers, and
+  can stop sending you paid requests for a time. Your free offers stay available.
 - The seller's payment keys, which the installer creates: the **owner** receives your USDC and the
   **fee payer** pays the transaction costs. What each key does, and how to back them up, is in
   [Identity and backups](/en/sellers/identity#keys).
@@ -95,7 +98,7 @@ Your earnings are the USDC balance of the **owner** address. Search for that add
 New channels require a deposit of at least 0.01 USDC. Each answer costs its metered price, even when that price is below 0.01 USDC.
 
 A reusable channel lets one deposit pay for many answers, with tools. It settles when the buyer asks, the
-deposit runs out, the terms expire or the channel is idle. Buyers can open a channel on Windows, macOS and Linux.
+deposit runs out and the buyer doesn't recharge it, the terms expire or the channel is idle. Buyers can open a channel on Windows, macOS and Linux.
 
 `max_sessions` in `config.toml` sets how many reusable sessions your seller keeps open at once, from 1 to 16
 (default 16). It counts open payment sessions, not connections:
@@ -105,16 +108,22 @@ deposit runs out, the terms expire or the channel is idle. Buyers can open a cha
 max_sessions = 16
 ```
 
+When all of them are open and a new buyer arrives, your seller closes the channel that has gone unused the
+longest, if nobody has used it for 10 minutes. It charges what that buyer already signed and returns the rest of
+the deposit. That buyer's next question can open another channel, if they have automatic opening on and are
+within their limits. Your seller closes one channel at a time this way and at most 16 an hour, and your fee payer
+pays the network fee of each one. It never closes a channel this way while it has a question, an unsigned answer
+or a recharge in progress.
+
 ## Long requests [#long-requests]
 
 Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 1 MiB of
 conversation and tools and up to 32,768 output tokens per answer. A request above 128 output tokens or 64 KiB
-of input is a long request, and only an updated seller accepts one: update your seller before buyers send
-them, or buyers go to another seller.
+of input is a long request, and only an updated seller accepts one.
 
 When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, and the request
 cannot call tools, your seller sends a long answer in parts, and the buyer pays for each part before it gets the
-next one. A long request that cannot call tools and is not paid in parts is refused. Text with no spaces between
+next one. On those Qwen3 models, a long request that cannot call tools and is not paid in parts is refused. Text with no spaces between
 words comes in the last part. The buyer pays for the last part before your seller sends it only when its claimed
 increase over already certified output is within the protocol bound; a larger uncertified ending fails before
 payment. Within that bound, the buyer pays at the count your seller states and then checks that count.
@@ -123,17 +132,19 @@ A request that offers callable tools does not use those parts: your seller gener
 approval, and the buyer signs only after verifying the complete result. Your seller does not start that buyer's
 next request on the channel while the answer waits for approval. If one ends without payment, that time counts
 toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
-usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
+usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6, Qwen4 and
+DeepSeek V4.1 have no certified output boundaries yet, so their recounted answers also use that whole-response
+path. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects a paid
+request for any of these models instead of changing metering modes; update both sides together.
 
-Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
-Update your seller before buyers update their apps.
+Buyers must update and sign in with GitHub first: an updated seller refuses buyers that aren't signed in.
 
 Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first part
 of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing. Your
 seller counts unpaid time per buyer. Each paid request, of any size, that the buyer cuts without signing counts
-its duration: at least 75 seconds, 75 more for every further 4,096 tokens it received, and never more than 300.
-A buyer that stops an answer normally pays for the text it received and never counts, and neither does a failure
-of your own engine or seller. An answer that ends but can't be used can count too. After 10 minutes in one hour,
+its duration. Most count at least 75 seconds, 75 more for every further 4,096 tokens received, and 300 at most.
+A buyer that stops an answer normally pays for the text it received, and that never counts. If no text had
+arrived yet, it pays nothing. An answer that ends but can't be used can count too. After 10 minutes in one hour,
 your seller refuses that buyer's paid requests until the hour passes.
 
 To refuse long requests altogether:

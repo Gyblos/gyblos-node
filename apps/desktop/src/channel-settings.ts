@@ -9,6 +9,7 @@ import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 export interface ChannelSettings {
   whenExhausted: ChannelWhenExhausted;
   continueBudgetAtomic: string | null;
+  savedContinueBudgetAtomic?: string;
   maxChannels: number;
 }
 export function channelCount(value: unknown) {
@@ -52,8 +53,17 @@ export function parseChannelSettings(
     return buyerAtomic(budget) && budget !== '0'
       ? { whenExhausted, continueBudgetAtomic: budget, maxChannels }
       : undefined;
-  return budget === null
-    ? { whenExhausted, continueBudgetAtomic: null, maxChannels }
+  const saved = row.savedContinueBudgetAtomic;
+  if (budget !== null) return undefined;
+  if (saved === undefined)
+    return { whenExhausted, continueBudgetAtomic: null, maxChannels };
+  return buyerAtomic(saved) && saved !== '0'
+    ? {
+        whenExhausted,
+        continueBudgetAtomic: null,
+        savedContinueBudgetAtomic: saved,
+        maxChannels,
+      }
     : undefined;
 }
 export type ChannelSetting = WhenExhaustedSetting | { maxChannels: number };

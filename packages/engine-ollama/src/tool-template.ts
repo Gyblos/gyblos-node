@@ -7,7 +7,9 @@ import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import {
   hasToolTurns,
+  nestsWithin,
   TOOL_CHOICES,
+  TOOL_LIMITS,
   TOOL_ROLE,
   type ToolCall,
   type ToolChatMessage,
@@ -15,6 +17,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { QWEN_CONTROL_MARKER } from './constants';
 import { renderConversation } from './model';
 
 const TOOLS_HEADER =
@@ -24,7 +27,9 @@ const TOOLS_FOOTER =
 export const TOOL_CALL_OPEN = '<tool_call>';
 const TOOL_CALL_CLOSE = '</tool_call>';
 // Template control tokens, thinking and tool tags are never content: they would let text forge turns.
-const CONTROL = /<\|.*?\|>|<\/?think>|<\/?tool_call>|<\/?tool_response>/;
+const CONTROL = new RegExp(
+  `${QWEN_CONTROL_MARKER}|</?(?:think|tool_call|tool_response)>`,
+);
 
 // The template's tojson: Python json.dumps(ensure_ascii=False) with its default separators.
 export function pythonJson(value: unknown): string {
@@ -189,7 +194,8 @@ function toolCall(
     !tools.some((tool) => tool.name === name) ||
     !args ||
     typeof args !== 'object' ||
-    Array.isArray(args)
+    Array.isArray(args) ||
+    !nestsWithin(args, TOOL_LIMITS.jsonLevels)
   )
     return undefined;
   return { id: newId(), name, arguments: JSON.stringify(args) };

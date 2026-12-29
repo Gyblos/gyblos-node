@@ -11,6 +11,7 @@ import {
 } from './batch-buyer-execution';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { openSessionBuyer } from './batch-opening-sign';
+import { meterForModel } from './buyer-channel-prepare';
 import {
   openingSink,
   recoverBuyerOpening,
@@ -23,7 +24,8 @@ export async function runBuyerOpening<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { options, terms, blockMode } = context;
-  if (blockMode && typeof options.meter.stablePrefix !== 'function')
+  const meter = meterForModel(options, quote.offer);
+  if (blockMode && typeof meter.stablePrefix !== 'function')
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
@@ -74,5 +76,32 @@ export function openBuyerBatch<Remote extends BatchDestination>(
     signal,
     true,
     BATCH_SESSION_DEFAULTS.openMs + BATCH_SESSION_DEFAULTS.operationMs,
+  );
+}
+
+export type ResendSignals = [signal: AbortSignal, enough: AbortSignal];
+
+export function resendBuyerOpening<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  quote: SignedOfferV2,
+  [signal, enough]: ResendSignals,
+  lock: ExclusiveLock,
+) {
+  const { buyer } = context.options;
+  const { channelId } = buyer.snapshot();
+  return lock(
+    context,
+    async (current) => {
+      const payload = await buyer.open();
+      return openBuyerChannel(
+        context,
+        { quote, channelId },
+        AbortSignal.any([current, enough]),
+        payload,
+      );
+    },
+    signal,
+    true,
+    BATCH_SESSION_DEFAULTS.openMs,
   );
 }

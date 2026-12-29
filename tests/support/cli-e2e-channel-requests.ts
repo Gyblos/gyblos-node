@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -80,7 +81,15 @@ export async function answersPastTheRequestLimit(
   }
 }
 
-export async function answersAfterAStopWhileClosing(
+export function testStopWhileClosing(stopped: 'the seller' | 'the buyer') {
+  void test(
+    `an API key is answered on a new channel after ${stopped} stopped while a full one was closing`,
+    CHANNEL_REQUESTS_OPTIONS,
+    () => answersAfterAStopWhileClosing(stopped),
+  );
+}
+
+async function answersAfterAStopWhileClosing(
   stopped: 'the seller' | 'the buyer',
 ) {
   const { host, buyer, paid, funded } = await cliE2eSlowHost(1, undefined, {

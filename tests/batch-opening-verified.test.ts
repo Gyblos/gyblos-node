@@ -24,6 +24,7 @@ async function verifiedRig(
   rig.sellerOptions.facilitator = async (pending, channel) => {
     const facilitator = await inner(pending, channel);
     return {
+      closeSettled: facilitator.closeSettled,
       verify: async (payment, requirements) => {
         if (payment.payload.type === 'deposit') counted.verified += 1;
         return facilitator.verify(payment, requirements);

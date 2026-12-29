@@ -16,6 +16,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { conversationBytes } from '@gyblos/protocol/request-options';
 import type { ToolChatMessage } from '@gyblos/protocol/tools';
 
+import { DECLARED_SELECTION } from './support/batch-declared-seller';
 import { batchStreamFixture } from './support/batch-stream-fixture';
 import { TOKEN_COUNTS } from './support/token-counts';
 import { TOKEN_SAMPLES } from './support/token-samples';
@@ -43,10 +44,15 @@ async function declaredQuote(maxAtomic: string) {
       contextTokens: 262_144,
     })
   ).request.params;
-  const meteringMode = CONTROL_METERING_MODES.DECLARED;
   return {
     ...quote,
-    offer: { ...quote.offer, meteringMode, maxAtomic, prices: PRICES },
+    offer: {
+      ...quote.offer,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
+      maxAtomic,
+      prices: PRICES,
+    },
   };
 }
 const accepted = async (text: string, inputTokens: number) =>

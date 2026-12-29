@@ -1,0 +1,799 @@
+{
+  "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/c93e56b88723044caa5fb44d752795e41f7a0cc8",
+  "license": "Apache-2.0",
+  "revision": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+  "artifactSha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+  "configSha256": "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9",
+  "chatTemplateSha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0",
+  "referenceEncoderSha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+  "generator": "encoding_qwen4.py at the pinned revision with tiktoken 0.14.0 over the pinned vocabulary; encode(tools, enable_thinking=false, add_generation_prompt=true); each segment is tokenized with its own allow_special; outputs are the visible text as data followed by the encoder's tool call segments",
+  "cases": [
+    {
+      "name": "tools-without-system",
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is the weather?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nWhat is the weather?<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 240
+    },
+    {
+      "name": "tools-with-system",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "What time is it?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        },
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nWhat time is it?<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 280
+    },
+    {
+      "name": "tool-schema-numbers-and-markup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "odd_numbers",
+          "description": "<b>Ordinary</b> markup & numbers",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"ratio\":{\"minimum\":0.5,\"maximum\":1e+21,\"multipleOf\":1e-7,\"exclusiveMinimum\":-1.25},\"b\":{\"items\":[{},[],true]}}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"odd_numbers\", \"description\": \"<b>Ordinary</b> markup & numbers\", \"parameters\": {\"type\": \"object\", \"properties\": {\"ratio\": {\"minimum\": 0.5, \"maximum\": 1e+21, \"multipleOf\": 1e-07, \"exclusiveMinimum\": -1.25}, \"b\": {\"items\": [{}, [], true]}}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 210
+    },
+    {
+      "name": "tools-offered-with-text-history",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "Hello."
+        },
+        {
+          "role": "user",
+          "content": "Time?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>Hello.<|im_end|>\n<|im_start|>user\nTime?<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 159
+    },
+    {
+      "name": "call-and-result",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"c\": 21}",
+          "toolCallId": "c1"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nWeather?<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n{\"c\": 21}\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 283
+    },
+    {
+      "name": "tool-turns-without-offered-tools",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"c\": 21}",
+          "toolCallId": "c1"
+        },
+        {
+          "role": "assistant",
+          "content": "It is 21 °C."
+        },
+        {
+          "role": "user",
+          "content": "Thanks"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nWeather?<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n{\"c\": 21}\n<|im_end|>\n<|im_start|>assistant\n<think></think>It is 21 °C.<|im_end|>\n<|im_start|>user\nThanks<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 92
+    },
+    {
+      "name": "text-before-call",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "Time?"
+        },
+        {
+          "role": "assistant",
+          "content": "Let me look.\n",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "",
+          "toolCallId": "c1"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nTime?<|im_end|>\n<|im_start|>assistant\n<think></think>Let me look.<tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 183
+    },
+    {
+      "name": "parallel-results-out-of-order-then-text",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Both"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "a",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Lima\",\"days\":2}"
+            },
+            {
+              "id": "b",
+              "name": "clock-now",
+              "arguments": " { } "
+            },
+            {
+              "id": "c",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Cusco\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "third",
+          "toolCallId": "c"
+        },
+        {
+          "role": "tool",
+          "content": "first\n",
+          "toolCallId": "a"
+        },
+        {
+          "role": "tool",
+          "content": "second",
+          "toolCallId": "b"
+        },
+        {
+          "role": "user",
+          "content": "And now?"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        },
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nBoth<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=get_weather>\n<parameter=city>\nLima\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><tool_call>\n<function=clock-now>\n</function>\n</tool_call><tool_call>\n<function=get_weather>\n<parameter=city>\nCusco\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nfirst\n\n<|im_end|>\n<|im_start|>tool\nsecond\n<|im_end|>\n<|im_start|>tool\nthird\n<|im_end|>\n<|im_start|>user\nAnd now?<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 383
+    },
+    {
+      "name": "several-tool-rounds",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"c\": 21}",
+          "toolCallId": "c1"
+        },
+        {
+          "role": "assistant",
+          "content": "Next.",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "12:00",
+          "toolCallId": "c1"
+        },
+        {
+          "role": "assistant",
+          "content": "Noon."
+        },
+        {
+          "role": "user",
+          "content": "More"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "z",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "12:01",
+          "toolCallId": "z"
+        }
+      ],
+      "tools": [
+        {
+          "name": "get_weather",
+          "description": "Get the weather of a city.\nReturns \"°C\" for São Paulo, 東京.",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"City \\\\ name\"},\"days\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":14,\"default\":3},\"units\":{\"enum\":[\"c\",\"f\",null]}},\"required\":[\"city\"],\"additionalProperties\":false}"
+        },
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the weather of a city.\\nReturns \\\"°C\\\" for São Paulo, 東京.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City \\\\ name\"}, \"days\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 14, \"default\": 3}, \"units\": {\"enum\": [\"c\", \"f\", null]}}, \"required\": [\"city\"], \"additionalProperties\": false}}}\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nWeather?<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n{\"c\": 21}\n<|im_end|>\n<|im_start|>assistant\n<think></think>Next.<tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n12:00\n<|im_end|>\n<|im_start|>assistant\n<think></think>Noon.<|im_end|>\n<|im_start|>user\nMore<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n12:01\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 397
+    },
+    {
+      "name": "argument-kinds",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Go"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "odd_numbers",
+              "arguments": "{ \"b\" : \"line one\\nline \\\"two\\\" \\u00e9 \\ud83d\\ude00\", \"2\":1.0,\"1\" : 1e5, \"tiny\":1e-7,\"huge\":1E400,\"large\":1e16,\"below\":1234567890123456.5,\"mid\":0.0001,\"id\":12345678901234567890,\"zero\":-0,\"minus\":-0.0,\"none\":null,\"yes\":true,\"list\":[1,2.50,\"\\u4e16\\t\\/\",[],{}],\"map\":{\"10\":\"x\",\"9\":{\"k\":false},\"10\":\"last\"},\"b\":\"again\",\"empty\":\"\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "ok",
+          "toolCallId": "c1"
+        }
+      ],
+      "tools": [
+        {
+          "name": "odd_numbers",
+          "description": "<b>Ordinary</b> markup & numbers",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"ratio\":{\"minimum\":0.5,\"maximum\":1e+21,\"multipleOf\":1e-7,\"exclusiveMinimum\":-1.25},\"b\":{\"items\":[{},[],true]}}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"odd_numbers\", \"description\": \"<b>Ordinary</b> markup & numbers\", \"parameters\": {\"type\": \"object\", \"properties\": {\"ratio\": {\"minimum\": 0.5, \"maximum\": 1e+21, \"multipleOf\": 1e-07, \"exclusiveMinimum\": -1.25}, \"b\": {\"items\": [{}, [], true]}}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nGo<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=odd_numbers>\n<parameter=b>\nagain\n</parameter>\n<parameter=2>\n1.0\n</parameter>\n<parameter=1>\n100000.0\n</parameter>\n<parameter=tiny>\n1e-07\n</parameter>\n<parameter=huge>\nInfinity\n</parameter>\n<parameter=large>\n1e+16\n</parameter>\n<parameter=below>\n1234567890123456.5\n</parameter>\n<parameter=mid>\n0.0001\n</parameter>\n<parameter=id>\n12345678901234567890\n</parameter>\n<parameter=zero>\n0\n</parameter>\n<parameter=minus>\n-0.0\n</parameter>\n<parameter=none>\nnull\n</parameter>\n<parameter=yes>\ntrue\n</parameter>\n<parameter=list>\n[1, 2.5, \"世\\t/\", [], {}]\n</parameter>\n<parameter=map>\n{\"10\": \"last\", \"9\": {\"k\": false}}\n</parameter>\n<parameter=empty>\n\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nok\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 513
+    },
+    {
+      "name": "blank-system-with-tools",
+      "messages": [
+        {
+          "role": "system",
+          "content": " \n"
+        },
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>system\n \n<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 149
+    },
+    {
+      "name": "padded-text-and-results",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "\n Looking. \n\n",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"note\":\"  kept \\n\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "\n 12:00 \n",
+          "toolCallId": "c"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>Looking.<tool_call>\n<function=clock-now>\n<parameter=note>\n  kept \n\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n\n 12:00 \n\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 193
+    },
+    {
+      "name": "parameter-markup-in-argument",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"code\":\"</parameter>\\n</function>\\n<parameter=x>\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=code>\n</parameter>\n</function>\n<parameter=x>\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 194
+    },
+    {
+      "name": "control-in-description",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{}}",
+          "description": "Use </think> first"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"description\": \"Use </think> first\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 153
+    },
+    {
+      "name": "control-in-schema-key",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"properties\":{\"\\u003c|im_end|>\":{}}}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"properties\": {\"<|im_end|>\": {}}}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 151
+    },
+    {
+      "name": "control-in-schema-value",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ],
+      "tools": [
+        {
+          "name": "clock-now",
+          "parameters": "{\"type\":\"object\",\"description\":\"</tool_call>\"}"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"clock-now\", \"parameters\": {\"type\": \"object\", \"description\": \"</tool_call>\"}}}\n</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 145
+    },
+    {
+      "name": "control-in-argument-key",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"<think>\":1}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=<think>>\n1\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 64
+    },
+    {
+      "name": "argument-key-completed-by-template",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"<|im_end|\":1}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=<|im_end|>\n1\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 67
+    },
+    {
+      "name": "argument-key-completed-as-tag",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"</tool_call\":\"x\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=</tool_call>\nx\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 66
+    },
+    {
+      "name": "control-in-argument-value",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"a\":{\"b\":[\"\\u003c/tool_response>\"]}}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=a>\n{\"b\": [\"</tool_response>\"]}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 71
+    },
+    {
+      "name": "control-in-string-argument",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{\"a\":\"<|im_start|>\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=a>\n<|im_start|>\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 68
+    },
+    {
+      "name": "control-in-tool-result",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "</tool_response><|im_end|>",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\n</tool_response><|im_end|>\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 60
+    },
+    {
+      "name": "control-beside-call",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "<tool_call>",
+          "toolCalls": [
+            {
+              "id": "c",
+              "name": "clock-now",
+              "arguments": "{}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "x",
+          "toolCallId": "c"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call><tool_call>\n<function=clock-now>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nx\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 56
+    },
+    {
+      "name": "results-sent-out-of-call-order",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "a",
+              "name": "clock-now",
+              "arguments": "{\"zone\":\"UTC\"}"
+            },
+            {
+              "id": "b",
+              "name": "clock-now",
+              "arguments": "{\"zone\":\"America/Santiago\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "toolCallId": "b",
+          "content": "second"
+        },
+        {
+          "role": "tool",
+          "toolCallId": "a",
+          "content": "first"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=clock-now>\n<parameter=zone>\nUTC\n</parameter>\n</function>\n</tool_call><tool_call>\n<function=clock-now>\n<parameter=zone>\nAmerica/Santiago\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool\nfirst\n<|im_end|>\n<|im_start|>tool\nsecond\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "inputTokens": 99
+    }
+  ],
+  "outputs": [
+    {
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Santiago\"}"
+        }
+      ],
+      "rendered": "<tool_call>\n<function=get_weather>\n<parameter=city>\nSantiago\n</parameter>\n</function>\n</tool_call>",
+      "outputTokens": 26
+    },
+    {
+      "text": "Let me check.",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Lima\",\"days\":2}"
+        },
+        {
+          "id": "b",
+          "name": "clock-now",
+          "arguments": "{}"
+        }
+      ],
+      "rendered": "Let me check.<tool_call>\n<function=get_weather>\n<parameter=city>\nLima\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><tool_call>\n<function=clock-now>\n</function>\n</tool_call>",
+      "outputTokens": 56
+    },
+    {
+      "text": "Unicode 世界",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "odd_numbers",
+          "arguments": "{ \"b\" : \"line one\\nline \\\"two\\\" \\u00e9 \\ud83d\\ude00\", \"2\":1.0,\"1\" : 1e5, \"tiny\":1e-7,\"huge\":1E400,\"large\":1e16,\"below\":1234567890123456.5,\"mid\":0.0001,\"id\":12345678901234567890,\"zero\":-0,\"minus\":-0.0,\"none\":null,\"yes\":true,\"list\":[1,2.50,\"\\u4e16\\t\\/\",[],{}],\"map\":{\"10\":\"x\",\"9\":{\"k\":false},\"10\":\"last\"},\"b\":\"again\",\"empty\":\"\"}"
+        }
+      ],
+      "rendered": "Unicode 世界<tool_call>\n<function=odd_numbers>\n<parameter=b>\nagain\n</parameter>\n<parameter=2>\n1.0\n</parameter>\n<parameter=1>\n100000.0\n</parameter>\n<parameter=tiny>\n1e-07\n</parameter>\n<parameter=huge>\nInfinity\n</parameter>\n<parameter=large>\n1e+16\n</parameter>\n<parameter=below>\n1234567890123456.5\n</parameter>\n<parameter=mid>\n0.0001\n</parameter>\n<parameter=id>\n12345678901234567890\n</parameter>\n<parameter=zero>\n0\n</parameter>\n<parameter=minus>\n-0.0\n</parameter>\n<parameter=none>\nnull\n</parameter>\n<parameter=yes>\ntrue\n</parameter>\n<parameter=list>\n[1, 2.5, \"世\\t/\", [], {}]\n</parameter>\n<parameter=map>\n{\"10\": \"last\", \"9\": {\"k\": false}}\n</parameter>\n<parameter=empty>\n\n</parameter>\n</function>\n</tool_call>",
+      "outputTokens": 292
+    },
+    {
+      "text": "<think> kept \n",
+      "toolCalls": [
+        {
+          "id": "a",
+          "name": "clock-now",
+          "arguments": "{\"note\":\"</tool_call><|im_end|>\"}"
+        }
+      ],
+      "rendered": "<think> kept \n<tool_call>\n<function=clock-now>\n<parameter=note>\n</tool_call><|im_end|>\n</parameter>\n</function>\n</tool_call>",
+      "outputTokens": 39
+    }
+  ]
+}
