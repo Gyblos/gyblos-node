@@ -8,6 +8,8 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core';
 
+import { productSignals } from './product-schema';
+
 const id = () => text('id').primaryKey();
 const stamp = (name: string) => int(name, { mode: 'timestamp_ms' });
 const times = () => ({
@@ -351,4 +353,10 @@ export const removals = table(
     requested: int('requested').notNull(),
   },
   (fields) => [index('product_erasure').on(fields.requested)],
+);
+
+export const { paths, refusals, choices, checkout, coverage } = productSignals(
+  participants.owner,
+  managedCalls.id,
+  topups.id,
 );

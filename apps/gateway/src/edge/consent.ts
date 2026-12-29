@@ -29,7 +29,9 @@ const options = {
   sameSite: 'Lax',
   path: '/',
 } as const;
-function accounts(bindings: GatewayEnv) {
+export function accounts(
+  bindings: Pick<GatewayEnv, 'ANALYTICS_ACCOUNTS'>,
+): string[] {
   const parsed = parseJson(bindings.ANALYTICS_ACCOUNTS ?? '');
   return Array.isArray(parsed) &&
     parsed.every(

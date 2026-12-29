@@ -322,6 +322,47 @@ probes. Preserve the bindings and schedule during shutdown to finish erasures.
 See the [measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
 configuration order, retries and limitations.
 
+### Private reporting options
+
+Apply migrations through
+[0007](../apps/gateway/migrations/0007_product_signals.sql) to a local gateway
+database before running the private pilot rehearsal. See the
+[analytics runbook](gateway-analytics-plan.md#private-pilot-measurements) for
+sample requirements, units, retention, validation and rollout order. An operator
+read uses the named `GatewayReports` service binding, never a public API route.
+
+- `REPORTS_ENABLED=1` permits aggregate reads. Grant this read binding only to
+  the private operator Worker. Keep environments separate.
+- `ANALYTICS_MODELS` is a JSON array of up to 128 approved public names
+  including their provider prefix, such as
+  `["managed/example","openai/example"]`. Include a desired but unavailable
+  managed alias to count its unmet demand. Never add user-supplied text
+  dynamically. Enable `INFERENCE_METRICS` for first-output and authenticated
+  refusal evidence.
+- `ANALYTICS_SUPPLY` is a private JSON array with one row per seller. Each row
+  has the configured `seller` identifier and operator labels `label`, `provider`
+  and `buyer`, for example `seller-01`, `provider-02` and `buyer-03`. Use two to
+  four digits. Keep assignments stable for the reporting period. Omit ambiguous
+  mappings. Capacity comes from the managed route. Never copy a bridge secret
+  into the report configuration.
+- `CHANNEL_SNAPSHOT` accepts an optional complete USDC statement in the
+  [documented format](gateway-analytics-plan.md#private-pilot-measurements). No
+  statement means unknown capital. The reporter never opens a wallet.
+- For an optional welcome comparison, a fresh local generator accepts
+  `grantService` alongside `analyticsService`. It binds `GRANT_ATTRIBUTION` to
+  the named `GrantAttribution` entry point of the Free Credits Worker. Leave
+  both `GRANT_ATTRIBUTION_FROM` on Gateway and `GRANT_ATTRIBUTION_ENABLED` on
+  Free Credits unset. The binding alone grants no results. A future approved
+  rollout requires an informed opt-in date in Unix milliseconds on Gateway, the
+  value `1` on Free Credits and reporting on both sources. The date must be no
+  earlier than the disclosure. Revoke the binding and unset the switches to end
+  matching.
+
+The optional settings are independent of payment admission, card processing and
+settlement. Leave payment switches off in the rehearsal. The dashboard pilot
+environment keeps access disabled. Changing a remote setting or adding a route
+needs separate approval.
+
 ## Operator reporting
 
 Apply the generated gateway migration before upgrading the scheduled Worker.

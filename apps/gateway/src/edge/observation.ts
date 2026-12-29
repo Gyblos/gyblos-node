@@ -1,6 +1,7 @@
 import { OBSERVATION, type Outcome } from '../constants';
 import { OutputClock, type Counts } from '../usage';
 import { responseError } from './http';
+import { refusalSignal } from './signals';
 import { day as utcDay } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
@@ -13,6 +14,18 @@ function elapsed(hooks: Hooks, start: number) {
     return null;
   }
 }
+function writer(hooks: Hooks) {
+  return (write: () => Promise<unknown>) => {
+    const task = Promise.resolve()
+      .then(write)
+      .catch(() => undefined);
+    try {
+      hooks.waitUntil(task);
+    } catch {
+      return;
+    }
+  };
+}
 export function beginObservation(bindings: GatewayEnv, ports: GatewayPorts) {
   const hooks = ports.metrics;
   if (!hooks || bindings.INFERENCE_METRICS !== OBSERVATION.enabled)
@@ -22,24 +35,21 @@ export function beginObservation(bindings: GatewayEnv, ports: GatewayPorts) {
     const since = () => elapsed(hooks, start);
     const clock = new OutputClock(since);
     const db = bindings.DB;
-    const background = (write: () => Promise<unknown>) => {
-      const task = Promise.resolve()
-        .then(write)
-        .catch(() => undefined);
-      try {
-        hooks.waitUntil(task);
-      } catch {
-        return;
-      }
-    };
+    let model: string | undefined;
+    const background = writer(hooks);
     return {
       clock,
       admitted: false,
+      requested(value: string) {
+        model = value;
+      },
       access(
         actor: Principal,
         kind: typeof OBSERVATION.models | typeof OBSERVATION.refusal,
         code: number,
       ) {
+        if (kind === OBSERVATION.refusal)
+          refusalSignal(bindings, ports, actor, code, model);
         background(() =>
           db
             .prepare(

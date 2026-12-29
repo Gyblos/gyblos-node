@@ -24,6 +24,7 @@ import {
 } from './holds';
 import { problem } from './http';
 import { managedQuote, type ManagedQuote, type ManagedRoute } from './pool';
+import { choiceSignal } from './signals';
 import type { Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
 
@@ -139,6 +140,13 @@ export async function managedPlan(
     const route = await hold(db, actor, entry, operation, quote);
     if (route instanceof Response) return route;
     active = { entry, route };
+    choiceSignal(
+      context.env,
+      ports,
+      entry.id,
+      route !== quote.routes[0],
+      entry.started,
+    );
     return undefined;
   }
   async function dispatch() {

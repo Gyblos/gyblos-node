@@ -158,13 +158,17 @@ async function runtimeFor(publicKey: CryptoKey) {
             STRIPE_ENABLED: '0',
             CREDITS_ENABLED: '0',
             PRODUCT_ANALYTICS: '1',
-            ANALYTICS_ACCOUNTS: '["7"]',
+            ANALYTICS_ACCOUNTS: JSON.stringify(
+              Array.from({ length: 10 }, (_, i) => String(i + 1)),
+            ),
+            GRANT_ATTRIBUTION_FROM: String(Date.now() - 50 * 86400000),
             REPORTS_ENABLED: '1',
           },
           ratelimits: { ANALYTICS_LIMITER: { ...limiter, namespace_id: '12' } },
           serviceBindings: {
             ANALYTICS_EVENTS: { name: analytics, entrypoint: 'BrowserEvents' },
             ANALYTICS_FACTS: { name: analytics, entrypoint: 'ServerFacts' },
+            GRANT_ATTRIBUTION: { name: grants, entrypoint: 'GrantAttribution' },
           },
         },
         {
@@ -172,20 +176,69 @@ async function runtimeFor(publicKey: CryptoKey) {
           name: grants,
           script: credit,
           d1Databases: ['CREDITS_DB'],
-          bindings: { REPORTS_ENABLED: '1' },
+          bindings: { REPORTS_ENABLED: '1', GRANT_ATTRIBUTION_ENABLED: '1' },
         },
       ],
     }),
   );
 }
 
+async function history(runtime: Miniflare) {
+  const gatewayDb = await runtime.getD1Database('DB', gateway);
+  const free = await runtime.getD1Database('CREDITS_DB', grants);
+  const now = Date.now();
+  const signup = now - 44 * 86400000;
+  for (let i = 0; i < 10; i++) {
+    const id = 'isolated-' + i;
+    await gatewayDb
+      .prepare('INSERT INTO user VALUES(?,?,?,1,NULL,?,?)')
+      .bind(
+        id,
+        String(i + 1),
+        'github-' + (i + 1) + '@accounts.invalid',
+        signup,
+        signup,
+      )
+      .run();
+    await gatewayDb
+      .prepare('INSERT INTO product_members VALUES(?,?,?)')
+      .bind(id, crypto.randomUUID(), signup)
+      .run();
+    await gatewayDb
+      .prepare('INSERT INTO product_paths VALUES(?,?,NULL,NULL)')
+      .bind(id, signup + 10)
+      .run();
+    await gatewayDb
+      .prepare(
+        "INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) VALUES(?,?,'api','openai','private','ok',?,5)",
+      )
+      .bind(id, id, now - 86400000)
+      .run();
+    await free
+      .prepare(
+        'INSERT INTO credit_grants(id,buyer,budget_usd_micros,remaining_usd_micros,expires_at,created_at) VALUES(?,?,5000000,0,?,?)',
+      )
+      .bind(id, id, now + 86400000, signup + 1)
+      .run();
+    await free
+      .prepare("INSERT INTO credit_claims VALUES(?,?,'fixture',?)")
+      .bind(i + 1, id, signup + 1)
+      .run();
+    await free
+      .prepare(
+        "INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES(?,?,'private','private',1,1,5000000,5000000,'reported',?,?)",
+      )
+      .bind(id, id, signup + 2, signup + 3)
+      .run();
+  }
+}
 void test('private pilot runs four product Workers over isolated local D1 stores, closed routes and audited reads', async (t) => {
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const runtime = await runtimeFor(publicKey);
   t.after(() => runtime.dispose());
   const db = await migrate(runtime, 'analytics', analytics, 'ANALYTICS_DB');
-  const gatewayDb = await migrate(runtime, 'gateway', gateway, 'DB');
-  const free = await migrate(runtime, 'free-credits', grants, 'CREDITS_DB');
+  await migrate(runtime, 'gateway', gateway, 'DB');
+  await migrate(runtime, 'free-credits', grants, 'CREDITS_DB');
   const worker = await runtime.getWorker(gateway);
   const headers = {
     origin: site,
@@ -224,26 +277,7 @@ void test('private pilot runs four product Workers over isolated local D1 stores
     await db.prepare('SELECT count(*) n FROM analytics_intents').first('n'),
     1,
   );
-  const now = Date.now();
-  for (let i = 0; i < 10; i++) {
-    const id = 'isolated-' + i;
-    await gatewayDb
-      .prepare('INSERT INTO user VALUES(?,?,?,1,NULL,0,0)')
-      .bind(id, id, id)
-      .run();
-    await gatewayDb
-      .prepare(
-        "INSERT INTO requests(id,owner,key_id,provider,model,status,started,latency) VALUES(?,?,'api','openai','private','ok',?,5)",
-      )
-      .bind(id, id, now - 86400000)
-      .run();
-    await free
-      .prepare(
-        'INSERT INTO credit_grants(id,buyer,budget_usd_micros,remaining_usd_micros,expires_at,created_at) VALUES(?,?,5000000,5000000,?,0)',
-      )
-      .bind(id, id, now + 86400000)
-      .run();
-  }
+  await history(runtime);
   const sign = await new SignJWT({ type: 'app' })
     .setSubject('operator')
     .setIssuer(issuer)
@@ -260,6 +294,10 @@ void test('private pilot runs four product Workers over isolated local D1 stores
   assert.equal(result.status, 200);
   const html = await result.text();
   assert.match(html, /14 complete/);
+  assert.match(html, /Welcome subsidy per activated account/);
+  assert.match(html, /After welcome credit runs out/);
+  assert.match(html, /Waiting for two complete weeks/);
+  assert.match(html, /Activation and friction/);
   assert.match(html, />openai<\/td>/);
   assert.match(html, /\$50\.00/);
   assert.doesNotMatch(html, /isolated-|reader-42|>private</);

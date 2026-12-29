@@ -11,7 +11,7 @@ import {
   FieldLabel,
 } from './components/ui/field';
 import { consoleClient } from './data';
-import { ACTION, createInteractions } from './interactions';
+import { ACTION, createInteractions, withdrawalChannel } from './interactions';
 
 const choice = z.strictObject({
   enabled: z.boolean(),
@@ -44,16 +44,11 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
       .catch(() => {
         if (!controller.signal.aborted) fail(true);
       });
-    const channel =
-      typeof BroadcastChannel === 'undefined'
-        ? undefined
-        : new BroadcastChannel(PATHS.consent);
-    if (channel)
-      channel.onmessage = () => {
-        client.withdraw();
-        controller.abort();
-        set((old) => old && { ...old, enabled: false, account: false });
-      };
+    const channel = withdrawalChannel(() => {
+      client.withdraw();
+      controller.abort();
+      set((old) => old && { ...old, enabled: false, account: false });
+    });
     return () => {
       client.withdraw();
       controller.abort();
@@ -71,10 +66,10 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
       if (state.enabled) {
         client.allow();
         client.action(workspace ? ACTION.DASHBOARD : ACTION.VISIT);
-      } else if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel(PATHS.consent);
-        channel.postMessage(false);
-        channel.close();
+      } else {
+        const channel = withdrawalChannel();
+        channel?.notify();
+        channel?.close();
       }
       set(state);
       fail(false);
@@ -109,7 +104,7 @@ export function PrivacyChoice({ value }: { value: Preferences }) {
             ? 'Your browser blocks optional activity on this device.'
             : status && !status.allowed
               ? 'Collection is paused or unavailable for this account. You can still withdraw consent.'
-              : 'Allow a 30-day browser cookie and share clicks, sign-ins, key activity, successful requests and credited orders for this account. No prompts, keys or answers. Turn off in Privacy to erase linked analytics.'}
+              : 'Allow a 30-day cookie and share clicks, sign-ins, key activity, request outcomes, model usage and checkout activity. Gyblos may privately match your GitHub account to welcome credit usage to measure conversion. No prompts, keys or answers. Turn off in Privacy to erase linked analytics.'}
         </FieldDescription>
         {status?.account && status.allowed && !status.enabled && !blocked && (
           <Button

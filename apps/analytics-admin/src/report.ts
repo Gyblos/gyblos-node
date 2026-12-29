@@ -1,22 +1,11 @@
 import { z } from 'zod/mini';
 
-export const RULES = {
-  week: 7,
-  micros: 1000000,
-  percent: 100,
-  day: 86400000,
-  minimum: 10,
-  days: 90,
-  enabled: '1',
-  denied: 404,
-  outage: 503,
-  precision: 6,
-  providers: 5,
-  timeout: 5000,
-} as const;
-const count = z.int().check(z.nonnegative());
-const eligible = z.int().check(z.gte(RULES.minimum));
-const small = z.nullable(eligible);
+import { economics } from './economy-report';
+import { friction } from './friction-report';
+import { count, eligible, onboarding, RULES, small } from './validation';
+import { comparison } from './weekly';
+
+export { RULES };
 const cohort = z.strictObject({
   signup_day: count,
   through: count,
@@ -113,6 +102,7 @@ const activities = z
     ),
   );
 const period = z.strictObject({
+  path: z.optional(z.nullable(onboarding)),
   days,
   previous: activities,
   previousCore: small,
@@ -235,6 +225,41 @@ const route = z.strictObject({
   models: count,
   sellers: count,
 });
+const attribution = z
+  .strictObject({
+    subsidy: z.nullable(
+      z
+        .strictObject({
+          accounts: eligible,
+          activated: eligible,
+          reported: count,
+        })
+        .check(z.refine((row) => row.accounts >= row.activated)),
+    ),
+    exhaustion: z.nullable(
+      z
+        .strictObject({
+          eligible,
+          prior: count,
+          converted: count,
+          p50: z.nullable(count),
+          p95: z.nullable(count),
+        })
+        .check(
+          z.refine(
+            (row) =>
+              row.prior + row.converted <= row.eligible &&
+              (row.converted < RULES.minimum
+                ? row.p50 === null && row.p95 === null
+                : row.p50 !== null &&
+                  row.p95 !== null &&
+                  row.p50 <= row.p95 &&
+                  row.p95 < RULES.conversion * RULES.day),
+          ),
+        ),
+    ),
+  })
+  .check(z.refine((data) => !!(data.exhaustion || data.subsidy)));
 export const gateway = z
   .strictObject({
     asOf: count,
@@ -261,6 +286,10 @@ export const gateway = z
     queue: z.optional(
       z.strictObject({ lagging: z.boolean(), erasing: z.boolean() }),
     ),
+    friction: z.optional(z.nullable(friction)),
+    comparison: z.optional(z.nullable(comparison)),
+    welcome: z.optional(z.nullable(attribution)),
+    economics: z.optional(economics),
     money: z.nullable(money),
     keys: z.nullable(keys),
     routes: z.array(route).check(z.maxLength(RULES.providers)),

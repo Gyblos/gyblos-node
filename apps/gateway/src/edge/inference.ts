@@ -259,6 +259,7 @@ export async function chat(
 ) {
   const raw = await payload(context.req.raw, LIMITS.body);
   const input = safeChat(raw);
+  observation?.requested(input.model);
   const implicitLimit =
     raw.max_tokens === undefined && raw.max_completion_tokens === undefined;
   const signal = AbortSignal.any([

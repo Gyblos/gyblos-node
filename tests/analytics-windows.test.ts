@@ -228,3 +228,121 @@ void test('the private dashboard accepts only enumerated filters and distinguish
   }
   assert.equal((await view('/?days=14', async () => report)).status, 503);
 });
+void test('the ordered onboarding path follows one mature group and suppresses small steps and out-of-order purchases', async (t) => {
+  const { env, read, db } = database(t);
+  await simulate(env, 4, 15);
+  assert.equal((await read())?.period.path, null);
+  await simulate(env, 12, 14);
+  const path = (await read())?.period.path;
+  assert.deepEqual(
+    { ...path },
+    {
+      visits: 14,
+      clicked: 14,
+      verified: 14,
+      signed: 14,
+      registered: 14,
+      keys: 14,
+      external: 14,
+      returned: 14,
+      paid: 14,
+      repeated: 14,
+    },
+  );
+  db.raw
+    .prepare(
+      'UPDATE analytics_facts SET occurred=? WHERE name=? AND owner IN (SELECT owner FROM analytics_facts WHERE name=? AND occurred<? LIMIT 2)',
+    )
+    .run(now - 12 * day + 1, EVENT.CREDIT, EVENT.SIGNUP, now - 7 * day);
+  db.raw
+    .prepare(
+      'DELETE FROM analytics_facts WHERE name=? AND owner IN (SELECT owner FROM analytics_facts WHERE name=? AND occurred<? AND owner NOT IN (SELECT owner FROM analytics_facts WHERE name=? AND occurred=?) LIMIT 1)',
+    )
+    .run(
+      EVENT.KEY,
+      EVENT.SIGNUP,
+      now - 7 * day,
+      EVENT.CREDIT,
+      now - 12 * day + 1,
+    );
+  const partial = await read();
+  assert.deepEqual(
+    { ...partial?.period.path },
+    {
+      visits: 14,
+      clicked: 14,
+      verified: 14,
+      signed: 14,
+      registered: 14,
+      keys: 13,
+      external: 13,
+      returned: 13,
+      paid: 11,
+      repeated: 11,
+    },
+  );
+  const view = await operator();
+  const html = await (await view('/', async () => partial)).text();
+  assert.match(html, /Ordered onboarding/);
+  assert.match(html, /First credited top-up/);
+  assert.match(html, /11 of 13/);
+  db.raw
+    .prepare('DELETE FROM analytics_facts WHERE name=? AND occurred>=?')
+    .run(EVENT.CREDIT, now - 9 * day);
+  assert.equal((await read())?.period.path?.repeated, null);
+  assert.equal((await read())?.period.path?.paid, 11);
+  db.raw
+    .prepare('DELETE FROM analytics_facts WHERE name=?')
+    .run(EVENT.EXTERNAL);
+  assert.equal((await read())?.period.path?.external, null);
+  assert.equal((await read())?.period.path?.paid, null);
+});
+void test('returning browsers affect click-through by visit but count only once in the new-account path', async (t) => {
+  const { env, read, db } = database(t);
+  await simulate(env, 10, 12);
+  const time = now - 10 * day + 1000;
+  const visit = crypto.randomUUID();
+  const owner = db.raw
+    .prepare('SELECT owner FROM analytics_facts LIMIT 1')
+    .get()?.owner;
+  assert.ok(typeof owner === 'string');
+  const inputs = [
+    { name: EVENT.ACTION, properties: { surface: ACTION.VISIT } },
+    { name: EVENT.LOGIN, properties: { provider: 'github' } },
+  ];
+  assert.ok(
+    await receiveBrowser(
+      env,
+      JSON.stringify(
+        inputs.map((item) => ({
+          ...item,
+          id: crypto.randomUUID(),
+          version: VERSION,
+          time,
+        })),
+      ),
+      origin,
+      true,
+      time,
+      visit,
+    ),
+  );
+  const facts = [
+    { name: EVENT.VISIT, operation: visit },
+    { name: EVENT.SESSION, operation: crypto.randomUUID() },
+  ];
+  assert.ok(
+    await receiveFacts(
+      env,
+      JSON.stringify(
+        facts.map((item) => ({ ...item, version: VERSION, owner, time })),
+      ),
+      time,
+    ),
+  );
+  const data = (await read())?.period.path;
+  assert.equal(data?.visits, 13);
+  assert.equal(data?.verified, 13);
+  assert.equal(data?.signed, 12);
+  assert.equal(data?.registered, 12);
+});

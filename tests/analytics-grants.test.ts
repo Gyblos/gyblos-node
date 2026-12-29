@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+
+import { grantConversion } from '@gyblos/free-credits/operator';
+import { gatewayTotals } from '@gyblos/gateway/operator';
+
+import { operator } from './support/analytics-admin';
+import { config, day, market, monday } from './support/analytics-market';
+import { createSqliteCreditsD1 } from './support/free-credits-d1';
+
+function linked(t: TestContext) {
+  const f = market(t);
+  const free = createSqliteCreditsD1();
+  t.after(() => free.raw.close());
+  const signup = monday - 55 * day;
+  const spent = monday - 40 * day;
+  const calls: string[] = [];
+  const measure = async (input: string) => {
+    calls.push(input);
+    return grantConversion(free, input, monday);
+  };
+  const options = {
+    ...config,
+    GRANT_ATTRIBUTION_FROM: String(signup),
+    GRANT_ATTRIBUTION: { measure },
+  };
+  const read = async (settings = options) =>
+    gatewayTotals(f.db, monday, 7, settings);
+  function add(i: number, paid?: number) {
+    const owner = f.member(i, signup);
+    f.sql
+      .prepare('UPDATE user SET email=? WHERE id=?')
+      .run('github-' + i + '@accounts.invalid', owner);
+    f.sql
+      .prepare('INSERT INTO product_paths VALUES(?,?,NULL,NULL)')
+      .run(owner, signup + day);
+    const grant = 'synthetic-grant-' + i;
+    free.raw
+      .prepare(
+        "INSERT INTO credit_grants(id,buyer,budget_usd_micros,remaining_usd_micros,expires_at,created_at) VALUES(?,'same-buyer',5000000,0,?,?)",
+      )
+      .run(grant, spent + day, signup + 1);
+    free.raw
+      .prepare("INSERT INTO credit_claims VALUES(?,?,'sample',?)")
+      .run(i, grant, signup + 1);
+    free.raw
+      .prepare(
+        "INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES(?,?,'seller-canary','model-canary',1,1,5000000,5000000,'reported',?,?)",
+      )
+      .run(grant, grant, spent - 1, spent);
+    if (paid) {
+      const order = crypto.randomUUID();
+      f.sql
+        .prepare(
+          "INSERT INTO credit_orders(id,owner,method,cents,created) VALUES(?,?,'usdc',100,?)",
+        )
+        .run(order, owner, paid - 1);
+      f.sql
+        .prepare(
+          "INSERT INTO credit_ledger(operation,owner,kind,ref,proof,amount,available,held,created) VALUES(?,?,'topup',?,?,1000000,1000000,0,?)",
+        )
+        .run('topup/' + order, owner, order, crypto.randomUUID(), paid);
+    }
+  }
+  return { f, free, add, read, calls, options, spent, signup };
+}
+
+void test('a private one-read grant match separates purchases before exhaustion, mature conversions and subsidy per activated account', async (t) => {
+  const { add, read, spent, calls } = linked(t);
+  for (let i = 1; i <= 20; i++)
+    add(i, spent + (i <= 12 ? day : i <= 17 ? -day : 30 * day));
+  const data = await read();
+  const totals = data.welcome;
+  assert.ok(totals);
+  assert.deepEqual(totals.exhaustion, {
+    eligible: 20,
+    prior: 5,
+    converted: 12,
+    p50: day,
+    p95: day,
+  });
+  assert.deepEqual(totals.subsidy, {
+    accounts: 20,
+    activated: 20,
+    reported: 100000000,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /accounts.invalid|same-buyer|synthetic-grant|account-|canary|"match"|"nonce"/,
+  );
+  assert.equal(calls.length, 1);
+  await read();
+  assert.notEqual(calls[0], calls[1]);
+  for (const body of calls)
+    assert.doesNotMatch(
+      body,
+      /github|accounts.invalid|same-buyer|account-|synthetic|proof|owner|canary/i,
+    );
+  const view = await operator();
+  const html = await (
+    await view(
+      '/',
+      async () => ({
+        through: monday,
+        cohorts: [],
+        events: [],
+        active: null,
+        loginClicks: null,
+      }),
+      async () => ({ ...data, asOf: monday }),
+    )
+  ).text();
+  assert.match(html, /After welcome credit runs out/);
+  assert.match(html, /Welcome subsidy per activated account/);
+  assert.match(html, /\$5\.00/);
+});
+void test('reserved balances, unresolved proof, time boundaries, sparse delays and pre-consent grants never count as paid conversion', async (t) => {
+  const { f, free, add, read, spent, signup } = linked(t);
+  for (let i = 1; i <= 14; i++) add(i, spent + day);
+  free.raw.exec(
+    "UPDATE credit_reservations SET state='reserved',actual_usd_micros=NULL WHERE id='synthetic-grant-1'",
+  );
+  free.raw
+    .prepare(
+      "UPDATE credit_reservations SET updated_at=? WHERE id='synthetic-grant-2'",
+    )
+    .run(monday - 29 * day);
+  free.raw
+    .prepare('UPDATE credit_claims SET created_at=? WHERE github_user_id=3')
+    .run(signup - 1);
+  f.sql.exec(
+    "UPDATE credit_ledger SET proof=NULL WHERE owner='account-4';UPDATE credit_ledger SET proof='' WHERE owner='account-7';UPDATE credit_ledger SET amount=24 WHERE owner='account-5';DELETE FROM product_members WHERE owner='account-6'",
+  );
+  const totals = (await read()).welcome;
+  assert.deepEqual(totals?.exhaustion, {
+    eligible: 10,
+    converted: 7,
+    prior: 0,
+    p50: null,
+    p95: null,
+  });
+  free.raw.exec(
+    "UPDATE credit_grants SET remaining_usd_micros=1 WHERE id='synthetic-grant-10'",
+  );
+  assert.equal((await read()).welcome, null);
+});
+void test('grant reports are opt-in, guard the audience twice and isolate unavailable or forged replies', async (t) => {
+  const { f, free, add, read, calls, options, signup } = linked(t);
+  for (let i = 1; i <= 9; i++) add(i);
+  assert.equal((await read()).welcome, null);
+  add(10);
+  assert.equal(
+    (await read({ ...options, GRANT_ATTRIBUTION_FROM: '' })).welcome,
+    null,
+  );
+  assert.equal(
+    (await read({ ...options, GRANT_ATTRIBUTION_FROM: String(signup + 1) }))
+      .welcome,
+    null,
+  );
+  assert.equal(
+    (await read({ ...options, PRODUCT_ANALYTICS: '0' })).welcome,
+    null,
+  );
+  assert.equal(calls.length, 0);
+  const data = await read();
+  assert.ok(data.welcome);
+  const original = calls[0];
+  assert.ok(original);
+  for (const input of [
+    '{}',
+    original.replace('"match"', '"email"'),
+    original.replace('"paid":null', '"paid":-3'),
+    original.slice(1),
+    original + ' '.repeat(200000),
+  ])
+    assert.equal(await grantConversion(free, input, monday), null);
+  assert.equal(await grantConversion(free, original, monday + day), null);
+  for (const measure of [
+    async () => {
+      throw Error('hidden');
+    },
+    async () => ({ ...data.welcome, owner: 'secret' }),
+    async () => ({ subsidy: null, exhaustion: { eligible: 8, converted: 9 } }),
+  ]) {
+    const report = await gatewayTotals(f.db, monday, 7, {
+      ...options,
+      GRANT_ATTRIBUTION: { measure },
+    });
+    assert.equal(report.welcome, null);
+    assert.ok(report.friction);
+  }
+});

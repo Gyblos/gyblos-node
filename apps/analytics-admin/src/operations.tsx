@@ -10,7 +10,7 @@ import {
   TableRow,
 } from './ui';
 
-const cash = new Intl.NumberFormat('en-US', {
+export const cash = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   maximumFractionDigits: RULES.precision,

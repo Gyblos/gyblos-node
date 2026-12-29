@@ -7,15 +7,10 @@ import {
 } from '@gyblos/sdk-analytics';
 import type { D1Database } from '@gyblos/worker/d1';
 
-import {
-  CREDIT_EVENT,
-  CREDITS,
-  PLAYGROUND,
-  PRODUCT,
-  RESULT,
-} from '../constants';
+import { PLAYGROUND, PRODUCT, RESULT } from '../constants';
 import { available } from './consent';
-import { topupPrefix } from './ledger';
+import { postedCredit } from './posted-credit';
+import { expireSignals, refreshSignals } from './signals';
 import type { GatewayEnv } from './types';
 
 const sources = [
@@ -60,7 +55,7 @@ const sources = [
     'JOIN credit_ledger l ON l.owner=u.id JOIN credit_orders o ON o.owner=l.owner AND o.id=l.ref',
     'l.ref',
     'l.created',
-    `l.kind='${CREDIT_EVENT.TOPUP}' AND l.operation='${topupPrefix}' || o.id AND l.proof IS NOT NULL AND l.amount=o.cents*${CREDITS.microsPerCent}`,
+    postedCredit,
   ],
   [
     EVENT.EXTERNAL,
@@ -175,6 +170,7 @@ export async function syncProduct(bindings: GatewayEnv, now: number) {
   if (!writer) return;
   await retire(db, writer);
   await db.batch([
+    ...expireSignals(db, now),
     db
       .prepare('DELETE FROM product_logins WHERE started<=?')
       .bind(now - PRODUCT.retention),
@@ -196,4 +192,5 @@ export async function syncProduct(bindings: GatewayEnv, now: number) {
   if (!available(bindings) || !accounts) return;
   await stage(db, accounts, now);
   await deliver(db, writer, accounts, now);
+  await refreshSignals(bindings, accounts, now);
 }

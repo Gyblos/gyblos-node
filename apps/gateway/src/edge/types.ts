@@ -9,6 +9,11 @@ export interface GatewayEnv {
   INFERENCE_METRICS?: string;
   PRODUCT_ANALYTICS?: string;
   ANALYTICS_ACCOUNTS?: string;
+  ANALYTICS_MODELS?: string;
+  ANALYTICS_SUPPLY?: string;
+  CHANNEL_SNAPSHOT?: string;
+  GRANT_ATTRIBUTION_FROM?: string;
+  GRANT_ATTRIBUTION?: { measure: (request: string) => Promise<unknown> };
   ANALYTICS_LIMITER?: RateLimiter;
   ANALYTICS_EVENTS?: {
     submit: (

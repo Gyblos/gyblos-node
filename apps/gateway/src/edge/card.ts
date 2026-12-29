@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 
 import {
+  ANALYSIS,
   CREDITS,
   ERRORS,
   LIMITS,
@@ -12,6 +13,7 @@ import { limitedText, record } from '../contract';
 import { uuid } from '../wire';
 import { reject } from './http';
 import { creditOrder, findOrder, flagPayment, type Order } from './ledger';
+import { backgroundSignal, checkoutSignal } from './signals';
 import type { GatewayEnv, GatewayPorts } from './types';
 
 export function cardEnabled(bindings: GatewayEnv): bindings is GatewayEnv & {
@@ -159,6 +161,33 @@ export async function cardWebhook(
   const value: unknown = event.data.object;
   if (!record(value)) return reject();
   if (
+    event.type === STRIPE_EVENTS.failed ||
+    event.type === STRIPE_EVENTS.expired
+  ) {
+    const expired = event.type === STRIPE_EVENTS.expired;
+    const now = Date.now();
+    backgroundSignal(bindings, ports, async () => {
+      if (
+        !uuid(value.client_reference_id) ||
+        value.payment_status !== 'unpaid' ||
+        value.status !== (expired ? 'expired' : 'complete')
+      )
+        return;
+      const order = await findOrder(bindings.DB, value.client_reference_id);
+      if (
+        order &&
+        !order.credited &&
+        matches(value, order) &&
+        order.checkout === value.id
+      )
+        await checkoutSignal(
+          bindings,
+          order.id,
+          expired ? ANALYSIS.expired : ANALYSIS.failed,
+          now,
+        );
+    });
+  } else if (
     event.type === STRIPE_EVENTS.refund ||
     event.type === STRIPE_EVENTS.dispute
   ) {

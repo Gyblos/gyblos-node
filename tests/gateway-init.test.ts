@@ -277,3 +277,23 @@ void test('gateway pilot generation preserves login throttling and keeps optiona
     );
   }
 });
+void test('credit attribution needs an explicit source and does not turn on with the service binding', (t) => {
+  const { file, read, run } = fixture({
+    ...setup,
+    analyticsService: 'analytics-private',
+    grantService: 'grants-private',
+  });
+  t.after(() => rmSync(file(''), { recursive: true, force: true }));
+  assert.equal(run().status, 0);
+  const worker = JSON.parse(read('wrangler.private.jsonc'));
+  assert.equal(worker.vars.GRANT_ATTRIBUTION_FROM, undefined);
+  assert.equal(worker.vars.PRODUCT_ANALYTICS, '0');
+  assert.deepEqual(worker.services.at(-1), {
+    binding: 'GRANT_ATTRIBUTION',
+    entrypoint: 'GrantAttribution',
+    service: 'grants-private',
+  });
+  const invalid = fixture({ ...setup, grantService: 'grants-private' });
+  t.after(() => rmSync(invalid.file(''), { recursive: true, force: true }));
+  assert.notEqual(invalid.run().status, 0);
+});

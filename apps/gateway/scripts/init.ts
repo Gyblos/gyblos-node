@@ -34,12 +34,14 @@ const hostname = z
     z.maxLength(maxHostLength),
     z.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
   );
+const optionalService = z.optional(
+  z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/u)),
+);
 const deployment = z.strictObject({
   name: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/)),
   databaseId: z.uuid(),
-  analyticsService: z.optional(
-    z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/u)),
-  ),
+  analyticsService: optionalService,
+  grantService: optionalService,
   consoleHost: hostname,
   apiHost: hostname,
   accounts: z.array(
@@ -71,6 +73,7 @@ function template() {
 }
 function worker(plan: Plan) {
   const { name, databaseId, consoleHost, apiHost, analyticsService } = plan;
+  if (plan.grantService && !analyticsService) return invalid();
   const defaults = template();
   const databases = defaults.d1_databases;
   const limits = defaults.ratelimits;
@@ -105,6 +108,15 @@ function worker(plan: Plan) {
           entrypoint: 'ServerFacts',
           service: analyticsService,
         },
+        ...(plan.grantService
+          ? [
+              {
+                binding: 'GRANT_ATTRIBUTION',
+                entrypoint: 'GrantAttribution',
+                service: plan.grantService,
+              },
+            ]
+          : []),
       ],
     }),
     vars: {

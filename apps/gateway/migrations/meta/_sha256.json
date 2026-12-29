@@ -5,5 +5,6 @@
   "0003_managed_receipt_checks.sql": "e05eb08089f058b014f5cc2a486f5bf6ab0b3b841a1a0708457397dc7a9abe05",
   "0004_gateway_cohorts.sql": "f1a8c3dd1db4078804d816b35a2caae642b9af5a60ffa50d25476213edd011bd",
   "0005_inference_timings.sql": "f430a84e3b530ff490b8c83ee34a633950ef6b95f4a973edcd3f9a8409600ec9",
-  "0006_product_consent.sql": "ba6b73a3913257f86448ac09ac56f64448a3a19b07ab7584d1f9dc296bae3452"
+  "0006_product_consent.sql": "ba6b73a3913257f86448ac09ac56f64448a3a19b07ab7584d1f9dc296bae3452",
+  "0007_product_signals.sql": "dbc0493819d448c89343a68a1919ffe95b252635fbe28e3b169bee5bb6c68880"
 }

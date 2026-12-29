@@ -241,6 +241,8 @@ export const CREDITS = {
 export const STRIPE_EVENTS = {
   completed: 'checkout.session.completed',
   paid: 'checkout.session.async_payment_succeeded',
+  failed: 'checkout.session.async_payment_failed',
+  expired: 'checkout.session.expired',
   refund: 'charge.refunded',
   dispute: 'charge.dispute.created',
 } as const;
@@ -290,3 +292,18 @@ export const PRODUCT = {
   large: 50,
 } as const;
 export const REPORT_MINIMUM = 10;
+export const ANALYSIS = {
+  other: 'other',
+  failed: 'failed',
+  expired: 'expired',
+  retention: LIMITS.cohortDays * LIMITS.day,
+  fast: 1000,
+  slow: 3000,
+  p50: 50,
+  p95: 95,
+  percent: 100,
+  mondayOffset: 3,
+  cap: 64,
+  maxModels: 128,
+  maxAge: 3600000,
+} as const;

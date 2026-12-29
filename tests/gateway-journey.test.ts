@@ -333,3 +333,33 @@ void test('unmatched ledger rows and a request started before consent do not bec
     0,
   );
 });
+
+void test('a conversion needs a positive posted amount, a nonempty proof and an existing order at posting time', async (t) => {
+  const f = await fixture(t);
+  f.enable();
+  await f.signin(await f.visit());
+  const order = f.db.raw.prepare(
+    "INSERT INTO credit_orders(id,owner,method,cents,created) SELECT ?,owner,'usdc',?,since+? FROM product_members",
+  );
+  const post = f.db.raw.prepare(
+    "INSERT INTO credit_ledger(operation,owner,kind,ref,proof,amount,available,held,created) SELECT ?,owner,'topup',?,?,?,1000000,0,since FROM product_members",
+  );
+  for (const [id, proof, cents, offset] of [
+    ['empty', '', 100, 0],
+    ['zero', 'zero', 0, 0],
+    ['early', 'early', 100, 1],
+    ['valid', 'posted', 100, 0],
+  ] as const) {
+    order.run(id, cents, offset);
+    post.run('topup/' + id, id, proof, cents * 10000);
+  }
+  await f.cron();
+  assert.equal(f.facts().filter((row) => row.name === EVENT.CREDIT).length, 1);
+  const rows = f.db.raw
+    .prepare('SELECT source FROM product_deliveries WHERE name=?')
+    .all(EVENT.CREDIT);
+  assert.deepEqual(
+    rows.map((row) => row.source),
+    ['valid'],
+  );
+});

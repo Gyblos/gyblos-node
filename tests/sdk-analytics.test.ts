@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+import { build } from 'esbuild';
 
 import {
   createBrowser,
@@ -216,4 +219,54 @@ void test('consented console actions accept only catalog dimensions and never ex
   await ui.flush();
   assert.equal(parseBatch(payload, now())?.length, 1);
   assert.ok(!payload.includes('canary'));
+});
+
+void test('SDK imports are inert and the browser bundle excludes server delivery', async () => {
+  for (const entry of [
+    '@gyblos/sdk-analytics/browser',
+    '@gyblos/sdk-analytics',
+  ]) {
+    const bundle = await build({
+      entryPoints: [entry],
+      bundle: true,
+      platform: 'browser',
+      format: 'iife',
+      globalName: 'sdk',
+      write: false,
+      metafile: true,
+    });
+    const browser = entry.endsWith('/browser');
+    const inputs = Object.keys(bundle.metafile.inputs);
+    assert.equal(
+      inputs.some((file) => file.endsWith('sdk-analytics/src/index.ts')),
+      !browser,
+    );
+    const code = bundle.outputFiles[0]?.text;
+    assert.ok(code);
+    const touched: string[] = [];
+    const globals = {};
+    for (const name of [
+      'process',
+      'fetch',
+      'addEventListener',
+      'setTimeout',
+      'setInterval',
+      'crypto',
+      'navigator',
+      'localStorage',
+      'document',
+    ]) {
+      Object.defineProperty(globals, name, {
+        get() {
+          touched.push(name);
+        },
+      });
+    }
+    const result: unknown = runInNewContext(
+      code + '\n[typeof sdk.createBrowser,typeof sdk.createServer].join(",")',
+      globals,
+    );
+    assert.equal(result, browser ? 'function,undefined' : 'function,function');
+    assert.deepEqual(touched, []);
+  }
 });

@@ -17,6 +17,11 @@ void test('welcome usage separates reservations from consumption, spendable and 
     insert.run(String(i), 'buyer-' + i, i === 0 ? now : now + 1);
   assert.equal(await grantTotals(db, now), null);
   insert.run('9', 'buyer-9', now + 1);
+  assert.equal(await grantTotals(db, now), null);
+  db.raw.exec(
+    "INSERT INTO credit_claims SELECT CAST(id AS INTEGER)+1,id,'sample',created_at FROM credit_grants;UPDATE credit_grants SET buyer='one-shared-node'",
+  );
+
   db.raw.exec(
     "UPDATE credit_grants SET remaining_usd_micros=4500000 WHERE id='1'; INSERT INTO credit_reservations(id,grant_id,seller,model_id,input_usd_micros_per_million,output_usd_micros_per_million,reserved_usd_micros,actual_usd_micros,state,created_at,updated_at) VALUES('r','1','seller','model',1,1,500000,NULL,'reserved',0,0)",
   );
@@ -32,6 +37,10 @@ void test('welcome usage separates reservations from consumption, spendable and 
   assert.equal(spent?.consumed, 200000);
   assert.equal(spent?.spendable, 44800000);
   assert.equal(spent?.reserved, 0);
+  db.raw.exec(
+    "UPDATE credit_grants SET remaining_usd_micros=remaining_usd_micros+1 WHERE id='1';UPDATE credit_grants SET remaining_usd_micros=remaining_usd_micros-1 WHERE id='2'",
+  );
+  assert.equal(await grantTotals(db, now), null);
 });
 void test('operational totals use the latest balance per owner, suppress rare routes and skip order starts', async (t) => {
   const db = createSqliteCreditsD1(
@@ -45,8 +54,13 @@ void test('operational totals use the latest balance per owner, suppress rare ro
   for (let i = 0; i < 10; i++) {
     const id = 'private-' + i;
     user.run(id, id, id);
+    db.raw
+      .prepare(
+        "INSERT INTO credit_orders(id,owner,method,cents,created) VALUES(?,?,'card',1000,?)",
+      )
+      .run('order' + i, id, now - 11);
     ledger.run(
-      't' + i,
+      'topup/order' + i,
       id,
       'topup',
       'order' + i,
@@ -55,8 +69,11 @@ void test('operational totals use the latest balance per owner, suppress rare ro
       0,
       now - 10,
     );
+    db.raw
+      .prepare('UPDATE credit_ledger SET proof=? WHERE owner=?')
+      .run('card/sample-' + i, id);
     ledger.run(
-      'h' + i,
+      'hold/call' + i,
       id,
       'hold',
       'call' + i,
@@ -66,7 +83,7 @@ void test('operational totals use the latest balance per owner, suppress rare ro
       now - 9,
     );
     ledger.run(
-      'c' + i,
+      'end/call' + i,
       id,
       'capture',
       'call' + i,
@@ -76,7 +93,7 @@ void test('operational totals use the latest balance per owner, suppress rare ro
       now - 8,
     );
     ledger.run(
-      'p' + i,
+      'hold/open' + i,
       id,
       'hold',
       'open' + i,
@@ -105,6 +122,16 @@ void test('operational totals use the latest balance per owner, suppress rare ro
   assert.equal(result.routes.length, 1);
   assert.equal(result.routes[0]?.accounts, 10);
   assert.doesNotMatch(JSON.stringify(result), /private-|secret|hidden/);
+  db.raw.exec("UPDATE credit_orders SET cents=cents+1 WHERE owner='private-0'");
+  assert.equal((await gatewayTotals(db, now)).money, null);
+  db.raw.exec(
+    "UPDATE credit_orders SET cents=cents-1 WHERE owner='private-0';UPDATE credit_ledger SET available=available+1,held=held-1 WHERE operation='hold/open0'",
+  );
+  assert.equal((await gatewayTotals(db, now)).money, null);
+  db.raw.exec(
+    "UPDATE credit_ledger SET available=available-1,held=held+1 WHERE operation='hold/open0';UPDATE credit_ledger SET held=held-1 WHERE operation='hold/call0'",
+  );
+  assert.equal((await gatewayTotals(db, now)).money, null);
 });
 
 void test('verified login completions require ten distinct members and a matching lookback, never consumer identifiers', async (t) => {

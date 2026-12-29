@@ -98,3 +98,30 @@ export const Interactions = createContext<
   ReturnType<typeof createInteractions> | undefined
 >(undefined);
 export const useInteractions = () => useContext(Interactions);
+export function withdrawalChannel(withdraw?: () => void) {
+  try {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(PATHS.consent);
+    channel.onmessage = (event) => {
+      if (event.data === false) withdraw?.();
+    };
+    return {
+      notify() {
+        try {
+          channel.postMessage(false);
+        } catch {
+          return;
+        }
+      },
+      close() {
+        try {
+          channel.close();
+        } catch {
+          return;
+        }
+      },
+    };
+  } catch {
+    return;
+  }
+}

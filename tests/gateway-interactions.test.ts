@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ACTION, createInteractions } from '@gyblos/gateway/interactions';
+import {
+  ACTION,
+  createInteractions,
+  withdrawalChannel,
+} from '@gyblos/gateway/interactions';
 import { EVENT, parseBatch } from '@gyblos/sdk-analytics/browser';
+
+import { latch } from './support/desktop-stream';
 
 void test('console emits only bounded dimensions after opt-in and aborts in-flight delivery on withdrawal', async () => {
   const requests: Request[] = [];
@@ -43,3 +49,33 @@ void test('console emits only bounded dimensions after opt-in and aborts in-flig
   await client.flush();
   assert.equal(requests.length, 1);
 });
+void test(
+  'blocked or unavailable browser messaging cannot break consent changes or console startup',
+  { timeout: 3000 },
+  async (t) => {
+    const original = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'BroadcastChannel',
+    );
+    assert.ok(original);
+    t.after(() => {
+      Object.defineProperty(globalThis, 'BroadcastChannel', original);
+    });
+    const delivered = latch();
+    const listener = withdrawalChannel(() => delivered.resolve());
+    t.after(() => listener?.close());
+    const broadcast = withdrawalChannel();
+    t.after(() => broadcast?.close());
+    assert.ok(listener && broadcast);
+    broadcast.notify();
+    await delivered.promise;
+    Object.defineProperty(globalThis, 'BroadcastChannel', {
+      configurable: true,
+      get() {
+        throw Error('blocked-canary');
+      },
+    });
+    assert.doesNotThrow(() => withdrawalChannel(() => {}));
+    assert.doesNotThrow(() => withdrawalChannel()?.notify());
+  },
+);

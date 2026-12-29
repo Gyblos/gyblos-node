@@ -1,8 +1,9 @@
 # Gateway analytics implementation and acceptance plan
 
 **Local SDK, private D1 receiver, daily cohorts, developer timings and a private
-operator dashboard implemented, including consented gateway delivery. Live
-collection and rollout pending.** This contributor plan describes three
+operator dashboard implemented, including
+[consented journeys, economics and weekly alerts](#private-pilot-measurements).
+Live collection and rollout pending.** This contributor plan describes three
 independent releases. It does not enable tracking, payments or a public API. A
 field in source is evidence of a capability only. Verify deployed versions,
 consent, collection coverage and actual retention before reporting live figures.
@@ -174,24 +175,26 @@ pending. A valid shape cannot establish authority on its own.
    app should initialize the factory once, supply its own transport, and select
    a catalog event without assembling an envelope by hand.
 
-Keep one analytics deployment initially. A proposed path is UI batch to
-same-origin Worker, then an authenticated internal binding to an analytics
-Worker and a separate D1 store. Scheduled aggregation runs in that service. The
-admin UI reads authorized projections from it. Source Workers own the read
-projections for sensitive tables. No cross-database transaction, public
-ingestion of server facts or generic SQL proxy is assumed.
+The console submits UI batches to its own gateway. Only the private service
+bindings accept intents, trusted facts and operator reads in the analytics
+Worker. Scheduled aggregation uses its separate D1 store. Source Workers own the
+projections for sensitive tables. This requires no cross-database transaction,
+public ingestion of server facts or generic SQL proxy.
 
 ### SDK acceptance before rollout
 
-- [ ] Verify importing the package performs no I/O, reads no environment and
-      registers no listeners. Check browser bundles for server bindings and
-      prove the disabled mode creates no requests or identifiers.
-- [ ] Run identical fixtures through browser and Worker parsers. Interleave two
-      sessions on one Worker isolate and prove there is no context leak.
-      Simulate a version mismatch, duplicate batch, clock skew and full buffer.
-- [ ] Confirm no application bypasses the catalog with ad hoc event names or
-      sends request bodies. Add boundary and privacy regression tests with
-      synthetic secrets in nested properties, client headers and thrown errors.
+- [x] [SDK import tests](../tests/sdk-analytics.test.ts) bundle both public
+      entries in memory, execute them in an isolated context and verify that
+      importing reads no environment, network, timer, listener, storage or
+      identifier APIs under test. Only the server entry includes server
+      delivery. Disabled collection never asks for an identifier or a send.
+- [x] [Worker fixtures](../tests/analytics-worker.test.ts) send a browser SDK
+      fixture to the actual receiver and interleave two sessions on one isolate.
+      SDK tests cover version mismatch, replay, clock skew and full buffers.
+- [x] [Boundaries](../tooling/boundaries/analytics.test.ts) reject unapproved
+      consumers and server imports from the browser. Nested canaries, headers,
+      invalid event names and throwing transports are covered by the SDK and
+      [gateway journey](../tests/gateway-journey.test.ts) tests.
 
 ## Phase 1. Preserve conversion evidence
 
@@ -453,17 +456,20 @@ remain pending.
       Expect one creation and one effective revocation. A Playground response, a
       failed key request and a successful external call produce one activated
       developer and one first successful external use.
-- [ ] Replay delivery, reorder facts across midnight UTC, interrupt the
-      projector between write and cursor advance and rerun. Counts stay stable,
-      earliest trusted timestamp wins and late terminal states replace pending
-      ones.
+- [x] [Projection tests](../tests/analytics-projections.test.ts) reorder facts,
+      cover UTC boundaries and retry after rollback or lost acknowledgement.
+      Counts stay stable and the earliest qualifying order wins. The gateway
+      exports a success only after the source reaches a successful outcome.
+
 - [x] Synthetic secret canaries, oversized batches, forged principals and
       unknown versions are rejected. Denied consent produces no optional events.
       A failing sink or full buffer leaves the original response and ledger
       intact.
-- [ ] Simulate expired source rows and deletion requests. Verify retained
-      aggregates, cleared links, missing-history markers and fresh replay
-      behavior. Verify no raw event store can reintroduce a deleted identity.
+- [x] Verify retained daily counts and missing-history markers after source
+      expiry. The [gateway journey](../tests/gateway-journey.test.ts) and
+      [private Worker](../tests/analytics-worker.test.ts) fixtures exercise
+      withdrawal, cleared links and rejected delayed intent and fact delivery
+      within the erasure window.
 
 ## Phase 2. Measure inference consistently
 
@@ -535,11 +541,12 @@ share a clock.
 - [x] Use two tenants with identical model labels. Check ownership, Playground
       separation, revoked keys, timezone boundaries and the difference between a
       summary over all rows and a truncated activity list.
-- [ ] Compare disabled and enabled collection with the same synthetic requests,
-      paths, concurrency and deadlines. Alternate order, record p50/p95/p99,
-      throughput, CPU, D1 reads/writes, dropped events and errors. Agree on a
-      regression budget before rollout. Reject a build if a sink failure changes
-      output, cancellation, reservation, approval or settlement behavior.
+- [x] [Compare local timing collection](#phase-2-local-evidence-and-rollout-limits)
+      off and on with the same requests, concurrency and deadlines. Record
+      latency, throughput, CPU, SQL statements, dropped events and errors.
+- [ ] Agree on a rollout budget and repeat on deployed Workers with billed D1
+      rows. Reject a build if sink failure changes output, cancellation,
+      reservation, approval or settlement behavior.
 
 ## Phase 3. Operate the business dashboard
 
@@ -608,14 +615,16 @@ immature cohorts or zero denominators.
       Check the intermediate 4,500,000 remaining with zero reported spend and
       final 4,800,000 remaining. Replay, expiry and concurrent reservations must
       not inflate spend or paying-user counts.
-- [ ] Two accounts use the same buyer. Confirm two distinct developers, one node
-      and no account-level attribution from public receipts. Verify denied
-      anonymous and ordinary-user access, cross-tenant isolation, small-cohort
-      suppression, stale exports and source outages.
-- [ ] Verify keyboard navigation, narrow and wide tables, loading, empty,
-      partial and disabled states. Compare every dashboard total with a
-      separately computed fixture. A stale balance must show its cutoff and
-      warning.
+- [x] [Shared buyer fixtures](../tests/analytics-grants.test.ts) keep verified
+      developers distinct without using public receipts to assign accounts.
+      [Operator tests](../tests/analytics-admin.test.ts) cover denied access,
+      suppression, stale balances with timestamps and missing sources.
+- [x] Exercise keyboard traversal, narrow and wide tables, filters, empty,
+      partial and disabled states locally. Server-rendered views use browser
+      navigation during loading. Compare displayed totals with the fixtures
+      below.
+- [ ] Confirm deployment isolation and reconcile against independent live
+      statements before using the figures for business decisions.
 
 ## Delivery and evidence log
 
@@ -727,9 +736,9 @@ credential into the dashboard.
 - The reporting floor is ten owners per segment and ten eligible accounts per
   rate. Visit and login totals require ten linked accounts with a click. Action
   breakdowns need ten linked accounts in each action. Free Credits uses ten
-  distinct buyer identifiers. The threshold protects small groups only. It does
-  not guarantee anonymity or protect every small numerator. A dash can indicate
-  missing data, immature cohorts or suppression.
+  distinct verified claim accounts. The threshold protects small groups only. It
+  does not guarantee anonymity or protect every small numerator. A dash can
+  indicate missing data, immature cohorts or suppression.
 - [Gateway](../apps/gateway/src/edge/operator.ts) counts retained committed keys
   and distinct owners, plus 7 or 14 complete UTC days of admitted external
   requests by provider. Exclude Playground and unfunded managed attempts. Count
@@ -738,12 +747,13 @@ credential into the dashboard.
   with available plus held plus captured micros. Duplicate posted order
   references or inconsistent totals hide the money section. Credited orders
   require ledger entries. Open orders, deposits and cumulative authorizations
-  have no weight. The panel reports credit consumption, not margin.
+  have no weight in credit consumption. Authorized margin is a separate
+  calculation.
 - [Free Credits](../apps/free-credits/src/operator.ts) independently reconciles
   grants against reported use, pending maxima and remaining spendable or expired
-  amounts. There is no identity join to gateway accounts. Financial snapshots
-  show their own timestamps and warn after one day. The admin repeats the
-  arithmetic checks before rendering.
+  amounts. Optional welcome matching uses a separate binding and consent cutoff.
+  Financial snapshots show their own timestamps and warn after one day. The
+  admin repeats the arithmetic checks before rendering.
 
 **Local evidence**
 
@@ -767,11 +777,11 @@ credential into the dashboard.
       executes the named report binding against local D1, verifies audit and
       expiry and preserves closed HTTP. Run these with the source fixtures and
       the prior phase suites.
-- [x] Firefox at 390 and 1440 CSS pixels kept the document within the viewport
-      and accepted focus on the cohort region. The activity table used 326 and
-      1,082 pixels respectively. Wider cohort and provider tables scroll
-      locally. Server rendering uses browser navigation while awaiting the
-      response.
+- [x] In Firefox at 390 and 1440 CSS pixels, Tab reached all 30 interactive
+      stops in a populated synthetic report. Enter operated the disclosure and
+      the 14-day navigation. Neither the page nor the compact metric matrices
+      overflowed the viewport. Wide tables scroll within their own region.
+
 - [ ] Verify full keyboard traversal, independent source reconciliation and
       service isolation in an authorized staging deployment. Review query plans
       and latency at scale. The lifetime ledger and grant scans run on each
@@ -779,6 +789,196 @@ credential into the dashboard.
       figure.
 - [ ] Confirm production coverage and unit economics with independent settlement
       evidence before drawing business conclusions.
+
+### Private pilot measurements
+
+**Local implementation.** The default configuration collects no product data.
+Use the [operator settings](gateway.md#private-reporting-options),
+[decision record](adr/0078-private-gateway-analytics.md) and
+[four-Worker rehearsal](../tests/analytics-pilot.test.ts) together. The
+dashboard has no access to signing keys, raw grant claims, customer operations
+or payment tools. The gateway owns exceptions to admission, captures and seller
+assignments. Free Credits owns reported promotional spend.
+
+#### Comparing developers
+
+- The [ordered path](../apps/analytics/src/onboarding.ts) starts with each
+  consented browser visit's earliest retained login page view. Use the selected
+  7 or 14 UTC days ending seven days before the cutoff. Allow each visit exactly
+  seven elapsed days of follow-up. Require a click after the page view, a
+  gateway-owned visit link and a verified session after the click. Several
+  clicks are one clicked visit. Count authenticated visits for the click-through
+  rate. Deduplicate by account at the first matched sign-in for the remaining
+  steps. Require signup between click and sign-in, a committed key, first
+  external success after issue, success on the signup day and next UTC day, then
+  first and second distinct credited orders, in order. Hide every step below
+  ten. Client clock skew, missing clicks, returning accounts and purchases in
+  another order can shorten this path. Use the independent activity counts and
+  30-day cohorts alongside it.
+- [Friction](../apps/gateway/src/edge/friction.ts) uses eligible opted-in
+  owners. Signup and newly issued key cohorts have seven elapsed days to mature.
+  Nearest-rank p50 and p95 measure elapsed milliseconds from signup to the first
+  success, separately for external API and Playground, or to the first
+  authenticated error. Include pre-admission refusal observations when timing
+  collection is active. A cancelled request never activates an owner. The owner
+  failure rate and the number of issued keys with no success use different
+  denominators. One owner with two new keys and one success contributes one
+  unsuccessful key and zero unsuccessful owners. A key with no admitted request
+  is unused.
+- Measure return to each approved public model on a second UTC day of the
+  selected period. For latency, take the first valid, finalized successful
+  external stream per owner with a full following UTC day available. Compare a
+  later successful API day in the same window across first-text bands below 1 s,
+  1 to under 3 s and 3 s or more. Differences show association. Owners first
+  seen earlier have longer opportunities to return.
+- BYOK-first conversion requires coverage from signup and a complete 30 days
+  after first BYOK success. Exclude a prior or simultaneous Gyblos success.
+  Treat a managed success with a positive matched capture as a separate paid
+  step. First-use dates are retained for 90 days from consent. Current mix
+  counts successful external calls on Gyblos or managed routes versus BYOK.
+  Include only known input and output counts in token share. Show coverage and
+  suppress the three-way account split together if a small group could be
+  derived by subtraction.
+- An authenticated managed 404 counts towards unavailable model demand. Only
+  explicitly configured names are reportable. Other managed names enter one
+  group. An absent BYOK connection never creates managed demand. A capacity
+  rejection needs a managed request record with final 429 and no managed
+  reservation. Quota refusals without a request row, seller 429s after
+  admission, missing funds and reconciliation blocks are different outcomes.
+  Under the current admission policy a full pool has no chosen seller. Report
+  the affected public model rather than assigning the loss to one provider.
+- The generated
+  [gateway migration](../apps/gateway/migrations/0007_product_signals.sql) adds
+  first-use milestones, bounded daily refusal groups, checkout outcomes,
+  alternate selections and collection coverage. Keep refusal, route and checkout
+  evidence for 30 days. A member deletion cascades to linked rows. Scheduled
+  cleanup removes expired rows and older hourly markers. Preserve the schedule
+  and writer binding while draining withdrawals. Background observations are
+  best effort. A missing observation cannot establish zero loss.
+
+#### Marketplace accounting
+
+- [Financial reports](../apps/gateway/src/edge/operator.ts) validate each
+  movement in ledger sequence per owner. A posted top-up needs its order,
+  matching owner, positive whole cents converted exactly to micros, nonempty
+  unique proof, matching operation and a posting timestamp at or after order
+  creation. The [shared predicate](../apps/gateway/src/edge/posted-credit.ts)
+  applies to the funnel, balance, welcome conversion and checkout comparisons.
+  Inconsistent postings suppress the affected week's card alert sample. Validate
+  available and held balances independently, including intermediate holds,
+  captures and releases. A mismatch hides the balance. Validate each grant
+  against remaining, reported and reserved amounts and require one verified
+  claim per grant. Ten node IDs alone never qualify.
+- [Economics](../apps/gateway/src/edge/economy.ts) uses the selected complete
+  days. A recognized capture needs its exact hold, owner, operation, time,
+  amount and per-call approval. Reject missing, fractional, inconsistent or
+  unmatched evidence. Exclude releases and pending holds from revenue. Group by
+  approved model, seller, provider or shared buyer. The same call appears once
+  in each applicable dimension. Never sum across dimensions. Use USD micros
+  minus USDC atomic units at nominal parity. This is an authorized gross margin.
+  It does not establish settlement, fees, exchange effects or net profit.
+  Alternate route cost counts matched spend for a chosen route other than the
+  first candidate. It cannot establish the price of an unused route or
+  incremental retry cost.
+- Reserved slot share clips every reservation to the selected interval and
+  divides total milliseconds held by interval length times currently configured
+  slots. Pending reservations remain busy through the cutoff. A changed slot
+  limit or seller assignment can distort this estimate. It measures gateway
+  reservations and cannot establish GPU utilization.
+- Optional operator input `CHANNEL_SNAPSHOT` has `asOf` in Unix milliseconds,
+  `asset` equal to `USDC`, `complete` equal to true and a `channels` array. Each
+  item has a unique random UUIDv4 `id` for that statement, the approved `seller`
+  label, boolean `open`, and nonnegative safe integer `deposit`, `claimed` and
+  `refunded` atomic units. Never use an address or journal. Outstanding capital
+  is the sum of deposits less claims and refunds. Closed channels must balance
+  to zero. Withhold stale, future, partial, repeated, ambiguous or out-of-scope
+  input. A valid snapshot is at most one hour old and its sellers meet the
+  reporting minimum. Completeness is an operator assertion. There is no live
+  chain reader in the reporter.
+- [Welcome attribution](../apps/gateway/src/edge/welcome.ts) uses a separate
+  private binding and disclosure cutoff. Both owners verify GitHub accounts. For
+  each read, the gateway sends a new nonce, current UTC cutoff, temporary
+  matching codes and signup, first successful API use and first confirmed credit
+  times. Codes are SHA-256 digests over the versioned prefix, nonce and verified
+  numeric ID. They are pseudonymous and meaningful to the trusted recipient. No
+  raw ID, grant identifier, node, credential, payment proof or amount
+  accompanies them. Do not log these messages. The receiver recomputes codes in
+  memory and returns only aggregates. Decline when the audience or recent grant
+  population exceeds 500, the budget for the initial pilot, or when matching
+  takes over one second. Never truncate to an arbitrary sample.
+- [Free Credits](../apps/free-credits/src/attribution.ts) considers signups in
+  the last 90 complete days with consent from signup and a subsequent claim. The
+  subsidy is all reported grant spend in the linked cohort divided by the
+  accounts activated within seven days. Both the cohort and activated group must
+  qualify. This excludes marketing and infrastructure costs. Exhaustion requires
+  fully reported spend equal to budget, no pending reservation and 30 days of
+  follow-up from the last positive report. Count a first credit before
+  exhaustion separately. Conversion uses the first credit at or after exhaustion
+  and strictly before day 30 among all mature exhausted grants. Report p50 and
+  p95 delay only for ten or more converters.
+
+#### Internal alerts
+
+[Weekly comparisons](../apps/gateway/src/edge/comparisons.ts) end at the latest
+Monday 00:00 UTC. The [dashboard](../apps/analytics-admin/src/alerts.tsx)
+evaluates deterministic rules during an approved read. There is no outbound
+notification, external evaluator or automated change to a route or price. Wait
+for two complete weeks with an hourly collection marker, current product and
+gateway cutoffs, healthy queues and ten eligible accounts per comparison group.
+The marker proves an observed healthy sync in that hour. It cannot prove that
+every event arrived. Missing coverage suspends the affected rules.
+
+| Rule                | Trigger and denominator                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Activation          | A relative drop of at least 15% in seven-day external activation per eligible signup, against a positive baseline. Compare signup weeks ending one week earlier. Require three weeks of collection.                                                                                                           |
+| Seller first output | Current p95 at least three times the prior positive p95 for the same mapped seller. Use finalized successful external streams with valid first-output timing and enabled timing coverage.                                                                                                                     |
+| Authorized loss     | Negative authorized gross margin on a qualified managed model in the latest complete week. Withhold if capture evidence fails reconciliation.                                                                                                                                                                 |
+| Card failures       | Higher verified failed checkouts per created card checkout, grouped by checkout creation week. Require enabled checkout coverage. Deduplicate notifications, distinguish expiry and exclude orders subsequently credited. Pending and expired orders are never failures. A late webhook can revise this rate. |
+| Capacity            | Rising full-slot rejection rate for the same managed model, at least 10% of admitted plus full-slot attempts and at least ten affected accounts. This pilot heuristic suggests an investigation.                                                                                                              |
+
+#### Local verification
+
+- [x] [Onboarding](../tests/analytics-windows.test.ts) covers repeated browsers,
+      order of milestones, 7/14 day selection, payer deduplication and immature
+      or small steps. Thirteen verified visits from twelve accounts remain
+      twelve accounts.
+- [x] [Friction](../tests/analytics-friction.test.ts) and
+      [signal capture](../tests/analytics-signals.test.ts) cover first-use
+      timing, repeated use, BYOK conversion, absent usage, checkout replay,
+      fallback selection, unavailable models and capacity.
+- [x] [Economic fixtures](../tests/analytics-economy.test.ts) and
+      [independent source checks](../tests/analytics-sources.test.ts) exercise
+      pending holds, invalid credit matches, compensating differences, stale
+      capital, sparse aliases and shared buyers. Twelve captures of 1,250 micros
+      and twelve authorizations of 1,000 atomic units produce 3,000 micros of
+      authorized spread per dimension.
+- [x] [Posted order fixtures](../tests/gateway-journey.test.ts) include one
+      valid order alongside an empty proof, a zero amount and an early posting.
+      Only the valid order advances the funnel. Compare with the grant and
+      weekly alert fixtures to verify the same evidence requirement.
+- [x] [Grant fixtures](../tests/analytics-grants.test.ts) cover a shared buyer,
+      withdrawn members, sparse conversion delays, invalid proof and unavailable
+      matching. Of twenty mature exhausted accounts twelve convert within 30
+      days, five bought earlier and three miss the deadline.
+- [x] [Alert fixtures](../tests/analytics-alerts.test.ts) cover all five rules,
+      exact thresholds, missing hours, incomplete weeks, stale readings and
+      invalid evidence. The [local rehearsal](../tests/analytics-pilot.test.ts)
+      exercises the private grant binding without external access.
+- [x] Measure sequential seven-day product and gateway reads in the local SQLite
+      D1 fixture, excluding setup. Seed 50 and 500 opted-in accounts created 11
+      days before the UTC cutoff, one key each, 200 finalized external streams
+      per account 70 minutes apart, alternating network and BYOK. Include
+      matching success facts, visit and activation milestones and three weeks of
+      hourly markers. Check the ordered return, successful key owners and route
+      population against the seeded account count. Four reads after combining
+      the signup cohort queries took 55–58 ms at 10,000 requests and 567–584 ms
+      at 100,000. The earlier separate queries took 751–1,031 ms at 100,000.
+      These ranges exclude live network, money and grant matching costs. They
+      give no deployed D1 latency or capacity bound.
+- [ ] Obtain separate authorization for production deployment. Reconcile
+      statements with independently verified balances and settlement, assess
+      true acquisition cost, approve a resource budget and measure live source
+      coverage before interpreting the pilot as representative.
 
 ### Phase 2 local evidence and rollout limits
 
@@ -912,8 +1112,8 @@ No deployment, live account data or funded transactions are needed for fixtures.
       activation, D1 retention, paid and repeat counts after raw events expire.
       This exercises the functions, not cron delivery.
 - [ ] Reconcile real gateway producers against the ledger and request store,
-      measure large-day refresh costs, simulate source gaps, test account
-      erasure and authorize the operator dashboard separately.
+      measure large-day refresh costs, simulate prolonged source gaps and
+      authorize the operator dashboard separately.
 
 ```sh
 node --import tsx --test --test-concurrency=1 tests/analytics-projections.test.ts tests/analytics-worker.test.ts tests/drizzle-migrations.test.ts
