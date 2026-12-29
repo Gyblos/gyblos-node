@@ -59,8 +59,8 @@ to admit an inference, spend or acknowledge a payment.
    receipts and replays. Keep the same operations when delivery resumes. A
    pending acknowledgement is compatible with 100% received.
 3. After an outage, compare again after the queue drains and a full sweep
-   completes. A source gap survives an expired unconfirmed operation or an last
-   complete scan older than the first retained UTC day. The Gateway keeps today
+   completes. A gap remains if an unconfirmed operation expired or the last
+   complete scan predates the first retained UTC day. The Gateway keeps today
    and 29 preceding UTC days. For example, a scan on January 1 at 18:00 UTC can
    miss entries when the scanner resumes on January 31 at 01:00 UTC. The January
    1 partition may already be gone. The warning remains relevant to the 90-day
@@ -162,9 +162,9 @@ deposit and an unrelated transfer that masks an incorrect escrow payout. Require
 consistent results for the same closed UTC day across trend windows. A lost
 acknowledgement must drain successfully with the original operation. Evaluate
 numeric coverage, agreement and age separately. The ordinary CI workload always
-uses the small smoke fixture. The targeted command covers 265 tests on the
+uses the small smoke fixture. The targeted command covers 266 tests on the
 reference implementation, including workerd, local D1, statement validation and
-managed purchase fixtures. All 265 pass with zero failures, cancellations or
+managed purchase fixtures. All 266 pass with zero failures, cancellations or
 skips. The three larger file-backed volumes pass individually. Keep the
 integration suite and live acceptance checks separate from those targeted
 totals.
@@ -419,11 +419,11 @@ public receipt count.
 
 ### Acceptance matrix
 
-| State                     | Evidence and expected result                                                                                                                                                                                                                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [x] Private evidence      | [Reconciliation cases](../tests/analytics-reconciliation.test.ts) exercise paired and missing signatures, altered usage, mismatched pins, repeated lines, overlapping executions, finality failure, partial settlement, wrong payee and payout diversion.                                      |
-| [x] Channel distribution  | [Escrow fixtures](../tests/support/analytics-distribution.ts) include a redirected transfer followed by an independent credit. Require a mismatch, reject evidence for a different instruction, and accept verified immediate closure or a retained account with the correct payout watermark. |
-| [x] Private command       | [Command checks](../tests/analytics-reconcile-command.test.ts) exercise size, redaction, default offline behavior, pinned genesis, finalized reads and restricted statement output.                                                                                                            |
-| [x] Operator evidence     | [Settlement cases](../tests/analytics-settlement.test.ts) cover the ten-account boundary, broken captures, data drift at equal volume, invalid or stale evidence, pending settlement and distribution mismatches.                                                                              |
-| [ ] Deployment            | Approve the D1 migrations, private queue, reader policy, trusted statement producer, billing policy and resource limits independently.                                                                                                                                                         |
-| [ ] Paid pilot acceptance | Collect a full authorized run and independently validated final transfers. A synthetic fixture, successful signature check or approved invoice alone cannot satisfy this row.                                                                                                                  |
+| State                     | Evidence and expected result                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [x] Private evidence      | [Reconciliation cases](../tests/analytics-reconciliation.test.ts) exercise paired and missing signatures, altered usage, mismatched pins, repeated lines, overlapping executions, finality failure, partial settlement, wrong payee and payout diversion.                                                                                                                                                |
+| [x] Channel distribution  | [Escrow fixtures](../tests/support/analytics-distribution.ts) use the public distribution builder. Verify the same ordered accounts and payload in both RPC encodings. Exercise a redirected transfer followed by an independent credit. Require a mismatch, reject evidence for a different instruction, and accept verified immediate closure or a retained account with the correct payout watermark. |
+| [x] Private command       | [Command checks](../tests/analytics-reconcile-command.test.ts) exercise size, redaction, default offline behavior, pinned genesis, finalized reads and restricted statement output.                                                                                                                                                                                                                      |
+| [x] Operator evidence     | [Settlement cases](../tests/analytics-settlement.test.ts) cover the ten-account boundary, broken captures, data drift at equal volume, invalid or stale evidence, pending settlement and distribution mismatches.                                                                                                                                                                                        |
+| [ ] Deployment            | Approve the D1 migrations, private queue, reader policy, trusted statement producer, billing policy and resource limits independently.                                                                                                                                                                                                                                                                   |
+| [ ] Paid pilot acceptance | Collect a full authorized run and independently validated final transfers. A synthetic fixture, successful signature check or approved invoice alone cannot satisfy this row.                                                                                                                                                                                                                            |
