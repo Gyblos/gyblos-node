@@ -117,7 +117,12 @@ export async function checkKeyEdges() {
   if (renewed() !== 1)
     throw new Error('API keys does not ask for the credit after a renewal');
   await press('Ways to use');
-  await until(() => document.querySelector('.ways'));
+  const ways = await until(() => document.querySelector('.ways'));
+  const shown = ways.textContent ?? '';
+  if (/web page|coming soon|read your prompts/i.test(shown))
+    throw new Error('Ways to use shows more than the ways that exist');
+  if (ways.querySelectorAll('.ways-options button').length !== 2)
+    throw new Error('Ways to use does not list the app and the CLI');
   if (renewed() !== 0)
     throw new Error('A screen without the credit asks for it after a renewal');
   await press('Chat');
