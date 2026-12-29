@@ -13,11 +13,14 @@ Existing readers reject additional fields in signed v2 records.
 
 ## Decision
 
-Enforce both the model and seller ceilings on every generation. Keep the
-existing buyer and channel limits. Sign an optional declaration for each exact
-catalog and expose it on request. It contains the two ceilings and a credit
-eligibility flag by catalog position. The declaration grants no authority to
-spend or reserve a slot.
+Enforce both the model and seller ceilings on every generation. Limit the
+default pool to 16 even when the seller lists more models. A request that needs
+the last place on a model waits for its cancelled check to finish, including
+when a sibling already took the check's shared slot. Keep the existing buyer and
+channel limits. Sign an optional declaration for each exact catalog and expose
+it on request. It contains the two ceilings and a credit eligibility flag by
+catalog position. The declaration grants no authority to spend or reserve a
+slot.
 
 Require a positive, private UTC daily budget for each participating priced
 offer, in addition to the existing campaign controls. Persist the full signed

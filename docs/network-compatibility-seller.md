@@ -30,13 +30,22 @@ readers that explicitly request a signed policy. See
 | Catalog binding, larger ceilings, optional proof failure and old page format   | [Memory and SQLite index cases](../tests/discovery-index-seller-policy.test.ts), [independent Ed25519 vector](../tests/seller-policy-vector.test.ts) and [wire contract](../packages/protocol/SPEC.md#seller-policy-declaration-v1) |
 | Engines, local credits Worker and finalized local channel                      | [Reproduction and teardown](../tests/lab/seller-offers-local.md) and [assertions](../tests/lab/seller-offers-local.ts)                                                                                                              |
 
-The loopback example produced ten output tokens on each of two simultaneous
-requests with Ollama and llama.cpp. The free limit was one, the priced limit two
-and the node limit two. One eligible promotion cost 16 microdollars in the local
-service. Two sequential paid requests on the local validator approved cumulative
-totals of 340 and 680 synthetic units. The finalized refund was 999,320 of the
-1,000,000 deposited. The channel fixture charges ten units per UTF-8 byte. Text
-lengths and amounts can vary.
+## Worked example
+
+With 17 models at the default of one request each, a seller can run 16
+generations. One must wait. A model set to five requests needs at least 15
+connections when no other models are present. The
+[ceiling tests](../tests/seller-capacity.test.ts) cover the shared pool.
+[Renewal tests](../tests/seller-generation-holds.test.ts) hold a cancelled check
+open to verify that the next generation waits for that model.
+
+In the loopback fixture, choose one slot for Ollama, two for llama.cpp and two
+for the seller. Each simultaneous request can generate ten output tokens. An
+eligible promotion in this example costs 16 microdollars. For two sequential
+paid answers of 34 UTF-8 bytes each at ten synthetic units per byte, the signed
+approvals are 340 and 680 cumulative units. The validator finalizes a refund of
+1,000,000 − 680 = 999,320 units. The example channel opened in 550 ms. Text
+lengths, charges and timing can vary.
 
 These checks use synthetic identities, a private ledger and an in-process index.
 They establish no public network, production eligibility, provider pricing or

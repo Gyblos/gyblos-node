@@ -135,7 +135,9 @@ el vendedor arranque, y solo se publican las ofertas listas.
 
 En cada `[[offers]]`, fija `max_concurrent_requests` de 1 a 16 para limitar ese modelo. El límite compartido
 sigue vigente. Un modelo sin límite propio hereda el compartido o usa uno por defecto. Si solo fijas
-límites por modelo, su suma determina el límite del vendedor, hasta 16.
+límites por modelo, su suma determina el límite del vendedor, hasta 16. Para cinco solicitudes
+simultáneas necesitas al menos 15 conexiones. Un límite global por minuto demasiado bajo también
+puede impedir que el vendedor alcance ese mínimo y provocar `INVALID_LIMIT`.
 
 Solo las ofertas de pago admiten `[offers.promotions]`. Un vendedor autorizado puede activar
 `accepts_gyblos_credits = true` con el campo obligatorio `daily_budget_usd`, un importe positivo en USD

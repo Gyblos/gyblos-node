@@ -703,9 +703,11 @@ Above one simultaneous request, omitted keys are derived from that number:
 - `max_connections` is 4 per request, and at least 8. An explicit value below 3
   per request is `INVALID_LIMIT`: each request can use one connection to ask for
   a price, one for the answer and one for its receipt. The notice that stops an
-  answer and a recharge take no place in this limit. Without
-  `max_concurrent_requests`, a lower value is accepted, and a
-  `global_requests_per_minute` in the file caps the derived connections.
+  answer and a recharge take no place in this limit. With no concurrency setting
+  on either the seller or its models, a lower value is accepted. Without a node
+  limit, `global_requests_per_minute` in the file caps the derived connections.
+  With explicit model limits, the resulting pool must still cover three
+  connections for each simultaneous request above one.
 - `global_requests_per_minute` covers that pool, plus one paying buyer at its
   higher limit for each request answered at once, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no

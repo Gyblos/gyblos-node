@@ -133,7 +133,9 @@ ready offers are published.
 
 Inside each `[[offers]]`, set `max_concurrent_requests` from 1 to 16 to cap that model. The shared limit
 still applies. A model with no limit inherits the shared limit or defaults to one. If you set only
-model limits, their sum determines the seller limit, up to 16.
+model limits, their sum determines the seller limit, up to 16. Five simultaneous requests require
+at least 15 connections. A low global per-minute limit can also prevent the seller from reaching
+that minimum and cause `INVALID_LIMIT`.
 
 Only paid offers can use `[offers.promotions]`. A designated seller can set `accepts_gyblos_credits = true`
 with a required `daily_budget_usd`, a positive USD string up to `"9007199254.740991"` with six decimal places
