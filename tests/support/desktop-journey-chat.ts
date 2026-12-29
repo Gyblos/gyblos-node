@@ -5,15 +5,19 @@ import { modelTitle } from '@gyblos/desktop/model-title';
 import { usdcAmount } from './desktop-journey-amount';
 import {
   JOURNEY_FIGURES,
+  JOURNEY_STRATEGIES,
   JOURNEY_TEXT,
   JOURNEY_TIMES,
+  type JourneyStrategy,
 } from './desktop-journey-constants';
 import type { JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
+import { CONTRACT_TEXT } from './engine-contract';
 
 const { answer: ANSWER, ready: READY } = JOURNEY_TEXT;
 const STALE = /^(Refresh the model list|The selected seller or terms changed)/;
+const [START] = CONTRACT_TEXT;
 const TRIES = 3;
 const FURNITURE =
   /^(Activity|Waiting for response|The seller is busy with other requests\.|Edit question|Edit in new chat|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
@@ -40,6 +44,7 @@ export function journeyChat(
     await screen.type(question);
     await delay(JOURNEY_TIMES.typedMs);
     for (let press = 1; press <= TRIES; press++) {
+      const pressed = Date.now();
       await screen.press('Enter');
       let readySince = Date.now();
       await screen.until(async () => {
@@ -47,7 +52,7 @@ export function journeyChat(
         if (!(await screen.note()).startsWith(READY)) readySince = Date.now();
         return Date.now() - readySince > JOURNEY_TIMES.ignoredMs;
       }, JOURNEY_TIMES.sentMs);
-      if ((await screen.draft()) !== question) return;
+      if ((await screen.draft()) !== question) return pressed;
       report.add(
         'Enter did nothing: the question stayed in the box',
         `${await screen.note()} · ${(await screen.funding()).shown}`,
@@ -56,22 +61,24 @@ export function journeyChat(
     }
     throw new Error(`"${question}" was never sent.`);
   }
-  async function reply(question: string) {
+  async function reply(question: string, onText?: (shown: string) => void) {
     let shown = '';
     await screen.until(async () => {
       const next = replyTo(await screen.text(), question);
+      onText?.(next);
       const settled = next !== '' && next === shown;
       shown = next;
       return settled;
     }, JOURNEY_TIMES.answerMs);
     return shown;
   }
-  async function stop(question: string, partial: string) {
-    await send(question);
+  async function stop(model: string, question: string, partial: string) {
+    const sent = await send(question);
     const started = await screen.until(
       async () => replyTo(await screen.text(), question).includes(partial),
       JOURNEY_TIMES.answerMs,
     );
+    report.timing(question, sent, network.arrived(model), Date.now());
     if (!started) throw new Error(`"${question}" never began its answer.`);
     await report.capture(screen, 'half-an-answer');
     await screen.click('Stop response');
@@ -96,35 +103,47 @@ export function journeyChat(
   }
   async function ask(model: string, question: string) {
     const before = network.generations(model);
-    await send(question);
-    const shown = await reply(question);
+    const sent = await send(question);
+    let first: number | undefined;
+    const shown = await reply(question, (next) => {
+      if (next.startsWith(START)) first ??= Date.now();
+    });
+    report.timing(question, sent, network.arrived(model), first);
     const generated = network.generations(model) - before;
     return { shown, generated };
   }
+  async function choose(
+    model: string,
+    strategy: JourneyStrategy = JOURNEY_STRATEGIES.CHEAPEST,
+  ) {
+    await screen.open('Chat');
+    await screen.menu();
+    const listed = async () => (await screen.rows()).includes(model);
+    if (!(await screen.until(listed, JOURNEY_TIMES.ignoredMs))) {
+      report.add(
+        `${model} is missing from the model list`,
+        (await screen.rows()) || 'an empty list',
+        'every seller that is running',
+      );
+      await screen.until(listed, JOURNEY_TIMES.answerMs);
+    }
+    await screen.chooseRow(model, strategy);
+    const closed = await screen.until(
+      async () => (await screen.dialog()) === '',
+      JOURNEY_TIMES.sentMs,
+    );
+    return closed ? '' : (await screen.dialog()).replace(/\n+/g, ' · ');
+  }
   return {
     ask,
+    choose,
     stop,
-    async pick(model: string) {
-      await screen.open('Chat');
-      await screen.menu();
-      const listed = async () => (await screen.rows()).includes(model);
-      if (!(await screen.until(listed, JOURNEY_TIMES.ignoredMs))) {
-        report.add(
-          `${model} is missing from the model list`,
-          (await screen.rows()) || 'an empty list',
-          'every seller that is running',
-        );
-        await screen.until(listed, JOURNEY_TIMES.answerMs);
-      }
-      await screen.chooseRow(model);
-      const closed = await screen.until(
-        async () => (await screen.dialog()) === '',
-        JOURNEY_TIMES.sentMs,
-      );
-      if (closed) return true;
+    async pick(model: string, strategy?: JourneyStrategy) {
+      const left = await choose(model, strategy);
+      if (left === '') return true;
       report.add(
         `choosing ${model} ends in a window that does not go away`,
-        (await screen.dialog()).replace(/\n+/g, ' · '),
+        left,
         'the model is chosen',
       );
       return false;

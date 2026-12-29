@@ -20,6 +20,7 @@ import {
   utilityProcess,
 } from 'electron';
 
+import { cliE2eNow } from './cli-e2e-clock';
 import {
   JOURNEY_COMMANDS as C,
   JOURNEY_ENV,
@@ -65,9 +66,13 @@ const seen: JourneyState = {
   unexpected: [],
   opened: [],
   relaunched: false,
+  copied: '',
   paths: {},
 };
 const answers: JourneyDialogAnswer[] = [];
+const realNow = Date.now();
+Date.now = cliE2eNow(required(JOURNEY_ENV.clock));
+const CLOCK_OFFSET = Math.round((Date.now() - realNow) / 1_000) * 1_000;
 
 function isolatePaths() {
   for (const name of PATHS) {
@@ -98,6 +103,13 @@ function stayHidden() {
     void contents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
       enabled: true,
     });
+    void contents.debugger.sendCommand('Page.enable');
+    void contents.debugger.sendCommand(
+      'Page.addScriptToEvaluateOnNewDocument',
+      {
+        source: `{ const real = Date.now.bind(Date); Date.now = () => real() + ${CLOCK_OFFSET}; }`,
+      },
+    );
   });
 }
 
@@ -135,14 +147,13 @@ function isolateStorage() {
 }
 
 function isolateDesktop() {
-  let text = '';
   Object.assign(clipboard, {
     writeText: (value: string) => {
-      text = value;
+      seen.copied = value;
     },
-    readText: () => text,
+    readText: () => seen.copied,
     clear: () => {
-      text = '';
+      seen.copied = '';
     },
   });
   shell.openExternal = async (url) => {

@@ -1,62 +1,20 @@
-import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 
 import { CLI_E2E_PRICES } from '../support/cli-e2e-host';
-import { journeyElectronInstalled } from '../support/desktop-journey-app';
 import {
   JOURNEY_DEPOSIT,
   JOURNEY_TIMES,
 } from '../support/desktop-journey-constants';
-import {
-  JOURNEY_MODELS,
-  journeyNetwork,
-  type JourneyNetworkOptions,
-} from '../support/desktop-journey-network';
-import { journeyReport } from '../support/desktop-journey-report';
+import { JOURNEY_MODELS } from '../support/desktop-journey-network';
 import {
   founderJourney,
   oneDepositJourney,
   stoppedAnswerJourney,
 } from '../support/desktop-journey-steps';
 import { unintendedSpendJourney } from '../support/desktop-journey-unintended';
-import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { JOURNEY_SKIP, walk } from '../support/desktop-journey-walk';
 
-const skip =
-  process.env.GYBLOS_DESKTOP_JOURNEY !== '1' &&
-  'Run by hand with pnpm desktop:journey.';
-
-async function walk(
-  context: TestContext,
-  options: JourneyNetworkOptions,
-  journey: typeof founderJourney,
-) {
-  assert.ok(
-    journeyElectronInstalled(),
-    'Electron is not installed. Run node apps/desktop/node_modules/electron/install.js.',
-  );
-  assert.equal(NATIVE_CAPABILITY.transportSkip, false);
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-desktop-journey-'));
-  context.diagnostic(`Screens and report: ${directory}`);
-  const network = await journeyNetwork(directory, options);
-  context.signal.addEventListener('abort', () => void network.close());
-  try {
-    const report = journeyReport(directory, network);
-    try {
-      const app = await journey(network, report);
-      report.dialogs(await app.state());
-    } finally {
-      await report.write();
-    }
-    assert.equal(await network.blocked(), '');
-    assert.deepEqual(network.host.chain.errors(), []);
-    assert.deepEqual(report.differences, []);
-  } finally {
-    await network.close();
-  }
-}
+const skip = JOURNEY_SKIP;
 
 void test(
   'the real app shows the money the chain holds at every step of the founder journey',

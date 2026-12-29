@@ -28,6 +28,7 @@ interface Span {
   least: number;
 }
 
+const load = () => Math.round(loadavg()[0]!);
 const shownTruth = ({ total, available, held }: Truth) =>
   [total, available, held].map((value) => usdcAmount(value)).join(' | ');
 
@@ -50,6 +51,8 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     load: number;
   }[] = [];
   const spans = new Map<string, Span>();
+  const figures: { at: string; step: string; shown: string; chain: string }[] =
+    [];
   const { unknownMs } = JOURNEY_TIMES;
   let step = 'start';
   let captures = 0;
@@ -84,6 +87,15 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       screen.model(),
     ]);
     const unknown = shown.shown.includes('Unknown');
+    const chain = shownTruth(truth);
+    const last = figures.at(-1);
+    if (last?.shown !== shown.shown || last.chain !== chain)
+      figures.push({
+        at: new Date().toISOString(),
+        step,
+        shown: shown.shown,
+        chain,
+      });
     const parts = (shown.available ?? 0n) + (shown.held ?? 0n) + shown.opening;
     const most = parts > (shown.total ?? 0n) ? parts : (shown.total ?? 0n);
     mark(
@@ -108,7 +120,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         step: `${step}: ${what}`,
         ms: 0,
         money: '',
-        load: Math.round(loadavg()[0]!),
+        load: load(),
       });
     },
     dialogs({ unexpected, windows }: JourneyState) {
@@ -142,6 +154,35 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       if (!samples)
         add('the watch on the money', 'it read nothing', 'a reading');
     },
+    timing(question: string, sent: number, arrived = 0, shown = 0) {
+      const after = (at: number) => (at < sent ? 'never' : `${at - sent} ms`);
+      const line = `"${question}" reached the seller in ${after(arrived)} and showed its first text in ${after(shown)}`;
+      process.stdout.write(`# time: ${line}, machine load ${load()}\n`);
+      this.note(line);
+    },
+    async bar(screen: JourneyScreen, address: string) {
+      await screen.open('Chat');
+      const before = await network.truth(address);
+      const shown = await screen.funding();
+      const after = await network.truth(address);
+      const { total } = after;
+      const parts =
+        (shown.available ?? 0n) + (shown.held ?? 0n) + shown.opening;
+      this.expect(
+        'after the step, Total is right or absent',
+        shown.total === null ||
+          shown.total === total ||
+          shown.total === before.total,
+        shown.shown,
+        shownTruth(after),
+      );
+      this.expect(
+        'after the step, no USDC is in two figures',
+        parts <= total,
+        shown.shown,
+        shownTruth(after),
+      );
+    },
     async capture(screen: JourneyScreen, name: string) {
       captures++;
       const number = String(captures).padStart(2, '0');
@@ -159,7 +200,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         step: `${step}: ${what}`,
         ms: Date.now() - began,
         money: `${shown.shown} / chain ${truth}`,
-        load: Math.round(loadavg()[0]!),
+        load: load(),
       });
       if (!met)
         add(
@@ -191,13 +232,13 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         step: name,
         ms: Date.now() - began,
         money: '',
-        load: Math.round(loadavg()[0]!),
+        load: load(),
       });
     },
     async write() {
       await writeFile(
         join(directory, 'report.json'),
-        JSON.stringify({ differences, steps }, null, 2),
+        JSON.stringify({ differences, steps, figures }, null, 2),
       );
     },
   };

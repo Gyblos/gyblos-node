@@ -4,8 +4,10 @@ import type { JourneyApp } from './desktop-journey-app';
 import {
   JOURNEY_COMMANDS,
   JOURNEY_FIGURES,
+  JOURNEY_STRATEGIES,
   JOURNEY_TIMES,
   type JourneyFunding,
+  type JourneyStrategy,
 } from './desktop-journey-constants';
 
 const CLICKABLE =
@@ -109,6 +111,13 @@ export function journeyScreen(app: JourneyApp) {
     }, JOURNEY_TIMES.findMs);
     if (!reached) throw new Error(`${selector} did not open.`);
   }
+  const menu = () =>
+    clickUntil('The model list', '[data-model-row]', () =>
+      click('Choose composer model', {
+        selector: MODEL_BUTTON,
+        exact: false,
+      }),
+    );
   const type = (value: string) =>
     app.send({ kind: JOURNEY_COMMANDS.TYPE, text: value });
   const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
@@ -167,19 +176,21 @@ export function journeyScreen(app: JourneyApp) {
         "[role=tab][aria-selected=true][id*='channels' i]",
         () => click('Channels'),
       ),
-    menu: () =>
-      clickUntil('The model list', '[data-model-row]', () =>
-        click('Choose composer model', {
-          selector: MODEL_BUTTON,
-          exact: false,
-        }),
-      ),
-    chooseRow: async (model: string) => {
-      await click('', {
-        selector: `[data-model-row=${JSON.stringify(model)}] .model-mark`,
-        exact: false,
-      });
-      await point('[data-strategy]', 'Cheapest', false);
+    menu,
+    chooseRow: async (model: string, strategy: JourneyStrategy) => {
+      const row = `[data-model-row=${JSON.stringify(model)}] .model-mark`;
+      const chosen = await until(async () => {
+        if (await point(row, '', false)) return true;
+        await menu();
+        return point(row, '', false);
+      }, JOURNEY_TIMES.findMs);
+      if (!chosen)
+        throw new Error(
+          `The row of ${model} did not stay on screen:\n${(await text()).slice(-600)}`,
+        );
+      if (strategy === JOURNEY_STRATEGIES.CHEAPEST)
+        await point('[data-strategy]', strategy, false);
+      else await click(strategy, { selector: '[data-strategy]', exact: false });
     },
     focusComposer: () =>
       point(COMPOSER, 'Your message', true).then(() =>

@@ -118,6 +118,25 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     return screen.text();
   }
   return {
+    async payWithAuto() {
+      await screen.open('Billing');
+      const changed = await screen.until(async () => {
+        await screen.click('Use paid models');
+        return screen.until(
+          () => screen.has('Unsaved changes'),
+          JOURNEY_TIMES.ignoredMs,
+        );
+      }, JOURNEY_TIMES.findMs);
+      await report.capture(screen, 'paid-models');
+      if (!changed) throw new Error('Paid models could not be turned on.');
+      await screen.click('Save');
+      const saved = await screen.until(
+        async () => !(await screen.has('Unsaved changes')),
+        JOURNEY_TIMES.settleMs,
+      );
+      await report.capture(screen, 'paid-models-saved');
+      if (!saved) throw new Error('Paid models were not turned on.');
+    },
     async check(
       name: string,
       truth: { available: bigint; held: bigint },

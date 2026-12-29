@@ -6,6 +6,7 @@ export const JOURNEY_ENV = {
   port: 'DESKTOP_JOURNEY_PORT',
   peers: 'DESKTOP_JOURNEY_PEERS',
   blocked: 'DESKTOP_JOURNEY_BLOCKED',
+  clock: 'DESKTOP_JOURNEY_CLOCK',
 } as const;
 
 export interface JourneyRoutes {
@@ -56,6 +57,7 @@ export interface JourneyState {
   unexpected: string[];
   opened: string[];
   relaunched: boolean;
+  copied: string;
   paths: Record<string, string>;
 }
 
@@ -65,6 +67,13 @@ export const JOURNEY_FIGURES = {
   held: 'USDC in open channels',
   spent: 'Spent USDC',
 } as const;
+
+export const JOURNEY_STRATEGIES = {
+  AUTO: 'Auto',
+  CHEAPEST: 'Cheapest',
+} as const;
+export type JourneyStrategy =
+  (typeof JOURNEY_STRATEGIES)[keyof typeof JOURNEY_STRATEGIES];
 
 export const JOURNEY_DEPOSIT = 1_000_000n;
 
