@@ -241,8 +241,10 @@ before it is uploaded.
 
 - Each signed receipt: both NodeIds, the seller's owner wallet, the model and
   its settings, the engine kind, token counts, sizes, timings, outcome and price
-  fields. A paid receipt also names its payment channel: `channelId`, `payer`,
-  `baseAtomic`, `cumulativeAtomic` and `protocolFeeBps`.
+  fields. [Negotiated receipts](receipts.md) can include the cache read count
+  and, on paid requests, the quoted read rate. A paid receipt also names its
+  payment channel: `channelId`, `payer`, `baseAtomic`, `cumulativeAtomic` and
+  `protocolFeeBps`.
 - Each observation: the validated telemetry record described in
   [telemetry.md](telemetry.md#events) (request id, NodeIds, model, timings,
   token counts, outcome and route; never content).
@@ -372,8 +374,9 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
   receipts; success rate = completed / (completed + failed + cancelled). Every
   receipt already reached a seller; refusals and unserved demand are not here.
 - **Tokens:** the seller-signed input, output and reasoning counts of headline
-  receipts. A receipt without a reasoning count adds to `reasoning_unknown`,
-  never to zero.
+  receipts. Cached tokens are already included in input. The collector publishes
+  no separate cache count or read rate. A receipt without a reasoning count adds
+  to `reasoning_unknown`, never to zero.
 - **Authorized usage:** the sum of `amountAtomic` and `feeAtomic` of paid
   receipts **both sides signed** (bilateral), in USDC atomic units, whose
   channel is backed on chain: the [chain index](#chain-index) holds the

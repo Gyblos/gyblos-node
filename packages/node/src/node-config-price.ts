@@ -9,11 +9,17 @@ import {
   USDC_ATOMIC_UNITS_PER_USDC,
 } from './constants';
 import { NodeError } from './errors';
+import type { ConfigPath, IssueList } from './node-config-fields';
 
 // No sign, exponent, leading zeros or empty part; trailing fractional zeros are dropped afterwards.
 const PRICE_DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
-const TRAILING_ZEROS = /0+$/;
 const ZERO_DIGIT = '0';
+
+function trimFraction(digits: string) {
+  let end = digits.length;
+  while (end > 0 && digits[end - 1] === ZERO_DIGIT) end--;
+  return digits.slice(0, end);
+}
 
 export type PriceDecimal =
   | { ok: true; integer: string; fraction: string; canonical: string }
@@ -30,7 +36,7 @@ function readDecimal(value: string, integerDigits: number): PriceDecimal {
   if (!match)
     return { ok: false, code: NODE_CONFIG_ISSUE_CODES.NON_CANONICAL_DECIMAL };
   const [, integer = '', written = ''] = match;
-  const fraction = written.replace(TRAILING_ZEROS, '');
+  const fraction = trimFraction(written);
   if (
     integer.length > integerDigits ||
     fraction.length > NODE_CONFIG_LIMITS.priceFractionDigits
@@ -42,6 +48,17 @@ function readDecimal(value: string, integerDigits: number): PriceDecimal {
 
 export function readPriceDecimal(value: string): PriceDecimal {
   return readDecimal(value, NODE_CONFIG_LIMITS.priceIntegerDigits);
+}
+
+export function priceDecimalField(
+  value: unknown,
+  path: ConfigPath,
+  issues: IssueList,
+) {
+  if (typeof value !== 'string')
+    return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
+  const price = readPriceDecimal(value);
+  return price.ok ? price.canonical : issues.add(price.code, path);
 }
 
 function atomicUnits(price: Extract<PriceDecimal, { ok: true }>): bigint {
@@ -72,8 +89,11 @@ export function pricePerMtokToAtomicPerMtok(decimal: string): bigint {
 export function atomicToUsdc(amount: bigint): string {
   if (amount < 0n) throw new NodeError(NODE_ERROR_CODES.INVALID_PRICE);
   const whole = amount / USDC_ATOMIC_UNITS_PER_USDC;
-  const fraction = String(amount % USDC_ATOMIC_UNITS_PER_USDC)
-    .padStart(NODE_CONFIG_LIMITS.priceFractionDigits, ZERO_DIGIT)
-    .replace(TRAILING_ZEROS, '');
+  const fraction = trimFraction(
+    String(amount % USDC_ATOMIC_UNITS_PER_USDC).padStart(
+      NODE_CONFIG_LIMITS.priceFractionDigits,
+      ZERO_DIGIT,
+    ),
+  );
   return fraction ? whole + '.' + fraction : String(whole);
 }

@@ -1,0 +1,126 @@
+{
+  "description": "Independent Node/OpenSSL oracle using ephemeral synthetic signers. The public model lists two rates. A private request caps cached reads at 30000 and the signed offer charges 20000 per million. The single rounded charge covers 25 ordinary input tokens, 75 cache reads and 5 output tokens.",
+  "catalog": {
+    "record": {
+      "schemaVersion": 2,
+      "owner": "3xBeBSAmotfxBDo95cYJsF9EiJrsNPGw58Zxh6Dg41xz",
+      "nodeId": "e148825dda25635a428e32636f4938e5fec963a96dd4a6d0c78388a23e21f9ad",
+      "sequence": 1,
+      "issuedAt": 1800000000000,
+      "expiresAt": 1800000600000,
+      "kind": "catalog",
+      "models": [
+        {
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": "Q4_K_M",
+          "contextTokens": 2048,
+          "pricing": {
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "asset": "11111111111111111111111111111111",
+            "unit": "million-tokens",
+            "inputAtomicPerMtok": "100000",
+            "outputAtomicPerMtok": "200000"
+          },
+          "reasoning": ["off", "low"]
+        }
+      ],
+      "dataPolicy": {
+        "retention": "none"
+      }
+    },
+    "signature": "eccb5e46884bf0a2dd7800c2457b786be05341bd4c89fafd6e7e8fc871552fd6fb01bb0c9aa8cf9180bd355e4ee5a014110b66e778ca7df2cc86f683d96f730d"
+  },
+  "catalogDigest": "b8003d509711cb87d2957228ef85fa6838d93502be4ace92528f468236536b83",
+  "request": {
+    "version": 1,
+    "requestId": "00112233445566778899aabbccddeeff",
+    "method": "offer.request",
+    "params": {
+      "buyer": "11111111111111111111111111111111",
+      "buyerNodeId": "abababababababababababababababababababababababababababababababab",
+      "selection": {
+        "modelId": "qwen3-0.6b",
+        "variant": null,
+        "quantization": "Q4_K_M"
+      },
+      "reasoning": "off",
+      "maxTokens": 32,
+      "maxAtomic": "1000",
+      "priceCeilings": {
+        "inputAtomicPerMtok": "300000",
+        "outputAtomicPerMtok": "300000",
+        "cachedInputAtomicPerMtok": "30000"
+      },
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "asset": "11111111111111111111111111111111",
+      "catalogDigest": "b8003d509711cb87d2957228ef85fa6838d93502be4ace92528f468236536b83",
+      "options": ["cache_usage_v1"]
+    }
+  },
+  "requestDigest": "6fe8eea7234e3f9fb512042bc2f416f0169c51d9579781f7e9ff9dc9f5781327",
+  "signedOffer": {
+    "offer": {
+      "schemaVersion": 2,
+      "protocol": "gyblos/http/2",
+      "owner": "3xBeBSAmotfxBDo95cYJsF9EiJrsNPGw58Zxh6Dg41xz",
+      "nodeId": "e148825dda25635a428e32636f4938e5fec963a96dd4a6d0c78388a23e21f9ad",
+      "endpoint": {
+        "relayUrl": null,
+        "directAddresses": []
+      },
+      "relayOnly": false,
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "mint": "11111111111111111111111111111111",
+      "payTo": "9qu3LDEBERqxRZh6NMu8exiGfXqa2cjYori8T1yvhWQ4",
+      "feePayer": "4EhLnDY3tkdTh96NkdznFrDuBR7tsJa2oC3jM7kkBmd3",
+      "authorizer": "HaSERM8yVkNNfjRnqcd5PfVCY41q96MAJNzbtyu2KiWX",
+      "buyer": "11111111111111111111111111111111",
+      "issuedAt": 1800000000000,
+      "expiresAt": 1800000030000,
+      "prices": {
+        "inputAtomicPerMtok": "100000",
+        "outputAtomicPerMtok": "200000",
+        "cachedInputAtomicPerMtok": "20000"
+      },
+      "maxAtomic": "1000",
+      "maxTokens": 32,
+      "model": {
+        "name": "synthetic/α-model",
+        "digest": "synthetic-model-digest",
+        "contextTokens": 2048
+      },
+      "capabilities": {
+        "reportsUsage": true,
+        "logprobs": false,
+        "cancellable": true,
+        "recountable": true,
+        "modelIdentity": "digest"
+      },
+      "meteringMode": "recounted",
+      "buyerNodeId": "abababababababababababababababababababababababababababababababab",
+      "requestId": "00112233445566778899aabbccddeeff",
+      "requestDigest": "6fe8eea7234e3f9fb512042bc2f416f0169c51d9579781f7e9ff9dc9f5781327",
+      "catalogDigest": "b8003d509711cb87d2957228ef85fa6838d93502be4ace92528f468236536b83",
+      "selection": {
+        "modelId": "qwen3-0.6b",
+        "variant": null,
+        "quantization": "Q4_K_M"
+      },
+      "reasoning": "off",
+      "availability": {
+        "state": "ready",
+        "observedAt": 1800000000000
+      },
+      "options": ["cache_usage_v1"]
+    },
+    "signature": "UOm4cPjpN/4hTwjmcQjLZhw/K9/CXjaTLXS2uf08rf2vbx/E8i3bBsUfSQsooQDyTwFwXgTwWA0orBtPv4kQCg=="
+  },
+  "offerDigest": "7782b5825b00304c706656060b4a93fe883778e9b0f5c0d0f6d03fc1d5ed388d",
+  "usage": {
+    "input": 100,
+    "cachedInputTokens": 75,
+    "output": 5
+  },
+  "amountAtomic": "5"
+}

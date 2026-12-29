@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { chargeV2 } from '@gyblos/core/pricing-v2';
 import {
   verifyInferenceClaim,
   verifyInferencePrefix,
@@ -24,12 +23,14 @@ import {
 import {
   sessionBlockRequestDigest,
   type SessionBlockBuyer,
+  type SessionCheckpoint,
 } from '@gyblos/protocol/session-blocks';
 import type {
   BatchBlockClient,
   BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { blockCharge } from './batch-block-charge';
 import { isBlockBuyer } from './batch-block-ports';
 import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
@@ -45,24 +46,15 @@ import { channelDeposit, sessionApproval } from './session-accounting';
 
 function priced(
   request: BatchExecutionRequest,
-  usage: { inputTokens: number; outputTokens: number },
+  usage: SessionCheckpoint['usage'],
+  terminal: boolean,
 ) {
   if (
     usage.inputTokens + usage.outputTokens >
     request.quote.offer.model.contextTokens
   )
     return batchFail(SESSION_CODES.LIMIT);
-  return {
-    ...usage,
-    chargedAtomic: usage.outputTokens
-      ? String(
-          chargeV2(
-            { input: usage.inputTokens, output: usage.outputTokens },
-            request.quote.offer.prices,
-          ),
-        )
-      : '0',
-  };
+  return { ...usage, chargedAtomic: blockCharge(request, usage, terminal) };
 }
 function openChannel<Remote extends BatchDestination>(
   { options, terms }: BuyerBatchContext<Remote>,
@@ -184,7 +176,7 @@ function blockCallbacks<Remote extends BatchDestination>(
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
-        return priced(request, usage);
+        return priced(request, usage, terminal !== null);
       },
       async claim(claimed) {
         check();
@@ -194,7 +186,7 @@ function blockCallbacks<Remote extends BatchDestination>(
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
-        return priced(request, usage);
+        return priced(request, usage, true);
       },
     },
     approve: async (intent, transportCheck) => {

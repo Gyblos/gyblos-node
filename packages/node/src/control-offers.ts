@@ -11,7 +11,11 @@ import type {
   EngineDescription,
 } from '@gyblos/protocol/engine';
 
-import { servedOptions, type SellerCatalogOffer } from './seller-offer';
+import {
+  listedPrices,
+  servedOptions,
+  type SellerCatalogOffer,
+} from './seller-offer';
 
 export interface ControlOffer {
   // From the engine plugin: what the catalog lists and how delivered tokens are counted.
@@ -51,7 +55,14 @@ export function singleControlOffer(offer: ControlOffer): ControlOffers {
   return { listed: () => listed, readiness: offer.readiness };
 }
 
-export function quoteModel(offer: ControlOffer): QuoteModel {
+export function quoteModel(
+  offer: ControlOffer,
+  protocolFeeBps?: number,
+): QuoteModel {
+  const { cachedInputAtomicPerMtok } = listedPrices(
+    offer.offer,
+    protocolFeeBps,
+  );
   return {
     selection: { ...offer.selection },
     model: offer.model,
@@ -60,6 +71,8 @@ export function quoteModel(offer: ControlOffer): QuoteModel {
     meteringMode: offer.meteringMode,
     tools: offer.tools === true,
     options: servedOptions(offer.offer),
+    cacheUsage: true,
+    ...(cachedInputAtomicPerMtok !== undefined && { cachedInputAtomicPerMtok }),
     ...(offer.readingTokensPerSecond
       ? { readingTokensPerSecond: offer.readingTokensPerSecond }
       : {}),

@@ -24,14 +24,14 @@ import {
   type SellerSelectionCode,
   type SellerSelectionPolicy,
 } from './constants';
-import { chargeV2 } from './pricing-v2';
+import { chargeV2, withinPriceCeilingsV2 } from './pricing-v2';
 import {
   checkInput,
   invalid,
-  isAtomic,
   LEVEL_ORDER,
   levelRank,
   SelectionInputError,
+  validRates,
   type KnownSeller,
   type SellerRequest,
   type SellerSelectionInput,
@@ -110,8 +110,7 @@ function passesListingFilters(listing: PublicModelV2, request: SellerRequest) {
   const { pricing } = listing;
   return (
     supportsBaseProfile(listing) &&
-    isAtomic(pricing.inputAtomicPerMtok) &&
-    isAtomic(pricing.outputAtomicPerMtok) &&
+    validRates(pricing) &&
     pricing.network === request.network &&
     pricing.asset === request.asset &&
     listing.contextTokens >= request.maxTokens
@@ -125,10 +124,12 @@ export function listingFitsBudget(
 ) {
   const { inputAtomicPerMtok, outputAtomicPerMtok } = prices;
   return (
-    isAtomic(inputAtomicPerMtok) &&
-    isAtomic(outputAtomicPerMtok) &&
-    BigInt(inputAtomicPerMtok) <= BigInt(ceilings.inputAtomicPerMtok) &&
-    BigInt(outputAtomicPerMtok) <= BigInt(ceilings.outputAtomicPerMtok) &&
+    validRates(prices) &&
+    validRates(ceilings) &&
+    (prices.cachedInputAtomicPerMtok === undefined
+      ? BigInt(inputAtomicPerMtok) <= BigInt(ceilings.inputAtomicPerMtok) &&
+        BigInt(outputAtomicPerMtok) <= BigInt(ceilings.outputAtomicPerMtok)
+      : withinPriceCeilingsV2(prices, ceilings)) &&
     BigInt(maxAtomic) >=
       chargeV2(
         { input: 1, output: 1 },

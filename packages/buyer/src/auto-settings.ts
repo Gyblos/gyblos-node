@@ -9,6 +9,7 @@ import {
   channelDepositInRange,
   NO_SPENDING_CAP_ATOMIC,
 } from '@gyblos/config/batch-session';
+import { updatePriceCeilingsV2 } from '@gyblos/core/pricing-v2';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
@@ -57,7 +58,13 @@ export function withAutoPrices(value: unknown, prices: TokenPricesV2 | null) {
     ...raw,
     discovery,
     ...(prices && {
-      request: { ...record(raw.request), priceCeilings: prices },
+      request: {
+        ...record(raw.request),
+        priceCeilings: updatePriceCeilingsV2(
+          config.request.priceCeilings,
+          prices,
+        ),
+      },
     }),
   };
   parseBuyerSelectionConfig(next);

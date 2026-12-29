@@ -2,6 +2,7 @@
 import { readsInTime } from '@gyblos/config';
 import { canonicalJson } from '@gyblos/protocol';
 import {
+  CACHE_USAGE_OPTION,
   CONTROL_AVAILABILITY,
   CONTROL_CODES,
   CONTROL_LIMITS,
@@ -46,9 +47,11 @@ import {
 } from '@gyblos/protocol/public-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 
+import { withinPriceCeilingsV2 } from './pricing-v2';
 import {
   discountPricesV2,
   promoDiscountBps,
+  quotedPrices,
   redeemPromoCode,
   tokenPricesOf,
   verifyPromoDiscount,
@@ -70,6 +73,8 @@ export interface QuoteModel {
   readingTokensPerSecond?: () => number | undefined;
   promoRequired?: boolean;
   options?: readonly RequestOption[];
+  cacheUsage?: boolean;
+  cachedInputAtomicPerMtok?: string;
 }
 export interface QuoteReadiness {
   generation: number;
@@ -108,10 +113,7 @@ function checkPricing(
   if (
     query.params.network !== listed.network ||
     query.params.asset !== listed.asset ||
-    BigInt(prices.inputAtomicPerMtok) >
-      BigInt(query.params.priceCeilings.inputAtomicPerMtok) ||
-    BigInt(prices.outputAtomicPerMtok) >
-      BigInt(query.params.priceCeilings.outputAtomicPerMtok)
+    !withinPriceCeilingsV2(prices, query.params.priceCeilings)
   )
     return controlFail(CONTROL_CODES.POLICY);
   const free =
@@ -174,10 +176,12 @@ function checkReadiness(
 }
 function agreedOptions(
   { params }: OfferQuery,
-  { options: served }: QuoteModel,
+  { options: served, cacheUsage }: QuoteModel,
 ) {
   const options = params.options?.filter((asked) =>
-    served?.some((option) => option === asked),
+    asked === CACHE_USAGE_OPTION
+      ? cacheUsage === true
+      : served?.some((option) => option === asked),
   );
   return options?.length ? { options } : {};
 }
@@ -210,11 +214,8 @@ async function buildQuote(
     BigInt(listed.pricing.outputAtomicPerMtok) === 0n;
   const promo = await promoDiscountBps(query, context, now);
   const discountBps = promo?.discountBps;
-  const listedPrices = tokenPricesOf(listed);
-  const prices =
-    discountBps === undefined
-      ? listedPrices
-      : discountPricesV2(listedPrices, discountBps);
+  const agreed = agreedOptions(query, mapped);
+  const prices = quotedPrices(listed, agreed, mapped, discountBps);
   if (free && mapped.promoRequired && discountBps === undefined)
     return controlFail(CONTROL_CODES.POLICY);
   const maxAtomic = free ? '0' : query.params.maxAtomic;
@@ -226,7 +227,7 @@ async function buildQuote(
     return controlFail(CONTROL_CODES.POLICY);
   return parseOfferV2({
     ...(context.buyerAccessExpiry !== undefined ? { buyerAccess: true } : {}),
-    ...agreedOptions(query, mapped),
+    ...agreed,
     ...baseProfileSelection(listed),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
@@ -381,7 +382,7 @@ export async function acceptControlQuote(
     );
     expected = discountPricesV2(expected, payload.discountBps);
   }
-  checkPricing(query, model, expected, offer.maxAtomic);
+  checkPricing(query, model, offer.prices, offer.maxAtomic);
   if (
     offer.prices.inputAtomicPerMtok !== expected.inputAtomicPerMtok ||
     offer.prices.outputAtomicPerMtok !== expected.outputAtomicPerMtok ||

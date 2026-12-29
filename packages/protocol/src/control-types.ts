@@ -20,10 +20,14 @@ import type {
 } from './public-types';
 
 export interface TokenPricesV2 {
+  cachedInputAtomicPerMtok?: string;
   inputAtomicPerMtok: string;
   outputAtomicPerMtok: string;
 }
-export interface PublicPricesV2 extends TokenPricesV2 {
+export interface PublicPricesV2 extends Omit<
+  TokenPricesV2,
+  'cachedInputAtomicPerMtok'
+> {
   network: string;
   asset: string;
   unit: typeof V2_PRICING.unit;

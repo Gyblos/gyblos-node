@@ -47,10 +47,16 @@ function cleanSeller(value: unknown) {
     'variant',
     'quantization',
   ]);
-  record.usage = telemetryFields(telemetryField(value, 'usage'), [
+  const usage = telemetryField(value, 'usage');
+  const cached =
+    !!usage &&
+    typeof usage === 'object' &&
+    Object.hasOwn(usage, 'cachedInputTokens');
+  record.usage = telemetryFields(usage, [
     'inputTokens',
     'outputTokens',
     'reasoningTokens',
+    ...(cached ? ['cachedInputTokens'] : []),
   ]);
   record.sizes = telemetryFields(telemetryField(value, 'sizes'), [
     'inputBytes',

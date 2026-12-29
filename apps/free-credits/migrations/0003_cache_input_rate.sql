@@ -1,0 +1,1 @@
+ALTER TABLE `credit_reservations` ADD `cached_input_usd_micros_per_million` integer;

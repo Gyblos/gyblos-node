@@ -1,6 +1,7 @@
 // Parses detached control requests and hashes all terms; transport supplies authenticated peer identity.
 import { BUYER_AUTH_LIMITS } from './buyer-auth-constants';
 import {
+  CACHE_USAGE_OPTION,
   CONTROL_ACCESS_VERSION,
   CONTROL_CODES,
   CONTROL_DOMAINS,
@@ -9,6 +10,7 @@ import {
   CONTROL_VERSION,
   PROMO_CODE,
   PUBLIC_RECORD_LIMITS,
+  REQUEST_OPTION_LIMITS,
 } from './constants';
 import type {
   ControlOfferParams,
@@ -29,10 +31,39 @@ import {
   controlReasoning,
   controlText,
 } from './control-validation';
-import { parseTokenPricesV2 } from './pricing-v2';
+import { parseQuotedPrices } from './pricing-v2';
 import { bytesHex } from './public-validation';
 import { parseOptionNames } from './request-options';
 import { signingBytes } from './signing';
+
+function cacheOption(options: readonly string[] | undefined) {
+  if (
+    options &&
+    (!options.length ||
+      options.length >= REQUEST_OPTION_LIMITS.names ||
+      options.includes(CACHE_USAGE_OPTION))
+  )
+    return {};
+  return { options: [...(options ?? []), CACHE_USAGE_OPTION] };
+}
+
+export function buildOfferQuery(
+  requestId: string,
+  terms: Omit<ControlOfferParams, 'promoCode'>,
+  promoCode: string | undefined,
+  cache: boolean,
+): OfferQuery {
+  return parseOfferQuery({
+    version: CONTROL_VERSION,
+    method: CONTROL_METHODS.OFFER,
+    requestId,
+    params: {
+      ...terms,
+      ...(cache && cacheOption(terms.options)),
+      ...(promoCode === undefined ? {} : { promoCode }),
+    },
+  });
+}
 
 export function parseModelSelection(value: unknown): ModelSelection {
   const input = controlObject(value, ['modelId', 'variant', 'quantization']);
@@ -104,6 +135,7 @@ function parseOfferParams(value: unknown): ControlOfferParams {
     'asset',
     'catalogDigest',
   ]);
+  const options = optional ? parseOptionNames(params.options) : undefined;
   return {
     ...(profiled ? { profile: controlProfile(params.profile) } : {}),
     buyer: controlAddress(params.buyer),
@@ -116,7 +148,7 @@ function parseOfferParams(value: unknown): ControlOfferParams {
       PUBLIC_RECORD_LIMITS.maxContextTokens,
     ),
     maxAtomic: controlAtomic(params.maxAtomic),
-    priceCeilings: parseTokenPricesV2(params.priceCeilings),
+    priceCeilings: parseQuotedPrices(params.priceCeilings, options),
     network: controlNetwork(params.network),
     asset: controlAddress(params.asset),
     catalogDigest: controlHex(params.catalogDigest),
@@ -136,7 +168,7 @@ function parseOfferParams(value: unknown): ControlOfferParams {
     ...(longInput
       ? { longInput: params.longInput === true ? true : controlFail() }
       : {}),
-    ...(optional ? { options: parseOptionNames(params.options) } : {}),
+    ...(options && { options }),
     ...(promo
       ? {
           promoCode: controlText(

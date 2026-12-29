@@ -406,6 +406,10 @@
           "description": "USDC per million input tokens as a decimal string, e.g. \"0.1\" (\"0.10\" is the same price).",
           "$ref": "#/definitions/decimal"
         },
+        "cached_input_per_mtok": {
+          "description": "Optional USDC per million cached input tokens, from zero to input_per_mtok. Omit it to charge the input rate on all input.",
+          "$ref": "#/definitions/decimal"
+        },
         "output_per_mtok": {
           "description": "USDC per million output tokens as a decimal string.",
           "$ref": "#/definitions/decimal"

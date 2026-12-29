@@ -22,6 +22,13 @@
       "when": 1797870692086,
       "tag": "0002_welcome_expiry",
       "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798560280625,
+      "tag": "0003_cache_input_rate",
+      "breakpoints": false
     }
   ]
 }

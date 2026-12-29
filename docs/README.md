@@ -32,6 +32,8 @@ is [apps/docs](../apps/docs/README.md).
 ## Payments
 
 - [Payments](payments.md): the payment paths and the x402 integration.
+- [Cache compatibility](network-compatibility-cache.md) covers negotiation,
+  metering, signed evidence and local validation.
 - [Payment sessions](payment-sessions.md): reusable buyer-authorized payment
   sessions, seller capacity and buyer routing.
 - [Buyer channel view states](payment-sessions-states.md): the seven derived

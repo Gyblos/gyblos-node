@@ -35,6 +35,10 @@ después de detener cualquier `gyblos` en ejecución), porque Windows bloquea el
 ejecución. Cuando hay una versión más nueva, cada comando `gyblos buyer` muestra una línea `Update:` en
 stderr; la consulta se hace como mucho una vez al día y `GYBLOS_UPDATE_CHECK=0` la desactiva.
 
+Para volver a beta.20, detén primero el comprador. Saca `receipts-v1.json` de `~/.gyblos/buyer/receipts` y
+consérvalo: beta.20 no puede leer recibos que cuentan lecturas de caché. No muevas ni borres nada de la carpeta
+`payments`. Quita también `cached_input_usdc_per_mtok` del `config.toml` del comprador si lo definiste.
+
 ## Configura el comprador [#set-up]
 
 ```sh

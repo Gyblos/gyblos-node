@@ -62,7 +62,12 @@ import { limitedSelect } from './engine-rests';
 import { FreeSelectionFailure } from './free-execution';
 import { RefusedOptionsError } from './option-refusals';
 import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
-import { refuseMaxRise, sameTerms } from './requote-terms';
+import {
+  refuseMaxRise,
+  renewalPrices,
+  sameTerms,
+  UNBOUNDED_PRICE_CEILINGS,
+} from './requote-terms';
 import { classifyPaidError } from './session-errors';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
@@ -299,11 +304,6 @@ export function requotedPrice<Winner extends PricedWinner>(
   return next;
 }
 
-const UNBOUNDED_PRICE_CEILINGS = {
-  inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
-  outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
-};
-
 async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
   reread: RouteSelect<Winner>,
   signal: AbortSignal,
@@ -354,10 +354,11 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   return async (previous, limit = signal) => {
     if (await bounded(unresolved(previous.nodeId), signal))
       throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+    const priceCeilings = renewalPrices(previous, authorizedCeilings);
     const next = await ask(new Set(), limit, {
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
-      priceCeilings: authorizedCeilings ?? UNBOUNDED_PRICE_CEILINGS,
+      priceCeilings,
       maxAtomic: previous.quote.offer.maxAtomic,
     }).catch(async (error: unknown) => {
       signal.throwIfAborted();
@@ -378,7 +379,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
       throw requoteFailure(error);
     });
     sameTerms(previous, next);
-    refuseMaxRise(previous, next);
+    refuseMaxRise(previous, next, priceCeilings);
     const { raisedFrom } = previous;
     const kept = raisedFrom ? { ...next, raisedFrom } : next;
     return sellerChoice

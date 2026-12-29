@@ -60,6 +60,10 @@ function publicModel(
   listed: ControlOffer,
 ): PublicCatalogV2['models'][number] {
   const { selection, offer, model } = checkedControlOffer(listed);
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = listedPrices(
+    offer,
+    options.protocolFeeBps,
+  );
   return {
     ...selection,
     contextTokens: model.contextTokens,
@@ -67,7 +71,8 @@ function publicModel(
       network: options.network,
       asset: options.mint,
       unit: V2_PRICING.unit,
-      ...listedPrices(offer, options.protocolFeeBps),
+      inputAtomicPerMtok,
+      outputAtomicPerMtok,
     },
     reasoning: [...offer.reasoning],
   };
@@ -127,6 +132,7 @@ export async function prepareSellerControl(
     monotonic: options.monotonic,
     records,
     offers,
+    protocolFeeBps: options.protocolFeeBps,
     context: {
       catalog: records.current(),
       owner: options.owner.address,
@@ -137,7 +143,9 @@ export async function prepareSellerControl(
       endpoint: options.endpoint,
       relayOnly: options.relayOnly,
       // Superseded per query by the listed offers and each quote's own offer readiness.
-      models: offers.listed().map(quoteModel),
+      models: offers
+        .listed()
+        .map((offer) => quoteModel(offer, options.protocolFeeBps)),
       now,
       readiness: () => offers.readiness(),
       promoLedger: options.promoLedger,

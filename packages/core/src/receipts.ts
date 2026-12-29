@@ -8,6 +8,7 @@ import {
 } from '@gyblos/protocol/constants';
 import {
   controlFail,
+  controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import {
@@ -51,8 +52,8 @@ export type {
   ReceiptExecutionContext,
 } from './receipts-types';
 
-export function buildFreeSellerReceipt(value: unknown): SellerReceiptV1 {
-  const input = controlObject(value, [
+function sellerFields(value: unknown) {
+  return controlObject(value, [
     'requestId',
     'requestDigest',
     'sellerNodeId',
@@ -71,8 +72,10 @@ export function buildFreeSellerReceipt(value: unknown): SellerReceiptV1 {
     'reason',
     'finishReason',
   ]);
+}
+export function buildFreeSellerReceipt(value: unknown): SellerReceiptV1 {
   return parseSellerReceipt({
-    ...input,
+    ...sellerFields(value),
     version: RECEIPT.version,
     pricing: { kind: OFFER_PRICING_KINDS.FREE },
     amountAtomic: '0',
@@ -102,8 +105,25 @@ function observationSnapshot(
     disputed: [],
   });
 }
+function buyerFields(value: unknown, paid: boolean) {
+  const cached =
+    !!value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'cachedInputTokens');
+  const input = controlObject(value, [
+    'seller',
+    'context',
+    'observed',
+    ...(paid ? ['payment', 'metering'] : []),
+    ...(cached ? ['cachedInputTokens'] : []),
+  ]);
+  const cachedInputTokens = cached
+    ? controlInteger(input.cachedInputTokens)
+    : undefined;
+  return { input, cachedInputTokens };
+}
 async function prepareFreeBuyerReceipt(value: unknown) {
-  const input = controlObject(value, ['seller', 'context', 'observed']);
+  const { input, cachedInputTokens } = buyerFields(value, false);
   const context = receiptContext(input.context);
   const snapshot = observationSnapshot(context, input.observed);
   if (receiptEnvelopeVersion({ seller: input.seller }) !== RECEIPT.version)
@@ -112,6 +132,7 @@ async function prepareFreeBuyerReceipt(value: unknown) {
   const record = seller.record;
   if (
     record.pricing.kind !== OFFER_PRICING_KINDS.FREE ||
+    record.usage.cachedInputTokens !== cachedInputTokens ||
     !sameReceiptContext(context, receiptContextFromRecord(record))
   )
     return controlFail(CONTROL_CODES.POLICY);
@@ -127,13 +148,7 @@ async function prepareFreeBuyerReceipt(value: unknown) {
   return { seller, buyer };
 }
 async function preparePaidBuyerReceipt(value: unknown) {
-  const input = controlObject(value, [
-    'seller',
-    'context',
-    'observed',
-    'payment',
-    'metering',
-  ]);
+  const { input, cachedInputTokens } = buyerFields(value, true);
   const payment = receiptPayment(input.payment);
   // The metering the buyer's quote named: a seller cannot relabel a declared sale as recounted.
   const metering = receiptMember(input.metering, CONTROL_METERING_MODES);
@@ -143,7 +158,8 @@ async function preparePaidBuyerReceipt(value: unknown) {
   const record = seller.record;
   if (
     !sameReceiptContext(context, receiptContextFromRecord(record)) ||
-    record.metering !== metering
+    record.metering !== metering ||
+    record.usage.cachedInputTokens !== cachedInputTokens
   )
     return controlFail(CONTROL_CODES.POLICY);
   matchPaidReceipt(record, payment);
@@ -205,7 +221,7 @@ export function buildPaidSellerReceipt(value: unknown): SellerReceiptV2 {
   const input = controlObject(value, ['record', 'payment']);
   const payment = receiptPayment(input.payment);
   const record = parseSellerReceiptV2({
-    ...buildFreeSellerReceipt(input.record),
+    ...sellerFields(input.record),
     ...payment,
     version: RECEIPT_V2.version,
   });

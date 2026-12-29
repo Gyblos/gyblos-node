@@ -246,6 +246,7 @@ async function readCompletion(
       completion.finish && reported && !(running && hasChoice(event));
     if (input.onFinalMetering && !final) completion.usage = undefined;
     const cut = firstCallEnded(input, completion.calls, completion.finish);
+    if (!final || cut) completion.cached = undefined;
     if (final && !cut && completion.usage && input.onFinalMetering) {
       const text = completion.text + fragments.text;
       const reasoning = completion.reasoning + fragments.reasoning;
@@ -255,7 +256,7 @@ async function readCompletion(
       boundOutput(completion, fragments.text + fragments.reasoning);
       input.onFinalMetering(
         reasoning + text + tools,
-        usageOf(completion.usage, started),
+        usageOf(completion.usage, started, completion.cached),
       );
     }
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)

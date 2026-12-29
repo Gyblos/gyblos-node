@@ -24,7 +24,7 @@ import {
   controlReasoning,
   controlText,
 } from './control-validation';
-import { parseTokenPricesV2 } from './pricing-v2';
+import { parseQuotedPrices } from './pricing-v2';
 import { parseOptionNames } from './request-options';
 
 function endpointV2(value: unknown, relayOnly: unknown) {
@@ -159,10 +159,11 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
   )
     return controlFail();
   const capabilities = capabilitiesV2(input.capabilities);
+  const options = optional ? parseOptionNames(input.options) : undefined;
   return {
     ...(authenticated ? { buyerAccess: true as const } : {}),
     ...(profiled ? { profile: controlProfile(input.profile) } : {}),
-    ...(optional ? { options: parseOptionNames(input.options) } : {}),
+    ...(options && { options }),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: controlAddress(input.owner),
@@ -182,7 +183,7 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
     issuedAt: controlInteger(input.issuedAt),
     expiresAt: controlInteger(input.expiresAt),
     ...endpointV2(input.endpoint, input.relayOnly),
-    prices: parseTokenPricesV2(input.prices),
+    prices: parseQuotedPrices(input.prices, options),
     maxAtomic: controlAtomic(input.maxAtomic),
     maxTokens: controlInteger(
       input.maxTokens,

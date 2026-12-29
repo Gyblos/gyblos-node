@@ -18,7 +18,7 @@ import {
   CONTROL_VERSION,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
-import { parseControlQuery } from '@gyblos/protocol/control-requests';
+import { buildOfferQuery } from '@gyblos/protocol/control-requests';
 import {
   matchControlResponse,
   parseControlResponse,
@@ -30,7 +30,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
-import { verifyPromoCode } from '@gyblos/protocol/promo-code';
+import { cachedInputRateV2 } from '@gyblos/protocol/pricing-v2';
 import {
   baseProfileSelection,
   catalogDigestV2,
@@ -44,6 +44,7 @@ import {
 import { SellerBusyClose } from '@gyblos/transport-iroh/control-refusal';
 
 import { BUYER_SELECTION } from './constants';
+import { scopedPromoCode } from './scoped-promo-code';
 import type { StaticControlSeller } from './selection-config';
 
 type AccessSource = () => string | undefined;
@@ -56,19 +57,6 @@ export interface ControlSellerTrust {
   now?: () => number;
   promoCode?: string;
   onPromo?: (accepted: boolean) => void;
-}
-export async function scopedPromoCode(
-  code: string | undefined,
-  owner: string,
-  now: number,
-): Promise<string | undefined> {
-  if (code === undefined) return undefined;
-  try {
-    await verifyPromoCode(code, owner, now);
-    return code;
-  } catch {
-    return undefined;
-  }
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
@@ -243,46 +231,53 @@ class BuyerControlClient {
       this.trust.owner,
       this.now(),
     );
-    const build = async (promoCode?: string) =>
-      parseControlQuery({
-        version: CONTROL_VERSION,
-        requestId: requestId(),
-        method: CONTROL_METHODS.OFFER,
-        params: {
-          ...selected,
-          ...terms,
-          buyerNodeId: this.transport.localNodeId,
-          catalogDigest: await catalogDigestV2(current.record),
-          ...(promoCode === undefined ? {} : { promoCode }),
-        },
-      });
-    const query = await build(scoped);
-    try {
-      const offer = await this.accept(
-        await this.exchange(query, signal),
-        query,
-        current,
-      );
+    const base = {
+      ...selected,
+      ...terms,
+      buyerNodeId: this.transport.localNodeId,
+      catalogDigest: await catalogDigestV2(current.record),
+    };
+    const { priceCeilings } = terms;
+    const ordinary = {
+      ...base,
+      priceCeilings: {
+        inputAtomicPerMtok: cachedInputRateV2(priceCeilings),
+        outputAtomicPerMtok: priceCeilings.outputAtomicPerMtok,
+      },
+    };
+    const quote = async (promoCode?: string, cache = true) => {
+      const asked = cache ? base : ordinary;
+      const query = buildOfferQuery(requestId(), asked, promoCode, cache);
+      return this.accept(await this.exchange(query, signal), query, current);
+    };
+    const withCoupon = async (cache: boolean) => {
+      const offer = await quote(scoped, cache);
       if (scoped !== undefined) this.trust.onPromo?.(true);
       return offer;
+    };
+    const refusal = (error: unknown) =>
+      !signal?.aborted && error instanceof SellerRefusal && error.code;
+    const withoutCoupon = async (error: unknown, cache: boolean) => {
+      const code = refusal(error);
+      const declined =
+        code === CONTROL_CODES.POLICY || code === CONTROL_CODES.INVALID;
+      if (scoped === undefined || !declined) throw error;
+      const offer = await quote(undefined, cache);
+      this.trust.onPromo?.(false);
+      return offer;
+    };
+    try {
+      return await withCoupon(true);
     } catch (error) {
-      if (
-        scoped !== undefined &&
-        !signal?.aborted &&
-        error instanceof SellerRefusal &&
-        (error.code === CONTROL_CODES.POLICY ||
-          error.code === CONTROL_CODES.INVALID)
-      ) {
-        const plain = await build();
-        const offer = await this.accept(
-          await this.exchange(plain, signal),
-          plain,
-          current,
+      const invalid = refusal(error) === CONTROL_CODES.INVALID;
+      if (invalid && priceCeilings.cachedInputAtomicPerMtok !== undefined)
+        return withCoupon(false).catch((again: unknown) =>
+          withoutCoupon(again, false),
         );
-        this.trust.onPromo?.(false);
-        return offer;
-      }
-      throw error;
+      const plain = !terms.options && !terms.longAnswer && !terms.longInput;
+      if (invalid && scoped === undefined && plain)
+        return quote(undefined, false);
+      return withoutCoupon(error, !invalid);
     }
   }
   private async accept(
