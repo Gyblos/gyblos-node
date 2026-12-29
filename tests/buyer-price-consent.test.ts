@@ -269,3 +269,33 @@ void test('a funded Auto requote honors tighter route ceilings even if the selec
   );
   assert.deepEqual(sent, [first.offer.requestId]);
 });
+
+void test('a funded routed renewal after a promo expires cannot lose a hard read ceiling omitted from the first quote', async (t) => {
+  const listedPrices = prices('2000000', '2000000');
+  const setup = await routeSetup(t, { prices: listedPrices });
+  const { first, nodeId } = setup;
+  const limited = { ...listedPrices, cachedInputAtomicPerMtok: '1000000' };
+  setup.request.priceCeilings = limited;
+  const sent: string[] = [];
+  const ports = portsFor(
+    setup,
+    manager(async (quote) => {
+      sent.push(quote.offer.requestId);
+      if (quote === first)
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      throw new Error('the replacement must not run');
+    }),
+    { selection: setup.request.selection, maxTokens: 10 },
+    { selections: new Map(), sending: new Map() },
+    [],
+    { sellerPolicy: false },
+  );
+  await assert.rejects(
+    ports.paid(
+      { nodeId, quote: first, listedPrices },
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.PRICE_CHANGED },
+  );
+  assert.deepEqual(sent, [first.offer.requestId]);
+});
