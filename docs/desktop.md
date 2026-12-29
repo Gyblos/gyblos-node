@@ -1037,9 +1037,17 @@ Billing, and the wallet restored from its file on a second computer. A second
 case gives a wallet only one deposit and asks two sellers in turn: the first
 channel closes on its own to pay for the second, and that money may count only
 once. A third stops an answer halfway and asks the same seller again. A fourth
-checks that the app never sends a draft or picks a paid offer by itself. It is
-run by hand, is expected to take about fifteen minutes, and CI skips it. Run one
-at a time.
+checks that the app never sends a draft or picks a paid offer by itself.
+
+The other files walk one situation each, with a wallet that holds about one
+deposit: three models in turn with Auto, and with sellers chosen by hand; two
+Auto questions with one deposit; the same change of model while the RPC refuses
+some reads, and while the first seller answers another buyer; a channel that the
+network refunded while the app was closed; a second computer that opens a
+channel beside the one of the first; a wallet under the smallest deposit, and a
+seller that is gone; a free answer stopped halfway; an app killed during an
+opening; and an API key that asks two models. The journeys are run by hand and
+CI skips them. Run one at a time.
 
 To run only one case, name it:
 
@@ -1063,12 +1071,15 @@ chain; "Unknown" money is a difference after 5 seconds, a stopped answer that
 does not know its charge after 10 seconds, money that could not be read after 5
 seconds, and more money than exists (by over 0.001 USDC) at once. Channel rows
 are compared by model, amounts and state, not by seller or end time. Any
-difference fails the run, even when the payment itself is right. When a case
-ends it prints its temporary directory, which keeps one numbered screenshot per
-view and `report.json`, with each difference as `read` and `expected`, and the
-machine load at each step. Look at the screenshots too: the run compares money
-and known texts, not layout. With a heavily loaded machine, repeat a timing
-difference before treating it as a defect.
+difference fails the run, even when the payment itself is right. Each question
+prints the time from pressing Enter to the moment the seller's engine received
+it, and to its first text on screen; the run reports these times and does not
+judge them. When a case ends it prints its temporary directory, which keeps one
+numbered screenshot per view and `report.json`, with each difference as `read`
+and `expected`, the machine load at each step and every change of the money
+figures beside what the chain held. Look at the screenshots too: the run
+compares money and known texts, not layout. With a heavily loaded machine,
+repeat a timing difference before treating it as a defect.
 
 The run needs Electron's own download. If it is missing the run fails and names
 the command: `node apps/desktop/node_modules/electron/install.js`.
