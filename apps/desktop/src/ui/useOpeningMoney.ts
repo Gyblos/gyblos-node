@@ -5,7 +5,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import type { DesktopChannelList, ElsewhereChannel } from '../channels-model';
+import type { DesktopChannelList } from '../channels-model';
 import type { BuyerFunding } from '../funding/model';
 import {
   everyWhileVisible,
@@ -13,6 +13,7 @@ import {
   whenVisibleAfter,
 } from './balance-watch';
 import { CHANNEL_ROWS, unreadPollMs } from './channel-rows';
+import { channelsAsBefore, payable } from './last-read';
 import { countedOnce } from './opening-money';
 import {
   balanceReadsIdle,
@@ -22,7 +23,7 @@ import {
   walletRead,
 } from './useBuyerFunding';
 
-let lastElsewhere: { wallet: string; found: ElsewhereChannel[] } | undefined;
+let lastRead: { wallet: string; list: DesktopChannelList } | undefined;
 let mismatched = { payer: '', count: 0 };
 let rereading = '';
 
@@ -41,7 +42,7 @@ function askNewerBalance(payer: string) {
   });
 }
 
-function withLastElsewhere(list: DesktopChannelList) {
+function withLastRead(list: DesktopChannelList): DesktopChannelList {
   const wallet = walletRead();
   if (!wallet) return list;
   const { elsewhere, wallet: searched, ...own } = list;
@@ -51,25 +52,42 @@ function withLastElsewhere(list: DesktopChannelList) {
     openingMoney().followsAnother(searchedFor)
   )
     return own;
-  const last =
-    lastElsewhere?.wallet === wallet.key ? lastElsewhere.found : undefined;
-  if (elsewhere && searched?.balanceAtomic === wallet.balanceAtomic) {
-    lastElsewhere = { wallet: wallet.key, found: elsewhere };
+  const { payer, balanceAtomic } = wallet;
+  if (elsewhere && !searched) return list;
+  const read = searched && {
+    ...list,
+    channels: payable(list.channels, searched.balanceAtomic),
+  };
+  if (read?.wallet?.balanceAtomic === balanceAtomic) {
+    lastRead = { wallet: wallet.key, list: read };
     mismatched.count = 0;
-    return list;
+    return read;
   }
-  if (elsewhere) {
-    if (!elsewhere.length && !last?.length) return list;
-    askNewerBalance(wallet.payer);
-  }
-  return last ? { ...own, elsewhere: last } : own;
+  if (read) askNewerBalance(payer);
+  const channels =
+    lastRead?.wallet === wallet.key
+      ? channelsAsBefore(list.channels, lastRead.list.channels)
+      : null;
+  if (!lastRead || !channels) return read ?? own;
+  return {
+    ...own,
+    channels: payable(channels, balanceAtomic),
+    elsewhere: lastRead.list.elsewhere,
+    wallet: { payer, balanceAtomic },
+  };
 }
 
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
   const read = (await window.desktopChannels?.list().catch(() => null)) ?? null;
-  const list = read && withLastElsewhere(read);
-  const count = () => listed(list?.channels ?? null, balanceReadsStarted());
+  const list = read && withLastRead(read);
+  const count = () =>
+    listed(
+      list?.channels ?? null,
+      balanceReadsStarted(),
+      undefined,
+      list?.wallet?.balanceAtomic,
+    );
   return { list, count };
 }
 

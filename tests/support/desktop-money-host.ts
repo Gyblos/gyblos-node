@@ -1,5 +1,6 @@
 import { MAINNET } from '@gyblos/config/network';
 import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
+import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
 import type { BuyerFunding } from '@gyblos/desktop/funding-model';
 
 import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
@@ -94,8 +95,26 @@ export function installHost() {
     desktopChannels: {
       list: async () => {
         seen.lists++;
-        const channels = [...wallet.channels];
-        const { elsewhere } = wallet;
+        const own = [...wallet.channels];
+        const { onChain } = wallet;
+        const read =
+          onChain &&
+          channelsAsRead(own, {
+            returned: own
+              .filter(
+                (row) =>
+                  !row.depositPending &&
+                  !onChain.some((held) => held.channelId === row.channelId),
+              )
+              .map((row) => row.channelId),
+            channels: onChain,
+          });
+        const { channels, elsewhere } = read ?? {
+          channels: own,
+          elsewhere: wallet.elsewhere,
+        };
+        const searched =
+          !!read || !!elsewhere?.length || wallet.searchedAtomic !== undefined;
         const { payer } = wallet;
         const balanceAtomic =
           wallet.searchedAtomic ?? wallet.atomic ?? wallet.chainAtomic;
@@ -104,7 +123,10 @@ export function installHost() {
         return {
           channels,
           solLamports: null,
-          ...(elsewhere && { elsewhere, wallet: { payer, balanceAtomic } }),
+          ...(elsewhere && {
+            elsewhere,
+            wallet: searched ? { payer, balanceAtomic } : null,
+          }),
         };
       },
     },

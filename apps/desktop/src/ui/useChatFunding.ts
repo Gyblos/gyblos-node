@@ -13,6 +13,7 @@ import {
   refundUnseen,
   type LandedMoney,
 } from './composer-funding';
+import { readBeside } from './read-beside';
 import { balanceRetryDelay } from './status-balance';
 import {
   balanceReadsIdle,
@@ -156,12 +157,14 @@ export function useChatFunding({
   const unreadWallet = useUnreadWallet(unread, payer, own.since);
   const { funding: wallet, since } = unreadWallet ?? own;
   const balanceAtomic = wallet?.balanceAtomic ?? null;
-  const openChannels = useOpenChannels(active && !loading, busy, {
+  const listed = useOpenChannels(active && !loading, busy, {
     payer,
     balanceAtomic,
     balanceSince: since,
     preparedAt,
   });
+  const beside = readBeside(listed.list, wallet);
+  const openChannels = beside ? listed : { ...listed, heldAtomic: null };
   const { changedAfter } = openChannels;
   const failedAfter = useNewerBalance(
     active && balanceAtomic !== null && since <= changedAfter,
@@ -203,6 +206,7 @@ export function useChatFunding({
       opening: openChannels.openingAtomic,
       unsure,
       settling:
+        !beside ||
         unseenRefund ||
         (opening
           ? money.refunding

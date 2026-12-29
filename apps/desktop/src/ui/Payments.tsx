@@ -42,6 +42,7 @@ export function Payments(props: Props) {
     tab === 'overview' || walletOpen,
     { followRefresh: true, rereadOn: channelMoneyKey(channels.list) },
   );
+  const money = { observation, channels };
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
@@ -63,8 +64,7 @@ export function Payments(props: Props) {
           <>
             <BillingBalance
               buyer={props.x402}
-              observation={observation}
-              channels={channels}
+              {...money}
               notify={props.notify}
               onAddFunds={props.onAddFunds}
             />
@@ -75,7 +75,7 @@ export function Payments(props: Props) {
               channels={channels.list}
               notify={props.notify}
             />
-            <ChannelsSummary channels={channels} onTab={setTab} />
+            <ChannelsSummary {...money} onTab={setTab} />
             <section className="ui-section" aria-label="Payment methods">
               <div className="ui-section-title">
                 <h2>Payment methods</h2>

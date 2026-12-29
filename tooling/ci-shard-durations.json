@@ -662,6 +662,7 @@
   "tests/lab/desktop-money-agreement.test.ts": 203000000000,
   "tests/lab/desktop-money-elsewhere.test.ts": 28000000000,
   "tests/lab/desktop-money-opening.test.ts": 40000000000,
+  "tests/lab/desktop-money-returned.test.ts": 16000000000,
   "tests/lab/desktop-first-key.test.ts": 12000000000,
   "tests/lab/desktop-preview-balance.test.ts": 306968500,
   "tests/lab/desktop-preview-catalog.test.ts": 260348500,

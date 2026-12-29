@@ -18,6 +18,7 @@ import {
   unreadPollMs,
   walletChannelsAtomic,
 } from './channel-rows';
+import { readBeside } from './read-beside';
 import { balanceReadsStarted } from './useBuyerFunding';
 import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
 
@@ -78,7 +79,13 @@ function usePreparedWatch(
   }, [enabled, preparedAt, poll]);
 }
 
-const isUnread = (list: DesktopChannelList | null) => !!list && !list.elsewhere;
+const isUnread = (
+  list: DesktopChannelList | null,
+  balanceAtomic: string | null,
+) =>
+  !!list &&
+  (!list.elsewhere ||
+    !readBeside(list, balanceAtomic === null ? null : { balanceAtomic }));
 
 function useListPoll(waiting: boolean, misses: number, poll: () => void) {
   const unreadMs = misses > 0 ? unreadPollMs(misses) : 0;
@@ -133,7 +140,7 @@ export function useOpenChannels(
       ...(same ? newest : listedWith),
       startedSince: listedWith.balanceSince,
       moneyKey: key ?? moneyKey,
-      misses: isUnread(list) ? misses + 1 : 0,
+      misses: isUnread(list, newest.balanceAtomic) ? misses + 1 : 0,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
     return true;
@@ -154,14 +161,14 @@ export function useOpenChannels(
     if (enabled && read.startedSince !== balanceSince) return whenVisible(poll);
   }, [enabled, read, balanceSince, poll]);
   usePreparedWatch(enabled, preparedAt, poll);
-  const { list } = read;
-  const money = channelMoney(list);
+  const money = channelMoney(read.list);
   const { opening, openingAtomic } = money;
   if (!enabled && opening) setRead({ ...read, list: null });
   const waiting = opening || BigInt(openingAtomic ?? '0') > 0n;
   useListPoll(enabled && waiting, enabled ? read.misses : 0, poll);
   return {
     ...money,
+    list: read.list,
     refresh,
     poll,
     changedAfter: read.changedAfter,
