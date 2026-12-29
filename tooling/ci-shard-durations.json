@@ -598,6 +598,7 @@
   "tests/lab/cli-e2e-hosted-thinking.test.ts": 14000000000,
   "tests/lab/cli-e2e-idle-place.test.ts": 345000000000,
   "tests/lab/cli-e2e-idle-release.test.ts": 45000000000,
+  "tests/lab/cli-e2e-idle-switch.test.ts": 180000000000,
   "tests/lab/cli-e2e-lifecycle.test.ts": 38000000000,
   "tests/lab/cli-e2e-long-answers.test.ts": 119000000000,
   "tests/lab/cli-e2e-long-conversation.test.ts": 20000000000,
