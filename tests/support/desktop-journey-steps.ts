@@ -1,4 +1,5 @@
 import { CLI_E2E_SLOW } from './cli-e2e-slow';
+import { usdcAmount } from './desktop-journey-amount';
 import {
   chargeLedger,
   closeLedger,
@@ -9,6 +10,8 @@ import {
   JOURNEY_DEPOSIT as DEPOSIT,
   JOURNEY_TEXT,
   JOURNEY_TIMES,
+  type JourneyFunding,
+  type JourneyStrategy,
 } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
@@ -38,6 +41,36 @@ export async function review(journey: Journey, name: string) {
     network.spent(),
     ledger,
   );
+}
+
+export async function askWhileOpening(
+  { screen, report, network, address }: Journey,
+  model: string,
+  strategy: JourneyStrategy,
+  question: string,
+  deposit: bigint,
+) {
+  const { total, held } = await network.truth(address);
+  let shown: JourneyFunding | undefined;
+  const opening = screen.until(async () => {
+    const next = await screen.funding();
+    if (next.opening > 0n) shown = next;
+    return shown !== undefined;
+  }, JOURNEY_TIMES.answerMs);
+  const chat = journeyChat(screen, report, network);
+  if (!(await chat.pick(model, strategy)))
+    throw new Error(`${model} could not be chosen.`);
+  const answered = await chat.answered(model, question);
+  await opening;
+  report.expect(
+    'the money while a channel opens',
+    shown?.held === held &&
+      shown.opening === deposit &&
+      (shown.total === null || shown.total === total),
+    shown?.shown ?? 'no opening was shown',
+    `${usdcAmount(total)}, with ${usdcAmount(held)} + ${usdcAmount(deposit)} opening`,
+  );
+  return answered;
 }
 
 export async function pickAndAsk(

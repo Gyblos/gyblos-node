@@ -13,7 +13,7 @@ void test(
   (context) =>
     walk(
       context,
-      { models: [FIRST, SECOND], usdc: 999_702n, auto: true },
+      { models: [FIRST, SECOND], usdc: 999_702n },
       anotherComputerJourney,
     ),
 );

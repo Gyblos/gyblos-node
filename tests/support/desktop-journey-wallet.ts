@@ -7,13 +7,12 @@ import { journeyChat } from './desktop-journey-chat';
 import {
   JOURNEY_STRATEGIES,
   JOURNEY_TIMES,
-  type JourneyFunding,
   type JourneyStrategy,
 } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
-import { begin, openApp, restore, useAuto } from './desktop-journey-setup';
-import { review } from './desktop-journey-steps';
+import { begin, openApp, restore } from './desktop-journey-setup';
+import { askWhileOpening, review } from './desktop-journey-steps';
 import { switchTo } from './desktop-journey-switch';
 
 const { FIRST, SECOND } = JOURNEY_MODELS;
@@ -55,38 +54,28 @@ export async function anotherComputerJourney(
   network: JourneyNetwork,
   report: JourneyReport,
 ) {
-  const { journey, step } = await begin(network, report, [FIRST]);
-  await step('ask on the first computer', () => switchTo(journey, FIRST, AUTO));
+  const { journey, step } = await begin(network, report);
+  await step('ask on the first computer', () =>
+    switchTo(journey, FIRST, CHEAPEST),
+  );
   await step('restore the wallet on a second computer', async () => {
     await restore(journey);
     journey.ledger.open.clear();
     network.uncollected(network.cost(FIRST));
     await network.topUp(journey.address, SECOND_DEPOSIT);
-    await useAuto(journey, [SECOND]);
+    await journey.screen.open('Chat');
+    await report.money(journey.screen, journey.address, 'after restoring');
   });
   await step(
     'open a channel beside the one of the other computer',
     async () => {
-      const { screen, address, ledger } = journey;
-      const chat = journeyChat(screen, report, network);
-      if (!(await chat.pick(SECOND, AUTO)))
-        throw new Error(`${SECOND} could not be chosen.`);
-      const { total, held } = await network.truth(address);
-      let shown: JourneyFunding | undefined;
-      const opening = screen.until(async () => {
-        const next = await screen.funding();
-        if (next.opening > 0n) shown = next;
-        return shown !== undefined;
-      }, JOURNEY_TIMES.answerMs);
-      const answered = await chat.answered(SECOND, 'question on this computer');
-      await opening;
-      report.expect(
-        'the money while a second channel opens',
-        shown?.held === held &&
-          shown.opening === SECOND_DEPOSIT &&
-          (shown.total === null || shown.total === total),
-        shown?.shown ?? 'no opening was shown',
-        `${usdcAmount(total)} | ${usdcAmount(held)} + ${usdcAmount(SECOND_DEPOSIT)} opening`,
+      const { ledger } = journey;
+      const answered = await askWhileOpening(
+        journey,
+        SECOND,
+        CHEAPEST,
+        'question on this computer',
+        SECOND_DEPOSIT,
       );
       if (answered)
         chargeLedger(ledger, SECOND, network.cost(SECOND), SECOND_DEPOSIT);

@@ -13,7 +13,7 @@ import {
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import { begin, type Journey } from './desktop-journey-setup';
-import { review } from './desktop-journey-steps';
+import { askWhileOpening, review } from './desktop-journey-steps';
 import { contractCompletion } from './fake-openai';
 
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
@@ -60,7 +60,12 @@ export async function autoTwiceJourney(
   report: JourneyReport,
 ) {
   const { journey, step } = await begin(network, report, [FIRST]);
-  await step('ask with Auto', () => switchTo(journey, FIRST, AUTO));
+  await step('ask with Auto', async () => {
+    const question = 'first question';
+    if (await askWhileOpening(journey, FIRST, AUTO, question, JOURNEY_DEPOSIT))
+      chargeLedger(journey.ledger, FIRST, network.cost(FIRST));
+    await review(journey, 'first-question');
+  });
   await step('ask with Auto again', async () => {
     const chat = journeyChat(journey.screen, report, network);
     if (await chat.answered(FIRST, 'second question'))

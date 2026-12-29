@@ -41,6 +41,7 @@ export const JOURNEY_MODELS = {
 } as const;
 const AUTO_PRICE = { input: '0.4', output: '1.5' } as const;
 export const JOURNEY_FREE_MODEL = MODEL_IDS.INKLING_2_MINI;
+const FREE_TOKENS = { daily: 1_000_000, buyer: 100_000 } as const;
 const FEE_PAYER_LAMPORTS = 100_000_000n;
 const FUNDS = { lamports: 50_000_000n, usdc: 10_000_000n } as const;
 
@@ -89,6 +90,7 @@ async function journeySellers(
     return host.seller(offer, price(model), FEE_PAYER_LAMPORTS, undefined, {
       model,
       engine,
+      freeTokens: FREE_TOKENS,
     });
   };
   const sellers = new Map<string, Awaited<ReturnType<typeof seller>>>();

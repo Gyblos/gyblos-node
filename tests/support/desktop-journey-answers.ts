@@ -70,9 +70,11 @@ export async function killedOpeningJourney(
 async function newKey({ app, screen, report }: Journey) {
   if ((await screen.dialog()) !== '') await screen.press('Escape');
   await screen.click('API keys');
-  await screen.click('Create API key', { selector: 'form button' });
+  await screen.clickUntil('The new API key', '.key-ready', () =>
+    screen.click('Create API key', { selector: 'form button' }),
+  );
   let copied = '';
-  await screen.click('Copy API key', { ms: JOURNEY_TIMES.settleMs });
+  await screen.click('Copy API key');
   await screen.until(async () => {
     ({ copied } = await app.state());
     return copied.startsWith(BUYER_API_KEYS.TOKEN_PREFIX);
