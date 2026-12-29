@@ -20,9 +20,9 @@ import {
 
 import * as observer from './channel-reconcile-observer';
 import {
-  idleSellersFor,
   otherSeller,
   spareIdle,
+  sparesIdleFor,
   type Sparing,
 } from './idle-sparing';
 import { longRefusals, type MissedSeller } from './long-refusals';
@@ -163,7 +163,7 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
-    idleSellers: idleSellersFor(state, () => stoppedSellers(state)),
+    sparesIdle: sparesIdleFor(state),
   };
 }
 export function check<
@@ -334,8 +334,8 @@ export function refusals(
         ...busy,
         stopped: () => stoppedSellers(state),
         requote: choose,
-        async instead(...asked: [Winner, AbortSignal]) {
-          next = await another(...asked, FREE_ONLY);
+        async instead(...asked: Parameters<typeof another>) {
+          next = await another(...asked);
           return (refused = next !== undefined);
         },
       };

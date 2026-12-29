@@ -1,3 +1,5 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+
 import { trackOperation } from './operation';
 
 export function createExpiries() {
@@ -47,7 +49,27 @@ export function createExpiries() {
 export function createReleases() {
   const pending = new Set<Promise<unknown>>();
   const unsettled = new Map<string, number>();
+  const kept = new Map<string, NodeJS.Timeout>();
+  const take = (sellerNodeId: string) => {
+    clearTimeout(kept.get(sellerNodeId));
+    kept.delete(sellerNodeId);
+  };
   return {
+    keep(sellerNodeId: string, drop: () => void) {
+      take(sellerNodeId);
+      const expire = () => {
+        kept.delete(sellerNodeId);
+        drop();
+      };
+      kept.set(
+        sellerNodeId,
+        setTimeout(expire, BATCH_SESSION_DEFAULTS.freedDepositMs).unref(),
+      );
+    },
+    keeps: (sellerNodeId: string) => kept.has(sellerNodeId),
+    keepsOther: (sellerNodeId: string) =>
+      [...kept.keys()].some((id) => id !== sellerNodeId),
+    take,
     unsettledSince: (channelId: string, askedAt: number) =>
       askedAt <= (unsettled.get(channelId) ?? -Infinity),
     closed(channelId: string, settled: boolean) {

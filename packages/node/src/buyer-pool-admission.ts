@@ -94,6 +94,7 @@ function createSummaryGate(
     checksOverlap: expiries.overlap,
     checksEnded: expiries.settled,
     releases: createReleases(),
+    reserved: new Map<string, bigint>(),
     summarizing: () => summarizing,
     maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
       closing() ? forbid() : track(run()),
@@ -142,7 +143,6 @@ export function createPoolAdmissions() {
   );
   return {
     leases,
-    reserved: new Map<string, bigint>(),
     ...gate,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id) ||
@@ -156,9 +156,11 @@ export function createPoolAdmissions() {
         return forbid();
       const lease = createLease(requestId);
       leases.set(id, lease);
+      gate.releases.take(id);
       return lease;
     },
     leave(id: string, lease: PoolLease) {
+      if (!gate.releases.keeps(id)) gate.reserved.delete(id);
       if (leases.get(id) === lease) leases.delete(id);
     },
     resolving: expiries.resolving,

@@ -88,7 +88,7 @@ async function execute<Remote extends BatchDestination>(
     state,
     quote,
     signal,
-    state.options.idleSellers?.(quote.offer.requestId)?.size !== 0,
+    state.options.sparesIdle?.(quote.offer.requestId) !== true,
   );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
@@ -240,7 +240,6 @@ async function run<Remote extends BatchDestination>(
         }
         throw await said(error);
       } finally {
-        state.admission.reserved.delete(id);
         state.admission.leave(id, lease);
         if (state.admission.isBlocked(id)) state.doubts?.add(id);
       }

@@ -39,6 +39,8 @@ export const BATCH_SESSION_DEFAULTS = {
   openingQuoteMs: 10 * 1000,
   busyResendMs: 500,
   busyResendMaxMs: 2 * 1000,
+  idleCloseBusyMs: 10 * 1000,
+  freedDepositMs: 15 * 1000,
   // How long a buyer waits for OPEN: the seller's whole opening window and a margin for the transport.
   // Dropping the connection earlier loses the reply to an opening the seller still completes.
   openMs:

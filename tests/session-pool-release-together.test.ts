@@ -11,6 +11,9 @@ import {
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
@@ -81,7 +84,8 @@ async function market(t: TestContext, deposits: number) {
       return observe(id);
     };
   };
-  return { f, sent, idle, other, third, fourth, asking, duringRelease };
+  const fund = () => void deposits++;
+  return { f, sent, fund, idle, other, third, fourth, asking, duringRelease };
 }
 
 void test('two questions that choose the same idle deposit at the same moment are both answered', async (t) => {
@@ -126,7 +130,7 @@ void test('two questions that choose the same idle deposit at the same moment ar
 });
 
 void test('a question that waited for a release is answered while the check of another channel is still running', async (t) => {
-  const { f, sent, idle, other, third, fourth, asking, duringRelease } =
+  const { f, sent, fund, idle, other, third, fourth, asking, duringRelease } =
     await market(t, SELLERS / 2);
   const earlier = createBuyerSessionPool(f.options);
   await asking(earlier)(idle, 1);
@@ -157,6 +161,7 @@ void test('a question that waited for a release is answered while the check of a
   await checking.promise;
   let waited: Promise<[string, boolean]> | undefined;
   duringRelease(async () => {
+    fund();
     waited = ask(fourth, 40)
       .then(({ value }): [string, boolean] => [value.text, running])
       .finally(checked.resolve);
@@ -165,7 +170,7 @@ void test('a question that waited for a release is answered while the check of a
   assert.equal((await ask(third, 20, async () => waited)).value.text, 'ok!');
   assert.deepEqual(await waited, ['ok!', true]);
   await pass;
-  assert.deepEqual([sent('deposit'), sent('refund')], [SELLERS, SELLERS / 2]);
+  assert.deepEqual([sent('deposit'), sent('refund')], [SELLERS, 1]);
 });
 
 for (const rival of ['question that may not free deposits', 'preparation'])
@@ -175,8 +180,7 @@ for (const rival of ['question that may not free deposits', 'preparation'])
     const spared = await fourth.quote(40);
     const buyer = createBuyerSessionPool({
       ...f.options,
-      idleSellers: (requestId) =>
-        requestId === spared.offer.requestId ? new Set() : undefined,
+      sparesIdle: (requestId) => requestId === spared.offer.requestId,
     });
     t.after(buyer.close);
     const ask = asking(buyer);
@@ -232,31 +236,10 @@ void test('questions that were waiting when a close failed do not repeat it, and
   assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
 });
 
-void test('a question that may free only the deposit of a stopped seller closes that channel and no other', async (t) => {
-  const { f, idle, other, third, asking } = await market(t, SELLERS / 2);
-  const stopped = f.b.terms.sellerNodeId;
-  const buyer = createBuyerSessionPool({
-    ...f.options,
-    idleSellers: () => new Set([stopped]),
-  });
-  t.after(buyer.close);
-  const ask = asking(buyer);
-  await ask(idle, 1);
-  await ask(other, 10);
-  assert.equal((await ask(third, 20)).value.text, 'ok!');
-  assert.deepEqual(
-    f.rigs.map(({ calls }) => calls.filter((call) => call === 'refund').length),
-    [0, 1, 0, 0],
-  );
-});
-
-void test('the deposit of a stopped seller with a payment in doubt is never freed', async (t) => {
+void test('the deposit of a seller with a payment in doubt is never freed', async (t) => {
   const { f, sent, idle, third, asking } = await market(t, 1);
   const stopped = f.a.terms.sellerNodeId;
-  const buyer = createBuyerSessionPool({
-    ...f.options,
-    idleSellers: () => new Set([stopped]),
-  });
+  const buyer = createBuyerSessionPool(f.options);
   t.after(buyer.close);
   t.mock.method(f.a.seller(), 'accept', async () => {
     throw new Error('Synthetic lost approval');
@@ -267,4 +250,113 @@ void test('the deposit of a stopped seller with a payment in doubt is never free
   await assert.rejects(ask(third, 20), InsufficientWalletBalanceError);
   assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
   assert.equal(await buyer.unresolved(stopped), true);
+});
+
+void test('the deposit that a question freed stays its own while it asks for a new quote', async (t) => {
+  const { f, sent, idle, third, fourth, asking } = await market(t, 1);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const ask = asking(buyer);
+  await ask(idle, 1);
+  const rival = async () =>
+    assert.rejects(ask(fourth, 40), InsufficientWalletBalanceError);
+  assert.equal((await ask(third, 20, rival)).value.text, 'ok!');
+  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
+});
+
+void test('the deposit that an abandoned question freed is free for the next one after a short time', async (t) => {
+  const { f, sent, idle, third, fourth, asking } = await market(t, 1);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const ask = asking(buyer);
+  await ask(idle, 1);
+  await assert.rejects(
+    ask(third, 20, () => Promise.reject(new Error('Synthetic cancel'))),
+  );
+  await assert.rejects(ask(fourth, 40), InsufficientWalletBalanceError);
+  await delay(BATCH_SESSION_DEFAULTS.freedDepositMs);
+  assert.equal((await ask(fourth, 50)).value.text, 'ok!');
+  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
+});
+
+type Market = Awaited<ReturnType<typeof market>>;
+function busyClose(t: TestContext, { f }: Market, refusals: number) {
+  const service = f.services[0]!;
+  const exchange = service.exchange.bind(service);
+  const seen = { refused: 0 };
+  t.mock.method(
+    service,
+    'exchange',
+    async (...args: Parameters<typeof exchange>) => {
+      if (args[0].method !== BATCH_METHODS.CLOSE || seen.refused === refusals)
+        return exchange(...args);
+      seen.refused++;
+      return batchFail(SESSION_CODES.BUSY);
+    },
+  );
+  return seen;
+}
+
+void test('an idle channel whose seller has no free turn is asked to close again inside the question', async (t) => {
+  const rig = await market(t, 1);
+  const { f, sent, idle, other } = rig;
+  const seen = busyClose(t, rig, 2);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const ask = rig.asking(buyer);
+  await ask(idle, 1);
+  assert.equal((await ask(other, 10)).value.text, 'ok!');
+  assert.equal(seen.refused, 2);
+  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
+});
+
+void test('a seller that stays busy keeps its channel, the question is refused in time and the diagnostics name the refusal', async (t) => {
+  const rig = await market(t, 1);
+  const { f, sent, idle, other } = rig;
+  busyClose(t, rig, Infinity);
+  const records: DiagnosticRecord[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    diagnostics: (record) => void records.push(record),
+  });
+  t.after(buyer.close);
+  const ask = rig.asking(buyer);
+  await ask(idle, 1);
+  const started = performance.now();
+  await assert.rejects(
+    ask(other, 10),
+    (error) => error instanceof UnsentBalanceFreeingError,
+  );
+  const waited = performance.now() - started;
+  const { idleCloseBusyMs } = BATCH_SESSION_DEFAULTS;
+  assert.ok(waited >= idleCloseBusyMs / 2, String(waited));
+  assert.ok(waited < 2 * idleCloseBusyMs, String(waited));
+  assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
+  assert.deepEqual(
+    records
+      .filter(({ operation }) => operation === 'free-idle-deposit')
+      .map(({ phase, code }) => [phase, code]),
+    [
+      ['close', 'IDLE_DEPOSIT_CLOSE_UNSETTLED'],
+      ['refusal', SESSION_CODES.BUSY],
+    ],
+  );
+  assert.equal((await ask(idle, 30)).value.text, 'ok!');
+});
+
+void test('a question that ends while the seller is busy stops asking for the close', async (t) => {
+  const rig = await market(t, 1);
+  const { f, sent, idle, other } = rig;
+  const seen = busyClose(t, rig, Infinity);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  await rig.asking(buyer)(idle, 1);
+  const asked = AbortSignal.timeout(1500);
+  await assert.rejects(
+    buyer.execute(await other.quote(10), other.input, asked),
+  );
+  const { refused } = seen;
+  await delay(1500);
+  assert.equal(seen.refused, refused);
+  assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
 });

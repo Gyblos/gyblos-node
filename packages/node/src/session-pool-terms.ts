@@ -163,9 +163,8 @@ async function quotedTerms<Remote extends BatchDestination>(
             ),
           };
     const release =
-      shortfall && !released
-        ? idleRelease(state, pool, quote, signal, manager, shortfall)
-        : undefined;
+      shortfall &&
+      idleRelease(state, pool, quote, signal, manager, shortfall, released);
     if (release) return { release };
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing || fresh ? proposed : reach(existing, proposed);
