@@ -216,16 +216,14 @@ function paidPricing(
     requiredField(price, key, path, issues, rate);
   const inputPerMtok = requiredRate('input_per_mtok');
   const outputPerMtok = requiredRate('output_per_mtok');
+  const priceRange = NODE_CONFIG_ISSUE_CODES.PRICE_OUT_OF_RANGE;
   const cachedInputPerMtok = optional(price, CACHE_PRICE, path, rate);
   if (
     cachedInputPerMtok !== undefined &&
     inputPerMtok !== undefined &&
     usdcToAtomic(cachedInputPerMtok) > usdcToAtomic(inputPerMtok)
   )
-    issues.add(NODE_CONFIG_ISSUE_CODES.PRICE_OUT_OF_RANGE, [
-      ...path,
-      CACHE_PRICE,
-    ]);
+    issues.add(priceRange, [...path, CACHE_PRICE]);
   const currency = requiredField(price, 'currency', path, issues, (item, at) =>
     oneOf(item, Object.values(OFFER_CURRENCIES), at, issues),
   );

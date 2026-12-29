@@ -45,6 +45,7 @@
     "./offer-v2": "./src/offer-v2.ts",
     "./vectors/control-v2.json": "./vectors/control-v2.json",
     "./pricing-v2": "./src/pricing-v2.ts",
+    "./vectors/control-v2-cache.json": "./vectors/control-v2-cache.json",
     "./vectors/control-v2-mtok.json": "./vectors/control-v2-mtok.json",
     "./vectors/control-v2-long-answer.json": "./vectors/control-v2-long-answer.json",
     "./vectors/control-v2-long-input.json": "./vectors/control-v2-long-input.json",

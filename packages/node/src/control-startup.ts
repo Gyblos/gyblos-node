@@ -132,6 +132,7 @@ export async function prepareSellerControl(
     monotonic: options.monotonic,
     records,
     offers,
+    protocolFeeBps: options.protocolFeeBps,
     context: {
       catalog: records.current(),
       owner: options.owner.address,
@@ -142,7 +143,9 @@ export async function prepareSellerControl(
       endpoint: options.endpoint,
       relayOnly: options.relayOnly,
       // Superseded per query by the listed offers and each quote's own offer readiness.
-      models: offers.listed().map(quoteModel),
+      models: offers
+        .listed()
+        .map((offer) => quoteModel(offer, options.protocolFeeBps)),
       now,
       readiness: () => offers.readiness(),
       promoLedger: options.promoLedger,

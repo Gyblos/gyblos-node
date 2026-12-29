@@ -15,7 +15,10 @@ import {
   CONTROL_VERSION,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
-import { parseControlQuery } from '@gyblos/protocol/control-requests';
+import {
+  cacheOption,
+  parseControlQuery,
+} from '@gyblos/protocol/control-requests';
 import {
   matchControlResponse,
   parseControlResponse,
@@ -234,25 +237,38 @@ class BuyerControlClient {
       this.trust.owner,
       this.now(),
     );
-    const build = async (promoCode?: string) =>
-      parseControlQuery({
-        version: CONTROL_VERSION,
-        requestId: requestId(),
-        method: CONTROL_METHODS.OFFER,
-        params: {
-          ...terms,
-          buyerNodeId: this.transport.localNodeId,
-          catalogDigest: await catalogDigestV2(current.record),
-          ...(promoCode === undefined ? {} : { promoCode }),
-        },
-      });
-    const query = await build(scoped);
+    const quote = async (promoCode?: string) => {
+      const build = async (cache: boolean) =>
+        parseControlQuery({
+          version: CONTROL_VERSION,
+          requestId: requestId(),
+          method: CONTROL_METHODS.OFFER,
+          params: {
+            ...terms,
+            ...(cache && cacheOption(terms.options)),
+            buyerNodeId: this.transport.localNodeId,
+            catalogDigest: await catalogDigestV2(current.record),
+            ...(promoCode === undefined ? {} : { promoCode }),
+          },
+        });
+      const request = async (query: ControlQuery) =>
+        this.accept(await this.exchange(query, signal), query, current);
+      try {
+        return await request(await build(true));
+      } catch (error) {
+        if (
+          terms.options ||
+          terms.priceCeilings.cachedInputAtomicPerMtok !== undefined ||
+          signal?.aborted ||
+          !(error instanceof SellerRefusal) ||
+          error.code !== CONTROL_CODES.INVALID
+        )
+          throw error;
+        return request(await build(false));
+      }
+    };
     try {
-      const offer = await this.accept(
-        await this.exchange(query, signal),
-        query,
-        current,
-      );
+      const offer = await quote(scoped);
       if (scoped !== undefined) this.trust.onPromo?.(true);
       return offer;
     } catch (error) {
@@ -263,12 +279,7 @@ class BuyerControlClient {
         (error.code === CONTROL_CODES.POLICY ||
           error.code === CONTROL_CODES.INVALID)
       ) {
-        const plain = await build();
-        const offer = await this.accept(
-          await this.exchange(plain, signal),
-          plain,
-          current,
-        );
+        const offer = await quote();
         this.trust.onPromo?.(false);
         return offer;
       }

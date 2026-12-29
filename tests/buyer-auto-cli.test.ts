@@ -3,7 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { setBuyerWhenExhausted } from '@gyblos/buyer/auto-settings';
+import {
+  setBuyerWhenExhausted,
+  withAutoPrices,
+} from '@gyblos/buyer/auto-settings';
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
@@ -16,6 +19,31 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { sessionRig } from './support/batch-session';
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
+
+void test('two-rate Auto edits retain a stricter cached input cap through disable and lower it with input', () => {
+  const initial = buildBuyerInit({
+    ...answers(),
+    sellerNodeId: '',
+    sellerOwner: '',
+    maxUsdc: '0.01',
+  });
+  const rates = { inputAtomicPerMtok: '10', outputAtomicPerMtok: '20' };
+  for (const [cap, expected] of [
+    ['0', '0'],
+    ['5', '3'],
+  ] as const) {
+    const on = withAutoPrices(initial, {
+      ...rates,
+      cachedInputAtomicPerMtok: cap,
+    });
+    const off = withAutoPrices(on, null);
+    const edited = withAutoPrices(off, { ...rates, inputAtomicPerMtok: '3' });
+    assert.equal(
+      edited.request?.priceCeilings.cachedInputAtomicPerMtok,
+      expected,
+    );
+  }
+});
 
 void test('the Auto CLI updates only discovery and explicit tariffs and refuses malformed changes', async (t) => {
   const fixture = await home();

@@ -40,6 +40,19 @@ export function cacheUsageEnabled({
   return options?.includes(CACHE_USAGE_OPTION) === true;
 }
 
+export function parseQuotedPrices(
+  value: unknown,
+  options: readonly string[] | undefined,
+) {
+  const prices = parseTokenPricesV2(value);
+  if (
+    prices.cachedInputAtomicPerMtok !== undefined &&
+    !options?.includes(CACHE_USAGE_OPTION)
+  )
+    return controlFail();
+  return prices;
+}
+
 export function parsePublicPricesV2(value: unknown): PublicPricesV2 {
   const prices = controlObject(value, [
     'network',
