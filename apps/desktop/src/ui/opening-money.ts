@@ -303,7 +303,7 @@ export function createOpeningMoney() {
     follow(payer: string) {
       if (owner !== payer) start(payer);
     },
-    follows: (payer: string) => owner === payer,
+    followsAnother: (payer: string) => owner !== '' && owner !== payer,
     listing() {
       const wallet = wallets;
       const seen = state.now?.reading.order;
