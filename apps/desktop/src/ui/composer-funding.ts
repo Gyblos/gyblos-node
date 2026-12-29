@@ -15,6 +15,7 @@ export type LandedMoney = {
     channelId: string;
     depositAtomic: string;
     usedAtomic: string;
+    elsewhere?: boolean;
   }[];
 };
 
@@ -31,7 +32,8 @@ export function refundUnseen(last: LandedMoney, now: LandedMoney) {
       arrived += BigInt(row.depositAtomic);
       continue;
     }
-    held.push(BigInt(row.depositAtomic) - BigInt(row.usedAtomic));
+    if (!row.elsewhere)
+      held.push(BigInt(row.depositAtomic) - BigInt(row.usedAtomic));
   }
   if (arrived <= 0n) return false;
   const refunds = new Set([0n]);

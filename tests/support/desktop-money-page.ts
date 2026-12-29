@@ -18,6 +18,7 @@ import {
   READ_MS,
   wallet,
 } from './desktop-money-case';
+import { elsewhereCases, firstSearchFails } from './desktop-money-elsewhere';
 import {
   delays,
   installHost,
@@ -134,6 +135,7 @@ async function openLong() {
 
 const cases: Record<string, () => Promise<void>> = {
   ...refundCases(listAgain, (active) => setActive(active)),
+  ...elsewhereCases(listAgain, (payer) => setPayer(payer)),
   ...openingCases(
     (busy) => setBusy(busy),
     (active) => setActive(active),
@@ -351,6 +353,7 @@ export async function startMoneyPage(react: ReactPorts) {
   if (name === MONEY_CASE.UNSEEN_REFUND)
     wallet.channels = [channel(false, '200000')];
   reopenedWith(name);
+  if (name === MONEY_CASE.ELSEWHERE_FIRST_FAILS) firstSearchFails();
   installHost();
   const root = document.createElement('div');
   root.id = 'root';

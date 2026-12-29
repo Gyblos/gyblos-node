@@ -5,19 +5,70 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import type { DesktopChannelList, ElsewhereChannel } from '../channels-model';
 import type { BuyerFunding } from '../funding/model';
-import { everyWhileVisible, whenVisible } from './balance-watch';
-import { CHANNEL_ROWS } from './channel-rows';
+import {
+  everyWhileVisible,
+  whenVisible,
+  whenVisibleAfter,
+} from './balance-watch';
+import { CHANNEL_ROWS, unreadPollMs } from './channel-rows';
 import { countedOnce } from './opening-money';
 import {
+  balanceReadsIdle,
   balanceReadsStarted,
   observeBuyerFunding,
   openingMoney,
+  walletRead,
 } from './useBuyerFunding';
+
+let lastElsewhere: { wallet: string; found: ElsewhereChannel[] } | undefined;
+let mismatched = { payer: '', count: 0 };
+let rereading = '';
+
+function askNewerBalance(payer: string) {
+  if (rereading === payer) return;
+  rereading = payer;
+  const count = mismatched.payer === payer ? mismatched.count : 0;
+  mismatched = { payer, count: count + 1 };
+  const delay = count === 0 ? 0 : unreadPollMs(count);
+  whenVisibleAfter(delay, () => {
+    void balanceReadsIdle()
+      .then(() => observeBuyerFunding(payer))
+      .finally(() => {
+        if (rereading === payer) rereading = '';
+      });
+  });
+}
+
+function withLastElsewhere(list: DesktopChannelList) {
+  const wallet = walletRead();
+  if (!wallet) return list;
+  const { elsewhere, wallet: searched, ...own } = list;
+  const searchedFor = searched?.payer ?? wallet.payer;
+  if (
+    searchedFor !== wallet.payer ||
+    openingMoney().followsAnother(searchedFor)
+  )
+    return own;
+  const last =
+    lastElsewhere?.wallet === wallet.key ? lastElsewhere.found : undefined;
+  if (elsewhere && searched?.balanceAtomic === wallet.balanceAtomic) {
+    lastElsewhere = { wallet: wallet.key, found: elsewhere };
+    mismatched.count = 0;
+    return list;
+  }
+  if (elsewhere) {
+    if (!elsewhere.length && !last?.length) return list;
+    askNewerBalance(wallet.payer);
+  }
+  return last ? { ...own, elsewhere: last } : own;
+}
 
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
-  const list = (await window.desktopChannels?.list().catch(() => null)) ?? null;
+  const read = (await window.desktopChannels?.list().catch(() => null)) ?? null;
+  const list = read && withLastElsewhere(read);
   const count = () => listed(list?.channels ?? null, balanceReadsStarted());
   return { list, count };
 }

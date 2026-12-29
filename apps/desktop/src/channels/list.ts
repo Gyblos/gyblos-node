@@ -1,5 +1,8 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
-import { listBuyerChannels } from '@gyblos/node/buyer-channels';
+import {
+  listBuyerChannels,
+  type WalletChannels,
+} from '@gyblos/node/buyer-channels';
 
 import type { DesktopChannelList } from '../channels-model';
 
@@ -8,15 +11,24 @@ export async function desktopChannelList(options: {
   now(): number;
   solLamports(): Promise<string | null>;
   requested(): Promise<ReadonlySet<string>>;
+  elsewhere(): Promise<WalletChannels | null>;
 }): Promise<DesktopChannelList> {
-  const [rows, solLamports, requested] = await Promise.all([
-    listBuyerChannels(options.environment, options.now()),
+  const [solLamports, requested, found] = await Promise.all([
     options.solLamports().catch(() => null),
     options.requested(),
+    options.elsewhere().catch(() => null),
   ]);
+  const rows = await listBuyerChannels(options.environment, options.now());
   const channels = rows.map((row) => ({
     ...row,
     withdrawRequested: requested.has(row.channelId),
   }));
-  return { channels, solLamports };
+  return {
+    channels,
+    solLamports,
+    ...(found && {
+      elsewhere: found.channels,
+      wallet: found.wallet,
+    }),
+  };
 }

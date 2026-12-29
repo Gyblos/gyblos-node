@@ -14,8 +14,9 @@ import {
   hasOpeningChannel,
   landedChannels,
   landedChannelsKey,
-  openChannelsAtomic,
   openingChannelsAtomic,
+  unreadPollMs,
+  walletChannelsAtomic,
 } from './channel-rows';
 import { balanceReadsStarted } from './useBuyerFunding';
 import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
@@ -27,6 +28,7 @@ type OpenChannels = {
   startedSince: number;
   moneyKey: string;
   changedAfter: number;
+  misses: number;
 };
 const NONE_READ: OpenChannels = {
   list: null,
@@ -35,17 +37,27 @@ const NONE_READ: OpenChannels = {
   startedSince: 0,
   moneyKey: '',
   changedAfter: 0,
+  misses: 0,
 };
 
 function channelMoney(list: DesktopChannelList | null) {
   const rows = list?.channels;
   const opening = list ? hasOpeningChannel(list.channels) : false;
+  const held = list ? walletChannelsAtomic(list) : null;
   return {
-    heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
+    heldAtomic: held === null ? null : String(held),
     openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
     opening,
     channels: rows ? landedChannelsKey(rows) : '',
-    landed: rows ? landedChannels(rows) : [],
+    landed: [
+      ...(rows ? landedChannels(rows) : []),
+      ...(list?.elsewhere ?? []).map(({ channelId, heldAtomic }) => ({
+        channelId,
+        depositAtomic: heldAtomic,
+        usedAtomic: '0',
+        elsewhere: true,
+      })),
+    ],
   };
 }
 
@@ -66,11 +78,15 @@ function usePreparedWatch(
   }, [enabled, preparedAt, poll]);
 }
 
-function useOpeningPoll(waiting: boolean, poll: () => void) {
+const isUnread = (list: DesktopChannelList | null) => !!list && !list.elsewhere;
+
+function useListPoll(waiting: boolean, misses: number, poll: () => void) {
+  const unreadMs = misses > 0 ? unreadPollMs(misses) : 0;
+  const everyMs = waiting ? CHANNEL_ROWS.pollMs : unreadMs;
   useEffect(() => {
-    if (!waiting) return;
-    return everyWhileVisible(CHANNEL_ROWS.pollMs, poll);
-  }, [waiting, poll]);
+    if (everyMs === 0) return;
+    return everyWhileVisible(everyMs, poll);
+  }, [everyMs, poll]);
 }
 
 export function useOpenChannels(
@@ -112,11 +128,12 @@ export function useOpenChannels(
     const same = newest.balanceAtomic === listedWith.balanceAtomic;
     const key = channelMoneyKey(list);
     const started = balanceReadsStarted();
-    setRead(({ moneyKey, changedAfter }) => ({
+    setRead(({ moneyKey, changedAfter, misses }) => ({
       list,
       ...(same ? newest : listedWith),
       startedSince: listedWith.balanceSince,
       moneyKey: key ?? moneyKey,
+      misses: isUnread(list) ? misses + 1 : 0,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
     return true;
@@ -141,8 +158,8 @@ export function useOpenChannels(
   const money = channelMoney(list);
   const { opening, openingAtomic } = money;
   if (!enabled && opening) setRead({ ...read, list: null });
-  const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
-  useOpeningPoll(waiting, poll);
+  const waiting = opening || BigInt(openingAtomic ?? '0') > 0n;
+  useListPoll(enabled && waiting, enabled ? read.misses : 0, poll);
   return {
     ...money,
     refresh,

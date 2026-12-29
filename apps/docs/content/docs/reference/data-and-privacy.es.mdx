@@ -421,8 +421,9 @@ registros; cuenta las llamadas por dirección IP, nodo y cuenta para aplicar sus
 consultas y la dirección del proxy, no la tuya. Para usar el proxy, el comprador pide al servicio de inicio de sesión
 un token RPC de corta duración más o menos cada cuatro minutos mientras hace estas lecturas. Mientras la ventana de la app
 está a la vista, la app lee el saldo de la billetera cada cinco minutos, cada cinco segundos mientras **Add funds** está
-abierta y cuando vuelves a la ventana. También lee el saldo de SOL de la billetera en tu RPC configurado, no en el proxy,
-cuando Chat consulta la lista de tus canales y cada diez segundos mientras **Billing** los muestra. Con la ventana oculta
+abierta y cuando vuelves a la ventana. También lee los saldos de SOL y USDC de la billetera y busca sus canales de pago en tu RPC configurado, no en el proxy,
+cuando Chat consulta la lista de tus canales y cada diez segundos mientras **Billing** los muestra. El proveedor de ese
+RPC ve la dirección de tu billetera y tu dirección IP. Con la ventana oculta
 o minimizada, la app no hace ninguna de estas lecturas en segundo plano; una acción que ya iniciaste termina sus propias
 comprobaciones.
 

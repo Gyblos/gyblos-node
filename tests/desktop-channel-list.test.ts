@@ -126,8 +126,9 @@ void test('the channel list reads the buyer pool of the selected network home', 
       now: () => 0,
       solLamports: async () => '7000',
       requested: async () => new Set(),
+      elsewhere: async () => ({ wallet: null, channels: [] }),
     }),
-    { channels: [], solLamports: '7000' },
+    { channels: [], solLamports: '7000', elsewhere: [], wallet: null },
   );
   assert.deepEqual(
     await desktopChannelList({
@@ -135,8 +136,9 @@ void test('the channel list reads the buyer pool of the selected network home', 
       now: () => 0,
       solLamports: () => Promise.reject(new Error('synthetic canary')),
       requested: async () => new Set(),
+      elsewhere: async () => ({ wallet: null, channels: [] }),
     }),
-    { channels: [], solLamports: null },
+    { channels: [], solLamports: null, elsewhere: [], wallet: null },
   );
 });
 

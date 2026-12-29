@@ -23,6 +23,7 @@ const UNLIMITED = [
   MONEY_CASE.WATCH_OUTAGE,
   MONEY_CASE.WATCH_SLOW_LIST,
   MONEY_CASE.WATCH_SLOW_REFUND,
+  MONEY_CASE.ELSEWHERE_BALANCE_BEHIND,
 ] as const;
 
 function shortened(ms: number) {
@@ -94,9 +95,17 @@ export function installHost() {
       list: async () => {
         seen.lists++;
         const channels = [...wallet.channels];
+        const { elsewhere } = wallet;
+        const { payer } = wallet;
+        const balanceAtomic =
+          wallet.searchedAtomic ?? wallet.atomic ?? wallet.chainAtomic;
         await sleep(wallet.listMs);
         if (wallet.listsFail) return null;
-        return { channels, solLamports: null };
+        return {
+          channels,
+          solLamports: null,
+          ...(elsewhere && { elsewhere, wallet: { payer, balanceAtomic } }),
+        };
       },
     },
   });

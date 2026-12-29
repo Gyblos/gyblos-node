@@ -51,6 +51,7 @@ export const BATCH_SESSION_DEFAULTS = {
   settledRecheckSeconds: 5,
   maxPendingOperations: 32,
   maxSessions: 16,
+  maxWalletChannels: 99,
   maxChannels: 5,
   poolBytes: 128 * 1024,
   saltBytes: 8,

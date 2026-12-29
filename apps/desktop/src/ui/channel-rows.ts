@@ -3,7 +3,11 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import type { ChannelSettings } from '../channel-settings';
-import type { DesktopChannel, DesktopChannelList } from '../channels-model';
+import type {
+  DesktopChannel,
+  DesktopChannelList,
+  ElsewhereChannel,
+} from '../channels-model';
 import { usdcDigits } from '../funding/model';
 import { DESKTOP_RECOVERY } from '../recovery/constants';
 import { CHANNEL_COPY } from './channel-copy';
@@ -23,6 +27,7 @@ export const CHANNEL_ROWS = {
   hourMinutes: 60,
   returnedVisibleMs: 86_400_000,
   pollMs: 10_000,
+  unreadPollMaxMs: 300_000,
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
   openingTotalMs: 60_000,
@@ -34,6 +39,11 @@ export const CHANNEL_ROWS = {
   hexRadix: 16,
   hexDigits: 2,
 } as const;
+export const unreadPollMs = (misses: number): number =>
+  Math.min(
+    CHANNEL_ROWS.pollMs * 2 ** (misses - 1),
+    CHANNEL_ROWS.unreadPollMaxMs,
+  );
 export type ChannelOverlay = {
   closing: ReadonlySet<string>;
   noAnswer: ReadonlyMap<string, number>;
@@ -205,6 +215,18 @@ export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
   return unspentAtomic(landedChannels(rows));
 }
 
+type Elsewhere = readonly ElsewhereChannel[];
+const elsewhereAtomic = (rows: Elsewhere) =>
+  rows.reduce((sum, row) => sum + BigInt(row.heldAtomic), 0n);
+
+type WalletChannels = Pick<DesktopChannelList, 'channels' | 'elsewhere'>;
+
+export function walletChannelsAtomic({ channels, elsewhere }: WalletChannels) {
+  return elsewhere
+    ? openChannelsAtomic(channels) + elsewhereAtomic(elsewhere)
+    : null;
+}
+
 export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
   return unspentAtomic(
     liveChannels(rows).filter(
@@ -215,6 +237,9 @@ export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
 
 export function channelMoneyKey(list: DesktopChannelList | null) {
   if (!list) return null;
+  const elsewhere = (list.elsewhere ?? []).map((row) =>
+    [row.channelId, row.heldAtomic].join(':'),
+  );
   return liveChannels(list.channels)
     .map((row) =>
       [
@@ -224,6 +249,7 @@ export function channelMoneyKey(list: DesktopChannelList | null) {
         row.refundSettled,
       ].join(':'),
     )
+    .concat(elsewhere)
     .sort()
     .join(' ');
 }
@@ -246,27 +272,41 @@ export const channelReturning = (
   row: Pick<DesktopChannel, 'state' | 'depositPending' | 'refundSettled'>,
 ) => !row.depositPending && !row.refundSettled && !channelClosable(row);
 
-export function channelHoldings(rows: readonly DesktopChannel[]) {
-  const live = liveChannels(rows);
+export function channelHoldings(
+  rows: readonly DesktopChannel[],
+  elsewhere: Elsewhere = [],
+) {
+  const count = liveChannels(rows).length + elsewhere.length;
   return {
-    count: live.length,
-    held: usdcDigits(String(openChannelsAtomic(rows))),
-    channels: live.length === 1 ? '1 channel' : live.length + ' channels',
+    count,
+    held: usdcDigits(
+      String(openChannelsAtomic(rows) + elsewhereAtomic(elsewhere)),
+    ),
+    channels: count === 1 ? '1 channel' : count + ' channels',
   };
 }
 
-function openingHoldings(rows: readonly DesktopChannel[]) {
+function openingHoldings(
+  rows: readonly DesktopChannel[],
+  elsewhere: Elsewhere = [],
+) {
   const atomic = openingChannelsAtomic(rows);
   if (atomic === 0n) return null;
   return {
     digits: usdcDigits(String(atomic)),
-    only: liveChannels(rows).every((row) => row.depositPending),
+    only:
+      !elsewhere.length &&
+      liveChannels(rows).every((row) => row.depositPending),
   };
 }
 
-function channelMoney(rows: readonly DesktopChannel[]) {
-  const held = channelHoldings(rows).held + CHANNEL_COPY.heldForSellers;
-  const opening = openingHoldings(rows);
+function channelMoney(
+  rows: readonly DesktopChannel[],
+  elsewhere: Elsewhere = [],
+) {
+  const held =
+    channelHoldings(rows, elsewhere).held + CHANNEL_COPY.heldForSellers;
+  const opening = openingHoldings(rows, elsewhere);
   if (!opening) return held;
   return opening.only
     ? opening.digits + CHANNEL_COPY.openingOnly
@@ -279,23 +319,28 @@ export function channelSummary(rows: readonly DesktopChannel[], max: number) {
   return count + ' of ' + max + ' channels in use, ' + channelMoney(rows);
 }
 
-export function channelsOverview(rows: readonly DesktopChannel[]) {
-  const { count, channels } = channelHoldings(rows);
+export function channelsOverview(
+  rows: readonly DesktopChannel[],
+  elsewhere: Elsewhere = [],
+) {
+  const { count, channels } = channelHoldings(rows, elsewhere);
   if (!count) return CHANNEL_COPY.noneOpen;
-  return channels + ', ' + channelMoney(rows);
+  return channels + ', ' + channelMoney(rows, elsewhere);
 }
 
 export function channelsOverviewView(
   list: DesktopChannelList | null,
   failed: boolean,
 ) {
-  if (!list) {
-    const text = failed ? CHANNEL_COPY.unavailable : CHANNEL_COPY.checking;
+  if (!list?.elsewhere) {
+    const text =
+      list || failed ? CHANNEL_COPY.unavailable : CHANNEL_COPY.checking;
     return { held: null, detail: text, row: text };
   }
-  const { held, channels } = channelHoldings(list.channels);
-  const opening = openingHoldings(list.channels);
-  const row = channelsOverview(list.channels);
+  const { channels: rows, elsewhere } = list;
+  const { held, channels } = channelHoldings(rows, elsewhere);
+  const opening = openingHoldings(rows, elsewhere);
+  const row = channelsOverview(rows, elsewhere);
   if (!opening) return { held, detail: channels, row };
   return opening.only
     ? {
