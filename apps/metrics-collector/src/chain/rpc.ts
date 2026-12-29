@@ -93,8 +93,7 @@ export interface ChainRpc {
     address: string,
     options: { until?: string; before?: string },
   ): Promise<ChainSignature[]>;
-  // One jsonParsed transaction.
-  transaction(signature: string): Promise<unknown>;
+  transaction(signature: string, encoding?: 'json'): Promise<unknown>;
   // Each address's owner and base64 data, in the order asked; null when the account does not exist.
   accounts(addresses: string[]): Promise<(ChainAccount | null)[]>;
 }
@@ -208,11 +207,11 @@ export function createChainRpc(
       ]);
       return list(result, 'signatures').map(signatureOf);
     },
-    async transaction(signature) {
+    async transaction(signature, encoding) {
       const result = await call('getTransaction', [
         signature,
         {
-          encoding: 'jsonParsed',
+          encoding: encoding ?? 'jsonParsed',
           maxSupportedTransactionVersion: CHAIN_INDEX.maxTransactionVersion,
           commitment: FINALIZED,
         },

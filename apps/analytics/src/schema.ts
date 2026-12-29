@@ -12,6 +12,7 @@ import {
 
 import { EVENT } from '@gyblos/sdk-analytics';
 
+export { preparedReports } from '@gyblos/worker/prepared';
 const envelope = () => ({
   version: integer('version').notNull(),
   name: text('name').notNull(),
@@ -39,6 +40,7 @@ export const facts = sqliteTable(
     ...envelope(),
     operation: text('operation').notNull(),
     owner: text('owner').notNull(),
+    replays: integer('replays').notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.name, table.operation] }),

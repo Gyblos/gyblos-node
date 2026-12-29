@@ -13,6 +13,8 @@ import ts from 'typescript';
 import { record } from '@gyblos/gateway/contract';
 import { ACTION, EVENT, VERSION } from '@gyblos/sdk-analytics';
 
+import { verifyPrepared } from './support/analytics-pilot-reports';
+
 const origin = 'https://analytics.gyblos.com';
 const issuer = 'https://synthetic.cloudflareaccess.com';
 const site = 'https://console.example';
@@ -188,6 +190,16 @@ async function runtimeFor(publicKey: CryptoKey) {
   );
 }
 
+function assertion(privateKey: Parameters<SignJWT['sign']>[0]) {
+  return new SignJWT({ type: 'app' })
+    .setSubject('operator')
+    .setIssuer(issuer)
+    .setAudience('local')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .setProtectedHeader({ alg: 'RS256' })
+    .sign(privateKey);
+}
 async function history(runtime: Miniflare) {
   const gatewayDb = await runtime.getD1Database('DB', gateway);
   const free = await runtime.getD1Database('CREDITS_DB', grants);
@@ -289,14 +301,7 @@ void test('private pilot runs four product Workers over isolated local D1 stores
     1,
   );
   await history(runtime);
-  const sign = await new SignJWT({ type: 'app' })
-    .setSubject('operator')
-    .setIssuer(issuer)
-    .setAudience('local')
-    .setIssuedAt()
-    .setExpirationTime('5m')
-    .setProtectedHeader({ alg: 'RS256' })
-    .sign(privateKey);
+  const sign = await assertion(privateKey);
   assert.equal((await runtime.dispatchFetch(origin)).status, 404);
   const result = await runtime.dispatchFetch(
     origin + '/?days=14&provider=openai',
@@ -305,6 +310,8 @@ void test('private pilot runs four product Workers over isolated local D1 stores
   assert.equal(result.status, 200);
   const html = await result.text();
   assert.match(html, /14 complete/);
+  assert.match(html, /Data Health/);
+  assert.match(html, /Delivery unverified/);
   assert.match(html, /Welcome subsidy per activated account/);
   assert.match(html, /After welcome credit runs out/);
   assert.match(html, /Waiting for two complete weeks/);
@@ -331,6 +338,22 @@ void test('private pilot runs four product Workers over isolated local D1 stores
     await db.prepare('SELECT count(*) n FROM analytics_intents').first('n'),
     0,
   );
+});
+
+void test('scheduled workerd services prepare both D1 reports and serve matched health through audited operator RPC', async (t) => {
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const runtime = await runtimeFor(publicKey);
+  t.after(() => runtime.dispose());
+  await migrate(runtime, 'analytics', analytics, 'ANALYTICS_DB');
+  await migrate(runtime, 'gateway', gateway, 'DB');
+  await migrate(runtime, 'free-credits', grants, 'CREDITS_DB');
+  await history(runtime);
+  await verifyPrepared(runtime, {
+    gateway,
+    analytics,
+    origin,
+    sign: await assertion(privateKey),
+  });
 });
 
 void test('workerd drains a real local queue over D1 and the private RPC with a single scheduled invocation', async (t) => {

@@ -7,105 +7,69 @@ import {
 } from '@gyblos/sdk-analytics';
 import type { D1Database } from '@gyblos/worker/d1';
 
-import { OBSERVATION, PLAYGROUND, PRODUCT, RESULT } from '../constants';
+import { OBSERVATION, PRODUCT } from '../constants';
 import { available } from './consent';
-import { postedCredit } from './posted-credit';
+import { scope, sources, usage } from './product-sources';
 import { expireSignals, refreshSignals } from './signals';
+import { requestHistoryStart } from './store';
 import type { GatewayEnv } from './types';
 
-const sources = [
-  [
-    EVENT.VISIT,
-    'JOIN product_visits v ON v.person=m.person',
-    'v.visit',
-    'max(m.since,v.started)',
-    '1',
-  ],
-  [EVENT.SIGNUP, '', 'u.id', 'u.created_at', '1'],
-  [
-    EVENT.SESSION,
-    'JOIN session s ON s.user_id=u.id',
-    's.id',
-    's.created_at',
-    '1',
-  ],
-  [
-    EVENT.KEY,
-    'JOIN apikey k ON k.reference_id=u.id JOIN key_policy p ON p.id=k.id',
-    'k.id',
-    'k.created_at',
-    '1',
-  ],
-  [
-    EVENT.REVOKED,
-    'JOIN apikey k ON k.reference_id=u.id JOIN key_policy p ON p.id=k.id',
-    'k.id',
-    'p.revoked',
-    '1',
-  ],
-  [
-    EVENT.ORDER,
-    'JOIN credit_orders o ON o.owner=u.id',
-    'o.id',
-    'o.created',
-    '1',
-  ],
-  [
-    EVENT.CREDIT,
-    'JOIN credit_ledger l ON l.owner=u.id JOIN credit_orders o ON o.owner=l.owner AND o.id=l.ref',
-    'l.ref',
-    'l.created',
-    postedCredit,
-  ],
-  [
-    EVENT.EXTERNAL,
-    'JOIN requests r ON r.owner=u.id',
-    'r.id',
-    'r.started+r.latency',
-    `r.started>=m.since AND r.latency>=0 AND r.status='${RESULT.OK}' AND r.key_id<>'${PLAYGROUND}'`,
-  ],
-  [
-    EVENT.PLAYED,
-    'JOIN requests r ON r.owner=u.id',
-    'r.id',
-    'r.started+r.latency',
-    `r.started>=m.since AND r.latency>=0 AND r.status='${RESULT.OK}' AND r.key_id='${PLAYGROUND}'`,
-  ],
-] as const;
-const scope = "u.name IN (SELECT value FROM json_each(?) WHERE type='text')";
-const usage = (name: string) =>
-  name === EVENT.EXTERNAL || name === EVENT.PLAYED;
 const candidates = sources.map(
   ([name, join, source, time, where]) =>
-    `SELECT m.person,'${name}' name,${source} source,${time} occurred,${usage(name) ? 'r.started' : 'NULL'} requestTime
+    `SELECT m.person,'${name}' name,${source} source,${time} occurred
  FROM product_members m JOIN user u ON u.id=m.owner ${join}
  WHERE ${scope} AND ${where} AND ${time}>=m.since AND ${time}>? AND ${time}<=?
  AND NOT EXISTS(SELECT 1 FROM product_deliveries d WHERE d.person=m.person AND d.name='${name}' AND d.source=${source})
- ${usage(name) ? 'AND r.started>=? ORDER BY r.started,r.id' : 'ORDER BY occurred,source'} LIMIT ?`,
+ ORDER BY occurred,source LIMIT ?`,
 );
+const calls = `SELECT m.person,${usage.name} name,r.id source,${usage.time} occurred,r.started requestTime,r.rowid position
+ FROM requests r INDEXED BY expiry CROSS JOIN product_members m ON m.owner=r.owner CROSS JOIN user u ON u.id=m.owner
+ WHERE (r.started,r.rowid)>=(?,?) AND r.started<=? AND ${usage.valid} AND ${usage.time}>? AND ${usage.time}<=? AND ${scope}
+ AND NOT EXISTS(SELECT 1 FROM product_deliveries d WHERE d.person=m.person AND d.name=${usage.name} AND d.source=r.id)
+ ORDER BY r.started,r.rowid LIMIT ?`;
 const limit = LIMIT.facts * PRODUCT.pages;
 async function stage(db: D1Database, accounts: string, now: number) {
   const oldest = now - PRODUCT.retention;
   const cursor = (
     await db
-      .prepare('SELECT since,checked FROM product_progress WHERE id=1')
+      .prepare(
+        'SELECT since,checked,position,scan_start FROM product_progress WHERE id=1',
+      )
       .all()
   ).results[0];
   const checked = Number(cursor?.checked ?? 0);
-  const full = checked <= now - OBSERVATION.hour || checked > now;
-  const from = full
-    ? oldest
-    : Math.max(
+  const saved = Number(cursor?.since ?? oldest);
+  const nextRow = Number(cursor?.position ?? 0);
+  const continuing =
+    nextRow > 0 && saved >= oldest && saved <= now && checked <= now;
+  const full =
+    !continuing && (checked <= now - OBSERVATION.hour || checked > now);
+  const from = continuing
+    ? saved
+    : full
+      ? oldest
+      : Math.max(oldest, Math.min(now - PRODUCT.overlap, saved));
+  const scanStart = continuing
+    ? Math.max(oldest, Number(cursor?.scan_start ?? oldest))
+    : from;
+  const pending = await db.batch([
+    ...candidates.map((query) =>
+      db.prepare(query).bind(accounts, oldest, now, limit + 1),
+    ),
+    db
+      .prepare(calls)
+      .bind(
+        from,
+        continuing ? nextRow : 0,
+        now,
         oldest,
-        Math.min(now - PRODUCT.overlap, Number(cursor?.since ?? oldest)),
-      );
-  const pending = await db.batch(
-    candidates.map((query, index) => {
-      const date = usage(sources[index]?.[0] ?? '') ? [from] : [];
-      return db.prepare(query).bind(accounts, oldest, now, ...date, limit + 1);
-    }),
-  );
+        now,
+        accounts,
+        limit + 1,
+      ),
+  ]);
   let since = now - PRODUCT.overlap;
+  let position = 0;
   let more = false;
   const inserts = pending.flatMap((result) => {
     if (!result.results) throw Error('Product scan unavailable');
@@ -113,8 +77,13 @@ async function stage(db: D1Database, accounts: string, now: number) {
     const next = result.results[limit];
     if (next) {
       more = true;
-      if (typeof next.requestTime === 'number')
-        since = Math.min(since, next.requestTime);
+      if (
+        typeof next.requestTime === 'number' &&
+        typeof next.position === 'number'
+      ) {
+        since = next.requestTime;
+        position = next.position;
+      }
     }
     if (!rows.length) return [];
     const input = rows.map((item) => ({
@@ -133,7 +102,7 @@ async function stage(db: D1Database, accounts: string, now: number) {
     ];
   });
   if (inserts.length) await db.batch(inserts);
-  return { from, since, checked: full ? now : checked, more };
+  return { scanStart, position, since, checked: full ? now : checked, more };
 }
 async function deliver(
   db: D1Database,
@@ -203,6 +172,13 @@ export async function syncProduct(bindings: GatewayEnv, now: number) {
   await db.batch([
     ...expireSignals(db, now),
     db
+      .prepare(
+        `INSERT INTO product_progress(id,since,checked,gap)
+ SELECT 1,0,0,? WHERE EXISTS(SELECT 1 FROM product_deliveries WHERE sent IS NULL AND occurred<=?)
+ ON CONFLICT(id) DO UPDATE SET gap=excluded.gap`,
+      )
+      .bind(now, now - PRODUCT.retention),
+    db
       .prepare('DELETE FROM product_withdrawals WHERE requested<=?')
       .bind(now - PRODUCT.retention),
     db
@@ -241,12 +217,26 @@ async function processBacklog(
   if (!available(bindings) || !accounts || !writer) return;
   const scan = await stage(db, accounts, now);
   const sent = await deliver(db, writer, accounts, now);
-  await refreshSignals(bindings, accounts, now, scan.from);
+  if (!scan.position)
+    await refreshSignals(bindings, accounts, now, scan.scanStart);
   await db
     .prepare(
-      'INSERT OR REPLACE INTO product_progress(id,since,checked) VALUES (1,?,?)',
+      `INSERT INTO product_progress(id,since,checked,position,scan_start,scanned)
+ VALUES(1,?,?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET since=excluded.since,checked=excluded.checked,
+ position=excluded.position,scan_start=excluded.scan_start,
+ gap=CASE WHEN coalesce(scanned,nullif(product_progress.checked,0))<? THEN ? ELSE gap END,
+ scanned=coalesce(excluded.scanned,scanned)`,
     )
-    .bind(scan.since, scan.checked)
+    .bind(
+      scan.since,
+      scan.checked,
+      scan.position,
+      scan.position ? scan.scanStart : null,
+      scan.more ? null : now,
+      requestHistoryStart(now),
+      now,
+    )
     .run();
   if (!sent.accepted && resumed) throw Error('Analytics delivery incomplete');
   if (queue && (sent.more || scan.more)) {

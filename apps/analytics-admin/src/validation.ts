@@ -15,6 +15,8 @@ export const RULES = {
   precision: 6,
   providers: 5,
   timeout: 5000,
+  scanAge: 900_000,
+  auditAge: 3_600_000,
 } as const;
 export const count = z.int().check(z.nonnegative());
 export const eligible = z.int().check(z.gte(RULES.minimum));

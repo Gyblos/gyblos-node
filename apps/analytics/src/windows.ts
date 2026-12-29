@@ -19,7 +19,7 @@ const names = {
 } as const;
 const stages = Object.values(names);
 const activity = `SELECT name,COUNT(*) attempts,COUNT(DISTINCT owner) people
- FROM analytics_facts WHERE occurred>=? AND occurred<? AND name IN (${stages.map(() => '?').join(',')})
+ FROM analytics_facts INDEXED BY facts_window WHERE occurred>=? AND occurred<? AND name IN (${stages.map(() => '?').join(',')})
  GROUP BY name HAVING COUNT(DISTINCT owner)>=${minimum} ORDER BY name`;
 const visitors = `SELECT * FROM (WITH sessions AS (
  SELECT i.visit,f.owner,

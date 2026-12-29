@@ -374,8 +374,13 @@ export const progress = table('product_progress', {
   id: int('id').primaryKey(),
   since: int('since').notNull(),
   checked: int('checked').notNull(),
+  position: int('position').notNull().default(0),
+  scanStart: int('scan_start'),
+  scanned: int('scanned'),
+  gap: int('gap'),
 });
 
+export { preparedReports } from '@gyblos/worker/prepared';
 export { reportSnapshot } from '@gyblos/worker/snapshot';
 
 export const { activities, exits, reviewReasons } = productOutcomes(

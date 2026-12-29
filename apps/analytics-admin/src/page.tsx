@@ -6,6 +6,7 @@ import { Alerts } from './alerts';
 import { ClientTiming } from './client';
 import { Economy } from './economy';
 import { Friction } from './friction';
+import { DataHealth } from './health';
 import { Attention, Outcomes } from './issues';
 import { Landing } from './landing';
 import { Onboarding } from './onboarding';
@@ -43,6 +44,19 @@ a{color:#066658;text-underline-offset:4px}h1{letter-spacing:-.04em;font-size:cla
 [data-slot=card]{background:white;border:1px solid #dae2e2;border-radius:14px;padding:20px;min-width:0}
 strong{display:block;overflow-wrap:anywhere;font-size:24px;letter-spacing:-.03em}small{display:block;font-size:13px}
 [data-slot=table-container]{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;padding:13px;border-bottom:1px solid #e4ebeb}td:first-child,th:first-child{text-align:left;padding-left:0}thead{color:#52656b;font-size:13px}tbody tr:hover{background:#f5faf9}mark{display:block;background:#fff0cc;color:#804700;padding:12px;border-radius:8px}footer{font-size:14px;color:#52656b}svg{color:#087562}:focus-visible{outline:3px solid #136fcf;outline-offset:2px}
+#health [data-state]{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:21px}
+#health [data-state] svg{color:inherit;flex-shrink:0}
+#health [data-state=good]{color:#087562}
+#health [data-state=unknown]{color:#52656b}
+#health [data-state=warning]{color:#ad3434}
+#health [data-state=waiting]{color:#885203}
+#health>.pair{margin-top:15px}
+#health dl{margin:12px 0 18px}
+#health dl div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between;padding:8px 0;border-top:1px solid #e4ebeb}
+#health dt{color:#52656b;font-size:14px}
+#health dd{font-weight:620;margin:0;overflow-wrap:anywhere}
+#health [data-slot=card]{display:flex;flex-direction:column}
+#health [data-slot=card]>small:last-child{margin-top:auto}
 #economics>.pair,#friction>[data-slot=card]+.pair,#landing>.pair+[data-slot=card],#client>.pair+[data-slot=card]{margin-top:16px}
 [data-slot=table-container]{container-type:inline-size}
 .matrix{white-space:normal;overflow-wrap:anywhere}
@@ -157,6 +171,31 @@ function Warnings({
     </>
   );
 }
+function Navigation({
+  report,
+  sources,
+}: {
+  report: Report;
+  sources: Operations;
+}) {
+  return (
+    <nav>
+      <a href="#usage">Usage</a>
+      <a href="#alerts">Alerts</a>
+      <a href="#health">Data Health</a>
+      {!!report.period?.landing?.length && <a href="#landing">Landing</a>}
+      <a href="#acquisition">Sign-in</a>
+      {report.period?.path && <a href="#onboarding">Onboarding</a>}
+      <a href="#events">Product activity</a>
+      {sources.network?.friction && <a href="#friction">Friction</a>}
+      {report.period?.client && <a href="#client">Client timing</a>}
+      <a href="#cohorts">Cohorts</a>
+      <a href="#credits">Credits</a>
+      {sources.network?.economics && <a href="#economics">Economics</a>}
+      <a href="#routes">Providers</a>
+    </nav>
+  );
+}
 export function page(
   report: Report,
   now: number,
@@ -191,28 +230,14 @@ export function page(
               now={now}
               through={report.through}
             />
-            <nav>
-              <a href="#usage">Usage</a>
-              <a href="#alerts">Alerts</a>
-              {!!report.period?.landing?.length && (
-                <a href="#landing">Landing</a>
-              )}
-              <a href="#acquisition">Sign-in</a>
-              {report.period?.path && <a href="#onboarding">Onboarding</a>}
-              <a href="#events">Product activity</a>
-              {sources.network?.friction && <a href="#friction">Friction</a>}
-              {report.period?.client && <a href="#client">Client timing</a>}
-              <a href="#cohorts">Cohorts</a>
-              <a href="#credits">Credits</a>
-              {sources.network?.economics && <a href="#economics">Economics</a>}
-              <a href="#routes">Providers</a>
-            </nav>
+            <Navigation report={report} sources={sources} />
             <Recurrence {...report} />
             <Alerts
               network={sources.network}
               now={now}
               through={report.through}
             />
+            <DataHealth report={report} network={sources.network} now={now} />
             <Landing period={report.period} />
             <Acquisition report={report} network={sources.network} />
             <Outcomes network={sources.network} />

@@ -1,4 +1,5 @@
 import type { D1Database } from '@gyblos/worker/d1';
+import { preparedReport, prepareReports } from '@gyblos/worker/prepared';
 import { snapshot } from '@gyblos/worker/snapshot';
 
 import {
@@ -11,11 +12,15 @@ import {
   REPORT_MINIMUM,
   RESULT,
 } from '../constants';
+import { record } from '../contract';
 import { attention, oauth, sessionSummary } from './attention';
 import { compare } from './comparisons';
-import { economics, validAmount } from './economy';
+import { accounts } from './consent';
+import { deliveryHealth } from './delivery-health';
+import { economics, supply, validAmount } from './economy';
 import { friction, type Settings } from './friction';
 import { postedCredit } from './posted-credit';
+import { settlementReport } from './settlement';
 import { welcome } from './welcome';
 
 const { TOPUP, HOLD, CAPTURE, RELEASE } = CREDIT_EVENT;
@@ -50,6 +55,58 @@ const routes = `SELECT r.provider,count(*) requests,count(DISTINCT r.owner) acco
 const backlog = `SELECT
  (SELECT count(*) FROM product_deliveries WHERE sent IS NULL AND occurred<=?)>0 lagging,
  (SELECT count(*) FROM product_removals WHERE requested<=?)>0 erasing`;
+type Source = Settings & { DB: D1Database; REPORTS_ENABLED?: string };
+function preparation(source: Source, now: number) {
+  const db = source.DB;
+  const policy = [
+    source.PRODUCT_ANALYTICS,
+    source.INFERENCE_METRICS,
+    accounts(source),
+    source.ANALYTICS_MODELS,
+    supply(source),
+  ];
+  return {
+    db,
+    policy,
+    day: LIMITS.day,
+    week: LIMITS.week,
+    through: now - (now % LIMITS.day),
+    now,
+    volume: db.prepare(
+      'SELECT 1 FROM requests INDEXED BY expiry WHERE started>=? AND started<? LIMIT 1 OFFSET ?',
+    ),
+  };
+}
+export async function prepareGateway(source: Source, now: number) {
+  if (source.REPORTS_ENABLED !== PRODUCT.enabled) return;
+  const context = preparation(source, now);
+  return prepareReports(
+    context,
+    () => dailyMetrics(source.DB, source, context.through),
+    async (days, metrics) => ({
+      ...(await historical(source.DB, source, context.through, days, metrics)),
+      preparedAt: now,
+    }),
+  );
+}
+export async function gatewayReport(
+  source: Source,
+  now: number,
+  days: number = LIMITS.week,
+) {
+  if (source.REPORTS_ENABLED !== PRODUCT.enabled) return null;
+  const context = preparation(source, now);
+  const totals = await preparedReport(context, days, () =>
+    gatewayTotals(source.DB, now, days, source),
+  );
+  if (!record(totals)) return null;
+  return {
+    ...totals,
+    ...(totals.preparedAt !== undefined &&
+      (await current(source.DB, now, days, source))),
+    asOf: now,
+  };
+}
 export async function gatewayTotals(
   db: D1Database,
   now: number,
@@ -59,7 +116,18 @@ export async function gatewayTotals(
   if (days !== LIMITS.week && days !== 2 * LIMITS.week)
     throw Error('Invalid period');
   const through = now - (now % LIMITS.day);
-
+  return {
+    ...(await historical(db, settings, through, days)),
+    ...(await current(db, now, days, settings)),
+  };
+}
+async function current(
+  db: D1Database,
+  now: number,
+  days: number,
+  settings: Settings & { REPORTS_ENABLED?: string },
+) {
+  const through = now - (now % LIMITS.day);
   const since = through - days * LIMITS.day;
   const read = async () =>
     (await db.prepare(money).bind(now, REPORT_MINIMUM).all()).results[0] ??
@@ -73,42 +141,26 @@ export async function gatewayTotals(
           read,
         ).catch(() => null)
       : { asOf: now, data: await read() };
-  const [keys, usage, logins, queue] = await db.batch([
+  const [keys, logins, queue] = await db.batch([
     db
       .prepare(
         'SELECT issued,owners,revoked,active FROM gateway_key_totals WHERE owners>=?',
       )
       .bind(REPORT_MINIMUM),
     db
-      .prepare(routes)
-      .bind(
-        RESULT.OK,
-        RESULT.INTERRUPTED,
-        RESULT.CANCELLED,
-        RESULT.ERROR,
-        since,
-        through,
-        PLAYGROUND,
-        PROVIDERS.MANAGED,
-        REPORT_MINIMUM,
-      ),
-    db
       .prepare(oauth)
       .bind(now - PRODUCT.flow, now - PRODUCT.flow, since, through),
     db.prepare(backlog).bind(now - OBSERVATION.hour, now - OBSERVATION.hour),
   ]);
-  if (
-    !keys?.results ||
-    !usage?.results ||
-    !logins?.results ||
-    !queue?.results?.[0]
-  )
+  if (!keys?.results || !logins?.results || !queue?.results?.[0])
     throw Error('Report unavailable');
+  const economy = await economics(db, settings, since, through, now);
   return {
     welcome: await welcome(db, settings, through),
-    comparison: await compare(db, settings, through),
-    economics: await economics(db, settings, since, through, now),
-    friction: await friction(db, settings, since, through),
+    economics: economy,
+    settlement: await settlementReport(db, settings, through, now).catch(
+      () => null,
+    ),
     days,
     logins: sessionSummary(logins.results[0]),
     ...(await attention(db, settings, since, through, now)),
@@ -121,6 +173,44 @@ export async function gatewayTotals(
       balanceAsOf: balance?.asOf ?? now,
     }),
     keys: keys.results[0] ?? null,
+  };
+}
+async function dailyMetrics(
+  db: D1Database,
+  settings: Settings,
+  through: number,
+) {
+  return {
+    health: await deliveryHealth(db, settings, through).catch(() => null),
+    comparison: await compare(db, settings, through),
+  };
+}
+async function historical(
+  db: D1Database,
+  settings: Settings,
+  through: number,
+  days: number,
+  metrics?: Awaited<ReturnType<typeof dailyMetrics>>,
+) {
+  const since = through - days * LIMITS.day;
+  const usage = await db
+    .prepare(routes)
+    .bind(
+      RESULT.OK,
+      RESULT.INTERRUPTED,
+      RESULT.CANCELLED,
+      RESULT.ERROR,
+      since,
+      through,
+      PLAYGROUND,
+      PROVIDERS.MANAGED,
+      REPORT_MINIMUM,
+    )
+    .all();
+  if (!usage.results) throw Error('Report unavailable');
+  return {
+    ...(metrics ?? (await dailyMetrics(db, settings, through))),
+    friction: await friction(db, settings, since, through),
     routes: usage.results,
   };
 }

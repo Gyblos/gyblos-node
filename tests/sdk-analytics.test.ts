@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 import {
   createBrowser,
   deliverFacts,
+  deliverySummary,
   EVENT,
   parseBatch,
   parseFact,
@@ -19,6 +20,48 @@ const id = (n: number) =>
   '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const now = () => 1000;
 const login = { provider: 'github' } as const;
+void test('delivery summaries require separate participants, valid window evidence and stable operation bounds without leaking identities', async () => {
+  const through = 86_400_000;
+  const rows = Array.from({ length: 10 }, (_, i) => ({
+    owner: id(i),
+    name: EVENT.KEY,
+    total: 1,
+    first: 10,
+    last: 10,
+    offset: 10,
+    low: id(2 * i + 30),
+    high: id(2 * i + 30),
+    countA: 1,
+    countB: 1,
+  }));
+  const digest = await deliverySummary(rows, through, 10);
+  assert.ok(digest);
+  assert.equal(digest.people, 10);
+  assert.equal(digest.total, 10);
+  assert.equal(JSON.stringify(digest).includes(id(1)), false);
+  assert.equal(JSON.stringify(digest).includes(id(30)), false);
+  const first = rows[0]!;
+  const invalid = async (change: object) =>
+    assert.equal(
+      await deliverySummary(
+        [{ ...first, ...change }, ...rows.slice(1)],
+        through,
+        10,
+      ),
+      null,
+    );
+  await invalid({ owner: id(1) });
+  await invalid({ first: 0 });
+  await invalid({ last: through });
+  await invalid({ offset: 11 });
+  await invalid({ low: null });
+  await invalid({ low: id(91) });
+  await invalid({ name: EVENT.VISIT });
+  await invalid({ arbitrary: 'secret-canary' });
+  assert.equal(await deliverySummary(rows.slice(1), through, 10), null);
+  assert.equal(await deliverySummary([...rows, first], through, 10), null);
+  assert.equal(await deliverySummary(rows, through - 1, 10), null);
+});
 void test('disabled and withdrawn consent generate no more ids or sends', async () => {
   let consent = false;
   let calls = 0;

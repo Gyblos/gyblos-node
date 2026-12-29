@@ -3,6 +3,7 @@ import { z } from 'zod/mini';
 import { client } from './client-report';
 import { economics } from './economy-report';
 import { friction } from './friction-report';
+import { delivery, health, settlement } from './health-report';
 import { attention, logins, setupActions } from './issue-report';
 import { landing } from './landing-report';
 import { count, eligible, onboarding, RULES, small } from './validation';
@@ -141,6 +142,8 @@ const period = z.strictObject({
     .check(z.maxLength(RULES.week * 2)),
 });
 const shape = z.strictObject({
+  preparedAt: z.optional(count),
+  delivery,
   period: z.optional(period),
   through: count,
   loginClicks: small,
@@ -170,6 +173,10 @@ export function parseReport(input: unknown, now: number) {
   const report = shape.parse(input);
   const cutoff = Math.floor(now / RULES.day) * RULES.day;
   if (
+    (report.preparedAt !== undefined &&
+      (report.preparedAt < cutoff ||
+        report.preparedAt > now ||
+        now - report.preparedAt > RULES.scanAge)) ||
     report.through > cutoff ||
     report.through % RULES.day ||
     new Set(report.cohorts.map((row) => row.signup_day)).size !==
@@ -272,6 +279,9 @@ export const gateway = z
     logins: z.optional(z.nullable(logins)),
     activities: z.optional(z.nullable(setupActions)),
     attention: z.optional(attention),
+    health,
+    preparedAt: z.optional(count),
+    settlement,
     queue: z.optional(
       z.strictObject({ lagging: z.boolean(), erasing: z.boolean() }),
     ),
@@ -286,7 +296,11 @@ export const gateway = z
   })
   .check(
     z.refine(
-      ({ money, keys, routes, balanceAsOf, asOf }) =>
+      ({ money, keys, routes, balanceAsOf, asOf, preparedAt }) =>
+        (preparedAt === undefined ||
+          (preparedAt <= asOf &&
+            asOf - preparedAt <= RULES.scanAge &&
+            preparedAt >= asOf - (asOf % RULES.day))) &&
         (balanceAsOf === undefined || balanceAsOf <= asOf) &&
         (!money ||
           (money.credited === money.available + money.held + money.consumed &&
