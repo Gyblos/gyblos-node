@@ -13,7 +13,7 @@ import { limitedText, record } from '../contract';
 import { uuid } from '../wire';
 import { reject } from './http';
 import { creditOrder, findOrder, flagPayment, type Order } from './ledger';
-import { backgroundSignal, checkoutSignal } from './signals';
+import { backgroundSignal, checkoutSignal, reviewSignal } from './signals';
 import type { GatewayEnv, GatewayPorts } from './types';
 
 export function cardEnabled(bindings: GatewayEnv): bindings is GatewayEnv & {
@@ -194,8 +194,15 @@ export async function cardWebhook(
     if (
       typeof value.payment_intent === 'string' &&
       value.payment_intent.startsWith('pi_')
-    )
+    ) {
       await flagPayment(bindings.DB, value.payment_intent);
+      reviewSignal(
+        bindings,
+        ports,
+        value.payment_intent,
+        event.type === STRIPE_EVENTS.dispute,
+      );
+    }
   } else if (
     event.type === STRIPE_EVENTS.completed ||
     event.type === STRIPE_EVENTS.paid

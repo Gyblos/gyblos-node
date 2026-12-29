@@ -7,14 +7,17 @@ import {
   CREDIT_EVENT,
   CREDITS,
   LIMITS,
+  METHODS,
   OBSERVATION,
   PLAYGROUND,
   PROVIDERS,
   RESULT,
+  REVIEW_REASON,
   STATUS,
 } from '../constants';
 import { parseJson } from '../contract';
 import { available, eligible } from './consent';
+import { postedCredit } from './posted-credit';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
 const models = z
@@ -64,6 +67,34 @@ export function checkoutSignal(
   )
     .bind(reason, now, id, bindings.ANALYTICS_ACCOUNTS ?? '[]', now)
     .run();
+}
+export function reviewSignal(
+  bindings: GatewayEnv,
+  ports: GatewayPorts,
+  intent: string,
+  dispute: boolean,
+) {
+  const now = Date.now();
+  backgroundSignal(bindings, ports, () =>
+    bindings.DB.prepare(
+      `INSERT OR IGNORE INTO product_reviews(id,owner,reason,created)
+ SELECT o.id,o.owner,?,? FROM credit_reviews r JOIN credit_ledger l ON l.proof=r.proof AND r.owner=l.owner
+ JOIN credit_orders o ON o.id=l.ref JOIN product_members p ON p.owner=o.owner
+ WHERE r.proof=? AND o.method=? AND r.created>=p.since AND l.created>=p.since AND r.created<=? AND l.created<=?
+ AND ${postedCredit} AND o.owner IN (${permitted})`,
+    )
+      .bind(
+        dispute ? REVIEW_REASON.dispute : REVIEW_REASON.refund,
+        now,
+        METHODS.CARD + '/' + intent,
+        METHODS.CARD,
+        now,
+        now,
+        bindings.ANALYTICS_ACCOUNTS ?? '[]',
+        now,
+      )
+      .run(),
+  );
 }
 export function choiceSignal(
   bindings: GatewayEnv,
@@ -138,6 +169,7 @@ export function expireSignals(db: D1Database, now: number) {
     ...[
       ['product_choices', 'created'],
       ['product_activities', 'day'],
+      ['product_reviews', 'created'],
       ['product_checkout', 'created'],
       ['product_refusals', 'day'],
     ].map(([table, field]) =>

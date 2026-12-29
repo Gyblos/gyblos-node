@@ -81,6 +81,7 @@ export function productSignals(
 export function productOutcomes(
   participant: AnySQLiteColumn,
   login: AnySQLiteColumn,
+  order: AnySQLiteColumn,
 ) {
   const activities = table(
     'product_activities',
@@ -103,5 +104,23 @@ export function productOutcomes(
       .references(() => login, { onDelete: 'cascade' }),
     reason: text('reason').notNull(),
   });
-  return { activities, exits };
+  const reviewReasons = table(
+    'product_reviews',
+    {
+      id: text('id')
+        .notNull()
+        .references(() => order, { onDelete: 'cascade' }),
+      owner: text('owner')
+        .notNull()
+        .references(() => participant, { onDelete: 'cascade' }),
+      reason: text('reason').notNull(),
+      created: int('created').notNull(),
+    },
+    (fields) => [
+      primaryKey({ columns: [fields.id, fields.reason] }),
+      index('product_review_time').on(fields.created),
+      index('product_review_owner').on(fields.owner),
+    ],
+  );
+  return { activities, exits, reviewReasons };
 }

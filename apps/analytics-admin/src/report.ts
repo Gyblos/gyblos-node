@@ -2,6 +2,7 @@ import { z } from 'zod/mini';
 
 import { economics } from './economy-report';
 import { friction } from './friction-report';
+import { attention, logins, setupActions } from './issue-report';
 import { count, eligible, onboarding, RULES, small } from './validation';
 import { comparison } from './weekly';
 
@@ -264,25 +265,9 @@ export const gateway = z
   .strictObject({
     asOf: count,
     days: z.optional(days),
-    logins: z.optional(
-      z.nullable(
-        z
-          .strictObject({
-            attempts: eligible,
-            completed: eligible,
-            accounts: eligible,
-            registered: count,
-          })
-          .check(
-            z.refine(
-              (row) =>
-                row.attempts >= row.completed &&
-                row.completed >= row.accounts &&
-                row.registered <= row.accounts,
-            ),
-          ),
-      ),
-    ),
+    logins: z.optional(z.nullable(logins)),
+    activities: z.optional(z.nullable(setupActions)),
+    attention: z.optional(attention),
     queue: z.optional(
       z.strictObject({ lagging: z.boolean(), erasing: z.boolean() }),
     ),

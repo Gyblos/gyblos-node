@@ -878,6 +878,29 @@ assignments. Free Credits owns reported promotional spend.
       balances disappear at exactly 300,000 ms. A fresh owner query still
       detects inconsistent intermediate holds immediately.
 
+- [Sign-in and setup](../apps/gateway/src/edge/attention.ts) require ten
+  distinct verified accounts for the start cohort. A first exit code belongs to
+  one flow and an HttpOnly visit cookie. A successful session always wins. A
+  missing terminal response counts as pending until the challenge window
+  expires, then as presumed abandonment. A decline is a browser hint. Other web
+  callback errors include invalid callbacks and unverified identities.
+  Historical starts without exit data cannot distinguish those cases. Each
+  provider or claim outcome also needs ten distinct currently eligible members
+  in the selected complete days. Daily counters contain no key value, provider
+  name, model, claim amount or free text. Cleanup runs with the other 30-day
+  signals and owner withdrawal cascades.
+- [Reservations and reviews](../apps/analytics-admin/src/issues.tsx) use the
+  source read time. Unresolved calls must match owner, ceiling, creation time,
+  hold operation and reference with no terminal entry. A mismatch suppresses
+  both reservation rows. The due subset uses the call's review timestamp. Each
+  row requires ten owners. Card review totals match original credits exactly
+  once. Exposure measures the original order value. It cannot establish a loss
+  or a refund amount. Only a verified webhook with a matching posted order and
+  consent qualifies for a reason. An earlier unmatched notification still flags
+  the payment in the ledger. It stays unclassified unless a matching
+  notification arrives later. Disputes and refunds can overlap. Each reason
+  counts once per order in retained evidence. These measurements take no action
+  on reservations, credits, eligibility or sellers.
 - [Financial reports](../apps/gateway/src/edge/operator.ts) validate each
   movement in ledger sequence per owner. A posted top-up needs its order,
   matching owner, positive whole cents converted exactly to micros, nonempty
@@ -964,6 +987,13 @@ every event arrived. Missing coverage suspends the affected rules.
 - [x] Retain the shared five-dollar offer when integrating the current gateway.
       Check the welcome action, gateway trial, reference links and regenerated
       decision index. The analytics decision has its own number.
+- [x] [Outcome reports](../tests/analytics-issues.test.ts) and
+      [webhook checks](../tests/analytics-signals.test.ts) exercise nine and ten
+      owners, disposition totals, late completion, mismatched holds, replay,
+      missing consent, invalid signatures and an unposted review. Seven red
+      cases preceded source and UI changes. The focused eleven-file product
+      check passed 56 cases with no skips or cancellations. All card traffic was
+      synthetic.
 - [x] [Web](../tests/gateway-web-auth.test.ts) and
       [device, connection and claim outcomes](../tests/analytics-outcomes.test.ts)
       cover visit-bound decline hints, terminal challenges, pending polls,
@@ -972,9 +1002,9 @@ every event arrived. Missing coverage suspends the affected rules.
       All 24 focused auth, provider and welcome cases passed after the change.
       [The buyer](../tests/gateway-trial.test.ts) distinguishes an existing
       grant from a response following an eligible preview. An older buyer may
-      omit the distinction. Only the grant owner can count an actual issuance.
-      A GitHub decline records only what the callback reported. A
-      successful key save is storage evidence only.
+      omit the distinction. Only the grant owner can count an actual issuance. A
+      GitHub decline records only what the callback reported. A successful key
+      save is storage evidence only.
 - [x] [Delivery tests](../tests/analytics-throughput.test.ts) exercise a lost
       acknowledgement with 640 successful calls, 2,650 calls across retries,
       1,750 with a failed wakeup and withdrawal between pages. A forced recovery

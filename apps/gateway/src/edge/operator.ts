@@ -6,10 +6,12 @@ import {
   LIMITS,
   OBSERVATION,
   PLAYGROUND,
+  PRODUCT,
   PROVIDERS,
   REPORT_MINIMUM,
   RESULT,
 } from '../constants';
+import { attention, oauth, sessionSummary } from './attention';
 import { compare } from './comparisons';
 import { economics } from './economy';
 import { friction, type Settings } from './friction';
@@ -45,10 +47,6 @@ const routes = `SELECT r.provider,count(*) requests,count(DISTINCT r.owner) acco
  FROM requests r LEFT JOIN managed_calls m ON r.id=m.id AND r.owner=m.owner AND r.key_id=m.key_id
  WHERE r.started>=? AND r.started<? AND r.key_id<>? AND (r.provider<>? OR m.id IS NOT NULL)
  GROUP BY r.provider HAVING count(DISTINCT r.owner)>=? ORDER BY requests DESC`;
-const oauth = `SELECT count(*) attempts,count(l.completed) completed,count(DISTINCT v.person) FILTER (WHERE l.completed IS NOT NULL) accounts,
- sum(l.registered=1) registered
- FROM product_logins l JOIN product_visits v ON v.visit=l.visit
- WHERE l.started>=? AND l.started<? HAVING count(DISTINCT v.person) FILTER (WHERE l.completed IS NOT NULL)>=?`;
 const backlog = `SELECT
  (SELECT count(*) FROM product_deliveries WHERE sent IS NULL AND occurred<=?)>0 lagging,
  (SELECT count(*) FROM product_removals WHERE requested<=?)>0 erasing`;
@@ -94,7 +92,9 @@ export async function gatewayTotals(
         PROVIDERS.MANAGED,
         REPORT_MINIMUM,
       ),
-    db.prepare(oauth).bind(since, through, REPORT_MINIMUM),
+    db
+      .prepare(oauth)
+      .bind(now - PRODUCT.flow, now - PRODUCT.flow, since, through),
     db.prepare(backlog).bind(now - OBSERVATION.hour, now - OBSERVATION.hour),
   ]);
   if (
@@ -110,7 +110,8 @@ export async function gatewayTotals(
     economics: await economics(db, settings, since, through, now),
     friction: await friction(db, settings, since, through),
     days,
-    logins: logins.results[0] ?? null,
+    logins: sessionSummary(logins.results[0]),
+    ...(await attention(db, settings, since, through, now)),
     queue: {
       lagging: queue.results[0].lagging === 1,
       erasing: queue.results[0].erasing === 1,

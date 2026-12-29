@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Alerts } from './alerts';
 import { Economy } from './economy';
 import { Friction } from './friction';
+import { Attention, Outcomes } from './issues';
 import { Onboarding } from './onboarding';
 import { Sources } from './operations';
 import {
@@ -206,10 +207,12 @@ export function page(
               through={report.through}
             />
             <Acquisition report={report} network={sources.network} />
+            <Outcomes network={sources.network} />
             <Onboarding period={report.period} />
             <Activity {...report} />
             <Friction data={sources.network?.friction} />
             <Cohorts {...report} />
+            <Attention network={sources.network} />
             <Sources {...sources} now={now} filter={filter} />
             <Welcome data={sources.network?.welcome} />
             <Economy data={sources.network?.economics} days={filter.days} />

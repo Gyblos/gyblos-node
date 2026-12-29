@@ -369,7 +369,8 @@ export const progress = table('product_progress', {
 
 export { reportSnapshot } from '@gyblos/worker/snapshot';
 
-export const { activities, exits } = productOutcomes(
+export const { activities, exits, reviewReasons } = productOutcomes(
   participants.owner,
   logins.id,
+  topups.id,
 );

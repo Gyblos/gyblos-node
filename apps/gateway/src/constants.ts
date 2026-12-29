@@ -335,3 +335,5 @@ export const LOGIN_EXIT = {
   denied: 'denied',
   failed: ANALYSIS.failed,
 } as const;
+
+export const REVIEW_REASON = { refund: 'refund', dispute: 'dispute' } as const;
