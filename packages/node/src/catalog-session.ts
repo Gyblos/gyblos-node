@@ -12,19 +12,20 @@ import {
 import { CATALOG_REFRESH_DIAGNOSTICS } from './catalog-constants';
 import {
   CATALOG_STATE,
+  CatalogProfiles,
   emptyCatalog,
   NETWORK_CATALOG,
   parseNetworkCatalog,
   validCatalogQuery,
   type NetworkCatalog,
 } from './catalog-model';
-import { CatalogProfiles } from './catalog-profiles';
 import {
   browseAnnouncements,
   freshUntil,
   listedTwice,
   readAnnouncements,
   renewalReader,
+  sellerFingerprint,
   type CatalogSellerChoice,
 } from './catalog-reader';
 
@@ -79,10 +80,10 @@ function readCatalog(
         listed,
         undefined,
         limit,
-        profiles.observe,
+        profiles,
       )
     : browseAnnouncements(fetch, now, signal, offers, network, listed, {
-        observe: profiles.observe,
+        profiles,
       });
 }
 function heldOffers(now: () => number) {
@@ -272,6 +273,20 @@ function createCatalogView(
   };
 }
 
+function current(
+  profiles: CatalogProfiles,
+  offerId: string,
+  choice?: CatalogSellerChoice,
+) {
+  return choice &&
+    profiles.allows({
+      offerId,
+      sellerFingerprint: sellerFingerprint(choice.nodeId),
+    })
+    ? choice
+    : undefined;
+}
+
 function remember(held: Map<string, string>, catalog: NetworkCatalog) {
   if (catalog.state === CATALOG_STATE.ERROR) return catalog;
   held.clear();
@@ -345,7 +360,8 @@ export function createCatalogSession(
         );
     },
     resolve: (id: string) =>
-      profiles.current(
+      current(
+        profiles,
         id,
         browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
       ),
@@ -354,7 +370,7 @@ export function createCatalogSession(
         listed.manual.get(id) ?? listed.auto.get(id) ?? listed.browse.get(id);
       return query === undefined
         ? undefined
-        : profiles.current(id, await renew(query, id));
+        : current(profiles, id, await renew(query, id));
     },
   };
 }
