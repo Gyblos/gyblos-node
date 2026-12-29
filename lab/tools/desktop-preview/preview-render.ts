@@ -87,9 +87,7 @@ async function chromeProcess(args: string[]) {
       if (!websocket) return;
       try {
         const endpoint = devtoolsEndpoint(websocket);
-        settle(() => {
-          resolve(endpoint);
-        });
+        settle(() => resolve(endpoint));
       } catch {
         settle(() => {
           reject(new Error('Chrome DevTools endpoint invalid'));
@@ -345,6 +343,7 @@ async function openBrowser(root: string, width: number, reduceMotion: boolean) {
     ...(reduceMotion ? ['--force-prefers-reduced-motion'] : []),
     '--disable-background-networking',
     '--no-first-run',
+    '--use-mock-keychain',
     '--allow-file-access-from-files',
     '--disable-extensions',
     '--hide-scrollbars',
