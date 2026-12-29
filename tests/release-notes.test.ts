@@ -140,7 +140,7 @@ void test('the beta.20 notes tell people what to prepare before updating', () =>
   );
   const sellers = publish.slice(
     publish.indexOf('### For sellers'),
-    publish.indexOf('### Known limits'),
+    publish.indexOf('\n## Known limits'),
   );
   for (const expected of [
     'gyblos tokenizer --model <model>',

@@ -162,7 +162,7 @@ on the offer.
   Set it to 1 to answer one request in total.
 - To connect a vLLM server you already run, follow https://docs.gyblos.com/en/sellers/vllm.
 
-### Known limits
+## Known limits
 
 - [Interrupted sign-in renewal](https://github.com/Gyblos/gyblos-node/issues/1612). If your computer
   sleeps or disconnects after the server renews your session but before the app saves the reply,
