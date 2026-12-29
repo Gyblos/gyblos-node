@@ -8,7 +8,8 @@ import type { ModelOption } from './model-types';
 
 const CENTS = 2;
 const BPS_PER_PERCENT = 100;
-export const LISTED_FEE = `incl. ${PROTOCOL_FEE.bps / BPS_PER_PERCENT}% fee`;
+export const FEE_PERCENT = `${PROTOCOL_FEE.bps / BPS_PER_PERCENT}%`;
+export const LISTED_FEE = `incl. ${FEE_PERCENT} fee`;
 // The smallest price two decimals show without rounding to $0.00.
 const SMALLEST = 0.01;
 

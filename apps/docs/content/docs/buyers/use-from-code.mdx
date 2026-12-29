@@ -46,26 +46,26 @@ and choose **Save**.
 
 ## Create an API key [#create-an-api-key]
 
-1. In the app, open **Connect agents**. If it asks you to connect your buyer, choose **Open Billing** and
+1. In the app, open **API keys**. If it asks you to connect your buyer, choose **Open Billing** and
    start it there.
-2. Under **Choose your coding tool**, choose your tool. Choose **Create API key**, or **+** beside **API keys** if you already have one, enter a **Name** and a **Limit for this key**, then choose **Create API key**.
+2. Under **Where will you use it?**, choose your tool. If you already have a key, choose **Create API key** first. The app fills in the **Name**, which you can change. Pick a **Spending limit** or type another amount, then choose **Create API key**.
    The limit is the total this key may spend, in USDC on the selected network: test USDC on Testnet, real
    USDC on Mainnet. It never resets and can't be raised later.
-   A limit of `0` allows free models only.
-3. The **API key created** dialog shows the key masked. Choose **Copy API key** now: it is the only time
-   the full key is copied. For OpenCode, Codex CLI, pi or Claude Code, continue
-   with [Connect a coding agent](#connect-a-coding-agent). For any other tool, choose **Other tools**,
-   then **Create API key** and **Copy API key** in the dialog that opens, and **Copy Base URL**. Paste the key straight into your tool. A copied key is cleared from the clipboard after
+   **Free only** sets the limit to `0`, which allows free models only.
+3. **API key created** shows the key masked. Choose **Copy API key** now: it is the only time
+   the full key is copied. For OpenCode, Codex CLI, pi or Claude Code, choose
+   **Connect** and continue with [Connect a coding agent](#connect-a-coding-agent). For any other tool, copy the
+   **OpenAI compatible** or **Anthropic compatible** URL from **API keys**. Paste the key straight into your tool. A copied key is cleared from the clipboard after
    30 seconds.
 
-The app never shows the full key again. The full key can be copied only while its create dialog is open and within 10 minutes after creation. A key appears as a masked preview, `gyb_••••abcd`, with its last
+The app never shows the full key again. The full key can be copied only while that creation step is open and within 10 minutes after creation. A key appears as a masked preview, `gyb_••••abcd`, with its last
 four characters. Keys created by an earlier version show `gyb_••••` and keep working. After a restart, the
 app can't copy the key again, but you can still connect it: the app saves each new key in a private key
 file as soon as you create it, unless the save fails (see **Connect again** below). The key never appears in a
 tool's settings file or in chat history. **Revoke key**, in the dialog that a key's gear button (**Manage**) opens, stops new requests
 with that key and deletes its key files; what it already spent stays recorded.
 
-The app-managed buyer keeps its Base URL across restarts. A separately connected buyer may use a different URL. After a restart, choose **Copy Base URL** again and, if
+The app-managed buyer keeps its Base URL across restarts. A separately connected buyer may use a different URL. After a restart, copy the URL again from **API keys** and, if
 it changed, update your tool or choose **Connect again**.
 
 ## Connect a coding agent [#connect-a-coding-agent]
@@ -464,7 +464,7 @@ Ask for JSON as each API does: `response_format` in Chat Completions, `text.form
 | 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 503 `PAID_BUYER_SELLER_STOPPED`                                                      | The buyer paused the only seller that could answer, because it reported more tokens than the text can hold. The request was not sent and nothing was charged. The message is `Seller paused for 47 min: its bills looked too high.`, with the minutes left; `Retry-After` has them in seconds. With several paused sellers, it is the one that comes back first. The buyer says it only when it already has an open channel with that seller that can pay for the request; otherwise the answer is the plain 503. Some tools, such as OpenCode, show the message and wait that time by themselves |
 | 503 `PAID_EXECUTION_PEER_MISMATCH` with `gyblos_never_sent: true`                    | The seller could not be reached, for example because it refused the connection, so the request was not sent. Send it again later or use another seller. Without that field set to `true`, the request may have been sent                                                                                                                                                                                                                                                                                                                                                                          |
-| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The charge of this request is not known yet, or the API key ledger requires review. The buyer checks an unknown charge by itself. If **Connect agents** shows **Review payments**, choose it.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The charge of this request is not known yet, or the API key ledger requires review. The buyer checks an unknown charge by itself. If **API keys** shows **Review payments**, choose it.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 504                                                                                  | The local queue deadline expired or the seller timed out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 If the deadline expires in the local queue, the 504 error includes `gyblos_never_sent: true`. You can retry safely.

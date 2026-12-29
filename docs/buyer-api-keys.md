@@ -31,28 +31,28 @@ already started, and can safely be retried.
 1. The app starts its own local buyer. If it is not running, open **Billing →
    Limits → Manage chat budget** and choose **Retry local buyer** or **Connect a
    running buyer**.
-2. Open **Connect agents** and choose a tool.
-3. Choose **Create API key**, or **+** beside **API keys**, then enter a
-   **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
-   allows free models only.
+2. Open **API keys**, the first screen. With keys already in the list, choose
+   **Create API key**.
+3. Choose where you will use the key, check the **Name** and pick a **Spending
+   limit** in USDC. It starts at 1 USDC. **Free only** sets a limit of `0`,
+   which allows free models only.
 4. Choose **Create API key**.
-5. In the **API key created** dialog, choose **Copy API key**. This is the only
-   time the full key is copied.
+5. In **API key created**, choose **Copy API key**. This is the only time the
+   full key is copied.
 
 The **API keys** table lists each key with its name, a masked preview
-(`gyb_••••abcd`, the last four characters of the secret), its state, usage
-against its limit and two actions: **Connect a tool** (link icon) and **Manage**
-(gear icon). **Manage** opens the key's limit and **Revoke key**. A key's limit
-has no automatic reset and cannot be raised later; create a new key for more
-spending. A buyer holds at most 32 keys. A key whose limit is `0` shows **Free
-only**. The app never shows the full key again. The full key can be copied only
-while the create dialog is open and within 10 minutes after creation. After a
-restart it cannot be copied. A key created by an earlier version shows
-`gyb_••••` with no characters after it. The secret never enters status replies,
-a tool's settings file or chat history. The app stores the key in a private key
-file as soon as it is created, so it can be connected after a restart unless
-that save fails (see below); each connected tool gets its own copy in its
-private key file.
+(`gyb_••••abcd`, the last four characters of the secret), usage against its
+limit and two actions: **Connect a tool** (link icon) and **Manage** (gear
+icon). **Manage** opens the key's limit and **Revoke key**. A key's limit has no
+automatic reset and cannot be raised later; create a new key for more spending.
+A buyer holds at most 32 keys. A key whose limit is `0` shows **Free only**. The
+app never shows the full key again. The full key can be copied only while that
+creation step is open and within 10 minutes after creation. After a restart it
+cannot be copied. A key created by an earlier version shows `gyb_••••` with no
+characters after it. The secret never enters status replies, a tool's settings
+file or chat history. The app stores the key in a private key file as soon as it
+is created, so it can be connected after a restart unless that save fails (see
+below); each connected tool gets its own copy in its private key file.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -68,10 +68,10 @@ Clients send the key as a bearer token to the Base URL:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Replace `BASE_URL` with the Base URL shown for **Other tools** in **Connect
-agents**, and set `GYBLOS_API_KEY` to the copied key. A client may send the same
-key in both `Authorization: Bearer` and `x-api-key`; sending two different
-credentials in one request is rejected.
+Replace `BASE_URL` with the **OpenAI compatible** URL shown in **API keys**, and
+set `GYBLOS_API_KEY` to the copied key. A client may send the same key in both
+`Authorization: Bearer` and `x-api-key`; sending two different credentials in
+one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -85,8 +85,8 @@ its limit.
    the link button beside a key, which selects that key).
 2. Pick the key in the first step.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
-   Claude Code**. **Other tools** creates a key, copies it once in the **API key
-   created** dialog, and then copies the Base URL.
+   Claude Code**. For **Other tools**, copy the key when you create it and the
+   base URL from **API keys**.
 
 The app reads `GET /v1/models` from the same local buyer and configures every
 model it serves, with its output limit. That list is the network catalog the key

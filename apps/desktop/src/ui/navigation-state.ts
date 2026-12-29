@@ -26,7 +26,7 @@ export function historyShortcut(
 
 export type Navigation = { current: View; history: View[]; future: View[] };
 export function createNavigation(): Navigation {
-  return { current: UI_VIEW.CHAT, history: [], future: [] };
+  return { current: UI_VIEW.KEYS, history: [], future: [] };
 }
 export function navigate(state: Navigation, next: View): Navigation {
   if (state.current === next) return state;

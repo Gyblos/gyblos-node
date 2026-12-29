@@ -41,16 +41,19 @@ blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 
 | Screen         | What it does                                                                                               |
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
-| Connect agents | Agent setup, buyer API keys, their Base URL and limits ([buyer API keys](buyer-api-keys.md))               |
+| API keys       | First screen: create a key, its base URLs, usage and limits ([buyer API keys](buyer-api-keys.md))          |
+| Connect agents | Adds a key to OpenCode, Codex, Pi or Claude Code, or shows the manual steps                                |
 | Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
-| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
 | Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
+| Ways to use    | Compares the desktop app, the CLI and the web page, which is marked Coming soon                            |
+| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Plugins        | Web tools; unavailable services show as unavailable                                                        |
 | Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
 
 **Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
-model or a saved chat.
+model or a saved chat. The sidebar keeps **Create API key** and the welcome
+credit at its foot, and shows saved chats only while Chat is open.
 
 Holding Enter acts once: the window drops the repeated presses
 (`ignoreHeldEnter`), so an Enter that closes a dialog or opens a menu never also
@@ -446,28 +449,29 @@ after it finishes. When an API key reservation needs review, **Check status**
 first checks for finalized evidence and reconciles the reservation when
 possible. **Refresh wallet** only updates the observation. The app checks an API
 key reservation in doubt by itself, and the keys stay usable with other sellers
-meanwhile. **Connect agents → Review payments** appears only when the key ledger
-itself cannot be used; it runs the same check first and opens **Billing** if the
-review remains. Before sending to a pinned paid seller, Chat checks the channel
-again and keeps the draft if spending is blocked. When a paid seller is picked
-and the wallet is short of 0.01 USDC, the app adds what the buyer could recover
-from idle channels with other sellers (`idleAtomic`, from `switchingCredit`),
-under the buyer's own rules: only with **Continue with the same seller** and
-automatic opening on, never a channel with an answer in progress, a payment in
-doubt or a past expiry, and only when the wallet plus those refunds reach 0.01
-USDC within the continue limit. Picking the seller closes nothing, and the
-channel is not opened ahead: the buyer closes those channels and opens the new
-one when the question is sent. Paid Auto does not count them, because an
-unpinned request closes no channel while another seller's is open. A known short
-wallet does not block the send: when idle channels cannot free enough balance
-either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything
-is signed, and the failed turn shows the balance and the network with **Copy
-wallet address**, **Refresh balance** and, once the balance can open a channel
-(at least 0.01 USDC, or the deposit), **Send again** for the kept draft. A draft
-that needs a new channel the balance cannot fund is refused before anything is
-sent. A locked wallet offers **Unlock wallet** and never asks for the backup.
-Choosing paid Auto with a short wallet also stays in Chat. If the wallet
-observation fails, the last verified balance and its time appear when available.
+meanwhile. **Review payments** in **API keys** and **Connect agents** appears
+only when the key ledger itself cannot be used; it runs the same check first and
+opens **Billing** if the review remains. Before sending to a pinned paid seller,
+Chat checks the channel again and keeps the draft if spending is blocked. When a
+paid seller is picked and the wallet is short of 0.01 USDC, the app adds what
+the buyer could recover from idle channels with other sellers (`idleAtomic`,
+from `switchingCredit`), under the buyer's own rules: only with **Continue with
+the same seller** and automatic opening on, never a channel with an answer in
+progress, a payment in doubt or a past expiry, and only when the wallet plus
+those refunds reach 0.01 USDC within the continue limit. Picking the seller
+closes nothing, and the channel is not opened ahead: the buyer closes those
+channels and opens the new one when the question is sent. Paid Auto does not
+count them, because an unpinned request closes no channel while another seller's
+is open. A known short wallet does not block the send: when idle channels cannot
+free enough balance either, the buyer refuses it with
+`INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
+shows the balance and the network with **Copy wallet address**, **Refresh
+balance** and, once the balance can open a channel (at least 0.01 USDC, or the
+deposit), **Send again** for the kept draft. A draft that needs a new channel
+the balance cannot fund is refused before anything is sent. A locked wallet
+offers **Unlock wallet** and never asks for the backup. Choosing paid Auto with
+a short wallet also stays in Chat. If the wallet observation fails, the last
+verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,

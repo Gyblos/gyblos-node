@@ -36,15 +36,15 @@ explicitly switches; a later status read shows whether it was granted.
    allocates a place. A signed request to `POST /v1/credits/status` checks
    eligibility or retrieves the remaining balance on the original buyer node.
    Each node ID in Billing links to that seller in Gyblos Explorer.
-2. **Billing → View offer → Claim** sends `POST /v1/credits/claim`. Each route
-   requires a refresh token and its own buyer node proof. The optional
-   `AUTH_CREDITS` binding passes a short-lived signed assertion to
-   `/v1/claims/complete`. The credit Worker receives no OAuth code, access
-   token, refresh token or prompt. The node proof and issuer assertion both bind
-   the published campaign digest. Changing the amount, duration, cap, minimum
-   account age or ordered model and seller pairs requires updating the digest in
-   the client and issuer release. A mismatch blocks both status and Claim before
-   any place is allocated.
+2. **View offer → Claim**, in **API keys** or **Billing**, sends
+   `POST /v1/credits/claim`. Each route requires a refresh token and its own
+   buyer node proof. The optional `AUTH_CREDITS` binding passes a short-lived
+   signed assertion to `/v1/claims/complete`. The credit Worker receives no
+   OAuth code, access token, refresh token or prompt. The node proof and issuer
+   assertion both bind the published campaign digest. Changing the amount,
+   duration, cap, minimum account age or ordered model and seller pairs requires
+   updating the digest in the client and issuer release. A mismatch blocks both
+   status and Claim before any place is allocated.
 3. Only a signed assertion with `claim: true` allocates a place. The first
    committed claims win. Read the status after an interrupted claim to recover
    the original grant on the same buyer node. The renderer sees only status,

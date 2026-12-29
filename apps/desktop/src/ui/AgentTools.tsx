@@ -41,21 +41,38 @@ const connectedHint = {
     'Start Claude Code with this command. Your usual Claude Code settings stay as they are.',
 };
 export type ToolChoice = AgentTool | 'other';
-const TOOL_CHOICES = [
-  AGENT_TOOLS.OPENCODE,
+export type ConnectTarget = { id: string; tool: ToolChoice };
+export const TOOL_CHOICES = [
   AGENT_TOOLS.CLAUDE_CODE,
   AGENT_TOOLS.CODEX,
+  AGENT_TOOLS.OPENCODE,
   AGENT_TOOLS.PI,
   'other',
 ] as const;
 
+export function toolOfKey(name: string): ToolChoice {
+  return (
+    TOOL_CHOICES.find(
+      (tool) =>
+        tool !== 'other' &&
+        name.startsWith(toolNames[tool]) &&
+        /^( \d+)?$/.test(name.slice(toolNames[tool].length)),
+    ) ?? 'other'
+  );
+}
+
 type Connection = { setup?: AgentSetupPreview; error?: string };
 export type AgentGuide = ReturnType<typeof useAgentGuide>;
 
-export function useAgentGuide(api: ReturnType<typeof useUsdcApiKeys>) {
+export function useAgentGuide(
+  api: ReturnType<typeof useUsdcApiKeys>,
+  target?: ConnectTarget,
+) {
   const { state, run, busy } = api;
-  const [guideId, setGuideId] = useState('');
-  const [tool, setTool] = useState<ToolChoice>(AGENT_TOOLS.OPENCODE);
+  const [guideId, setGuideId] = useState(target?.id ?? '');
+  const [tool, setTool] = useState<ToolChoice>(
+    target?.tool ?? AGENT_TOOLS.CLAUDE_CODE,
+  );
   const [configured, setConfigured] = useState<ReadonlySet<ToolChoice>>(
     () => new Set(),
   );

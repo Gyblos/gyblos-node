@@ -158,7 +158,7 @@ Si no llegó ninguna respuesta, Chat dice que aún no sabe si la pregunta se cob
 Una reserva anterior de una API key cuyo cobro aún no se conoce pausa solo las preguntas a su propio vendedor; los demás siguen respondiendo en Chat y en las herramientas conectadas. Si le preguntas a ese vendedor, Chat indica que este turno no tuvo ningún cargo y permite consultar si ese vendedor ya puede recibir solicitudes. El comprador revisa la reserva por sí solo.
 Si el canal impide el envío, abre **Billing → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
-Si la sesión ya no está activa, abre **Connect agents** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
+Si la sesión ya no está activa, abre **API keys** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
 
 El vendedor que ejecuta el modelo puede leer tus mensajes, y también su proveedor de motor, si usa uno. No
 envíes contraseñas, llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
@@ -175,19 +175,23 @@ laboratorio.
 
 ## Usa Gyblos desde otras herramientas [#llaves-de-api]
 
-**Connect agents** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
-y un límite de gasto. Las herramientas usan las API OpenAI Chat Completions, OpenAI Responses y Anthropic
+La app se abre en **API keys**. Crea una key para cada herramienta, con su propio límite de gasto, y usa
+**Connect agents** para agregarla a tus agentes de código. Las herramientas usan las API OpenAI Chat Completions, OpenAI Responses y Anthropic
 Messages, y la app configura OpenCode, pi, Codex CLI y Claude Code por ti. El Chat tiene su
 propio presupuesto y no usa el límite de una key.
 
 Para crear una key y conectar tus herramientas, consulta
 [Conecta tus herramientas de código](/es/buyers/use-from-code).
 
+**Ways to use** compara la app de escritorio, la línea de comandos y la página web, que llegará pronto: qué instalas,
+quién guarda tu dinero y quién puede leer tus mensajes.
+
 ## Crédito de bienvenida [#welcome-credit]
 
 Durante la prueba limitada, solo las cuentas de GitHub invitadas pueden reclamar crédito o consultar su saldo.
 
-Cuando la oferta esté disponible en Mainnet, abre **Billing → View offer**.
+Cuando la oferta esté disponible en Mainnet, elige **View offer** en **API keys** o **Billing**.
+La barra lateral muestra el saldo que te queda.
 Selecciona el ID del nodo bajo cada modelo para abrir la ficha del vendedor
 en Gyblos Explorer. Elige **Claim**
 para solicitar el crédito. Iniciar sesión o abrir la oferta no reserva un cupo.

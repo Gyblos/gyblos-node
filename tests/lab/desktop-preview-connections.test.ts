@@ -47,12 +47,15 @@ void test('compact agent cards fit five tools in the narrow guide', async () => 
   );
 });
 
-void test('agent setup is first in welcome, navigation and quick actions', async () => {
+void test('agent setup is first in welcome and follows API keys in navigation and quick actions', async () => {
   const kit = await source('views/PreviewKit.tsx.preview');
   const rail = await source('views/BuyerSidebar.tsx.preview');
   assert.match(kit, /const destinations = \[\s*\{ value: UI_VIEW.CONNECT/);
   assert.match(kit, /useState<Destination>\(destinations\[0\].value\)/);
-  assert.match(rail, /const RAIL = \[\s*\{ view: UI_VIEW.CONNECT/);
+  assert.match(
+    rail,
+    /const RAIL = \[\s*\{ view: UI_VIEW.KEYS[^\n]*\n\s*\{ view: UI_VIEW.CONNECT/,
+  );
   assert.doesNotMatch(rail, /pages.slice/);
 });
 

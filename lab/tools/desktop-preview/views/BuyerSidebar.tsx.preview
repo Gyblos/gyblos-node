@@ -2,17 +2,19 @@ import { GearSix, ChatCircle } from './Icons';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
-import { SearchField } from './UI';
+import { IconButton, SearchField } from './UI';
 import { ModelMark } from './ModelMark';
 import { chatModelFamily } from './model-mark';
 import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewShortcut, PREVIEW_MODELS, conversationTitle, usePreviewConversations } from './PreviewKit';
 
 const RAIL = [
+  { view: UI_VIEW.KEYS, label: 'API keys', icon: <SidebarIcon name={UI_VIEW.KEYS} /> },
   { view: UI_VIEW.CONNECT, label: 'Connect agents', icon: <PlugsConnected size={18} /> },
   { view: UI_VIEW.MODELS, label: 'Models', icon: <SidebarIcon name={UI_VIEW.MODELS} /> },
-  { view: UI_VIEW.CHAT, label: 'Chat', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.CHAT} /> },
   { view: UI_VIEW.ACTIVITY, label: 'Usage', icon: <ChartBar size={18} /> },
   { view: UI_VIEW.PAYMENTS, label: 'Billing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
+  { view: UI_VIEW.WAYS, label: 'Ways to use', icon: <SidebarIcon name={UI_VIEW.WAYS} /> },
+  { view: UI_VIEW.CHAT, label: 'Chat', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.CHAT} /> },
   { view: UI_VIEW.TOOLS, label: 'Plugins', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} /> },
 ] as const;
 
