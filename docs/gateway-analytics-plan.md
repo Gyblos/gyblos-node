@@ -53,8 +53,11 @@ dependencies. The approved product consumers are the
 [offline gateway report](../apps/gateway/scripts/analytics.ts), the
 [console](../apps/gateway/src/web/interactions.ts), its
 [gateway adapter](../apps/gateway/src/edge/consent.ts) and
-[private analytics Worker](../apps/analytics/src/worker.ts). The browser entry
-exposes intent validation without the server factory. The root entry also
+[private analytics Worker](../apps/analytics/src/worker.ts). The
+[CLI adapter](../apps/node/src/client-analytics.ts) and
+[Desktop adapter](../apps/desktop/src/client-analytics.ts) may import only the
+[client timing entry](../packages/sdk-analytics/src/client.ts). The browser
+entry exposes intent validation without the server factory. The root entry also
 exports the server factory and fact parser. Production callers must be
 registered explicitly in [boundary rules](../tooling/boundaries/config.ts) with
 positive and negative fixtures. Only the console accepts browser intents over
@@ -64,6 +67,7 @@ HTTP. The analytics Worker has no public ingestion route.
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Root    | One event catalog, version, exact payload type per event, runtime parser, result codes and synthetic fixtures in tests. Reject unknown fields and incompatible versions.    |
 | Browser | A small factory with an injected consent check, clock, ID generator and bounded transport. No automatic page capture or import-time listeners.                              |
+| Client  | A monotonic span and a bounded local summary. No HTTP transport, identifiers, platform configuration or import-time side effects.                                           |
 | Server  | A factory for trusted facts, injected sink and request-local scope. Each app derives the principal, outcome and source identity internally. No mutable global user context. |
 
 Example for a future host after consent and boundary review. Supply a fresh
@@ -112,16 +116,16 @@ pending. A valid shape cannot establish authority on its own.
 - A UI call returns immediately with a bounded local result such as queued,
   disabled or dropped. This is never proof of delivery. A copy counts only after
   the clipboard operation succeeds. Send the action label only.
-- Inject the sender at app composition. The future gateway UI integration
-  requires a same-origin Worker handler. The Worker validates origin, session
-  when applicable, body size, rate, schema and source. Reject attempts to
-  provide an owner, trusted outcome or financial fact. A browser cannot submit
-  server events.
+- Inject the sender at app composition. The console uses a same-origin Worker
+  handler. The Worker validates origin, session when applicable, body size,
+  rate, schema and source. Reject attempts to provide an owner, trusted outcome
+  or financial fact. A browser cannot submit server events.
 - Start with explicit events in the gateway. Reuse the contract in other
   authorized surfaces through public package exports. The landing lives in
   another repo. Use the versioned wire contract and matching fixtures there
   until a distribution mechanism is approved. Never import across checkouts. CLI
-  and Desktop retain their existing telemetry. Product tracking on either needs
+  and Desktop keep [optional local summaries](#local-client-summaries) separate
+  from existing telemetry. Remote product tracking in those apps would require
   its own decision, disclosure and controls.
 - Use a closed envelope with version, event ID, catalog name, source,
   environment, event time, server receipt time, approved properties and optional
@@ -183,7 +187,7 @@ public ingestion of server facts or generic SQL proxy.
 
 ### SDK acceptance before rollout
 
-- [x] [SDK import tests](../tests/sdk-analytics.test.ts) bundle both public
+- [x] [SDK import tests](../tests/sdk-analytics.test.ts) bundle all three public
       entries in memory, execute them in an isolated context and verify that
       importing reads no environment, network, timer, listener, storage or
       identifier APIs under test. Only the server entry includes server
@@ -1130,6 +1134,76 @@ every event arrived. Missing coverage suspends the affected rules.
       true acquisition cost, approve a resource budget and measure live source
       coverage before interpreting the pilot as representative.
 
+### Local client summaries
+
+The [local adapter](../packages/runtime/src/client-summary.ts) resolves the
+[configuration](../packages/config/src/home-analytics.ts) once at composition.
+Only the exact value `1` enables a surface. Neither flag activates a gateway
+cookie, public receipts, OTel, wallet operations or a network sender.
+
+| Surface             | Opt-in variable            | Summary file                                       | Timing boundary                                                                                                                                                                   |
+| ------------------- | -------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terminal buyer chat | `GYBLOS_CLI_ANALYTICS`     | `analytics/cli.json` under the product home        | Before each submitted turn through the first accepted terminal answer fragment, after control filtering. Exclude reasoning, progress lines and JSON output from first-text ranks. |
+| Desktop chat        | `GYBLOS_DESKTOP_ANALYTICS` | `analytics/desktop.json` under the Desktop profile | Before chat execution through the first text accepted by the main-process delta callback. This includes local waits. It cannot measure renderer paint.                            |
+
+Use the same SDK entry to add a consumer after boundary review. The app owns
+opt-in, the clock and the summary sink. Give each admitted turn its own span.
+Call `text()` only after a successful nonempty write. Set `buffered()` before
+the first write if a streaming request returned ordinary JSON. Call exactly one
+of `complete()`, `fail()` or `cancel()`. A repeated finalization is inert. The
+SDK cannot parse model output and accepts no text as an input.
+
+```ts
+import { createLocalMeter } from '@gyblos/sdk-analytics/client';
+
+const meter = createLocalMeter({ enabled, now: () => performance.now(), save });
+const span = meter.start(streaming);
+try {
+  await runChat((fragment) => {
+    write(fragment);
+    if (fragment && !signal.aborted) span.text();
+  });
+  if (signal.aborted) span.cancel();
+  else span.complete();
+} catch (error) {
+  if (signal.aborted) span.cancel();
+  else span.fail();
+  throw error;
+}
+```
+
+A report contains version, sample and stream counts, completed, cancelled,
+empty, failed and interrupted outcomes, timing coverage and nearest-rank p50,
+p90, p95 and p99 in milliseconds for first text and elapsed duration on
+completed streams. Only the latest 256 admitted measurements of this process are
+retained in memory. The two clients have separate filenames. Each write
+atomically replaces one snapshot, limited to 4 KiB. It never reads or merges an
+older report. Concurrent instances using one file have last-writer-wins
+semantics. Keep separate profiles for independent runs.
+
+Writes coalesce while storage is busy. A refused path, stalled disk or failed
+save cannot alter admission, output or settlement. A crash can lose a pending
+update. `flush()` is available for tests. Keep it off request and payment paths.
+`withdraw()` clears in-memory observations and pending work. It cannot cancel an
+already issued write. Unset the relevant variable and restart to stop
+measurement. After exit, remove only that summary file to erase it. The local
+summary has no operator audience or cross-account threshold. It stays on the
+device and never contributes to the private dashboard.
+
+- [x] [Application tests](../tests/local-client-analytics.test.ts) and
+      [boundary fixtures](../tooling/boundaries/analytics.test.ts) initially
+      detected missing adapters, the absent text notification and the missing
+      restriction to the client entry. A focused chat run passed 96 tests across
+      CLI and Desktop with synthetic local responses. A second run passed 22 SDK
+      and integration tests including graceful stop and withdrawal while a write
+      is queued. The two runs overlap.
+- [x] A broken response after text, a completed stream, a cancellation and one
+      buffered reply yield four Desktop outcomes with one timed completion. Each
+      issues exactly one request. Two clients sharing a temporary profile keep
+      separate aggregate files. Unix snapshots use mode 0600. An occupied output
+      path leaves the answer unchanged. No real inference, wallet or remote
+      service is involved.
+
 ### Client timing evidence
 
 - [x] [SDK timing](../tests/sdk-analytics-client.test.ts) and
@@ -1252,8 +1326,9 @@ No deployment, live account data or funded transactions are needed for fixtures.
 - [x] Test type exclusions, disabled collection, withdrawal during delivery,
       bounded retries, full queue, failed sink and interleaved request scopes.
 - [x] Bundle the browser entry in memory with esbuild (browser platform,
-      minified ESM). The SDK inputs are browser, constants and delivery. The
-      root server module is absent.
+      minified ESM). The SDK inputs include browser, client timing, constants
+      and delivery. The root server module is absent. The local entry includes
+      only client timing and constants.
 - [x] Verify the offline fixtures for nearest rank, mature cohorts, replay,
       order counts, captures, unresolved holds and release.
 - [x] Test default denial, exact origin and consent, limiter errors, invalid
@@ -1393,7 +1468,7 @@ Roll out disabled first. Validate a synthetic tenant, then approved internal
 traffic before broader enablement. Track ingestion lag, version rejects, drops,
 duplicate rate, projection drift, reads, writes, storage and cost per thousand
 requests. Disable optional emitters and pause projections on a regression
-without changing the ledger. Add Queues only after measuring backlog or delivery
-gaps. Consider Analytics Engine only for high-volume operational series after
-measuring query load. Keep exact lifecycle and financial counts on authoritative
-sources.
+without changing the ledger. Enable the optional queue only after measuring
+backlog or delivery gaps. Consider Analytics Engine only for high-volume
+operational series after measuring query load. Keep exact lifecycle and
+financial counts on authoritative sources.

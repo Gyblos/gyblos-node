@@ -223,6 +223,7 @@ void test('consented console actions accept only catalog dimensions and never ex
 
 void test('SDK imports are inert and the browser bundle excludes server delivery', async () => {
   for (const entry of [
+    '@gyblos/sdk-analytics/client',
     '@gyblos/sdk-analytics/browser',
     '@gyblos/sdk-analytics',
   ]) {
@@ -236,11 +237,17 @@ void test('SDK imports are inert and the browser bundle excludes server delivery
       metafile: true,
     });
     const browser = entry.endsWith('/browser');
+    const client = entry.endsWith('/client');
     const inputs = Object.keys(bundle.metafile.inputs);
     assert.equal(
       inputs.some((file) => file.endsWith('sdk-analytics/src/index.ts')),
-      !browser,
+      !browser && !client,
     );
+    if (client)
+      assert.deepEqual(inputs.map((path) => path.split('/').pop()).sort(), [
+        'client.ts',
+        'constants.ts',
+      ]);
     const code = bundle.outputFiles[0]?.text;
     assert.ok(code);
     const touched: string[] = [];
@@ -263,10 +270,18 @@ void test('SDK imports are inert and the browser bundle excludes server delivery
       });
     }
     const result: unknown = runInNewContext(
-      code + '\n[typeof sdk.createBrowser,typeof sdk.createServer].join(",")',
+      code +
+        '\n[typeof sdk.createBrowser,typeof sdk.createServer,typeof sdk.createLocalMeter].join(",")',
       globals,
     );
-    assert.equal(result, browser ? 'function,undefined' : 'function,function');
+    assert.equal(
+      result,
+      client
+        ? 'undefined,undefined,function'
+        : browser
+          ? 'function,undefined,undefined'
+          : 'function,function,undefined',
+    );
     assert.deepEqual(touched, []);
   }
 });

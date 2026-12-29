@@ -114,9 +114,17 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'analytics-consumers',
       {
-        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|gateway/src/(?:edge|web)|analytics/src)/)|lab/|tooling/)',
+        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|gateway/src/(?:edge|web)|analytics/src)/|(?:node|desktop)/src/client-analytics[.]ts$)|lab/|tooling/)',
       },
       { path: '^packages/sdk-analytics/' },
+    ),
+    rule(
+      'analytics-local-entry',
+      { path: '^apps/(?:node|desktop)/src/client-analytics[.]ts$' },
+      {
+        path: '^packages/sdk-analytics/',
+        pathNot: '^packages/sdk-analytics/src/client[.]ts$',
+      },
     ),
     rule(
       'analytics-browser-entry',

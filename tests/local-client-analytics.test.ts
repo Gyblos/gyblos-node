@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { DEVNET } from '@gyblos/config/network';
+import { chatTurn } from '@gyblos/buyer/chat-cli-turn';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { desktopAnalytics } from '@gyblos/desktop/client-analytics';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
@@ -170,7 +171,7 @@ function desktop(
     client: new X402Client(
       new X402Budget(files),
       request,
-      DEVNET,
+      SOLANA_NETWORKS.DEVNET,
       undefined,
       undefined,
       analytics,
@@ -218,4 +219,87 @@ void test('desktop observes accepted deltas, cancellation and truncation without
   assert.equal(summary.streamed, 3);
   assert.deepEqual(await readdir(dir), ['desktop.json']);
   await checkFile(join(dir, 'desktop.json'), summary);
+});
+
+void test('CLI notifies after delivered answer text only, isolating observer faults from reasoning and response validation', async () => {
+  const output: string[] = [];
+  const options = {
+    prompt: 'synthetic',
+    model: 'synthetic',
+    maxTokens: 8,
+    paid: false,
+    write: (text: string) => output.push(text),
+  };
+  const seen: string[] = [];
+  const frame = (fragment: object) =>
+    'data: ' +
+    JSON.stringify({ choices: [{ delta: fragment, finish_reason: null }] }) +
+    '\n\n';
+  const result = await chatTurn(
+    {
+      ...options,
+      onText() {
+        seen.push(output.join(''));
+        throw Error('listener unavailable');
+      },
+    },
+    async () =>
+      stream(
+        frame({ reasoning: 'reasoning-canary' }) +
+          frame({ content: '' }) +
+          frame({ content: '\x01' }) +
+          delta('Hello') +
+          end,
+      ),
+  );
+  assert.equal(result.status, 'complete');
+  assert.deepEqual(seen, ['Thinking: reasoning-canary\nHello']);
+  assert.equal(result.status === 'complete' && result.text, '\x01Hello');
+});
+
+void test('CLI stop with a completed partial answer records cancellation and leaves the terminal status intact', async (t) => {
+  const { env, dir } = await fixture(t);
+  const analytics = cliAnalytics(env);
+  assert.ok(analytics);
+  const stop = new AbortController();
+  const output: string[] = [];
+  const result = await chatSession({
+    analytics,
+    signal: stop.signal,
+    stop: () => true,
+    model: 'synthetic',
+    maxTokens: 128,
+    maxAtomic: '0',
+    read: async () => 'request-canary',
+    write: (text) => {
+      output.push(text);
+      if (text === 'partial-canary') stop.abort();
+    },
+    request: async () => stream(delta('partial-canary') + end),
+  });
+  await analytics.flush();
+  assert.equal(result, undefined);
+  assert.match(output.join(''), /partial-canary/);
+  assert.equal(analytics.snapshot().cancelled, 1);
+  assert.equal(analytics.snapshot().firstTextMs, null);
+  await checkFile(join(dir, 'cli.json'), analytics.snapshot());
+});
+void test('two local clients in one profile keep summaries separate and a queued write cannot survive withdrawal', async (t) => {
+  const { env, root, dir } = await fixture(t);
+  const cli = cliAnalytics(env);
+  const app = desktopAnalytics(root, env);
+  assert.ok(cli && app);
+  cli.start().cancel();
+  app.start().fail();
+  await Promise.all([cli.flush(), app.flush()]);
+  const initial = cli.snapshot();
+  cli.start().fail();
+  cli.withdraw();
+  await cli.flush();
+  assert.deepEqual((await readdir(dir)).sort(), ['cli.json', 'desktop.json']);
+  assert.equal(initial.cancelled, 1);
+  assert.equal(app.snapshot().failed, 1);
+  await checkFile(join(dir, 'desktop.json'), app.snapshot());
+  await checkFile(join(dir, 'cli.json'), initial);
+  assert.equal(cli.snapshot().samples, 0);
 });

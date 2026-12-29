@@ -31,6 +31,7 @@
     "./buyer-agent-cli": "./src/buyer-agent-cli.ts",
     "./buyer-agent-limits": "./src/buyer-agent-limits.ts",
     "./buyer-chat-cli": "./src/buyer-chat-cli.ts",
+    "./client-analytics": "./src/client-analytics.ts",
     "./buyer-chat-timing": "./src/buyer-chat-timing.ts",
     "./buyer-entry": "./src/buyer-entry.ts",
     "./buyer-free-main": "./src/buyer-free-main.ts",
@@ -51,6 +52,7 @@
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
+    "@gyblos/sdk-analytics": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*"
   }
 }

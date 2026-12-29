@@ -2,6 +2,8 @@
 // discovery and buyer relay-only names stay with their owners. Only runMode reads them, from the
 // environment it is given.
 export const NODE_ENVIRONMENT = {
+  cliAnalytics: 'GYBLOS_CLI_ANALYTICS',
+  desktopAnalytics: 'GYBLOS_DESKTOP_ANALYTICS',
   rpcUrl: 'GYBLOS_RPC_URL',
   version: 'GYBLOS_VERSION',
   relays: 'GYBLOS_RELAYS',

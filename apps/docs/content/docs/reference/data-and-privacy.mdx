@@ -84,6 +84,12 @@ When inference metrics are enabled, the gateway keeps timing and outcome metadat
   values: the wallet's public `deposit_address`, the required and current amounts, the network and the
   mint. It never contains a private key, seed or credential.
 
+## Local chat timings [#local-timing]
+
+Terminal chat and Desktop offer separate optional timing summaries. Both default off. Enable one with `GYBLOS_CLI_ANALYTICS=1` or `GYBLOS_DESKTOP_ANALYTICS=1`. The file contains counts of chat outcomes and timing percentiles for completed streams, including first text accepted by the app. It measures up to 256 turns of the current process. It excludes prompts, answers, identifiers and credentials. Gyblos does not upload the file.
+
+Each report replaces the previous summary. Remove the setting and restart to stop recording. After closing the app, you can delete just `analytics/cli.json` under your Gyblos home or `analytics/desktop.json` under the app profile. Existing files stay until replaced or deleted. Receipt and telemetry settings are separate.
+
 ## Desktop tokenizer download [#desktop-tokenizer]
 
 A desktop profile with paid chat enabled checks local artifacts for its default recountable model when the buyer starts, and again when another paid model first needs artifacts that are not local yet. If a required public file is missing, the app downloads the pinned files from Hugging Face: two files for the shared Qwen3 tokenizer or DeepSeek V4.1, or three for a model such as Qwen3.6 or Qwen4 that publishes a

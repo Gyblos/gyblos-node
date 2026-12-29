@@ -400,6 +400,8 @@ system's application-data folder:
 Release builds also upload signed, content-free receipts and telemetry observations; see
 [Data and privacy](/en/reference/data-and-privacy).
 
+To measure chat times on this device, set `GYBLOS_DESKTOP_ANALYTICS=1` in the app's environment before launch. This optional setting saves an aggregate summary of up to 256 turns in `gyblos-desktop/analytics/desktop.json`. It defaults off and does not change receipt uploads. [Storage and deletion](/en/reference/data-and-privacy#local-timing).
+
 To uninstall, delete the app. The data folders stay until you delete them.
 
 - Deleting `gyblos-desktop` removes your conversations, activity, buyer settings, API keys and payment

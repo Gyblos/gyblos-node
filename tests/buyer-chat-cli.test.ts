@@ -397,31 +397,3 @@ void test('owned paid connection sends its token only to the endpoint it started
     await host.close();
   }
 });
-
-void test('CLI notifies after delivered answer text only, isolating observer faults from reasoning and response validation', async () => {
-  const { options, output } = setup();
-  const seen: string[] = [];
-  const frame = (fragment: object) =>
-    'data: ' +
-    JSON.stringify({ choices: [{ delta: fragment, finish_reason: null }] }) +
-    '\n\n';
-  const result = await chatTurn(
-    {
-      ...options,
-      onText() {
-        seen.push(output.join(''));
-        throw Error('listener unavailable');
-      },
-    },
-    async () =>
-      stream(
-        frame({ reasoning: 'reasoning-canary' }) +
-          frame({ content: '' }) +
-          frame({ content: '\x01' }) +
-          answered,
-      ),
-  );
-  assert.equal(result.status, 'complete');
-  assert.deepEqual(seen, ['Thinking: reasoning-canary\nHello']);
-  assert.equal(result.status === 'complete' && result.text, '\x01Hello');
-});

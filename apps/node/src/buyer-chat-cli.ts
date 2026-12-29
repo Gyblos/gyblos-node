@@ -3,11 +3,6 @@ import { stderr, stdin, stdout } from 'node:process';
 import type { Readable, Writable } from 'node:stream';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
-import {
-  chatTurn,
-  type ChatTurnOptions,
-  type ChatTurnResult,
-} from '@gyblos/buyer/chat-cli-turn';
 import type { ownedChat } from '@gyblos/buyer/chat-owned';
 import {
   CHAT_COMMANDS,
@@ -49,9 +44,14 @@ import { listingOptions } from './buyer-listing-options';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
+import {
+  cliAnalytics,
+  measuredTurn,
+  type TurnClient,
+} from './client-analytics';
 import { EXIT } from './constants';
 
-export interface ChatSessionOptions {
+export interface ChatSessionOptions extends TurnClient {
   reasoning?: ReasoningLevel;
   session?: ReturnType<typeof ownedChat>['session'];
   model: string;
@@ -60,14 +60,11 @@ export interface ChatSessionOptions {
   automatic?: boolean;
   network?: SolanaNetwork;
   usdc?: boolean;
-  request: typeof fetch;
   stop?: StopAnswer;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
   document?: (text: string) => void;
   signal?: AbortSignal;
-  json?: boolean;
-  turn?: (options: ChatTurnOptions) => Promise<ChatTurnResult>;
   timing?: TurnTiming;
 }
 type ChatStarter = (options: { port: number }) => Promise<{
@@ -149,6 +146,7 @@ export async function runOwnedChat(
   try {
     const outcome = await chatSession({
       ...host.chat,
+      analytics: cliAnalytics(process.env),
       read,
       write,
       document,
@@ -245,9 +243,7 @@ export async function chatSession(
       signal: turn.signal,
     };
     options.timing?.begin();
-    const result = await (
-      options.turn ? options.turn(input) : chatTurn(input, options.request)
-    ).finally(turn.close);
+    const result = await measuredTurn(options, turn, input).finally(turn.close);
     if (result.status === CHAT_TURN_STATUSES.REJECTED) {
       reportRejected(options, '\nQuestion rejected before sending.\n');
       continue;
