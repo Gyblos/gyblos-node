@@ -306,11 +306,25 @@ The console can read or change a preference at
 `GET|POST /api/console/analytics/consent` and submit a validated intent batch at
 `POST /api/console/analytics/events`. These routes use the same site and console
 headers. Authenticated changes require the current workspace and browser
-session. An older login tab can withdraw a visit linked in a different tab only
-if the active browser session still matches the owner. Without that match, the
-user must reload and verify the preference in the right account. Signing out
-clears the analytics cookies even while collection is paused. Neither route
-accepts a developer API key or a caller-supplied owner.
+session. A tab that opts in before sign-in receives an opaque `revision` for the
+displayed choice. To withdraw from that tab, send `enabled: false` with the same
+revision. It cannot replace the HTTP-only cookie. A missing or changed visit
+returns HTTP 409 with `consent_changed`. If a login has since linked the visit,
+the active session must also match the owner. Reload and verify the right
+account after a conflict. The signed-in Privacy page uses the authenticated
+workspace and can still withdraw without a visit cookie. A message from another
+tab stops local collection and invalidates the displayed setting until a reload.
+Signing out clears the analytics cookies even while collection is paused.
+Neither route accepts a developer API key or a caller-supplied owner.
+
+Account withdrawal and deletion of linked choices commit together. The gateway
+retains the account reference and withdrawal time for the 30-day visit lifetime.
+During sign-in it discards an earlier or simultaneous anonymous choice before
+any membership or delivery can be created. The same cutoff rejects account
+opt-ins already in flight, even if validation finishes later. A fresh opt-in can
+start a new membership. The same scheduled cleanup expires the cutoff and old
+anonymous visits. Keep the erasure binding and cleanup schedule available during
+pauses.
 
 The Playground reader and the performance observer recognize plain strings and
 lists of text and thinking blocks in OpenAI-compatible answers. Display and time
@@ -349,7 +363,7 @@ campaign and referrer. Its independent switches are off by default.
 ### Private reporting options
 
 Apply migrations through
-[0011](../apps/gateway/migrations/0011_matched_review_reasons.sql) to a local
+[0012](../apps/gateway/migrations/0012_product_withdrawals.sql) to a local
 gateway database before running the private pilot rehearsal. See the
 [analytics runbook](gateway-analytics-plan.md#private-pilot-measurements) for
 sample requirements, units, retention, validation and rollout order. An operator

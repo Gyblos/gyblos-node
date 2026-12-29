@@ -274,6 +274,26 @@ attempt is interrupted, overlapping attempts overwrite a flow cookie or
 background writes fail. Count unmatched activity separately. An anonymous visit
 is a browser interval, never a distinct developer.
 
+The anonymous preference response includes a revision derived from its HTTP-only
+cookie. The console echoes it only when withdrawing that choice.
+[Withdrawal](../apps/gateway/src/edge/withdrawal.ts) rejects a replaced or
+missing cookie with a conflict and requires the current owner session if another
+tab linked the visit. An authenticated workspace can still withdraw account-wide
+after the cookie expires. The console stops recording immediately and prompts a
+stale tab to reload on failure.
+
+Apply
+[gateway migration 0012](../apps/gateway/migrations/0012_product_withdrawals.sql)
+before the corresponding Worker. The gateway keeps only the account reference
+and its latest withdrawal time in `product_withdrawals`. The login batch
+discards anonymous choices made at or before that cutoff before any account
+link. Capture an authenticated opt-in time before validation and compare it with
+the same cutoff in the transaction that enrolls the account and browser. Stale
+requests return 409 without adding a cookie or restoring a membership. A
+successful erasure delivery cannot undo this protection. The scheduled cleanup
+removes the cutoff and expired anonymous visits together after 30 days. Keep the
+erasure binding and schedule active while measurement is paused.
+
 The [synchronizer](../apps/gateway/src/edge/product-sync.ts) runs every five
 minutes outside inference. It reads committed rows since enrollment, requires a
 key policy and a first effective revocation, separates terminal Playground and
@@ -355,7 +375,11 @@ and a server-owned visit cookie can redeem it through the bounded
 `landing_arrived` browser intent. Redemption atomically clears the digest. The
 ticket is never a login credential. Neither its value nor its digest goes into
 the intent log. Global Privacy Control prevents optional collection. Withdrawal
-in a still-open source page requests deletion of that impression. Console
+in a still-open source page requests deletion of that impression. Both local and
+cross-tab changes stop measurement immediately. The site waits for an
+outstanding withdrawal before its own reload. Only a 401 allows one anonymous
+session refresh and one retry, both with measurement disabled. Each request has
+a two-second timeout. Closing the tab can still interrupt the sequence. Console
 withdrawal also erases linked rows. Unlinked impressions remaining after
 navigation expire after 30 days along with other raw evidence.
 
@@ -449,11 +473,12 @@ milliseconds. The trusted producer must exclude staff and probes, Playground,
 HTTP-only success, cancellations and interrupted streams. A checkout, hold,
 grant or seller payment cannot establish a credited order. The receiver
 validates shape and binding scope. It cannot independently verify source truth.
-The corresponding gateway producers remain disconnected. Deploy readers before
-sending new fact names. Keep the source outbox and feed reconciliation on the
-integration checklist. At the current limiter, forwarding every inference is
-unsuitable for a high-volume gateway. A source projection can use the first and
-last successful request per account and UTC day with stable operation IDs.
+The gateway outbox and scheduled producer are connected in the local pilot.
+Deploy readers before enabling any producer. Verify source reconciliation and
+coverage independently in each environment. At the current limiter, forwarding
+every inference is unsuitable for a high-volume gateway. A source projection can
+use the first and last successful request per account and UTC day with stable
+operation IDs.
 
 A fact and its projection share a D1 batch. Retrying a committed write after a
 lost acknowledgement does not increment totals. An error before commit rolls
@@ -506,13 +531,16 @@ ORDER BY signup_day DESC LIMIT 30;
   partitions, not on the number of accounts within one partition. Measure large
   cohorts before enabling traffic.
 - The last refresh fixes the cutoff at signup midnight plus 90 days. The
-  identity-free counts survive subsequent cleanup. The raw 30-day receipt expiry
-  continues independently. Account and activity rows and credited references are
-  pruned by event date after the 90-day horizon, in bounded pages. Pending
-  partitions hold back linked cleanup until a successful refresh. Failed jobs
-  require monitoring for overdue rows. Aggregate deletion policy, suppression of
-  small groups, account erasure and missing-feed detection remain launch
-  prerequisites.
+  identity-free counts survive subsequent cleanup. From day 91 onward a
+  withdrawal still erases any remaining individual data. It can invalidate an
+  older partition only if its refresh is still pending. Rebuilding a finalized
+  day from one remaining page would destroy historical counts. The raw 30-day
+  receipt expiry continues independently. Account and activity rows and credited
+  references are pruned by event date after the 90-day horizon, in bounded
+  pages. Pending partitions hold back linked cleanup until a successful refresh.
+  Failed jobs require monitoring for overdue rows. Aggregate deletion policy,
+  suppression of small groups, account erasure and missing-feed detection remain
+  launch prerequisites.
 
 ### Storage and counting rules
 
@@ -733,11 +761,11 @@ Update this table with each behavioral change. Keep live acceptance boxes open
 until their complete assertions pass. Repeat focused checks on the exact tree
 being reviewed.
 
-| Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                   | Still required                                                                                                                                       |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. | Gateway bindings and opt-in verified locally. Confirm live coverage and privacy review.                                                              |
-| 2     | [Inference tests](../tests/gateway-performance.test.ts) cover ingestion, segmentation, failure isolation and histograms. [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                              | Approve overhead budget and validate on Workers before rollout. See the local evidence below.                                                        |
-| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested.                                                                                               | Private operator views and source projections verified locally below. Validate live coverage, source reconciliation, scale and roles before release. |
+| Phase | Verified locally                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Still required                                                                                                                                       |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports. [Receiver tests](../tests/analytics-receiver.test.ts) and [workerd tests](../tests/analytics-worker.test.ts) cover private RPC and D1. [Consent checks](../tests/analytics-consent.test.ts) cover account switches. [Cutoff checks](../tests/analytics-consent-cutoff.test.ts) cover pending login, delayed opt-in and cutoff expiry. [Browser checks](../tests/lab/gateway-privacy.test.ts) cover cross-tab invalidation and late replies. | Gateway bindings and opt-in verified locally. Confirm live coverage and privacy review.                                                              |
+| 2     | [Inference tests](../tests/gateway-performance.test.ts) cover ingestion, segmentation, failure isolation and histograms. [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                                                                                                                                                                                                                                                                                                                                   | Approve overhead budget and validate on Workers before rollout. See the local evidence below.                                                        |
+| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. [Grant checks](../tests/analytics-grants.test.ts) keep both reports consistent. [Cleanup checks](../tests/analytics-cohort-cleanup.test.ts) preserve 2,011 final signups while erasing personal records.                                                                                                                                                                                                                                         | Private operator views and source projections verified locally below. Validate live coverage, source reconciliation, scale and roles before release. |
 
 ### Phase 3 private operator dashboard
 
@@ -946,11 +974,12 @@ assignments. Free Credits owns reported promotional spend.
 - BYOK-first conversion requires coverage from signup and a complete 30 days
   after first BYOK success. Exclude a prior or simultaneous Gyblos success.
   Treat a managed success with a positive matched capture as a separate paid
-  step. First-use dates are retained for 90 days from consent. Current mix
-  counts successful external calls on Gyblos or managed routes versus BYOK.
-  Include only known input and output counts in token share. Show coverage and
-  suppress the three-way account split together if a small group could be
-  derived by subtraction.
+  step. First-use milestones cover the current UTC day and the previous 90
+  complete UTC days, grouped by consent day. Current mix counts successful
+  external calls on Gyblos or managed routes versus BYOK. Include only known
+  input and output counts in token share. Show coverage and suppress the
+  three-way account split together if a small group could be derived by
+  subtraction.
 - An authenticated managed 404 counts towards unavailable model demand. Only
   explicitly configured names are reportable. Other managed names enter one
   group. An absent BYOK connection never creates managed demand. A capacity
@@ -1104,7 +1133,7 @@ every event arrived. Missing coverage suspends the affected rules.
       temporary D1 stores with an offline synthetic visitor. The first click
       consumed the code on arrival and withdrawal removed its row. Firefox
       showed the link on both homepages at 390 and 1440 pixels. The enabled and
-      disabled website builds each passed 166 tests including local HTTP
+      disabled website builds each passed 165 tests including local HTTP
       routing. Both use the committed paper and offline fallbacks for release
       and network statistics.
 - [x] [Outcome reports](../tests/analytics-issues.test.ts) and
@@ -1403,7 +1432,22 @@ No deployment, live account data or funded transactions are needed for fixtures.
       deliveries plus two erasures. A linked visit accepts no new anonymous
       attempts or exits. Sign-out clears visit and login references even during
       a pause or with Global Privacy Control. A returning account links a fresh
-      visit at successful sign-in.
+      visit at successful sign-in. Replace the session and visit together. The
+      old preference must get 409 and leave both accounts unchanged.
+- [x] [Withdrawal cutoff](../tests/analytics-consent-cutoff.test.ts). Delay
+      another device's login batch until withdrawal and erasure delivery finish.
+      The old choice must leave zero memberships and zero deliveries. A fresh
+      choice creates one membership. Interrupt browser opt-in during validation
+      and just before the write. Expect 409, no cookie and no membership in both
+      cases. A simultaneous choice cannot override withdrawal. A later explicit
+      choice succeeds. Check the cutoff at days 29 and 30 during a collection
+      pause.
+- [x] [Browser preference](../tests/lab/gateway-privacy.test.ts). A notification
+      from another tab stops collection immediately. The other tab may belong to
+      a different account. Abort pending requests, ignore late replies and ask
+      for a reload before displaying an unverified setting. Check an enabled
+      account and an opt-in still in flight. The initiating tab must keep the
+      confirmed result without receiving its own notification.
 - [x] [Withdrawal during delivery](../tests/analytics-throughput.test.ts).
       Withdraw while receiving the first batch for 130 calls. Only the first 64
       facts reach the receiver. The next maintenance pass erases them.
@@ -1413,6 +1457,11 @@ No deployment, live account data or funded transactions are needed for fixtures.
       [Visit counts](../tests/analytics-windows.test.ts) exclude links at or
       after the cutoff. [First successes](../tests/analytics-signals.test.ts)
       survive the complete last UTC cohort day.
+- [x] [Interleaved cleanup](../tests/analytics-cohort-cleanup.test.ts). Finalize
+      2,011 signups and activations on day 90. On day 91 delete the first 2,000
+      rows, withdraw one of the remaining eleven and refresh mid-cleanup. Both
+      final counts must stay at 2,011, with no personal rows or pending day
+      left.
 - [x] [Streaming privacy](../tests/analytics-client.test.ts). Ten linked
       accounts with zero through nine distinct streaming participants retain the
       overall response results. Withhold streaming counts, rates and timing
@@ -1424,7 +1473,13 @@ No deployment, live account data or funded transactions are needed for fixtures.
 - [x] [Credit cutoff](../tests/analytics-grants.test.ts). Ten activated accounts
       retain the same 2,000,000 micros of subsidy after a later report for
       100,000 micros. An unused grant contributes zero and stays in the cohort.
-      Inconsistent current balances suppress attribution.
+      The welcome balance and conversion reports share
+      [per-grant validation](../apps/free-credits/src/report-validity.ts).
+      Reject grants that expire before issuance. Suppress both reports for
+      fractional balances, reservations, actuals, issuance, expiration or update
+      times, including two fractional charges that sum to a whole amount. A
+      reservation before issuance or an update before reservation also
+      suppresses both reports.
       [Reconciliation](../tests/analytics-economy.test.ts) rejects fractional
       rows that sum to an integer and reservations dated after their capture.
 - [x] [Inference](../tests/analytics-inference.test.ts). Separate cancelled
@@ -1571,12 +1626,12 @@ Hosted CI, a deployed Worker and real-provider capacity are outside this check.
 
 | Check                                                            | Passed | Failed | Cancelled | Skipped |
 | ---------------------------------------------------------------- | -----: | -----: | --------: | ------: |
-| Product, 134 files                                               |    952 |      0 |         0 |       0 |
-| Lab, 4 files including native local buyer and Chromium rendering |     11 |      0 |         0 |       0 |
+| Product, 139 files                                               |    991 |      0 |         0 |       0 |
+| Lab, 5 files including native local buyer and Chromium rendering |     12 |      0 |         0 |       0 |
 | Architecture tooling, 6 files                                    |     31 |      0 |         0 |       0 |
 | Documentation static export                                      |     16 |      0 |         0 |       0 |
-| Website Worker with pilot off                                    |    166 |      0 |         0 |       0 |
-| Website Worker with pilot on                                     |    166 |      0 |         0 |       0 |
+| Website Worker with pilot off                                    |    165 |      0 |         0 |       0 |
+| Website Worker with pilot on                                     |    165 |      0 |         0 |       0 |
 
 - [x] Validate the frozen workspace lockfile offline, TypeScript, Drizzle
       histories for all three D1 databases, the ADR index, module reachability,
@@ -1591,8 +1646,10 @@ Hosted CI, a deployed Worker and real-provider capacity are outside this check.
 - [x] Validate a consented Spanish campaign through the public site Worker,
       console gateway and private receiver on loopback with temporary databases.
       Verify the impression, first click, linked arrival, consumed code and
-      erasure on withdrawal. The source records contain only catalog values and
-      opaque references.
+      erasure on withdrawal. Check conflicts with a missing and a replaced
+      preference revision. Exercise the expired website session with a single
+      renewal after collection has stopped. The source records contain only
+      catalog values and opaque references.
 
 Use a Bash or Zsh shell in the analytics checkout with the repository Node
 version and a frozen workspace install. Worker, Iroh and browser fixtures need
@@ -1624,11 +1681,11 @@ content-list fixtures.
     tests/worker-{observability,entrypoints}.test.ts tests/docs-content.test.ts \
     tests/docs-{links,pr-numbers}.test.ts tests/{buyer-telemetry,metrics-collector-first-text}.test.ts \
     tests/{buyer-chat-*,buyer-cli-*,buyer-json-output,desktop-buyer-stream*}.test.ts \
-    tests/{desktop-buyer-stop*,desktop-x402-*,config-ownership,local-home}.test.ts \
+    tests/{desktop-buyer-stop*,desktop-stop-in-pause,desktop-x402-*,config-ownership,local-home}.test.ts \
     tests/{engine-*openai,docs-vllm-guide,memory-observation,cli-json-verbs}.test.ts \
     tests/{free-credit-protocol,free-credit-token-bytes}.test.ts
   check_gyblos_analytics_group \
-    tests/lab/{desktop-chat-stream,buyer-chat-history,cli-e2e-buyer-commands,cli-e2e-buyer-json}.test.ts
+    tests/lab/{gateway-privacy,desktop-chat-stream,buyer-chat-history,cli-e2e-buyer-commands,cli-e2e-buyer-json}.test.ts
   check_gyblos_analytics_group \
     tooling/boundaries/{analytics,gateway,worker-layer,privacy,reachability,reachability-gate}.test.ts
 )

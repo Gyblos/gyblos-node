@@ -25,6 +25,16 @@ The analytics store rejects replays after withdrawal while an old event could
 still be accepted. A fresh consent has a new identity. Preserve financial data
 under its own controls.
 
+Bind an anonymous withdrawal to the choice displayed in that tab. Verify the
+current session as well if the visit has since been linked. An erasure queue
+entry can disappear as soon as it is delivered. It cannot prevent a delayed
+sign-in on another device from creating a new membership. Keep the latest
+account withdrawal time at the gateway for the lifetime of an anonymous choice
+and enforce it within each transaction that links a login or enables sharing.
+Use the time the gateway received the choice so an outstanding validation or
+write cannot restore an earlier preference. Expire it alongside those choices.
+This record stays out of the analytics store and reports.
+
 The dashboard admits only an authorized operator and reads aggregate results
 after an audit write. Require ten distinct eligible accounts in each segment.
 Use the consented population for journeys. Use the authoritative, separately
