@@ -35,6 +35,9 @@ function requestFromInternal(value: unknown): Table {
     price_ceilings: {
       input_usdc_per_mtok: usdcOut(ceilings.inputAtomicPerMtok),
       output_usdc_per_mtok: usdcOut(ceilings.outputAtomicPerMtok),
+      ...(ceilings.cachedInputAtomicPerMtok !== undefined && {
+        cached_input_usdc_per_mtok: usdcOut(ceilings.cachedInputAtomicPerMtok),
+      }),
     },
     minimum_badge: text(row.minimumBadge),
     retention: array(row.retention),
