@@ -42,3 +42,38 @@ void test('only scoped gateway, reporting and analytics sources can import the i
     },
   );
 });
+
+void test('only local CLI and Desktop adapters may consume the data-free client entry', async () => {
+  await fixture(
+    {
+      'packages/sdk-analytics/src/client.ts': 'export const local=1;',
+      'packages/sdk-analytics/src/browser.ts': 'export const sender=1;',
+      'packages/sdk-analytics/src/index.ts': 'export const server=1;',
+      'apps/node/src/client-analytics.ts':
+        "import '../../../packages/sdk-analytics/src/client.js';import '../../../packages/sdk-analytics/src/browser.js';",
+      'apps/desktop/src/client-analytics.ts':
+        "import '../../../packages/sdk-analytics/src/client.js';import '../../../packages/sdk-analytics/src/index.js';",
+      'apps/node/src/other.ts':
+        "import '../../../packages/sdk-analytics/src/client.js';",
+      'apps/desktop/src/ui/a.ts':
+        "import '../../../../packages/sdk-analytics/src/client.js';",
+      'packages/buyer/src/a.ts': "import '../../sdk-analytics/src/client.js';",
+    },
+    async (files, root) => {
+      const result = await analyze(files, root);
+      assert.deepEqual(
+        result.entries
+          .filter((e) => e.rule.includes('analytics'))
+          .map((e) => [e.source, e.rule])
+          .sort(),
+        [
+          ['apps/desktop/src/client-analytics.ts', 'analytics-local-entry'],
+          ['apps/desktop/src/ui/a.ts', 'analytics-consumers'],
+          ['apps/node/src/client-analytics.ts', 'analytics-local-entry'],
+          ['apps/node/src/other.ts', 'analytics-consumers'],
+          ['packages/buyer/src/a.ts', 'analytics-consumers'],
+        ],
+      );
+    },
+  );
+});
