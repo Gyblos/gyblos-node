@@ -61,13 +61,17 @@ export async function startLocal(
   await once(child, 'spawn');
   return child;
 }
+function localGguf() {
+  const file = process.env.GYBLOS_LAB_GGUF;
+  assert.ok(file);
+  return file;
+}
+
 export async function localEngineEndpoint(t: TestContext, ollama: boolean) {
   const home = await localHome();
   const port = ollama ? '18499' : '18498';
   const base = 'http://127.0.0.1:' + port;
   const model = ollama ? 'qwen2.5:0.5b' : 'local-gguf';
-  const file = process.env.GYBLOS_LAB_GGUF;
-  assert.ok(file);
   const child = await startLocal(
     t,
     home,
@@ -77,7 +81,7 @@ export async function localEngineEndpoint(t: TestContext, ollama: boolean) {
       ? ['serve']
       : [
           '--model',
-          file,
+          localGguf(),
           '--alias',
           model,
           '--host',
