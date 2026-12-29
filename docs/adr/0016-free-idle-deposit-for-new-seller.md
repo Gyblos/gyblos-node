@@ -55,8 +55,20 @@ balance.
   question, and only then treats the close as failed.
 - Once the balance is freed, the buyer asks the same seller for a new quote.
   That quote may not raise the prices or the maximum of the one before. The
-  freed balance stays reserved for that question for up to 15 seconds
-  (`freedDepositMs`), so that no other question spends it meanwhile.
+  freed balance stays reserved for that question, also when it moves to another
+  seller, until the question opens a channel, ends or is cancelled, and never
+  for more than 15 seconds (`freedDepositMs`). Another question that needs that
+  balance waits for it and then looks again.
+- One question closes idle channels once. It closes more only when the balance
+  it freed cannot reach the floor of its next seller. If the wallet shows the
+  refund late, the question waits for it instead of closing another channel.
+- An API key reserves the maximum of the question before the first close, so a
+  question that the key cannot pay closes nothing.
+- Questions without a chosen or fixed seller close at most 10 idle channels in
+  any 10 minutes for each wallet (`BUYER_IDLE_CLOSES`). This bounds the network
+  fees of the closes and openings. At the limit nothing is closed, and the
+  question is refused for the balance as before. The count is kept in memory by
+  the running buyer, so it starts again when the buyer restarts.
 - A failed or unsettled close records a diagnostic with the code
   `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`, and a second
   one with the code of the refusal when there is one. It never records the error
@@ -85,10 +97,11 @@ balance.
   did not deliver a paid answer, does not count as a usable open channel. When
   it is the only one, idle channels are freed as if there were none. When it is
   closed, it has no priority: the order is still least recently used first.
-- A free seller that could answer at a lower reasoning level is tried only after
-  the idle channels. If another seller with an open channel that can answer is
-  only busy, the buyer waits for it, or for the free seller, and frees nothing
-  ([ADR 0059](0059-reasoning-levels-from-agents.md)).
+- A free seller that could answer at a lower reasoning level is tried before
+  idle channels are closed. Only when a stopped seller holds one of the channels
+  is the deposit freed first. If another seller with an open channel that can
+  answer is only busy, the buyer waits for it, or for the free seller, and frees
+  nothing ([ADR 0059](0059-reasoning-levels-from-agents.md)).
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -98,8 +111,9 @@ balance.
   floor, not at the full deposit.
 - A closed seller gets a new channel the next time it is needed, under the same
   settings.
-- If the seller gives no new quote after a close, the question is refused and
-  the refund stays in the wallet.
+- If the seller gives no new quote after a close, the question takes the refund
+  to another seller. If there is none, it is refused and the refund stays in the
+  wallet.
 - Ask mode does not free channels, because closing another channel needs a
   confirmation the command line cannot give.
 - The desktop shows the refusal with its existing busy reason; a dedicated line
@@ -116,8 +130,9 @@ balance.
   wait, shared by the questions already waiting, a free seller can answer an
   unpinned question with a reasoning level above `off`; any other question is
   refused as never sent.
-- Two models that take turns on one deposit close one channel for each switch.
-  The person gets back the exact unspent amount, and the sellers pay the network
-  fees. A model that an open channel can serve closes nothing.
+- Two models that take turns on one deposit close one channel for each switch,
+  up to the limit above. The person gets back the exact unspent amount, and the
+  sellers pay the network fees. A model that an open channel can serve closes
+  nothing.
 - When the only channel has an answer in progress, a question for another model
   is refused for the balance, because that channel is never closed.
