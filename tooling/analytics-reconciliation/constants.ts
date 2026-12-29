@@ -7,7 +7,6 @@ export const PATH = {
   GATEWAY: 'gateway',
   NATIVE: 'gateway-iroh',
 } as const;
-export type Source = (typeof PATH)[keyof typeof PATH];
 export const PROOF = { RECEIPT: 'bilateral', BATCH: 'batch' } as const;
 export const PAYOUT = {
   UNVERIFIED: 'unverified',
