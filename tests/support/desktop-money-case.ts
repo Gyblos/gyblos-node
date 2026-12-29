@@ -60,6 +60,10 @@ export const MONEY_CASE = {
   ELSEWHERE_UNREAD: 'elsewhere-unread',
   ELSEWHERE_MISSED: 'elsewhere-missed',
   ELSEWHERE_REFUND: 'elsewhere-refund',
+  ELSEWHERE_RECHARGE: 'elsewhere-recharge',
+  ELSEWHERE_FIRST_FAILS: 'elsewhere-first-fails',
+  ELSEWHERE_SEARCH_BEHIND: 'elsewhere-search-behind',
+  ELSEWHERE_BALANCE_BEHIND: 'elsewhere-balance-behind',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {
@@ -102,6 +106,7 @@ export const wallet: {
   chainAtomic: string;
   channels: DesktopChannel[];
   elsewhere: ElsewhereChannel[] | undefined;
+  searchedAtomic: string | undefined;
   readMs: number;
   misses: number;
   listsFail: boolean;
@@ -114,6 +119,7 @@ export const wallet: {
   chainAtomic: '2000000',
   channels: [],
   elsewhere: [],
+  searchedAtomic: undefined,
   readMs: READ_MS,
   misses: 0,
   listsFail: false,

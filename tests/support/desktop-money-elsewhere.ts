@@ -10,6 +10,12 @@ import { SETTLE_MS, sleep } from './desktop-money-host';
 
 const FROM_ANOTHER_APP = [{ channelId: OTHER_PAYER, heldAtomic: '988226' }];
 
+export function firstSearchFails() {
+  wallet.elsewhere = undefined;
+  wallet.atomic = '1000000';
+  wallet.channels = [channel(false, '0')];
+}
+
 export const elsewhereCases = (
   listAgain: () => Promise<void>,
 ): Record<string, () => Promise<void>> => {
@@ -40,6 +46,37 @@ export const elsewhereCases = (
       wallet.elsewhere = [];
       requestBuyerFundingRefresh();
       await sleep(2 * SETTLE_MS);
+    },
+    [MONEY_CASE.ELSEWHERE_RECHARGE]: async () => {
+      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '500000' }];
+      await listAgain();
+      wallet.atomic = '1000000';
+      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1500000' }];
+      await listAgain();
+      await sleep(3 * SETTLE_MS);
+    },
+    [MONEY_CASE.ELSEWHERE_FIRST_FAILS]: async () => {
+      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
+      await sleep(3 * SETTLE_MS);
+    },
+    [MONEY_CASE.ELSEWHERE_SEARCH_BEHIND]: async () => {
+      await twoApps();
+      wallet.searchedAtomic = '0';
+      wallet.atomic = '938226';
+      requestBuyerFundingRefresh();
+      await sleep(3 * SETTLE_MS);
+      wallet.searchedAtomic = undefined;
+      wallet.elsewhere = [];
+      await sleep(3 * SETTLE_MS);
+    },
+    [MONEY_CASE.ELSEWHERE_BALANCE_BEHIND]: async () => {
+      await listAgain();
+      wallet.searchedAtomic = '1000000';
+      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
+      await listAgain();
+      await sleep(3 * SETTLE_MS);
+      wallet.atomic = '1000000';
+      await sleep(3 * SETTLE_MS);
     },
   };
 };

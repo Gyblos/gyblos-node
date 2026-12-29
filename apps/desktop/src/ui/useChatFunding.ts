@@ -58,6 +58,7 @@ function useNewerBalance(
 
 type Reading = Pick<LandedMoney, 'landed'> & {
   balanceAtomic: string | null;
+  heldAtomic: string | null;
   openingAtomic: string | null;
   channels: string;
   since: number;
@@ -82,7 +83,10 @@ function useUnseenRefund(
   const owner = wallet && wallet.payer + wallet.network;
   const changed = owner !== null && owner !== lastOwner;
   const reading =
-    read.settled && balanceAtomic !== null && read.openingAtomic === '0'
+    read.settled &&
+    balanceAtomic !== null &&
+    read.heldAtomic !== null &&
+    read.openingAtomic === '0'
       ? { balanceAtomic, landed, since }
       : null;
   const compared = changed ? null : last;

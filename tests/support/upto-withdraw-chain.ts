@@ -68,6 +68,7 @@ export interface ChannelFields {
   deposit: bigint;
   settled: bigint;
   closureStartedAt: bigint;
+  payerWithdrawnAt?: bigint;
   gracePeriod: number;
   distributionHash: Uint8Array;
   salt?: bigint;

@@ -27,6 +27,7 @@ export const CHANNEL_ROWS = {
   hourMinutes: 60,
   returnedVisibleMs: 86_400_000,
   pollMs: 10_000,
+  unreadPollMaxMs: 300_000,
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
   openingTotalMs: 60_000,
@@ -38,6 +39,11 @@ export const CHANNEL_ROWS = {
   hexRadix: 16,
   hexDigits: 2,
 } as const;
+export const unreadPollMs = (misses: number): number =>
+  Math.min(
+    CHANNEL_ROWS.pollMs * 2 ** (misses - 1),
+    CHANNEL_ROWS.unreadPollMaxMs,
+  );
 export type ChannelOverlay = {
   closing: ReadonlySet<string>;
   noAnswer: ReadonlyMap<string, number>;
@@ -231,7 +237,9 @@ export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
 
 export function channelMoneyKey(list: DesktopChannelList | null) {
   if (!list) return null;
-  const elsewhere = (list.elsewhere ?? []).map((row) => row.channelId);
+  const elsewhere = (list.elsewhere ?? []).map((row) =>
+    [row.channelId, row.heldAtomic].join(':'),
+  );
   return liveChannels(list.channels)
     .map((row) =>
       [

@@ -18,7 +18,7 @@ import {
   READ_MS,
   wallet,
 } from './desktop-money-case';
-import { elsewhereCases } from './desktop-money-elsewhere';
+import { elsewhereCases, firstSearchFails } from './desktop-money-elsewhere';
 import {
   delays,
   installHost,
@@ -353,6 +353,7 @@ export async function startMoneyPage(react: ReactPorts) {
   if (name === MONEY_CASE.UNSEEN_REFUND)
     wallet.channels = [channel(false, '200000')];
   reopenedWith(name);
+  if (name === MONEY_CASE.ELSEWHERE_FIRST_FAILS) firstSearchFails();
   installHost();
   const root = document.createElement('div');
   root.id = 'root';

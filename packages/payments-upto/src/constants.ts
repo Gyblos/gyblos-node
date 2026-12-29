@@ -26,7 +26,6 @@ export const OPENING_EVIDENCE = {
 export type OpeningEvidence =
   (typeof OPENING_EVIDENCE)[keyof typeof OPENING_EVIDENCE];
 export const CHANNEL_ACCOUNT = {
-  bytes: 256n,
   payerOffset: 88n,
   statusOffset: 3,
   closureStartedOffset: 36,
@@ -76,7 +75,9 @@ export const BUYER_RECOVERY_RPC_METHODS = [
 export const BUYER_CHANNELS_RPC_METHODS = [
   'getGenesisHash',
   'getProgramAccounts',
+  'getMultipleAccounts',
 ] as const;
+export const BUYER_CHANNELS_READ = { limitMs: 5000, maxChannels: 99 } as const;
 export const BUYER_RPC_READ_DIAGNOSTICS = {
   component: 'buyer-rpc-read',
   operation: 'read',

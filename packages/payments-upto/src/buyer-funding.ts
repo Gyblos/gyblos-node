@@ -1,5 +1,5 @@
 import { address } from '@solana/kit';
-import { discoverChannelsByRentPayer } from '@x402/svm';
+import { CHANNEL_ACCOUNT_SIZE, discoverChannelsByRentPayer } from '@x402/svm';
 import {
   UPTO_CHANNEL_ACCOUNT,
   UPTO_PROGRAM,
@@ -18,7 +18,7 @@ import {
   createBuyerObservationRpc,
   type BuyerObservationFetch,
 } from './buyer-observation-transport';
-import { CHANNEL_ACCOUNT } from './constants';
+import { BUYER_CHANNELS_READ, CHANNEL_ACCOUNT } from './constants';
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -93,44 +93,83 @@ export interface ChannelDeposit {
   channelId: string;
   heldAtomic: string;
 }
-export async function buyerChannelDeposits(
+export interface WalletChannels {
+  walletAtomic: string;
+  channels: ChannelDeposit[];
+}
+type ChannelsRpc = ReturnType<typeof createBuyerChannelsRpc>;
+
+async function channelAddresses(
+  rpc: ChannelsRpc,
+  payer: string,
+  abortSignal: AbortSignal,
+) {
+  const found = await rpc
+    .getProgramAccounts(address(UPTO_PROGRAM.id), {
+      commitment: COMMITMENT,
+      encoding: 'base64',
+      dataSlice: { offset: 0, length: 0 },
+      filters: [
+        { dataSize: CHANNEL_ACCOUNT_SIZE },
+        {
+          memcmp: {
+            bytes: address(payer),
+            encoding: 'base58',
+            offset: CHANNEL_ACCOUNT.payerOffset,
+          },
+        },
+      ],
+    })
+    .send({ abortSignal });
+  return found.map(({ pubkey }) => pubkey);
+}
+
+async function walletSnapshot(
+  rpc: ChannelsRpc,
+  { payer, mint }: { payer: string; mint: string },
+  abortSignal: AbortSignal,
+) {
+  const ids = await channelAddresses(rpc, payer, abortSignal);
+  if (ids.length > BUYER_CHANNELS_READ.maxChannels) return null;
+  const token = await uptoTokenAccount(payer, mint, TOKEN_PROGRAM_ADDRESS);
+  const { value } = await rpc
+    .getMultipleAccounts([token, ...ids], {
+      commitment: COMMITMENT,
+      encoding: 'jsonParsed',
+    })
+    .send({ abortSignal });
+  const [wallet, ...accounts] = value;
+  const walletAtomic = tokenBalance(wallet, payer, mint);
+  if (walletAtomic === null || accounts.length !== ids.length) return null;
+  const rows = accounts.flatMap((account, index) =>
+    account && Array.isArray(account.data)
+      ? [{ pubkey: ids[index]!, account: { ...account, data: account.data } }]
+      : [],
+  );
+  return { walletAtomic, rows };
+}
+
+export async function buyerWalletChannels(
   payer: string,
   rpcUrl: string,
   mint: string,
   fetcher?: BuyerObservationFetch,
-): Promise<ChannelDeposit[] | null> {
+): Promise<WalletChannels | null> {
   try {
     const rpc = createBuyerChannelsRpc(rpcUrl, fetcher);
     const chain = chainForMint(mint);
-    const ofPayer = [
-      { dataSize: CHANNEL_ACCOUNT.bytes },
-      {
-        memcmp: {
-          bytes: address(payer),
-          encoding: 'base58',
-          offset: CHANNEL_ACCOUNT.payerOffset,
-        },
-      },
-    ] as const;
-    const [genesis, found] = await readTogether(
-      rpc.getGenesisHash().send(),
-      discoverChannelsByRentPayer(
-        {
-          getProgramAccounts: async (_network, program) =>
-            rpc
-              .getProgramAccounts(address(program), {
-                commitment: COMMITMENT,
-                encoding: 'base64',
-                filters: ofPayer,
-              })
-              .send(),
-        },
-        chain.caip2,
-        payer,
-      ),
+    const abortSignal = AbortSignal.timeout(BUYER_CHANNELS_READ.limitMs);
+    const [genesis, snapshot] = await readTogether(
+      rpc.getGenesisHash().send({ abortSignal }),
+      walletSnapshot(rpc, { payer, mint }, abortSignal),
     );
-    if (genesis !== chain.genesis) return null;
-    return found
+    if (genesis !== chain.genesis || !snapshot) return null;
+    const found = await discoverChannelsByRentPayer(
+      { getProgramAccounts: async () => snapshot.rows },
+      chain.caip2,
+      payer,
+    );
+    const held = found
       .filter(
         ({ channel }) =>
           channel.payer === payer &&
@@ -140,8 +179,14 @@ export async function buyerChannelDeposits(
       )
       .map(({ channelId, channel }) => ({
         channelId,
-        heldAtomic: String(channel.deposit - channel.settlement.settled),
+        heldAtomic: channel.deposit - channel.settlement.settled,
       }));
+    if (held.some(({ heldAtomic }) => heldAtomic < 0n)) return null;
+    const channels = held.map(({ channelId, heldAtomic }) => ({
+      channelId,
+      heldAtomic: String(heldAtomic),
+    }));
+    return { walletAtomic: snapshot.walletAtomic, channels };
   } catch {
     return null;
   }

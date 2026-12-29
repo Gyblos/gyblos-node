@@ -7,24 +7,56 @@ import {
 
 import type { DesktopChannelList, ElsewhereChannel } from '../channels-model';
 import type { BuyerFunding } from '../funding/model';
-import { everyWhileVisible, whenVisible } from './balance-watch';
-import { CHANNEL_ROWS } from './channel-rows';
+import {
+  everyWhileVisible,
+  whenVisible,
+  whenVisibleAfter,
+} from './balance-watch';
+import { CHANNEL_ROWS, unreadPollMs } from './channel-rows';
 import { countedOnce } from './opening-money';
 import {
+  balanceReadsIdle,
   balanceReadsStarted,
   observeBuyerFunding,
   openingMoney,
   walletRead,
 } from './useBuyerFunding';
 
+type Wallet = ReturnType<typeof walletRead>;
 let lastElsewhere: { wallet: string; found: ElsewhereChannel[] } | undefined;
-function withLastElsewhere(list: DesktopChannelList, before: string | null) {
+let mismatches = 0;
+let rereading = false;
+
+function askNewerBalance(payer: string) {
+  if (rereading) return;
+  rereading = true;
+  const delay = mismatches === 0 ? 0 : unreadPollMs(mismatches);
+  mismatches++;
+  whenVisibleAfter(delay, () => {
+    void balanceReadsIdle()
+      .then(() => observeBuyerFunding(payer))
+      .finally(() => {
+        rereading = false;
+      });
+  });
+}
+
+function withLastElsewhere(list: DesktopChannelList, before: Wallet) {
   const wallet = walletRead();
-  if (wallet === null || wallet !== before) return list;
-  if (list.elsewhere) lastElsewhere = { wallet, found: list.elsewhere };
-  else if (lastElsewhere?.wallet === wallet)
-    return { ...list, elsewhere: lastElsewhere.found };
-  return list;
+  if (!wallet || wallet.key !== before?.key) return list;
+  const { elsewhere, walletAtomic, ...own } = list;
+  const last =
+    lastElsewhere?.wallet === wallet.key ? lastElsewhere.found : undefined;
+  if (elsewhere && walletAtomic === wallet.balanceAtomic) {
+    lastElsewhere = { wallet: wallet.key, found: elsewhere };
+    mismatches = 0;
+    return list;
+  }
+  if (elsewhere) {
+    if (!elsewhere.length && !last?.length) return list;
+    askNewerBalance(wallet.payer);
+  }
+  return last ? { ...own, elsewhere: last } : own;
 }
 
 export async function listDesktopChannels() {

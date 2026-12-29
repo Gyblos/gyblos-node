@@ -36,3 +36,35 @@ void test('a refund from the other app moves to Available and is never counted t
     /Total USDC 1\.987503 .*Available USDC 0\.988226 .*USDC in open channels 0\.999277/,
   );
 });
+
+void test('a recharge by the other app is never counted twice', async () => {
+  const { frames } = await run(MONEY_CASE.ELSEWHERE_RECHARGE);
+  assert.doesNotMatch(frames.join('\n'), /Total USDC 3\./);
+  assert.match(
+    frames.at(-1)!,
+    /Total USDC 2\.50 .*Available USDC 1\.00 .*USDC in open channels 1\.50/,
+  );
+});
+
+void test('channels found after a first failed read are not taken for a refund on its way', async () => {
+  const { frames } = await run(MONEY_CASE.ELSEWHERE_FIRST_FAILS);
+  assert.match(frames.at(-1)!, /Total USDC 3\.00 /);
+});
+
+void test('a search behind the balance never counts a refund and its old channel', async () => {
+  const { frames } = await run(MONEY_CASE.ELSEWHERE_SEARCH_BEHIND);
+  assert.doesNotMatch(frames.join('\n'), /Total USDC 2\.9/);
+  assert.match(
+    frames.at(-1)!,
+    /Total USDC 1\.937503 .*Available USDC 0\.938226 .*USDC in open channels 0\.999277/,
+  );
+});
+
+void test('a balance behind the search never counts a deposit and its new channel', async () => {
+  const { frames } = await run(MONEY_CASE.ELSEWHERE_BALANCE_BEHIND);
+  assert.doesNotMatch(frames.join('\n'), /Total USDC 3\./);
+  assert.match(
+    frames.at(-1)!,
+    /Total USDC 2\.00 .*Available USDC 1\.00 .*USDC in open channels 1\.00/,
+  );
+});

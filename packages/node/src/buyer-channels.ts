@@ -9,8 +9,8 @@ import {
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import {
-  buyerChannelDeposits,
-  type ChannelDeposit,
+  buyerWalletChannels,
+  type WalletChannels,
 } from '@gyblos/payments-upto/buyer-funding';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -34,6 +34,8 @@ import {
 } from './constants';
 import type { RpcFetch } from './request-timing';
 import { loadRole, roleNetwork } from './roles';
+
+export type { WalletChannels };
 
 export interface BuyerChannelRow {
   sellerNodeId: string;
@@ -197,11 +199,12 @@ export async function listBuyerChannels(
 export async function listOtherWalletChannels(
   environment: HomeEnvironment,
   fetcher?: RpcFetch,
-): Promise<ChannelDeposit[] | null> {
-  if (!(await roleNetwork(P2P_ROLES.BUYER, environment))) return [];
+): Promise<WalletChannels | null> {
+  if (!(await roleNetwork(P2P_ROLES.BUYER, environment)))
+    return { walletAtomic: '0', channels: [] };
   const role = await loadRole(P2P_ROLES.BUYER, environment);
   if (role.role !== P2P_ROLES.BUYER) return null;
-  const found = await buyerChannelDeposits(
+  const found = await buyerWalletChannels(
     role.buyer,
     role.rpcUrl,
     role.mint,
@@ -209,6 +212,12 @@ export async function listOtherWalletChannels(
   );
   if (!found) return null;
   const entries = await inspectBatchPool(batchPoolPathsIn(environment));
-  const own = new Set(entries.map((row) => row.stored?.snapshot.channelId));
-  return found.filter((channel) => !own.has(channel.channelId));
+  const own = new Set(
+    entries.flatMap(({ stored }) => [
+      stored?.snapshot.channelId,
+      ...(stored?.settledChannelIds ?? []),
+    ]),
+  );
+  const channels = found.channels.filter((row) => !own.has(row.channelId));
+  return { ...found, channels };
 }
