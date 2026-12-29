@@ -33,7 +33,7 @@ void test('simultaneous buyers of a real seller get their own answer and matchin
 });
 
 void test('a seller with a limit of 3 in config.toml answers three paying buyers at once', async () => {
-  const { report, receipts, afterLoad, problems } = await runLoad({
+  const { report, services, receipts, afterLoad, problems } = await runLoad({
     ...loadOptions([]),
     engine: LOAD_ENGINES.PACED,
     payment: LOAD_PAYMENTS.PAID,
@@ -46,6 +46,15 @@ void test('a seller with a limit of 3 in config.toml answers three paying buyers
   assert.deepEqual(report.errors, {});
   assert.equal(report.enginePeak, 3);
   assert.equal(receipts.stored, receipts.expected);
+  assert.equal(services.summary.requests, 12);
+  assert.equal(services.summary.cancelled, 0);
+  assert.equal(services.summary.openChannels, 3);
+  assert.ok(BigInt(services.summary.openDepositsAtomic) > 0n);
+  assert.ok(BigInt(services.summary.verifiedAtomic) > 0n);
+  assert.ok(
+    BigInt(services.summary.verifiedAtomic) <
+      BigInt(services.summary.openDepositsAtomic),
+  );
   assert.deepEqual(report.checks, {
     textMismatches: [],
     tokenDifferences: [],

@@ -45,6 +45,7 @@ export interface InferenceUsage {
   inputTokens: number;
   outputTokens: number;
   reasoningTokens?: number;
+  cachedInputTokens?: number;
 }
 export interface InferenceResult {
   text: string;

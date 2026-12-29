@@ -50,6 +50,10 @@ Before each request the seller sends a signed **quote**. A zero-price quote runs
 priced quote runs through a payment channel, as described below. The buyer's settings set a **ceiling**:
 it never authorizes more than that amount.
 
+A seller can [charge less for cache reads](/en/sellers/get-paid#cache-reads). The buyer budgets for the full input
+at the regular rate. A discount applies only to reads covered by the signed quote and reported by the engine.
+The buyer checks the count against the total input and verifies the charge. It cannot inspect the engine's cache.
+
 ## One request, step by step [#one-request]
 
 1. The buyer looks up sellers that offer the model in the discovery index.

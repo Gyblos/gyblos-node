@@ -284,6 +284,41 @@ request ID and, for results, its method before the buyer authenticates signature
 `parseControlQuery` and `parseControlResponse` return detached validated values;
 parsing a response alone does not authenticate its signed result.
 
+### Model execution profiles
+
+A model in a signed v2 catalog can have an optional `profiles` array.
+Its entries identify alternative execution contracts. Each entry names a
+complete profile. Implementations MUST NOT combine features from different
+entries. This version executes `base-v1`, the existing control, pricing and
+usage contract. It retains the existing free and paid transports.
+
+- Without the field, the model serves the original contract. Both the offer
+  query and signed offer omit `profile`, preserving existing bytes.
+- An explicit list has 1 to 8 distinct ASCII names of at most 48 characters.
+  The grammar is `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-v[1-9][0-9]*$`. Preserve
+  the full list in its original order. Every name, including an unknown one,
+  is covered by the node signature, catalog digest and presence reference.
+- A buyer verifies the complete catalog before selection. A well-formed list
+  without a supported profile excludes that listing from purchase. Invalid
+  fields, invalid structure or an invalid signature invalidate the record.
+  An unknown name never authorizes a feature, a price or a payment.
+- For an explicit list containing `base-v1`, this buyer sends
+  `params.profile = "base-v1"` on `offer.request`. The seller checks the
+  selected listing, includes the choice in the signed offer's `profile` and
+  binds the full request digest. The buyer verifies both digests and requires
+  the exact choice. Missing, injected or mismatched selections cannot
+  authorize execution. An unsupported choice fails before inference.
+- Alternative profiles may be advertised alongside the base only if the
+  seller honors the published base terms. Additional terms require an agreed
+  representation. Base price, usage, terminal and receipt fields stay strict.
+  `base-v1` permits the negotiated `cache_usage_v1` option: the buyer requests
+  it and the seller's signed offer confirms it for each quote. The profile name
+  alone never enables it.
+  Upgrade catalog readers, including the index, before advertising the array.
+  The built-in seller continues to publish the original shape.
+
+### Buyer access
+
 When a seller requires a buyer session it replies to an ordinary `offer.request`
 with `CONTROL_BUYER_ACCESS_REQUIRED` and the same request ID. After matching
 the authenticated peer and request ID the buyer sends one version 2 envelope
@@ -341,7 +376,7 @@ reissued with the explicit fields and fresh signatures/digests. Rollout must not
 reuse old retained catalogs as if their prices had the new unit; normal sequence,
 cache and withdrawal rules remain in force.
 
-For complete usage, `@gyblos/core/pricing-v2` computes exactly
+For complete usage at the two base rates, `@gyblos/core/pricing-v2` computes exactly
 `ceil((inputTokens * inputAtomicPerMtok + outputTokens * outputAtomicPerMtok) / 1_000_000)`.
 Round **once over the combined weighted total**, not separately for each side or
 stream chunk. Zero weighted usage costs zero; a positive fraction rounds up to
@@ -353,6 +388,49 @@ charge is a static typed limit error, never truncation or floating-point roundin
 This helper is pure policy. Paid execution separately applies combined rounding,
 caps the amount at the authorized ceiling, and charges zero if no output was
 delivered or the output count is zero.
+
+**Negotiated cache reads.** The buyer may include `cache_usage_v1` in the
+existing private request option list. Only a seller that returns this name in
+the signed offer may use the extended contract. The request digest covers the
+requested option and any separate ceiling. A seller cannot add the option on
+its own. The public catalog always has two prices. Peers without agreement
+exchange the original result and price shapes.
+
+With this option the request ceilings and the signed quote prices may include
+`cachedInputAtomicPerMtok` between zero and the normal input rate. Omission
+uses the input rate. The buyer checks the effective signed price against the
+effective ceiling even when a discount disappears. Reserve at the normal
+input price. For `C` measured reads, replace the input term above with
+`(inputTokens - C) * inputAtomicPerMtok + C * effectiveReadRate`.
+Discounts apply before that calculation. Output is unchanged and the sum still
+rounds up once. A partial block cannot promise a later discount. Before seal
+its approval uses the minimum input rate and only verified output. The final
+block binds the available measurement. For an answer cut before the engine
+reports its reads, a quoted read price makes that count the whole input, on
+channels and on welcome credit, so the cut answer costs the input at the read
+price plus the delivered output.
+
+The optional terminal field `usage.cachedInputTokens` is an integer in
+`[0, inputTokens]`. Zero means measured zero. The whole input can also mean an
+answer cut before a measurement, as above. Omission means unknown and
+charges ordinary input. Writes count as ordinary input. A receiver rejects
+unsolicited or out-of-range counts. Signed free and channel receipts can
+include the same subset and channel receipts may include the quoted read
+price. Receipt verification checks the signed terms and observed count.
+Physical reuse remains an engine assertion. See the
+[quote vector](vectors/control-v2-cache.json), [free receipt](vectors/receipt-measured-cache.json)
+and [channel receipt](vectors/receipt-cache-v2.json).
+
+A negotiated welcome-credit use and reservation bind the effective price as
+`cachedInputUsdMicrosPerMillion`. Their signing domains are
+`gyblos/free-credit-use/v3` and `gyblos/free-credit-reserve-cache/v1`,
+respectively. The signed `gyblos/free-credit-report/v3` report includes
+`cachedInputTokens` with an integer or explicit `null` for unknown. As with
+the original domains, each prefix ends in a real LF. The optional rate on the
+stored reservation determines the required report shape. A legacy hold still
+requires a v2 report without this field. A report with the wrong shape never
+settles either kind of hold. See the [credit vector](vectors/free-credit-cache.json)
+and [migration order](../../docs/free-credits.md#upgrade-an-existing-credit-service-for-cache-reads).
 
 USDC-per-million configuration prices map exactly to atomic-per-million rates
 by multiplying by 1,000,000 (at most six decimal places); there is no division
@@ -579,9 +657,11 @@ quotes are refused even when the buyer declares a zero budget elsewhere.
 
 The optional `credit` extension on complete and streaming requests carries exactly `grant`
 and `useSignature`. The request digest covers both. A legacy peer rejects
-the extra field. The extension requires a priced, nonzero-budget quote. Both peers reconstruct the v2 credit use
+the extra field. The extension requires a priced, nonzero-budget quote. Both peers reconstruct the credit use
 from the grant ID, quote request ID, seller node key in base58, selection model
-ID, both quoted rates and maximum in USD micros. The buyer node signs the use.
+ID, both quoted rates and maximum in USD micros. With `cache_usage_v1`,
+the use also includes the effective read rate under the v3 domain specified
+above. Without it the original v2 use is unchanged. The buyer node signs the use.
 Its public key must match the grant and the authenticated peer. The designated
 seller signs the same use for the credit Worker, which verifies the grant,
 both signatures, expiry, model, seller and remaining budget. The seller must
@@ -657,6 +737,8 @@ Request fields (required unless marked optional; unknown fields at every level a
 
 Success response:
 `{version: 4, requestId, requestDigest, result: {text, usage: {inputTokens, outputTokens}, finishReason, toolCalls?}}`.
+With `cache_usage_v1`, usage may also include the measured subset
+`cachedInputTokens`, including a reported zero.
 Usage contains non-negative safe integer counts under the public context bound;
 output must not exceed the requested maximum, and combined usage must fit the
 quoted context. `finishReason` is `stop`, `length` or `tool_calls`; a result
@@ -970,11 +1052,14 @@ The seller record has exactly these fields:
 - `selection: { modelId, variant, quantization }`, using the control selection
   grammar; exact `reasoning`, `engineKind`, `metering` and boolean `streaming`.
 - `pricing: { kind: 'free' }` or `{ kind: 'paid', prices, network, asset }`.
-  Prices use `inputAtomicPerMtok` and `outputAtomicPerMtok`; amounts and prices
+  Prices use `inputAtomicPerMtok` and `outputAtomicPerMtok`. A negotiated
+  channel receipt can also carry `cachedInputAtomicPerMtok`. Amounts and prices
   use the existing canonical decimal/u64 bounds. `amountAtomic`, `feeAtomic`.
 - `usage: { inputTokens, outputTokens, reasoningTokens }`, where reasoning
   tokens are nullable to mean unmeasured; the other counts are nonnegative safe
-  integers. `sizes: { inputBytes, outputBytes, inputChars, outputChars }` uses
+  integers. A free or paid-channel receipt under `cache_usage_v1` can add
+  `usage.cachedInputTokens` subject to the measured subset rule above.
+  `sizes: { inputBytes, outputBytes, inputChars, outputChars }` uses
   nonnegative safe integers; chars count Unicode code points.
 - `timing: { receivedAt, firstTokenMs, totalMs }`: nonnegative safe integers,
   with `receivedAt` in epoch milliseconds and nullable `firstTokenMs`.

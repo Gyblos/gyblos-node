@@ -56,7 +56,7 @@ export function registerNetworkCatalog(
   const catalog = createSession();
   const search = createSession();
   const resolve = createOfferResolver(catalog, search);
-  const shown = shownListings(Date.now);
+  const shown = shownListings(Date.now, catalog.profiles.allows);
   if (window)
     registerCatalogHandlers(
       (channel, handler) => ipcMain.handle(channel, handler),

@@ -5,10 +5,10 @@ import {
   ENGINE_DONE_REASONS,
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
-  V2_PRICING,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
 import {
+  freeCreditCost,
   signFreeCreditMessage,
   verifyFreeCreditGrant,
   type FreeCreditUsePayload,
@@ -24,13 +24,14 @@ import type {
   InferenceResult,
   InferenceUsage,
 } from '@gyblos/protocol/inference';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import {
   createDiagnostics,
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
 
 import type { DeclaredEstimate } from './declared-estimate';
-import { boundDeclaredUsage } from './declared-usage';
+import { boundDeclaredUsage, withReads } from './declared-usage';
 import type { FreeMeter } from './free-meter';
 import { runningUsage, stoppedResult } from './stopped-generation';
 import type { WelcomeOffer, WelcomeSeller } from './welcome-promotion';
@@ -153,17 +154,6 @@ export const creditUsage = (
     boundDeclaredUsage(input, answer)) ||
   answer.usage;
 
-function cost(use: FreeCreditUsePayload, input: number, output: number) {
-  const scale = BigInt(V2_PRICING.tokensPerUnit);
-  return (
-    (BigInt(input) * BigInt(use.inputUsdMicrosPerMillion) +
-      BigInt(output) * BigInt(use.outputUsdMicrosPerMillion) +
-      scale -
-      1n) /
-    scale
-  );
-}
-
 interface Reservation {
   use: FreeCreditUsePayload;
   settle: (spent: bigint) => Promise<void>;
@@ -172,16 +162,21 @@ interface Reservation {
 async function report(
   seller: WelcomeSeller,
   { use, settle }: Reservation,
-  inputTokens: number,
-  outputTokens: number,
+  { inputTokens, outputTokens, cachedInputTokens }: InferenceUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+  },
 ) {
   const data = {
     useId: use.useId,
     seller: use.seller,
     inputTokens,
     outputTokens,
+    ...(use.cachedInputUsdMicrosPerMillion !== undefined && {
+      cachedInputTokens: cachedInputTokens ?? null,
+    }),
   };
-  const spent = cost(use, inputTokens, outputTokens);
+  const spent = freeCreditCost(use, data);
   const refund = BigInt(use.maxUsdMicros) - spent;
   if (refund < 0n) return fail(FREE_EXECUTION_CODES.LIMIT);
   const sellerSignature = await signFreeCreditMessage(
@@ -248,20 +243,27 @@ async function reportCut(
   inputTokens: number,
   request: FreeExecutionRequest,
 ) {
-  if (!stream?.text) return report(seller, reservation, 0, 0);
+  if (!stream?.text) return report(seller, reservation);
   const { input } = request;
   const { text, final, live, running } = stream;
   const usage = final
     ? creditUsage(live.meter, request, { text, usage: final })
-    : stoppedResult(live, input, inputTokens, { text }, running).usage;
+    : stoppedResult(
+        live,
+        input,
+        inputTokens,
+        { text },
+        running,
+        request.quote.offer,
+      ).usage;
   if (usage.outputTokens > input.maxTokens)
     return refused(seller, FREE_CREDIT.reportPath, undefined);
-  await report(
-    seller,
-    reservation,
-    Math.min(usage.inputTokens, inputTokens),
-    usage.outputTokens,
-  );
+  const billedInput = Math.min(usage.inputTokens, inputTokens);
+  await report(seller, reservation, {
+    inputTokens: billedInput,
+    outputTokens: usage.outputTokens,
+    ...withReads(usage.cachedInputTokens, billedInput),
+  });
 }
 
 async function reserveWelcome(
@@ -280,11 +282,17 @@ async function reserveWelcome(
     offer.network !== MAINNET ||
     offer.mint !== MAINNET_USDC ||
     offer.prices.inputAtomicPerMtok !== prices.inputAtomicPerMtok ||
+    (cacheUsageEnabled(offer) &&
+      offer.prices.cachedInputAtomicPerMtok !==
+        prices.cachedInputAtomicPerMtok) ||
     offer.prices.outputAtomicPerMtok !== prices.outputAtomicPerMtok
   )
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
   const use = welcomeUse(quote, credit.grant);
-  const most = cost(use, inputTokens, request.input.maxTokens);
+  const most = freeCreditCost(use, {
+    inputTokens,
+    outputTokens: request.input.maxTokens,
+  });
   if (most > BigInt(use.maxUsdMicros)) return fail(FREE_EXECUTION_CODES.LIMIT);
   await verifyFreeCreditGrant(credit.grant, seller.grantKey).catch(
     (error: unknown) => {
@@ -368,11 +376,7 @@ export async function serveWelcome(
     )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
     usage = response.result?.usage;
-    if (
-      !usage ||
-      cost(use, usage.inputTokens, usage.outputTokens) >
-        BigInt(use.maxUsdMicros)
-    )
+    if (!usage || freeCreditCost(use, usage) > BigInt(use.maxUsdMicros))
       return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
     await reportCut(seller, reservation, progress, inputTokens, request).catch(
@@ -382,8 +386,8 @@ export async function serveWelcome(
   }
   try {
     if (response.result && received(response.result))
-      await report(seller, reservation, usage.inputTokens, usage.outputTokens);
-    else await report(seller, reservation, 0, 0);
+      await report(seller, reservation, usage);
+    else await report(seller, reservation);
   } catch (error) {
     if (!progress?.text) throw error;
     refused(seller, FREE_CREDIT.reportPath, error);

@@ -181,6 +181,13 @@ digits. Any model can be priced: the buyer recounts the Qwen3 family, `qwen3.6-3
 `deepseek-v4.1-flash-1214`; other models bill the usage your
 provider reports within byte limits the buyer checks. See [Get paid](/en/sellers/get-paid) before you price an offer.
 
+The optional `price.cached_input_per_mtok` uses the same decimal format. It must be between `"0"` and
+`price.input_per_mtok` inclusive. Omitting it keeps the regular input rate. Zero makes
+[measured cache reads](/en/sellers/get-paid#cache-reads) free when both sides agree to count them. Until the final
+part of an answer is approved, the difference between both input prices is also unpaid, so a lower cached price
+raises the amount you can be left without. An answer stopped before its measurement can already hold the complete
+text.
+
 ### Engines [#engine-compatibility-at-startup]
 
 - **Ollama:**
@@ -265,6 +272,16 @@ key, so it doesn't stay in the history:
 ```powershell
 $env:ANTHROPIC_API_KEY = Read-Host "API key"
 ```
+
+## Buyer price ceilings [#buyer-price-ceilings]
+
+Stop the buyer before editing its [own `config.toml`](/en/buyers/payment-channel-settings#config-file).
+Under `[request.price_ceilings]`, set `cached_input_usdc_per_mtok` to the most USDC you will pay per million
+input tokens read from cache. Use a quoted decimal from `"0"` to `input_usdc_per_mtok`, inclusive.
+Omit it to use the regular input ceiling. `gyblos buyer auto` keeps a stricter ceiling, even across
+`off`, and lowers it if you set a lower input ceiling. A renewal must still respect this ceiling if
+a coupon expires. When the buyer reports a price change involving cache reads, the error can
+include the earlier and new rates in `price_change.cached_input`.
 
 **Related:** [CLI reference](/en/reference/cli) · [Change models and limits](/en/sellers/models-offers) ·
 [Data and privacy](/en/reference/data-and-privacy).

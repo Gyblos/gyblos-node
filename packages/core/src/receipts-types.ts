@@ -27,6 +27,7 @@ export type ReceiptExecutionContext = Pick<
 >;
 export interface FreeBuyerReceiptInput {
   seller: ReceiptV1['seller'];
+  cachedInputTokens?: number;
   context: ReceiptExecutionContext;
   observed: BuyerReceiptV1['observed'];
 }

@@ -10,6 +10,7 @@ import {
 } from '@gyblos/node/free-offers';
 import { listedPrices } from '@gyblos/node/seller-offer';
 import {
+  CACHE_USAGE_OPTION,
   FREE_CHAT_ROLES,
   FREE_CREDIT,
   OFFER_PRICING_KINDS,
@@ -60,6 +61,7 @@ export async function welcomeFixture(
   loseReport: boolean | 'body' | 'conflict' = false,
   reasoning = false,
   options?: RequestOption[],
+  cache?: { price?: string },
 ) {
   const { credit, grant } = await claimedFixture();
   const id = CREDIT_MODELS.QWEN3_8_FLASH;
@@ -78,7 +80,13 @@ export async function welcomeFixture(
     promotionBudgetUsdMicros: BUDGET,
     modelId: id,
     reasoning: reasoning ? [REASONING_LEVELS.LOW] : live.offer.reasoning,
-    prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
+    prices: {
+      inputAtomicPerMtok: '1000000',
+      outputAtomicPerMtok: '2000000',
+      ...(cache?.price !== undefined && {
+        cachedInputAtomicPerMtok: cache.price,
+      }),
+    },
     ...(options ? { options } : {}),
   };
   const prices = listedPrices(live.offer);
@@ -93,7 +101,9 @@ export async function welcomeFixture(
       prices,
       nodeId: node,
       buyerNodeId: peer,
-      ...(options ? { options } : {}),
+      ...(cache
+        ? { options: [...(options ?? []), CACHE_USAGE_OPTION] }
+        : options && { options }),
     },
     source.ownerSigner,
   );

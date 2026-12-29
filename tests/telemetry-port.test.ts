@@ -140,3 +140,39 @@ void test('receipt telemetry retains signed stop metadata and drops nested unkno
   };
   assert.deepEqual(toTelemetryRecord(enriched), event);
 });
+
+void test('signed receipt telemetry preserves only measured cache counts without reading unknown fields', async () => {
+  const signer = receiptSigner();
+  const base = sellerRecord(signer.nodeId);
+  const record = { ...base, usage: { ...base.usage, cachedInputTokens: 3 } };
+  const receipt = { seller: await signSellerReceipt(record, signer.sign) };
+  const event = {
+    ...telemetryEvents().find(
+      (event) => event.type === TELEMETRY_EVENTS.REQUEST_RECEIVED,
+    )!,
+    type: TELEMETRY_EVENTS.RECEIPT,
+    receipt,
+  };
+  const enriched = structuredClone(event);
+  Object.defineProperty(enriched.receipt.seller.record.usage, 'cacheKey', {
+    enumerable: true,
+    get() {
+      throw new Error('must not read');
+    },
+  });
+  assert.deepEqual(toTelemetryRecord(enriched), event);
+  let read = false;
+  Object.defineProperty(
+    enriched.receipt.seller.record.usage,
+    'cachedInputTokens',
+    {
+      enumerable: true,
+      get() {
+        read = true;
+        return 3;
+      },
+    },
+  );
+  assert.throws(() => toTelemetryRecord(enriched));
+  assert.equal(read, false);
+});

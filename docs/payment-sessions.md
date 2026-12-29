@@ -1164,6 +1164,48 @@ and its next question to that seller [releases it](#multiple-sellers). Once
 verified usage is durably approved, stopping can't revoke it; recovery only
 resends that original approval.
 
+### Cache reads
+
+The buyer requests `cache_usage_v1` in the options of `offer.request`. Only the
+seller's signed `offer.options` can confirm it. An older seller can omit the
+option, and an older buyer never asks. Either case retains the original rates
+and usage fields. The discovery catalog still lists just input and output.
+
+If a seller explicitly rejects the offer request as invalid, the buyer can ask
+once without the automatic option on a standard request when the caller supplied
+no options. A long input or long answer uses its own refusal handling. With a
+cache price ceiling the buyer always asks that once first, without the ceiling
+and with the input ceiling lowered to it, because an older seller can't read the
+field. That question keeps the promo code. Only if the seller refuses it too
+does the buyer ask a last time without the code. These retries happen before
+execution. They never replay a prompt, a reservation or a payment.
+
+A cache rate that one seller quotes binds only that seller. When the question
+moves to another seller, the limits are the two listed rates and the cache price
+ceiling the user set, if any.
+
+With the option, the quote can include `prices.cachedInputAtomicPerMtok` from
+the [seller's configuration](configuration.md#price). It ranges from zero
+through the regular input rate. Missing means the regular rate. A free or paid
+result can carry `usage.cachedInputTokens` even without a separate rate. The
+field counts engine-reported reads within total input. A measured zero is
+explicit. An unavailable count is omitted and gives no discount. The buyer
+rejects a count outside the input total or one sent without agreement. Even a
+pinned tokenizer cannot prove which tokens the engine reused.
+
+Promo codes reduce the read rate along with input and output. A separate cache
+price ceiling applies to the effective read rate, so dropping a discount can
+exceed that ceiling even if the regular input rate falls.
+
+For a completed answer let `I` and `O` be the input and output totals and `C`
+the valid read count, using zero for the calculation when absent. Using the
+signed rates per million, the metered price in atomic units is
+`ceil(((I - C) × inputRate + C × readRate + O × outputRate) / 1,000,000)`. The
+calculation rounds up once, after summing all three products. The charge still
+respects the signed maximum. The reservation covers the entire input at the
+regular rate. A discount never raises a spending limit or changes the request's
+payment path.
+
 ### Block checkpoints
 
 When both peers support block checkpoints and the model's tokenizer has
@@ -1190,10 +1232,23 @@ response:
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
-The seller's unpaid exposure is one intermediate block, not a fixed amount. A
-block ends only at a certified boundary, so text without one (for example, text
-with no spaces between words) arrives in the final block. Because that block is
-sealed, a buyer can't read it without paying for it first.
+With a negotiated read discount, interim checkpoints include no cache count.
+They value all input at the lower rate so a later cache hit cannot require
+reducing a signed amount. The sealed final block uses the measured reads or,
+without a measurement, the regular input rate. An interrupted response keeps the
+amounts already approved. When an answer is cut before the engine reports its
+reads, all its input is valued at the lower rate, with or without blocks, and
+its cache count is the whole input. The same applies when the seller ends an
+answer at its second tool call because the buyer asked for only one. An answer
+stopped before its measurement can already hold the complete text.
+
+The seller's unpaid exposure is one intermediate block, not a fixed amount. With
+a negotiated read discount, the difference between the regular and the cached
+input price is also unpaid until the final block is approved, so a lower cached
+price, and most of all `"0"`, raises that exposure. A block ends only at a
+certified boundary, so text without one (for example, text with no spaces
+between words) arrives in the final block. Because that block is sealed, a buyer
+can't read it without paying for it first.
 
 The risk of the final block is the buyer's, bounded by the certified-output
 increase, the signed quote's maximum for the request and the deposit:
@@ -1284,9 +1339,11 @@ Selection errors:
   with the listed and live prices in atomic units per million tokens for input
   and output, and each `change_basis_points` (`100` is 1 %; `null` when the
   listed price is zero). Send the new listing to accept the new price. A live
-  price is refused only when its input or output rate is above the listing;
-  otherwise it is paid at the live rate. A live quote of zero for both input and
-  output is answered on the free route, and nothing is paid.
+  price must also respect any authorized cache read ceiling, even if a coupon
+  expires or a replacement offer omits the read rate. When read rates enter the
+  comparison, `price_change.cached_input` carries the same fields as `input` and
+  `output`. A live quote of zero for both input and output is answered on the
+  free route, and nothing is paid.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
   `gyblos buyer start` (with `--prepare` too) and `gyblos buyer chat` say which
   one and what to do: the price limits, the maximum per answer, the model, a
@@ -1849,6 +1906,14 @@ downgrade.
   beta.20, until a later question is answered on it. A channel closed with an
   earlier release has none, so an API key without a continue limit can open a
   new one with that seller. An earlier release can read a journal with the mark.
+- A receipt with a cache count or a cache rate stays in the receipts journal of
+  its side, `receipts/receipts-v1.json` in the buyer or seller home. Beta.20
+  refuses that file with `RECEIPT_STORAGE_UNAVAILABLE`: it still answers and
+  pays, but it stores and uploads no receipts. To go back to beta.20, stop that
+  side, move `receipts-v1.json` out of the folder and keep it. Leave the
+  `payments` folder as it is. Also remove `cached_input_per_mtok` from the
+  seller's `config.toml` and `cached_input_usdc_per_mtok` from the buyer's:
+  beta.20 refuses a file that has them.
 - The journal of a topped-up channel, on either side, keeps the confirmed total
   and how many attempts it made in `topUps`; the buyer's also keeps the signed
   top-up until it is settled. Binaries without that field refuse the journal:

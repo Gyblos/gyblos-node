@@ -29,6 +29,7 @@ import {
   rethrowFreeExecution,
 } from './free-execution-validation';
 import { parseOfferSignatureV2, parseOfferV2, verifyOfferV2 } from './offer-v2';
+import { cacheUsageEnabled } from './pricing-v2';
 import { bytesHex } from './public-validation';
 import { signingBytes } from './signing';
 import { checkToolCalls } from './tools';
@@ -180,6 +181,11 @@ export async function matchFreeExecutionResponse(
       return freeExecutionFail(FREE_EXECUTION_CODES.LIMIT);
     throw new FreeExecutionError(code, true, stop);
   }
+  if (
+    response.result.usage.cachedInputTokens !== undefined &&
+    !cacheUsageEnabled(request.quote.offer)
+  )
+    return freeExecutionFail(FREE_EXECUTION_CODES.BINDING);
   if (
     response.result.usage.outputTokens > request.input.maxTokens ||
     response.result.usage.inputTokens + response.result.usage.outputTokens >

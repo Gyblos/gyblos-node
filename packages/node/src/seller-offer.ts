@@ -2,6 +2,7 @@
 // so control startup and the lab host stay independent of config.toml reading.
 import { PROTOCOL_FEE } from '@gyblos/config';
 import {
+  CACHE_USAGE_OPTION,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   OFFER_PRICING_KINDS,
@@ -76,8 +77,10 @@ export const servesOptions = (
   offer: SellerCatalogOffer,
   signed: InferenceOfferV2,
 ) =>
-  signed.options?.every((name) =>
-    servedOptions(offer).some((option) => option === name),
+  signed.options?.every(
+    (name) =>
+      name === CACHE_USAGE_OPTION ||
+      servedOptions(offer).some((option) => option === name),
   ) ?? true;
 
 export type FreeSellerOffer = Extract<
@@ -97,6 +100,12 @@ export function listedPrices(
       offer.prices.inputAtomicPerMtok,
       protocolFeeBps,
     ),
+    ...(offer.prices.cachedInputAtomicPerMtok !== undefined && {
+      cachedInputAtomicPerMtok: grossAtomicPerMtok(
+        offer.prices.cachedInputAtomicPerMtok,
+        protocolFeeBps,
+      ),
+    }),
     outputAtomicPerMtok: grossAtomicPerMtok(
       offer.prices.outputAtomicPerMtok,
       protocolFeeBps,

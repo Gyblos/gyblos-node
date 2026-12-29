@@ -1,7 +1,8 @@
 import { and, eq, gt, gte, sql } from 'drizzle-orm';
 
-import { FREE_CREDIT, V2_PRICING } from '@gyblos/protocol/constants';
+import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
+  freeCreditCost,
   FreeCreditError,
   parseFreeCreditReportPayload,
   parseFreeCreditUsePayload,
@@ -48,27 +49,26 @@ function parseReserveBody(body: unknown) {
 }
 
 function parseReportBody(body: unknown) {
-  const row = invalidRequestOnFailure(() =>
+  const cached =
+    body &&
+    typeof body === 'object' &&
+    Object.hasOwn(body, 'cachedInputTokens');
+  const { sellerSignature, ...payload } = invalidRequestOnFailure(() =>
     publicObject(body, [
       'useId',
       'seller',
       'inputTokens',
       'outputTokens',
+      ...(cached ? ['cachedInputTokens'] : []),
       'sellerSignature',
     ]),
   );
-  const report = invalidRequestOnFailure(() =>
-    parseFreeCreditReportPayload({
-      useId: row.useId,
-      seller: row.seller,
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
-    }),
-  );
   return {
-    ...report,
+    reportPayload: invalidRequestOnFailure(() =>
+      parseFreeCreditReportPayload(payload),
+    ),
     sellerSignature: boundedText(
-      row.sellerSignature,
+      sellerSignature,
       CREDIT_LIMITS.maxSignatureCharacters,
     ),
   };
@@ -143,6 +143,11 @@ async function reserveAtomically(
                 sql<number>`${use.inputUsdMicrosPerMillion}`.as(
                   'input_usd_micros_per_million',
                 ),
+              cachedInputUsdMicrosPerMillion: sql<
+                number | null
+              >`${use.cachedInputUsdMicrosPerMillion ?? null}`.as(
+                'cached_input_usd_micros_per_million',
+              ),
               outputUsdMicrosPerMillion:
                 sql<number>`${use.outputUsdMicrosPerMillion}`.as(
                   'output_usd_micros_per_million',
@@ -220,9 +225,8 @@ export async function reserve(deps: CreditsReady, body: unknown) {
 }
 
 export async function report(deps: CreditsReady, body: unknown) {
-  const { useId, seller, inputTokens, outputTokens, sellerSignature } =
-    parseReportBody(body);
-  const reportPayload = { useId, seller, inputTokens, outputTokens };
+  const { reportPayload, sellerSignature } = parseReportBody(body);
+  const { useId, seller, cachedInputTokens } = reportPayload;
   if (
     !(await verifyFreeCreditMessage(
       'report',
@@ -244,13 +248,12 @@ export async function report(deps: CreditsReady, body: unknown) {
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.SELLER_MISMATCH);
   if (reservation.state !== CREDIT_RESERVATION_STATES.RESERVED)
     refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_REPORTED);
-  const scale = BigInt(V2_PRICING.tokensPerUnit);
-  const cost =
-    (BigInt(inputTokens) * BigInt(reservation.inputUsdMicrosPerMillion) +
-      BigInt(outputTokens) * BigInt(reservation.outputUsdMicrosPerMillion) +
-      scale -
-      1n) /
-    scale;
+  if (
+    (reservation.cachedInputUsdMicrosPerMillion === null) !==
+    (cachedInputTokens === undefined)
+  )
+    refuse(CREDIT_STATUS.BAD_REQUEST, CREDIT_CODES.INVALID_REQUEST);
+  const cost = freeCreditCost(reservation, reportPayload);
   if (cost > BigInt(reservation.reservedUsdMicros))
     refuse(
       CREDIT_STATUS.UNPROCESSABLE_CONTENT,

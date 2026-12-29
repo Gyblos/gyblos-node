@@ -9,6 +9,14 @@ A running buyer serves an HTTP API on `127.0.0.1`. The [desktop app](/en/buyers/
 
 The API is version `2` (`BUYER_API.VERSION` in `@gyblos/protocol`); the key snapshot keeps its own version `1` (`BUYER_API_KEYS.VERSION`). Its request and response shapes are recorded as golden vectors in `packages/protocol/vectors/buyer-api-v2.json`, and `tests/buyer-api-vectors.test.ts` replays every recorded exchange against the real loopback handler. Those vectors are the one local contract between the buyer, the desktop app and your coding tools: a renamed field, a changed status or a different error code fails the test, and a deliberate change records a new vector version instead of editing the existing bytes. Version 2 changes `status.version` from `1` to `2`; the version 1 record stays unchanged in `buyer-api-v1.json`, and a client that reads `status.version` must accept `2`.
 
+## Cache reads in usage [#cache-reads]
+
+Read `usage` on the complete answer or the final usage event of a successful stream. In Chat Completions and Anthropic Messages, a missing cache count means the seller did not provide a measurement, and an explicit `0` means the seller reported no cache reads. This also applies to answers that call tools.
+
+- Chat Completions includes cached input in `prompt_tokens`. Its measured share is `prompt_tokens_details.cached_tokens`.
+- Responses includes cached input in `input_tokens`. Its measured share is `input_tokens_details.cached_tokens`. The OpenAI format requires this field, so it is `0` both when the seller reported no cache reads and when the count is unknown.
+- Anthropic Messages reports measured cache reads separately in `cache_read_input_tokens`. Add that count to `input_tokens` for the full input. When the count is missing, `input_tokens` already covers the full input.
+
 ## Operator routes [#operator-routes]
 
 An owner token reaches every route. A delegated API key reaches `GET /v1/models` and `POST /v1/messages/count_tokens`; it reaches `POST /v1/chat/completions`, `POST /v1/messages` and `POST /v1/responses` under its own limit, and `POST /v1/gyblos/chat` only with the current `If-Match`. The owner-only routes refuse it.

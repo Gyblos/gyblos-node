@@ -13,6 +13,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import {
   PINNED_REJECTIONS,
@@ -23,14 +24,14 @@ import {
   type SellerSelectionCode,
   type SellerSelectionPolicy,
 } from './constants';
-import { chargeV2 } from './pricing-v2';
+import { chargeV2, withinPriceCeilingsV2 } from './pricing-v2';
 import {
   checkInput,
   invalid,
-  isAtomic,
   LEVEL_ORDER,
   levelRank,
   SelectionInputError,
+  validRates,
   type KnownSeller,
   type SellerRequest,
   type SellerSelectionInput,
@@ -108,8 +109,8 @@ function passesSellerFilters(
 function passesListingFilters(listing: PublicModelV2, request: SellerRequest) {
   const { pricing } = listing;
   return (
-    isAtomic(pricing.inputAtomicPerMtok) &&
-    isAtomic(pricing.outputAtomicPerMtok) &&
+    supportsBaseProfile(listing) &&
+    validRates(pricing) &&
     pricing.network === request.network &&
     pricing.asset === request.asset &&
     listing.contextTokens >= request.maxTokens
@@ -123,10 +124,12 @@ export function listingFitsBudget(
 ) {
   const { inputAtomicPerMtok, outputAtomicPerMtok } = prices;
   return (
-    isAtomic(inputAtomicPerMtok) &&
-    isAtomic(outputAtomicPerMtok) &&
-    BigInt(inputAtomicPerMtok) <= BigInt(ceilings.inputAtomicPerMtok) &&
-    BigInt(outputAtomicPerMtok) <= BigInt(ceilings.outputAtomicPerMtok) &&
+    validRates(prices) &&
+    validRates(ceilings) &&
+    (prices.cachedInputAtomicPerMtok === undefined
+      ? BigInt(inputAtomicPerMtok) <= BigInt(ceilings.inputAtomicPerMtok) &&
+        BigInt(outputAtomicPerMtok) <= BigInt(ceilings.outputAtomicPerMtok)
+      : withinPriceCeilingsV2(prices, ceilings)) &&
     BigInt(maxAtomic) >=
       chargeV2(
         { input: 1, output: 1 },
@@ -141,7 +144,11 @@ export function pinnedRejection(
 ): PinnedRejection | undefined {
   if (!passesSellerFilters(seller, request, now)) return undefined;
   const { modelId } = request.selection;
-  if (!seller.catalog.models.some((item) => item.modelId === modelId))
+  if (
+    !seller.catalog.models.some(
+      (item) => item.modelId === modelId && supportsBaseProfile(item),
+    )
+  )
     return PINNED_REJECTIONS.MODEL;
   const listing = findListing(seller.catalog, request.selection);
   if (!listing || !passesListingFilters(listing, request)) return undefined;

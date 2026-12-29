@@ -154,3 +154,23 @@ void test('listings kept from an earlier read leave room for the ones listed now
   assert.equal(shown.size, NETWORK_CATALOG.MAX_MODELS);
   assert.ok(now.every((row) => shown.has(row.offerId)));
 });
+
+void test('a verified profile exclusion immediately removes a retained menu row', () => {
+  const model = paid('1', START + 25_000);
+  let compatible = true;
+  const show = shownListings(
+    () => START,
+    () => compatible,
+  );
+  const menu = {
+    ...emptyCatalog(CATALOG_STATE.READY),
+    checkedAt: START,
+    models: [model],
+  };
+  assert.equal(show(menu).models.length, 1);
+  compatible = false;
+  assert.deepEqual(
+    show({ ...menu, state: CATALOG_STATE.EMPTY, models: [] }).models,
+    [],
+  );
+});

@@ -175,6 +175,19 @@ acepta canales nuevos, así que los compradores que pagan no pueden usarlo hasta
 liquida los pagos por solicitud de beta.11: si a tu vendedor le queda alguno sin liquidar, deja beta.11
 funcionando hasta que se liquide y después actualiza.
 
+### Vuelve a beta.20 [#go-back-to-beta-20]
+
+Beta.20 no puede leer recibos que cuentan lecturas de caché ni un `config.toml` con un precio en caché. Antes de
+instalarla de nuevo:
+
+1. Detén el vendedor.
+2. Saca `receipts-v1.json` de la carpeta `receipts` del vendedor (`~/.gyblos/seller/receipts` en un vendedor nativo)
+   y consérvalo. No muevas ni borres nada de la carpeta `payments`.
+3. Quita `cached_input_per_mtok` de todos los precios de `config.toml`.
+
+Si el archivo de recibos se queda, beta.20 sigue respondiendo y cobrando, pero informa
+`RECEIPT_STORAGE_UNAVAILABLE` y no guarda recibos.
+
 ## Lee los logs en privado [#inspecciona-los-logs-en-privado]
 
 | Tipo de instalación | Comando                                       |

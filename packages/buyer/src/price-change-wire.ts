@@ -12,6 +12,7 @@ export function priceChangeWire(result: PriceGuardResult) {
   return {
     verdict: result.verdict,
     input: moveWire(result.input),
+    ...(result.cachedInput && { cached_input: moveWire(result.cachedInput) }),
     output: moveWire(result.output),
   };
 }

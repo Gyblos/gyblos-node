@@ -118,6 +118,13 @@ sobre lo que recibió. Un recibo contiene:
   antes y después de esta solicitud, y la tasa de comisión del canal;
 - un digest (un hash) de la solicitud, nunca su texto.
 
+Si ambas partes acuerdan contar las lecturas de caché, el recibo de una respuesta gratuita o de pago puede
+incluir `cachedInputTokens`, la cantidad de tokens de entrada que el motor informa haber leído de su caché.
+Si falta el conteo, se desconoce la medición. Un cero medido se conserva como `0`. Una respuesta cortada antes de
+que el motor informe sus lecturas, con una tarifa menor en la cotización, muestra la entrada completa como conteo. Un recibo de pago también
+puede incluir la tarifa cotizada `cachedInputAtomicPerMtok`. El índice de descubrimiento solo publica los precios
+normales de entrada y salida. El recibo no contiene el texto en caché.
+
 El razonamiento se trata como contenido de la respuesta. Los recibos pueden incluir el nivel y la cantidad de tokens de razonamiento. El texto queda fuera de los recibos, los diagnósticos y la telemetría.
 
 Cada envío indica además el rol de quien sube, el tipo de cliente (`seller-node`, `buyer-cli` o
@@ -250,6 +257,11 @@ estos registros. No contienen direcciones IP. Un release también publica su nú
 leerlo en `GET /v1/versions?node=<NodeId>` mientras el vendedor está activo. Pon `publish = false` para dejar de publicar (consulta
 [Registra y publica](/es/sellers/register-publish)).
 
+Cada modelo de un catálogo firmado de la versión 2 puede incluir `profiles`, una lista ordenada de los
+perfiles de ejecución que admite. Los nombres incluyen la versión y son públicos. La lista no contiene
+datos de las solicitudes, precios ni credenciales. Por defecto, el vendedor omite este campo para que
+los compradores e índices anteriores puedan seguir leyendo el catálogo.
+
 Un vendedor listado también puede publicar una declaración firmada con sus límites de solicitudes simultáneas,
 en total y por modelo, y qué modelos aceptan créditos de bienvenida. Cualquiera puede pedirla con `policy=1` en
 `GET /v1/sellers`. Indica los límites configurados. El índice no recibe los lugares libres en ese momento,
@@ -303,7 +315,10 @@ iniciar y antes de cada respuesta. Solo **Claim** reserva un cupo. El servicio c
 duplicados y registra el saldo y el vencimiento. El vendedor autorizado recibe el crédito firmado y una
 autorización de un solo uso vinculada a su cotización. El crédito incluye la
 dirección del nodo comprador, el identificador del crédito, el importe inicial
-y la fecha de emisión. El vendedor informa del número de tokens de entrada y de salida. El registro de uso incluye el nodo vendedor, el modelo,
+y la fecha de emisión. El vendedor informa del número de tokens de entrada y de salida. Si ambas partes
+acuerdan contar las lecturas de caché, el servicio de créditos también recibe la tarifa de caché y el conteo
+de lecturas. El vendedor envía `null` cuando falta la medición, `0` cuando midió cero y la entrada completa cuando la respuesta se
+cortó antes de que el motor informara sus lecturas. El registro de uso incluye el nodo vendedor, el modelo,
 los precios, la reserva y el coste final. El servicio
 de créditos no recibe tus preguntas ni el token de acceso de GitHub.
 

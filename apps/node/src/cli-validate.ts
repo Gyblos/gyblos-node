@@ -56,10 +56,16 @@ function settingLine(settings: NodeSettings, origin: SettingOrigin) {
 }
 
 function offerLine(entry: NodeOffer, index: number) {
+  const { pricing: terms } = entry;
+  const cache =
+    terms.kind === OFFER_PRICING_KINDS.PAID &&
+    terms.cachedInputPerMtok !== undefined
+      ? `${terms.cachedInputPerMtok} cached in / `
+      : '';
   const pricing =
-    entry.pricing.kind === OFFER_PRICING_KINDS.PAID
-      ? `${entry.pricing.inputPerMtok} in / ${entry.pricing.outputPerMtok} out ${entry.pricing.currency} per Mtok`
-      : `free, ${entry.pricing.dailyTokenCap} tokens/day, ${entry.pricing.perBuyerCap} per buyer`;
+    terms.kind === OFFER_PRICING_KINDS.PAID
+      ? `${terms.inputPerMtok} in / ${cache}${terms.outputPerMtok} out ${terms.currency} per Mtok`
+      : `free, ${terms.dailyTokenCap} tokens/day, ${terms.perBuyerCap} per buyer`;
   return `  [${index}] ${entry.model.id} (${entry.model.kind}) via ${entry.engine.kind} ${urlOrigin(entry.engine.url)}; reasoning ${entry.reasoning.join(',')}; ${pricing}\n`;
 }
 

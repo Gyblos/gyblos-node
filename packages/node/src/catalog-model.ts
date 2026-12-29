@@ -201,3 +201,44 @@ export function parseNetworkCatalog(
     truncated: value.truncated,
   };
 }
+
+interface Revision {
+  sequence: number;
+  offers: Set<string>;
+}
+
+export class CatalogProfiles {
+  private latest = new Map<string, Revision>();
+
+  private record(seller: string, revision: Revision) {
+    const previous = this.latest.get(seller);
+    if (previous && previous.sequence >= revision.sequence) return;
+    this.latest.delete(seller);
+    this.latest.set(seller, revision);
+    if (this.latest.size > NETWORK_CATALOG.MAX_KNOWN_SELLERS) {
+      const first = this.latest.keys().next();
+      if (!first.done) this.latest.delete(first.value);
+    }
+  }
+
+  share(other: CatalogProfiles) {
+    if (this.latest === other.latest) return;
+    for (const [seller, revision] of other.latest)
+      this.record(seller, revision);
+    other.latest = this.latest;
+  }
+
+  observe(seller: string, sequence: number, offers: () => string[]) {
+    const previous = this.latest.get(seller);
+    if (previous && previous.sequence >= sequence) return;
+    this.record(seller, { sequence, offers: new Set(offers()) });
+  }
+
+  allows = ({
+    sellerFingerprint,
+    offerId,
+  }: Pick<AnnouncedModel, 'sellerFingerprint' | 'offerId'>) =>
+    !sellerFingerprint ||
+    !offerId ||
+    this.latest.get(sellerFingerprint)?.offers.has(offerId) === true;
+}

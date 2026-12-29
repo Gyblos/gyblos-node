@@ -16,11 +16,9 @@ import {
   type SessionSealed,
 } from './session-block-wire';
 
-interface Verified {
-  inputTokens: number;
-  outputTokens: number;
+type Verified = SessionCheckpoint['usage'] & {
   chargedAtomic: string;
-}
+};
 export interface SessionBlockVerification {
   binding: SessionBlockBinding;
   request: SessionRequest;
@@ -86,6 +84,7 @@ function checked(
   if (
     block.usage.inputTokens !== verified.inputTokens ||
     block.usage.outputTokens !== verified.outputTokens ||
+    block.usage.cachedInputTokens !== verified.cachedInputTokens ||
     (state.inputTokens !== undefined &&
       block.usage.inputTokens !== state.inputTokens) ||
     block.bill.maxAtomic !== state.request.maxAtomic ||
@@ -224,6 +223,7 @@ async function reveal(state: Transcript, value: unknown) {
     if (
       verified.inputTokens !== sealed.usage.inputTokens ||
       verified.outputTokens !== sealed.usage.outputTokens ||
+      verified.cachedInputTokens !== sealed.usage.cachedInputTokens ||
       verified.chargedAtomic !== sealed.bill.chargedAtomic
     )
       return batchFail(SESSION_CODES.UNVERIFIED);

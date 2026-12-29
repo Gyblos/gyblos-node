@@ -1,10 +1,12 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
+import { lowestPrices } from '@gyblos/core/buyer-routing';
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
 import {
   priceGuard,
   withinPinnedMargin,
   type PriceGuardResult,
 } from '@gyblos/core/price-guard';
+import { updatePriceCeilingsV2 } from '@gyblos/core/pricing-v2';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
@@ -73,28 +75,11 @@ export function choiceLimits(
   route: { priceCeilings: TokenPricesV2 },
   request: { priceCeilings: TokenPricesV2 },
 ): TokenPricesV2 {
-  return (
-    choiceCeilings(options.desktopChosenPrices, choice) ??
-    lowerCeilings(route.priceCeilings, request.priceCeilings)
-  );
+  const manual = choiceCeilings(options.desktopChosenPrices, choice);
+  const combined = lowerCeilings(route.priceCeilings, request.priceCeilings);
+  return manual ? updatePriceCeilingsV2(combined, manual) : combined;
 }
-export function lowerCeilings(
-  routeCeilings: TokenPricesV2,
-  requestCeilings: TokenPricesV2,
-): TokenPricesV2 {
-  const lower = (route: string, request: string) =>
-    BigInt(route) < BigInt(request) ? route : request;
-  return {
-    inputAtomicPerMtok: lower(
-      routeCeilings.inputAtomicPerMtok,
-      requestCeilings.inputAtomicPerMtok,
-    ),
-    outputAtomicPerMtok: lower(
-      routeCeilings.outputAtomicPerMtok,
-      requestCeilings.outputAtomicPerMtok,
-    ),
-  };
-}
+export const lowerCeilings = lowestPrices;
 export function verifyChosenOffer(
   choice: BuyerSellerChoice,
   winner: FreeWinner,
@@ -119,16 +104,7 @@ export function refusePriceRise(
   live: TokenPricesV2,
   allowMargin = false,
 ): PriceGuardResult {
-  const guard = priceGuard(
-    {
-      inputAtomicPerMtok: listed.inputAtomicPerMtok,
-      outputAtomicPerMtok: listed.outputAtomicPerMtok,
-    },
-    {
-      inputAtomicPerMtok: live.inputAtomicPerMtok,
-      outputAtomicPerMtok: live.outputAtomicPerMtok,
-    },
-  );
+  const guard = priceGuard(listed, live);
   if (
     guard.verdict === PRICE_GUARD_VERDICTS.RISE &&
     !(allowMargin && withinPinnedMargin(guard))

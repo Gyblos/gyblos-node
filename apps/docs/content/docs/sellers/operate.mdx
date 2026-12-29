@@ -173,6 +173,19 @@ only through [payment channels](/en/sellers/get-paid), and a beta.11 seller acce
 buyers cannot use it until it updates. Beta.12 no longer settles beta.11 per-request payments: if your
 seller still has some unsettled, keep beta.11 running until they settle, then update.
 
+### Go back to beta.20 [#go-back-to-beta-20]
+
+Beta.20 can't read receipts that count cache reads, or a `config.toml` with a cached price. Before you install it
+again:
+
+1. Stop the seller.
+2. Move `receipts-v1.json` out of the seller's `receipts` folder (`~/.gyblos/seller/receipts` on a native seller) and
+   keep it. Don't move or delete anything in the `payments` folder.
+3. Remove `cached_input_per_mtok` from every price in `config.toml`.
+
+If the receipts file stays, beta.20 still answers and gets paid, but it reports `RECEIPT_STORAGE_UNAVAILABLE` and
+stores no receipts.
+
 ## Read the logs privately [#inspect-logs-privately]
 
 | Install type   | Command                                       |

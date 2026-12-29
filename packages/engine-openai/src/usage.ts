@@ -1,4 +1,5 @@
 import {
+  cachedInput,
   elapsedNanoseconds,
   isJsonFields,
   providerCount,
@@ -33,19 +34,30 @@ export function providerUsage(usage: JsonFields) {
   return { inputTokens, outputTokens, ...(outside ? {} : reported) };
 }
 
-const cachedTokensOf = (usage: JsonFields): unknown =>
-  (isJsonFields(usage.prompt_tokens_details)
-    ? usage.prompt_tokens_details.cached_tokens
-    : undefined) ?? usage.prompt_cache_hit_tokens;
+function cachedTokensOf(usage: JsonFields): unknown {
+  const reads = isJsonFields(usage.prompt_tokens_details)
+    ? (usage.prompt_tokens_details.cached_tokens ?? undefined)
+    : undefined;
+  const hits = usage.prompt_cache_hit_tokens ?? undefined;
+  if (reads === undefined) return hits;
+  return hits === undefined || reads === hits ? reads : undefined;
+}
 
 interface ReportedUsage {
   usage?: ReturnType<typeof providerUsage>;
   cached?: unknown;
+  reads?: Pick<RunningUsage, 'cachedInputTokens'>;
 }
 
 export function readUsage(completion: ReportedUsage, usage: JsonFields) {
   completion.usage = providerUsage(usage);
   completion.cached = cachedTokensOf(usage);
+  const { inputTokens } = completion.usage;
+  const reads = cachedInput(completion.cached, inputTokens);
+  completion.reads =
+    inputTokens && reads !== undefined
+      ? { cachedInputTokens: reads }
+      : undefined;
 }
 
 export interface CountedCalls extends ReportedUsage {
@@ -72,15 +84,16 @@ export function runningCount(
       length: first.arguments.length,
     };
   return hidden || first || !(fragments.text || fragments.reasoning)
-    ? { inputTokens }
-    : { inputTokens, outputTokens };
+    ? { inputTokens, ...completion.reads }
+    : { inputTokens, outputTokens, ...completion.reads };
 }
 
 export function endAtFirstCall(
   completion: CountedCalls,
   { onRunningUsage }: Pick<EngineInput, 'onRunningUsage'>,
 ) {
-  const { firstCall, calls } = completion;
+  const { firstCall, calls, reads } = completion;
+  if (reads) onRunningUsage?.(reads);
   if (firstCall && firstCall.length === calls[0]?.arguments.length)
     onRunningUsage?.({ firstCallTokens: firstCall.tokens });
   Object.assign(completion, {
@@ -92,9 +105,12 @@ export function endAtFirstCall(
 export function usageOf(
   usage: ReturnType<typeof providerUsage>,
   started: number,
+  reportedCache: unknown,
 ) {
+  const cachedInputTokens = cachedInput(reportedCache, usage.inputTokens);
   return {
     ...usage,
+    ...(cachedInputTokens !== undefined && { cachedInputTokens }),
     totalDurationNs: elapsedNanoseconds(started),
     loadDurationNs: 0,
     inputDurationNs: 0,
@@ -104,9 +120,9 @@ export function usageOf(
 
 export function finalUsageOf(
   input: Pick<EngineInput, 'onCachedInput'>,
-  { usage, cached }: Required<ReportedUsage>,
+  { usage, cached }: Required<Pick<ReportedUsage, 'usage' | 'cached'>>,
   started: number,
 ) {
   reportCachedInput(input, cached, usage.inputTokens);
-  return usageOf(usage, started);
+  return usageOf(usage, started, cached);
 }

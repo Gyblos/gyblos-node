@@ -8,6 +8,7 @@
     "./desktop-login": "./src/desktop-login.ts",
     "./busy-wait": "./src/busy-wait.ts",
     "./question-line": "./src/question-line.ts",
+    "./scoped-promo-code": "./src/scoped-promo-code.ts",
     "./session-access": "./src/session-access.ts",
     "./profile-login": "./src/profile-login.ts",
     "./profile-session": "./src/profile-session.ts",

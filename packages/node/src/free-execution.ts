@@ -40,6 +40,7 @@ import {
   type FreeExecutionRequest,
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
@@ -349,6 +350,7 @@ async function generateResponse(
   try {
     const result = await generateInference({
       engine: options.engine,
+      cacheUsage: cacheUsageEnabled(request.quote.offer),
       ...(request.credit ? { reasoning: request.quote.offer.reasoning } : {}),
       input: { ...request.input, messages },
       inputTokens,
@@ -357,6 +359,8 @@ async function generateResponse(
       signal,
       ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
       ...(request.credit && { onRunningUsage: uncounted.onRunningUsage }),
+      onCachedInput: uncounted.onCachedInput,
+      cutReads: (tokens) => uncounted.reads(request.quote.offer, tokens),
       uncountedUsage: uncounted.usage,
       generated: (duration) => observer?.generated(duration),
     });

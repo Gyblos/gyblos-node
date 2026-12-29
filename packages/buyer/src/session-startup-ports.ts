@@ -45,6 +45,7 @@ import {
   automaticRequest,
   delegatedFreeResends,
 } from './quote-selection';
+import { routedLimits } from './requote-terms';
 import {
   fittingSelect,
   freeSessionExecution,
@@ -61,7 +62,6 @@ import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
   choiceLimits,
-  lowerCeilings,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
@@ -358,10 +358,13 @@ function paidRoute(
             manager.unresolved,
             context.diagnostics,
             select,
-            listingGuard?.marginNodeId === winner.nodeId
-              ? lowerCeilings(routeCeilings, request.priceCeilings)
-              : listingGuard?.autoCeilings &&
-                  lowerCeilings(routeCeilings, listingGuard.autoCeilings),
+            routedLimits(
+              winner,
+              routeCeilings,
+              request.priceCeilings,
+              listingGuard,
+              Boolean(model?.sellerChoice),
+            ),
           ),
         );
       const quoted = requote(winner.quote.offer.maxTokens);

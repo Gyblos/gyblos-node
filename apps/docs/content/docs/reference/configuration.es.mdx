@@ -187,6 +187,13 @@ enteros y seis decimales. Cualquier modelo puede tener precio: el comprador recu
 cobran el uso que informa tu proveedor, dentro de límites por bytes que revisa el comprador. Lee [Cobrar](/es/sellers/get-paid) antes de
 ponerle precio a una oferta.
 
+El campo opcional `price.cached_input_per_mtok` usa el mismo formato decimal. Debe estar entre `"0"` y
+`price.input_per_mtok`, ambos incluidos. Si lo omites, rige la tarifa normal de entrada. Con cero, las
+[lecturas de caché medidas](/es/sellers/get-paid#cache-reads) son gratis cuando ambas partes acuerdan contarlas.
+Hasta que se aprueba la parte final de una respuesta, la diferencia entre ambos precios de entrada también queda
+sin pagar, así que un precio en caché más bajo aumenta lo que puedes dejar de cobrar.
+Una respuesta detenida antes de su medición ya puede contener el texto completo.
+
 ### Motores [#compatibilidad-de-motores-al-iniciar]
 
 - **Ollama:**
@@ -274,6 +281,16 @@ clave, así no queda en el historial:
 ```powershell
 $env:ANTHROPIC_API_KEY = Read-Host "API key"
 ```
+
+## Límites de precio del comprador [#buyer-price-ceilings]
+
+Detén el comprador antes de editar [su propio `config.toml`](/es/buyers/payment-channel-settings#config-file).
+En `[request.price_ceilings]`, fija en `cached_input_usdc_per_mtok` el máximo en USDC que pagarás por millón de
+tokens de entrada leídos de la caché. Usa un decimal entre comillas desde `"0"` hasta `input_usdc_per_mtok`,
+ambos incluidos. Si lo omites, rige el límite normal de entrada. `gyblos buyer auto` conserva un límite más
+estricto incluso después de usar `off` y lo reduce si fijas un límite de entrada inferior. La renovación
+debe respetarlo aunque venza un cupón. Si cambia la tarifa de lectura, el error puede incluir el
+precio anterior y el nuevo en `price_change.cached_input`.
 
 **Relacionado:** [Referencia de la CLI](/es/reference/cli) · [Cambia modelos y límites](/es/sellers/models-offers) ·
 [Datos y privacidad](/es/reference/data-and-privacy).

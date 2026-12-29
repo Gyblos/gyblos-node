@@ -20,10 +20,8 @@ import {
   generationAttempt,
   isJsonFields,
   jsonFields,
-  providerCount,
   providerProgress,
   providerRoute,
-  reportCachedInput,
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
@@ -49,7 +47,6 @@ import {
   ANTHROPIC_CREDIT,
   ANTHROPIC_EVENTS,
   ANTHROPIC_HIDDEN_DELTAS,
-  ANTHROPIC_INPUT_FIELDS,
   ANTHROPIC_LIMITS,
   ANTHROPIC_ROUTES,
   ANTHROPIC_STOP_REASONS,
@@ -68,6 +65,12 @@ import {
   toolInputDelta,
   type ToolBlocks,
 } from './tools';
+import {
+  finalUsageOf,
+  inputTokensOf,
+  readUsage,
+  type MessageUsage,
+} from './usage';
 
 export interface AnthropicEngineSettings {
   // The API root, without a version path (https://api.anthropic.com).
@@ -148,21 +151,10 @@ async function describeModel(
 
 // What the stream has said so far. Input counts may arrive at message start and be restated later;
 // the output count is the cumulative one of the last message delta.
-interface Completion {
+interface Completion extends MessageUsage {
   text: string;
-  input: Partial<Record<(typeof ANTHROPIC_INPUT_FIELDS)[number], number>>;
-  output?: number;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   calls: ToolBlocks;
-}
-
-function readUsage(usage: unknown, completion: Completion, output: boolean) {
-  if (!isJsonFields(usage)) return;
-  for (const field of ANTHROPIC_INPUT_FIELDS)
-    if (usage[field] !== undefined && usage[field] !== null)
-      completion.input[field] = providerCount(usage[field]);
-  if (output && usage.output_tokens !== undefined)
-    completion.output = providerCount(usage.output_tokens);
 }
 
 // A content delta's visible text; thinking and other hidden deltas carry none, and a tool's input JSON is
@@ -211,9 +203,6 @@ function applyEvent(event: JsonFields, completion: Completion) {
       return '';
   }
 }
-
-const inputTokensOf = (completion: Completion) =>
-  Object.values(completion.input).reduce((sum, value) => sum + value, 0);
 
 async function readCompletion(
   body: ReadableStream<Uint8Array>,
@@ -274,18 +263,15 @@ async function readCompletion(
   const { text, finish, output } = completion;
   const calls = orderedCalls(completion.calls);
   if (!finish) throw new BrokenStream();
-  const { input_tokens: fresh, cache_read_input_tokens: cached } =
-    completion.input;
+  const fresh = completion.input.input_tokens;
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.
   if (fresh === undefined || output === undefined || (!text && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
-  const inputTokens = inputTokensOf(completion);
-  reportCachedInput(input, cached, inputTokens);
   return {
     text,
     finish,
     calls,
-    usage: { inputTokens, outputTokens: output },
+    usage: finalUsageOf(input, completion, output),
   };
 }
 

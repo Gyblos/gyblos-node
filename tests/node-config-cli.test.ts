@@ -292,6 +292,20 @@ void test('the gyblos script entry sets the process exit code', async () => {
   });
 });
 
+void test('validate shows the configured rate for reading cached input including a zero price', async () => {
+  const toml =
+    BASE +
+    offer({
+      pricing:
+        'price = { input_per_mtok = "1", cached_input_per_mtok = "0", output_per_mtok = "2", currency = "USDC" }',
+    });
+  await withFile(toml, async (path) => {
+    const result = await run(['config', 'validate', '--config', path]);
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /1 in \/ 0 cached in \/ 2 out USDC per Mtok/);
+  });
+});
+
 void test('validate reports model limits without the private promotion amount', async () => {
   const text =
     BASE +

@@ -1,5 +1,5 @@
 // Recounted complete-response generation on the common lifecycle; no transport or chain access.
-import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { chargeUsageV2 } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   generateInference,
@@ -36,6 +36,7 @@ import type {
   SessionRequest,
   SessionSeller,
 } from '@gyblos/protocol/payment-session';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 
 import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
@@ -138,18 +139,16 @@ export async function generateBatch(
       if (!outcome.outputTokens) return '0';
       if (live.meter.mode === CONTROL_METERING_MODES.DECLARED)
         return declaredCharge(outcome, request.quote.offer);
-      return String(
-        chargeV2(
-          { input: outcome.inputTokens, output: outcome.outputTokens },
-          request.quote.offer.prices,
-        ),
-      );
+      return String(chargeUsageV2(outcome, request.quote.offer.prices));
     },
     open: (window) =>
       batchGeneration(
         live,
-        input,
-        inputTokens,
+        {
+          input,
+          inputTokens,
+          offer: request.quote.offer,
+        },
         window,
         onDelta,
         generated,
@@ -217,6 +216,7 @@ interface AnswerSteps {
   live: LiveSellerOffer;
   input: BatchExecutionRequest['input'];
   inputTokens: number;
+  offer: InferenceOfferV2;
   check: () => void;
   output: ReturnType<typeof createBatchStreamOutput>;
   running: ReturnType<typeof runningUsage>;
@@ -229,6 +229,7 @@ function completeAnswer({
   live,
   input,
   inputTokens,
+  offer,
   check,
   output,
   running,
@@ -253,6 +254,7 @@ function completeAnswer({
       engine: live.engine,
       input,
       inputTokens,
+      cacheUsage: cacheUsageEnabled(offer),
       meter: boundedMeter(live, input),
       contextTokens: live.model.contextTokens,
       reasoning: input.reasoning,
@@ -260,6 +262,8 @@ function completeAnswer({
       check,
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
+      onCachedInput: running.onCachedInput,
+      cutReads: (tokens) => running.reads(offer, tokens),
       uncountedUsage: uncounted.usage,
       ...(onFragment
         ? {
@@ -291,8 +295,11 @@ function completeAnswer({
 // Reuses the paid delivered-prefix tracker; session billing stays in runBatchSellerExecution.
 function batchGeneration(
   live: LiveSellerOffer,
-  input: BatchExecutionRequest['input'],
-  inputTokens: number,
+  {
+    input,
+    inputTokens,
+    offer,
+  }: Pick<AnswerSteps, 'input' | 'inputTokens' | 'offer'>,
   window: { signal: AbortSignal; check: () => void },
   onDelta:
     | ((
@@ -338,12 +345,14 @@ function batchGeneration(
             inputTokens,
             received(),
             running,
+            offer,
             outOfTime(halt),
           ),
         generate: completeAnswer({
           live,
           input,
           inputTokens,
+          offer,
           check: window.check,
           output,
           running,

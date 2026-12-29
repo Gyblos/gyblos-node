@@ -20,7 +20,9 @@ import type {
 import { ControlError } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import {
+  baseProfileSelection,
   catalogDigestV2,
+  supportsBaseProfile,
   validatePublicV2Time,
   verifyPublicV2,
 } from '@gyblos/protocol/public-v2';
@@ -70,7 +72,8 @@ async function freeListing(
   validatePublicV2Time(record, now());
   if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) throw invalidSeller();
   const listing = record.models.find(
-    (model) => model.modelId === modelId && isFree(model),
+    (model) =>
+      model.modelId === modelId && supportsBaseProfile(model) && isFree(model),
   );
   if (!listing)
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.NO_FREE_OFFER);
@@ -98,6 +101,7 @@ async function freeQuote(
       buyer: buyer.address,
       buyerNodeId: buyer.nodeId,
       selection: selectionOf(listing),
+      ...baseProfileSelection(listing),
       reasoning: REASONING_LEVELS.OFF,
       maxTokens,
       maxAtomic: FREE_ATOMIC,

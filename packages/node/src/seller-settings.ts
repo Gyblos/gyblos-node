@@ -62,6 +62,9 @@ const UNSUPPORTED_FILE_SETTINGS = [
 // The daemon reads the RPC from its role file, so this variable must not affect startup as before.
 const UNCONSUMED_ENVIRONMENT = [NODE_ENVIRONMENT.rpcUrl] as const;
 
+const atomicRate = (price: string) =>
+  String(pricePerMtokToAtomicPerMtok(price));
+
 const fail = (code: NodeErrorCode, context?: NodeErrorContext): never => {
   throw new NodeError(code, context);
 };
@@ -136,12 +139,11 @@ function offerSettings(
           promotionBudgetUsdMicros: offer.promotionBudgetUsdMicros,
         }),
         prices: {
-          inputAtomicPerMtok: String(
-            pricePerMtokToAtomicPerMtok(pricing.inputPerMtok),
-          ),
-          outputAtomicPerMtok: String(
-            pricePerMtokToAtomicPerMtok(pricing.outputPerMtok),
-          ),
+          inputAtomicPerMtok: atomicRate(pricing.inputPerMtok),
+          ...(pricing.cachedInputPerMtok !== undefined && {
+            cachedInputAtomicPerMtok: atomicRate(pricing.cachedInputPerMtok),
+          }),
+          outputAtomicPerMtok: atomicRate(pricing.outputPerMtok),
         },
       },
       engine,
