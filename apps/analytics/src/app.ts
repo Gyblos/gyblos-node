@@ -8,6 +8,7 @@ import {
   parseFacts,
 } from '@gyblos/sdk-analytics';
 import type { D1Database } from '@gyblos/worker/d1';
+import { discardReports } from '@gyblos/worker/prepared';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
 import { INGEST } from './constants';
@@ -15,7 +16,11 @@ import { arrival, validOrigin } from './landing';
 import { invalidate, project, prune, refresh } from './projections';
 import { facts, intents, landings } from './schema';
 
-export { readDashboard } from './dashboard';
+export {
+  readDashboard,
+  operatorDashboard,
+  prepareDashboard,
+} from './dashboard';
 export { refresh };
 export { recordLanding } from './landing';
 
@@ -40,8 +45,8 @@ const insertFact = `INSERT INTO ${operations} (name,operation,owner,version,occu
  SELECT json_extract(value,'$.name'),json_extract(value,'$.operation'),
  CASE WHEN EXISTS(SELECT 1 FROM analytics_forgotten WHERE reference=json_extract(value,'$.owner'))
  THEN NULL ELSE json_extract(value,'$.owner') END,json_extract(value,'$.version'),json_extract(value,'$.time'),?
- FROM json_each(?) WHERE 1 ON CONFLICT(name,operation) DO UPDATE SET owner=NULL
- WHERE owner<>excluded.owner OR version<>excluded.version OR occurred<>excluded.occurred`;
+ FROM json_each(?) WHERE 1 ON CONFLICT(name,operation) DO UPDATE SET replays=replays+1,
+ owner=CASE WHEN owner=excluded.owner AND version=excluded.version AND occurred=excluded.occurred THEN owner END`;
 
 export async function receiveBrowser(
   bindings: Bindings,
@@ -183,6 +188,7 @@ export async function forget(
       db
         .prepare('DELETE FROM analytics_activity WHERE owner=?')
         .bind(reference),
+      discardReports(db),
       ...invalidate(db, reference, now),
       db
         .prepare('DELETE FROM analytics_accounts WHERE owner=?')

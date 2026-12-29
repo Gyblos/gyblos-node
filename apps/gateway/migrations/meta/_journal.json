@@ -92,6 +92,20 @@
       "when": 1798521518633,
       "tag": "0012_product_withdrawals",
       "breakpoints": false
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798556574267,
+      "tag": "0013_delivery_progress",
+      "breakpoints": false
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798558320530,
+      "tag": "0014_prepared_reports",
+      "breakpoints": false
     }
   ]
 }

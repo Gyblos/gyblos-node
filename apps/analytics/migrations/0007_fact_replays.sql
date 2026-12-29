@@ -1,0 +1,1 @@
+ALTER TABLE `analytics_facts` ADD `replays` integer DEFAULT 0 NOT NULL;

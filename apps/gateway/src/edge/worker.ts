@@ -14,6 +14,7 @@ import { createGateway, type GatewayEnv, type GatewayPorts } from './app';
 import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
 import { problem } from './http';
+import { prepareGateway } from './operator';
 import { resumeProduct, syncProduct } from './product-sync';
 import { recheckReceipts } from './recheck';
 import { day, expire } from './store';
@@ -147,8 +148,10 @@ export default {
   },
   async scheduled(event: unknown, bindings: Bindings) {
     const now = Date.now();
-    if (record(event) && event.cron === PRODUCT.cron)
-      return syncProduct(bindings, now);
+    if (record(event) && event.cron === PRODUCT.cron) {
+      await syncProduct(bindings, now);
+      return prepareGateway(bindings, now);
+    }
     if (record(event) && event.cron === RECEIPT_RECOVERY.cron)
       return recheckReceipts(
         bindings,

@@ -1,3 +1,5 @@
+import { discardReports } from '@gyblos/worker/prepared';
+
 import { ERRORS, PRODUCT, STATUS } from '../constants';
 import { auth, type Scope } from './auth';
 import { choiceRevision } from './consent-reference';
@@ -41,6 +43,7 @@ async function eraseAccount(
       .prepare('DELETE FROM product_visits WHERE ' + visits)
       .bind(...scope, key),
     db.prepare('DELETE FROM product_members WHERE ' + member).bind(...scope),
+    discardReports(db),
   ]);
   if (!marked?.meta.changes) reject(ERRORS.CONSENT, STATUS.CONFLICT);
 }

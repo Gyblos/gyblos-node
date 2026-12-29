@@ -4,7 +4,8 @@ import {
   closed,
   expire,
   forget,
-  readDashboard,
+  operatorDashboard,
+  prepareDashboard,
   receiveBrowser,
   receiveFact,
   receiveFacts,
@@ -36,7 +37,7 @@ export class ServerFacts extends WorkerEntrypoint<Bindings> {
 }
 export class OperatorReports extends WorkerEntrypoint<Bindings> {
   read(operator: string, days?: number) {
-    return readDashboard(this.env, operator, Date.now(), days);
+    return operatorDashboard(this.env, operator, Date.now(), days);
   }
 }
 export default {
@@ -49,5 +50,6 @@ export default {
     ]);
     if (results.some((result) => result.status === 'rejected'))
       throw Error('Analytics maintenance failed.');
+    await prepareDashboard(bindings, now);
   },
 };

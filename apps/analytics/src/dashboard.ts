@@ -1,5 +1,8 @@
+import { preparedReport, prepareReports } from '@gyblos/worker/prepared';
+
 import type { Bindings } from './app';
 import { COHORT, INGEST } from './constants';
+import { receiverHealth } from './health';
 import { windowQueries, windowResults } from './windows';
 
 const { day, week, month, retention, version, minimum } = COHORT;
@@ -25,31 +28,83 @@ const usage = `SELECT COUNT(*) monthly,
  CASE WHEN SUM(active>=2)>=${minimum} THEN SUM(active>=2) END core
  FROM (SELECT owner,max(day) last_day,sum(day>=?) active FROM analytics_activity
  WHERE day>=? AND day<? GROUP BY owner) HAVING COUNT(*)>=${minimum}`;
+type Source = Pick<
+  Bindings,
+  'ANALYTICS_DB' | 'ANALYTICS_ENABLED' | 'REPORTS_ENABLED'
+>;
+function enabled(source: Source) {
+  return (
+    source.REPORTS_ENABLED === INGEST.enabled &&
+    source.ANALYTICS_ENABLED === INGEST.enabled
+  );
+}
+const reader = (value: unknown): value is string =>
+  typeof value === 'string' && /^reader-[0-9]{2,6}$/u.test(value);
+function auditRead(source: Source, operator: string, now: number) {
+  return source.ANALYTICS_DB.prepare(
+    'INSERT INTO analytics_reads(operator,accessed) VALUES(?,?)',
+  ).bind(operator, now);
+}
+function settings({ ANALYTICS_DB: db }: Source, now: number) {
+  return {
+    db,
+    week,
+    day,
+    through: now - (now % day),
+    now,
+    policy: version,
+    volume: db.prepare(
+      'SELECT 1 FROM analytics_facts INDEXED BY facts_window WHERE occurred>=? AND occurred<? LIMIT 1 OFFSET ?',
+    ),
+  };
+}
+export async function prepareDashboard(source: Source, now: number) {
+  if (!enabled(source)) return;
+  return prepareReports(settings(source, now), async (days) => ({
+    ...(await totals(source, now, days)),
+    preparedAt: now,
+  }));
+}
+export async function operatorDashboard(
+  source: Source,
+  operator: unknown,
+  now: number,
+  days: number = week,
+) {
+  if (!enabled(source) || !reader(operator)) return null;
+  return preparedReport(
+    settings(source, now),
+    days,
+    () => readDashboard(source, operator, now, days),
+    auditRead(source, operator, now),
+  );
+}
 export async function readDashboard(
-  bindings: Pick<
-    Bindings,
-    'ANALYTICS_DB' | 'ANALYTICS_ENABLED' | 'REPORTS_ENABLED'
-  >,
+  bindings: Source,
   operator: unknown,
   now: number,
   days: number = week,
 ) {
   if (
     (days !== week && days !== 2 * week) ||
-    bindings.REPORTS_ENABLED !== INGEST.enabled ||
-    bindings.ANALYTICS_ENABLED !== INGEST.enabled ||
-    typeof operator !== 'string' ||
-    !/^reader-[0-9]{2,6}$/u.test(operator)
+    !enabled(bindings) ||
+    !reader(operator)
   )
     return null;
+  return totals(bindings, now, days, operator);
+}
+async function totals(
+  bindings: Source,
+  now: number,
+  days: number,
+  operator?: string,
+) {
   const db = bindings.ANALYTICS_DB;
   const through = Math.floor(now / day) * day;
   const start = through - week * day;
   const yesterday = through - day;
-  const [audit, cohorts, active, ...windows] = await db.batch([
-    db
-      .prepare('INSERT INTO analytics_reads(operator,accessed) VALUES(?,?)')
-      .bind(operator, now),
+  const results = await db.batch([
+    ...(operator ? [auditRead(bindings, operator, now)] : []),
     db
       .prepare(
         `SELECT signup_day,through,signups,${columns} FROM analytics_cohorts
@@ -70,10 +125,13 @@ export async function readDashboard(
       ),
     ...windowQueries(db, through, days),
   ]);
-  if (audit?.meta.changes !== 1 || !cohorts?.results || !active?.results)
+  if (operator && results.shift()?.meta.changes !== 1)
     throw Error('Report unavailable');
+  const [cohorts, active, ...windows] = results;
+  if (!cohorts?.results || !active?.results) throw Error('Report unavailable');
   return {
     through,
+    delivery: await receiverHealth(db, through).catch(() => null),
     cohorts: cohorts.results,
     active: active.results[0] ?? null,
     ...windowResults(windows, days),

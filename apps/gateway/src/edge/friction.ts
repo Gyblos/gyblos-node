@@ -25,6 +25,7 @@ export type Settings = Pick<
   | 'MANAGED_BUYERS'
   | 'GRANT_ATTRIBUTION_FROM'
   | 'GRANT_ATTRIBUTION'
+  | 'SETTLEMENT_AUDITS'
   | 'CHANNEL_SNAPSHOT'
 >;
 const { day } = LIMITS;

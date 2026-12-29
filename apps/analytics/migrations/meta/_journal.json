@@ -50,6 +50,20 @@
       "when": 1798509794087,
       "tag": "0006_landing_attribution",
       "breakpoints": false
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798556575056,
+      "tag": "0007_fact_replays",
+      "breakpoints": false
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798558321339,
+      "tag": "0008_prepared_reports",
+      "breakpoints": false
     }
   ]
 }

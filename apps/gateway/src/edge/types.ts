@@ -7,12 +7,14 @@ import type { Account, Invitation } from '../contract';
 export interface GatewayEnv {
   DB: D1Database;
   INFERENCE_METRICS?: string;
+  REPORTS_ENABLED?: string;
   PRODUCT_ANALYTICS?: string;
   ANALYTICS_ACCOUNTS?: string;
   ANALYTICS_QUEUE?: { send: (message: string) => Promise<unknown> };
   ANALYTICS_MODELS?: string;
   ANALYTICS_SUPPLY?: string;
   CHANNEL_SNAPSHOT?: string;
+  SETTLEMENT_AUDITS?: { get: (key: string) => Promise<string | null> };
   GRANT_ATTRIBUTION_FROM?: string;
   GRANT_ATTRIBUTION?: { measure: (request: string) => Promise<unknown> };
   ANALYTICS_LIMITER?: RateLimiter;

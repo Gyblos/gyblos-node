@@ -5,5 +5,7 @@
   "0003_cohort_rates.sql": "9746f31aa86d9e36fe0c84e3174a2f56bf3efaabd190ecc04c804794078321a0",
   "0004_operator_reads.sql": "bee96f366bc5a372ec25fcaefd925eac37961d0887e8d1d90d5b6886e2a7ac3d",
   "0005_consented_visits.sql": "219d39209e5bf16972cdc1d352eb216074caa07222c1b3ff7a24315f95d3b00f",
-  "0006_landing_attribution.sql": "725b6f91108e9984f798b32d629643eda0316d2aa8153d1abef77616169636bc"
+  "0006_landing_attribution.sql": "725b6f91108e9984f798b32d629643eda0316d2aa8153d1abef77616169636bc",
+  "0007_fact_replays.sql": "61499068d1da1d4c5668b6b58c9c6594a2c135f58e06069fee5ab46c39aad5fa",
+  "0008_prepared_reports.sql": "2eb796490dcfe5e659c0498be7e6a48f9cf1a99067d2a5aa0499a7c97000c924"
 }
