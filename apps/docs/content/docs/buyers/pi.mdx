@@ -1,0 +1,127 @@
+---
+title: Use the Pi coding agent with Gyblos
+description: Add Gyblos models to the Pi coding agent as a custom provider, from the desktop app or the terminal.
+---
+
+Gyblos works in Pi as a custom provider that speaks the OpenAI API. Connect it once, then pick any Gyblos model with `/model`. Your other Pi providers stay as they are.
+
+The seller that answers a request can read it, including the code Pi sends. Don't send passwords, keys or
+other secrets. See [Data and privacy](/en/reference/data-and-privacy).
+
+## Connect from the app [#app]
+
+You need the [Gyblos desktop app](/en/buyers/desktop-app), open and signed in with GitHub, and Pi
+installed.
+
+1. Open **Connect agents** and choose **Pi** under **Choose your coding tool**.
+2. If you have no key yet, choose **Create API key** and enter a **Name** and a **Limit for this key**. A limit of `0`
+   allows free models only.
+3. Choose **Connect Pi**.
+4. Open Pi in your project with `pi`, type `/model` and choose a Gyblos model.
+
+Keep the app open while you use Pi. The key stays in a private file that only your user account can read.
+
+## Connect from the terminal [#terminal]
+
+This path needs no desktop app. [Install `gyblos`, set up the buyer and sign in](/en/buyers/command-line#install)
+first, then start the buyer and leave it running:
+
+```sh
+gyblos buyer start
+```
+
+In another terminal, create a key. Without `--limit`, it can use free models only:
+
+```sh
+gyblos buyer keys create pi
+```
+
+The key is shown once. Put it in a variable and connect Pi:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+gyblos buyer agent pi --write --token-env GYBLOS_API_KEY
+```
+
+Check that it answers, with one of your models in place of `<model>`:
+
+```sh
+pi --list-models gyblos
+pi --provider gyblos --model <model> -p "Reply with the word ready."
+```
+
+Set `GYBLOS_API_KEY` again in each new terminal where you start Pi. For Windows, see
+[the PowerShell commands](/en/buyers/command-line#connect).
+
+## Let your agent do it [#agent]
+
+Paste this into a coding agent that can run commands. You sign in to GitHub and start the buyer yourself:
+
+```text
+Read https://docs.gyblos.com/skill.md and connect Gyblos to Pi.
+```
+
+## What Gyblos writes [#configuration]
+
+Gyblos adds this provider to `~/.pi/agent/models.json`, with one entry for each model your buyer can use:
+
+```json
+{
+  "providers": {
+    "gyblos": {
+      "baseUrl": "http://127.0.0.1:4031/v1",
+      "api": "openai-completions",
+      "apiKey": "$GYBLOS_API_KEY",
+      "models": [
+        {
+          "id": "qwen3.6-35b-a3b",
+          "name": "qwen3.6-35b-a3b",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "input": ["text"],
+          "contextWindow": 52428,
+          "maxTokens": 4096,
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsStrictMode": false
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+This example has one model. The names and sizes come from the sellers your buyer can use, so connect again when
+the models change. The `compat` values stop Pi from sending options that only OpenAI accepts.
+
+## Choose a model and control the cost [#cost]
+
+Pi asks for `medium` reasoning unless you choose another level, for example `pi --thinking off`. A lower level can make an answer cheaper.
+
+Pi sends the whole conversation at each step, and with a paid model you pay for all of it each time. The
+key's limit is the most it can ever spend. To use paid models, the buyer also needs
+[paid offers turned on](/en/buyers/use-from-code#automatic-seller-selection), or
+[a maximum per answer](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
+
+## Common errors [#errors]
+
+| What you see                                                                   | What to do                                                                                                                |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| The terminal command refuses the file                                          | Your `models.json` has comments or is not valid JSON. Run the command without `--write` and add the printed part yourself |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Choose **Connect again** in the app, or create a new key in the terminal. Also check that you are still signed in         |
+| A 404 for the model                                                            | The key can't use that model or no seller offers it now. Choose another one                                               |
+| A 503                                                                          | No seller can answer right now. Wait or choose another model                                                              |
+
+For the rest, see [Options and errors](/en/buyers/use-from-code#options-and-errors).
+
+## Disconnect [#disconnect]
+
+Remove the `gyblos` entry under `providers` in `~/.pi/agent/models.json`.
+
+Then revoke the key: choose **Manage** and **Revoke key** in the app, or run `gyblos buyer keys revoke <id>`.

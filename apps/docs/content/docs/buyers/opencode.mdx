@@ -1,0 +1,137 @@
+---
+title: Use OpenCode with Gyblos
+description: Add Gyblos to OpenCode as a custom provider, from the desktop app or the terminal, and choose a free or paid model.
+---
+
+Gyblos works in OpenCode as a custom provider that speaks the OpenAI API. Connect it once, then pick any Gyblos model with `/models`. Your other OpenCode providers stay as they are.
+
+The seller that answers a request can read it, including the code OpenCode sends. Don't send passwords, keys or
+other secrets. See [Data and privacy](/en/reference/data-and-privacy).
+
+## Connect from the app [#app]
+
+You need the [Gyblos desktop app](/en/buyers/desktop-app), open and signed in with GitHub, and OpenCode
+installed.
+
+1. Open **Connect agents** and choose **OpenCode** under **Choose your coding tool**.
+2. If you have no key yet, choose **Create API key** and enter a **Name** and a **Limit for this key**. A limit of `0`
+   allows free models only.
+3. Choose **Connect OpenCode**.
+4. Open OpenCode in your project, type `/models` and choose a model under Gyblos.
+
+Keep the app open while you use OpenCode. The key stays in a private file that only your user account can read.
+
+## Connect from the terminal [#terminal]
+
+This path needs no desktop app. [Install `gyblos`, set up the buyer and sign in](/en/buyers/command-line#install)
+first, then start the buyer and leave it running:
+
+```sh
+gyblos buyer start
+```
+
+In another terminal, create a key. Without `--limit`, it can use free models only:
+
+```sh
+gyblos buyer keys create opencode
+```
+
+The key is shown once. Put it in a variable and connect OpenCode:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+gyblos buyer agent opencode --write --token-env GYBLOS_API_KEY
+```
+
+Check that it answers, with one of your models in place of `<model>`:
+
+```sh
+opencode models gyblos
+opencode run -m gyblos/<model> "Reply with the word ready."
+```
+
+Set `GYBLOS_API_KEY` again in each new terminal where you start OpenCode. For Windows, see
+[the PowerShell commands](/en/buyers/command-line#connect).
+
+## Let your agent do it [#agent]
+
+Paste this into a coding agent that can run commands. You sign in to GitHub and start the buyer yourself:
+
+```text
+Read https://docs.gyblos.com/skill.md and connect Gyblos to OpenCode.
+```
+
+## What Gyblos writes [#configuration]
+
+Gyblos adds this provider to `~/.config/opencode/opencode.json`, with one entry for each model your buyer can use:
+
+```json
+{
+  "agent": {
+    "title": {
+      "disable": true
+    }
+  },
+  "provider": {
+    "gyblos": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Gyblos",
+      "options": {
+        "baseURL": "http://127.0.0.1:4031/v1",
+        "apiKey": "{env:GYBLOS_API_KEY}"
+      },
+      "models": {
+        "qwen3.6-35b-a3b": {
+          "name": "qwen3.6-35b-a3b",
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          },
+          "tool_call": true,
+          "limit": {
+            "context": 52428,
+            "output": 4096
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+This example has one model. The names and sizes come from the sellers your buyer can use, so connect again when
+the models change. It also turns off OpenCode's automatic conversation titles, because each title would be an extra request.
+
+## Choose a model and control the cost [#cost]
+
+If you pick nothing, OpenCode sends no reasoning level. Press **Ctrl+T** to switch between `low`, `medium` and `high`.
+
+OpenCode sends the whole conversation at each step, and with a paid model you pay for all of it each time. The
+key's limit is the most it can ever spend. To use paid models, the buyer also needs
+[paid offers turned on](/en/buyers/use-from-code#automatic-seller-selection), or
+[a maximum per answer](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
+
+## Common errors [#errors]
+
+| What you see                                                                   | What to do                                                                                                                  |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| The terminal command refuses the file                                          | Your settings have comments or are in `opencode.jsonc`. Run the command without `--write` and add the printed part yourself |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Choose **Connect again** in the app, or create a new key in the terminal. Also check that you are still signed in           |
+| A 404 for the model                                                            | The key can't use that model or no seller offers it now. Choose another one                                                 |
+| A 503                                                                          | No seller can answer right now. Wait or choose another model                                                                |
+
+For the rest, see [Options and errors](/en/buyers/use-from-code#options-and-errors).
+
+## Disconnect [#disconnect]
+
+Remove the `gyblos` entry under `provider` in `opencode.json`. To get automatic titles back, also remove `agent.title.disable`.
+
+Then revoke the key: choose **Manage** and **Revoke key** in the app, or run `gyblos buyer keys revoke <id>`.

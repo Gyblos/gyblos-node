@@ -1,0 +1,138 @@
+---
+title: Usa OpenCode con Gyblos
+description: Agrega Gyblos a OpenCode como proveedor personalizado, desde la app de escritorio o la terminal, y elige un modelo gratis o pagado.
+---
+
+Gyblos funciona en OpenCode como un proveedor personalizado que habla la API de OpenAI. Conéctalo una vez y elige cualquier modelo de Gyblos con `/models`. Tus otros proveedores de OpenCode quedan como están.
+
+El vendedor que responde una solicitud puede leerla, incluido el código que envía OpenCode. No envíes contraseñas,
+llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+
+## Conecta desde la app [#app]
+
+Necesitas la [app de escritorio de Gyblos](/es/buyers/desktop-app), abierta y con la sesión de GitHub iniciada, y
+OpenCode instalado.
+
+1. Abre **Connect agents** y elige **OpenCode** en **Choose your coding tool**.
+2. Si aún no tienes una key, elige **Create API key** y escribe un nombre en **Name** y un límite en **Limit for this
+   key**. Un límite de `0` permite solo modelos gratis.
+3. Elige **Connect OpenCode**.
+4. Abre OpenCode en tu proyecto, escribe `/models` y elige un modelo de Gyblos.
+
+Mantén la app abierta mientras usas OpenCode. La key queda en un archivo privado que solo puede leer tu cuenta de
+usuario.
+
+## Conecta desde la terminal [#terminal]
+
+Este camino no necesita la app de escritorio. Primero [instala `gyblos`, configura el comprador e inicia
+sesión](/es/buyers/command-line#install). Luego inicia el comprador y déjalo en marcha:
+
+```sh
+gyblos buyer start
+```
+
+En otra terminal, crea una key. Sin `--limit`, solo puede usar modelos gratis:
+
+```sh
+gyblos buyer keys create opencode
+```
+
+La key se muestra una sola vez. Ponla en una variable y conecta OpenCode:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+gyblos buyer agent opencode --write --token-env GYBLOS_API_KEY
+```
+
+Comprueba que responde, con uno de tus modelos en lugar de `<model>`:
+
+```sh
+opencode models gyblos
+opencode run -m gyblos/<model> "Reply with the word ready."
+```
+
+Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies OpenCode. Para Windows, consulta
+[los comandos de PowerShell](/es/buyers/command-line#connect).
+
+## Deja que lo haga tu agente [#agent]
+
+Pega esto en un agente de código que pueda ejecutar comandos. Tú inicias sesión en GitHub y arrancas el comprador:
+
+```text
+Read https://docs.gyblos.com/skill.md and connect Gyblos to OpenCode.
+```
+
+## Qué escribe Gyblos [#configuration]
+
+Gyblos agrega este proveedor a `~/.config/opencode/opencode.json`, con una entrada por cada modelo que tu comprador puede usar:
+
+```json
+{
+  "agent": {
+    "title": {
+      "disable": true
+    }
+  },
+  "provider": {
+    "gyblos": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Gyblos",
+      "options": {
+        "baseURL": "http://127.0.0.1:4031/v1",
+        "apiKey": "{env:GYBLOS_API_KEY}"
+      },
+      "models": {
+        "qwen3.6-35b-a3b": {
+          "name": "qwen3.6-35b-a3b",
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          },
+          "tool_call": true,
+          "limit": {
+            "context": 52428,
+            "output": 4096
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Este ejemplo tiene un modelo. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
+conecta de nuevo cuando cambien los modelos. También desactiva los títulos automáticos de las conversaciones de OpenCode, porque cada título sería una solicitud adicional.
+
+## Elige un modelo y controla el costo [#cost]
+
+Si no eliges nada, OpenCode no envía un nivel de razonamiento. Presiona **Ctrl+T** para cambiar entre `low`, `medium` y `high`.
+
+OpenCode envía toda la conversación en cada paso, y con un modelo pagado pagas por toda ella cada vez. El límite de
+la key es lo máximo que puede gastar en total. Para usar modelos pagados, el comprador también necesita tener
+[las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
+[un máximo por respuesta](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
+
+## Errores comunes [#errors]
+
+| Qué ves                                                                        | Qué hacer                                                                                                                        |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| El comando de la terminal rechaza el archivo                                   | Tu configuración tiene comentarios o está en `opencode.jsonc`. Ejecuta el comando sin `--write` y agrega tú la parte que imprime |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Elige **Connect again** en la app o crea otra key en la terminal. Comprueba también que tu sesión siga iniciada                  |
+| Un 404 para el modelo                                                          | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Elige otro                                                    |
+| Un 503                                                                         | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                                                |
+
+Para los demás, consulta [Opciones y errores](/es/buyers/use-from-code#opciones-y-errores).
+
+## Desconecta [#disconnect]
+
+Quita la entrada `gyblos` de `provider` en `opencode.json`. Para recuperar los títulos automáticos, quita también `agent.title.disable`.
+
+Luego revoca la key: elige **Manage** y **Revoke key** en la app, o ejecuta `gyblos buyer keys revoke <id>`.

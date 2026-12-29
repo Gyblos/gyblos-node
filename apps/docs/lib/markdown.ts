@@ -37,5 +37,5 @@ export function llmsIndex() {
     const title = locale === 'es' ? 'Español' : 'English';
     return `## ${title}\n\n${links.join('\n')}\n\n- [Complete ${title} documentation](${siteUrl}/${locale}/llms-full.txt)`;
   });
-  return `# ${appName}\n\n> Guides for running a Gyblos node. English and Spanish.\n\nThese guides describe the live Gyblos network on Solana mainnet and the optional devnet test network.\nFollow the language and version of the relevant guide. Never share relay tokens or keys.\n\n${sections.join('\n\n')}\n\n## Full documentation\n\n- [All pages in both languages](${siteUrl}/llms-full.txt)\n`;
+  return `# ${appName}\n\n> Guides for running a Gyblos node. English and Spanish.\n\nThese guides describe the live Gyblos network on Solana mainnet and the optional devnet test network.\nFollow the language and version of the relevant guide. Never share relay tokens or keys.\n\n${sections.join('\n\n')}\n\n## For coding agents\n\n- [Set up Gyblos for a coding agent](${siteUrl}/skill.md): Install Gyblos, create a key with a limit and connect OpenCode, Claude Code, Codex or Pi.\n\n## Full documentation\n\n- [All pages in both languages](${siteUrl}/llms-full.txt)\n`;
 }

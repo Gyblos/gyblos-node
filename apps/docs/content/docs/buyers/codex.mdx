@@ -1,0 +1,119 @@
+---
+title: Use Codex CLI with Gyblos
+description: Add Gyblos to Codex CLI as a custom model provider and start Codex with one profile for each model.
+---
+
+Gyblos works in Codex CLI as a custom model provider that speaks the Responses API. Each Gyblos model gets its own profile. Running `codex` without a profile keeps using your usual account and model.
+
+The seller that answers a request can read it, including the code Codex sends. Don't send passwords, keys or
+other secrets. See [Data and privacy](/en/reference/data-and-privacy).
+
+## Connect from the app [#app]
+
+You need the [Gyblos desktop app](/en/buyers/desktop-app), open and signed in with GitHub, and Codex
+installed.
+
+1. Open **Connect agents** and choose **Codex** under **Choose your coding tool**.
+2. If you have no key yet, choose **Create API key** and enter a **Name** and a **Limit for this key**. A limit of `0`
+   allows free models only.
+3. Choose **Connect Codex**.
+4. Start Codex in your project with `codex --profile gyblos-<model>`. In the profile name, characters such as dots become dashes: `qwen3.6-35b-a3b` gives `gyblos-qwen3-6-35b-a3b`.
+
+Keep the app open while you use Codex. The key stays in a private file that only your user account can read.
+
+## Connect from the terminal [#terminal]
+
+This path needs no desktop app. [Install `gyblos`, set up the buyer and sign in](/en/buyers/command-line#install)
+first, then start the buyer and leave it running:
+
+```sh
+gyblos buyer start
+```
+
+In another terminal, create a key. Without `--limit`, it can use free models only:
+
+```sh
+gyblos buyer keys create codex
+```
+
+The key is shown once. Put it in a variable and connect Codex:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
+```
+
+Check that it answers, with one of your models in place of `<model>`:
+
+```sh
+codex --profile gyblos-<model> exec "Reply with the word ready."
+```
+
+Set `GYBLOS_API_KEY` again in each new terminal where you start Codex. For Windows, see
+[the PowerShell commands](/en/buyers/command-line#connect).
+
+## Let your agent do it [#agent]
+
+Paste this into a coding agent that can run commands. You sign in to GitHub and start the buyer yourself:
+
+```text
+Read https://docs.gyblos.com/skill.md and connect Gyblos to Codex.
+```
+
+## What Gyblos writes [#configuration]
+
+Gyblos adds a marked block to `~/.codex/config.toml` and writes one profile file beside it for each model your buyer can use:
+
+```toml
+# config.toml
+# >>> gyblos (managed by Gyblos)
+[model_providers.gyblos]
+name = "Gyblos"
+base_url = "http://127.0.0.1:4031/v1"
+env_key = "GYBLOS_API_KEY"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+request_max_retries = 0
+stream_max_retries = 0
+# <<< gyblos
+
+# gyblos-qwen3-6-35b-a3b.config.toml, beside it
+# gyblos profile (managed by Gyblos)
+model_provider = "gyblos"
+model = "qwen3.6-35b-a3b"
+web_search = "disabled"
+model_context_window = 52428
+model_auto_compact_token_limit = 40960
+# gyblos profile sha256: 7e425953b3744ff25bd7bf777093f67a5bb578952387328945309edc57e0edd6
+
+```
+
+This example has one model. The names and sizes come from the sellers your buyer can use, so connect again when
+the models change. The profile compacts the conversation early, because Codex cannot do it in the middle of a task.
+
+## Choose a model and control the cost [#cost]
+
+If you pick nothing, Codex sends no reasoning level. To choose one, add `-c model_reasoning_effort="high"` to the command.
+
+Codex sends the whole conversation at each step, and with a paid model you pay for all of it each time. The
+key's limit is the most it can ever spend. To use paid models, the buyer also needs
+[paid offers turned on](/en/buyers/use-from-code#automatic-seller-selection), or
+[a maximum per answer](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
+
+## Common errors [#errors]
+
+| What you see                                                                   | What to do                                                                                                        |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Codex warns that it has no metadata for the model                              | Codex does not know the model by name. You can keep working: the profile already sets its context size            |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Choose **Connect again** in the app, or create a new key in the terminal. Also check that you are still signed in |
+| A 404 for the model                                                            | The key can't use that model or no seller offers it now. Choose another one                                       |
+| A 503                                                                          | No seller can answer right now. Wait or choose another model                                                      |
+
+For the rest, see [Options and errors](/en/buyers/use-from-code#options-and-errors).
+
+## Disconnect [#disconnect]
+
+In `config.toml`, remove the lines from `# >>> gyblos` to `# <<< gyblos`. Then delete the `gyblos-*.config.toml` files beside it.
+
+Then revoke the key: choose **Manage** and **Revoke key** in the app, or run `gyblos buyer keys revoke <id>`.
