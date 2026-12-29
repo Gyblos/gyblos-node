@@ -57,7 +57,8 @@ faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/b
 
 With a local engine, the seller advertises its offer only while at least **1.5 GiB** of memory stays free
 beyond the seller itself, or **0.5 GiB** when the engine is of kind `openai`, such as vLLM. Below that it keeps
-running but stays unlisted. The model needs memory too.
+running but stays unlisted. The model needs memory too. On Linux, reading that memory needs cgroup v2 with its
+memory controller, which current versions of Ubuntu, Debian and Fedora have on by default.
 
 On Linux, membership in the `docker` group gives an account root-level control of the machine. When the
 installer cannot use Docker it suggests adding your account to that group. Do that only if this account
