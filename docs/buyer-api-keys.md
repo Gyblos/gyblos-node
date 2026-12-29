@@ -26,6 +26,13 @@ visible output using only signed free quotes. A request that waits ten minutes
 in line returns HTTP 504 with `gyblos_never_sent: true`, unless its stream
 already started, and can safely be retried.
 
+The
+[local buyer API](https://docs.gyblos.com/en/reference/local-buyer-api#cache-reads)
+defines input totals for Chat Completions, Responses and Anthropic Messages.
+Treat a missing cache measurement as unknown. Older Responses builds filled in
+zero when the measurement was missing. Cache counts alone never authorize a
+different price or a larger key limit.
+
 ## Create a key
 
 1. The app starts its own local buyer. If it is not running, open **Billing →
