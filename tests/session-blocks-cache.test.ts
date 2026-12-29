@@ -13,6 +13,7 @@ import {
   encodeSessionBlock,
   parseSessionBlock,
   sealSessionCheckpoint,
+  SESSION_BLOCK_KINDS,
   sessionBlockDigest,
 } from '@gyblos/protocol/session-blocks';
 
@@ -51,25 +52,46 @@ void test('a sealed checkpoint binds the cache count into its canonical digest a
   );
 });
 
-void test('a verifier that did not account for cache cannot sign a cache claim even at an equal total', async () => {
+function verifierWithMissingCount(onReveal: boolean) {
   const unpriced = async () => ({
     ...block.usage,
     chargedAtomic: block.bill.chargedAtomic,
   });
-  const verifier = createSessionBlockVerifier({
+  return createSessionBlockVerifier({
     binding,
     request: block.bill,
     baseAtomic: '5',
     depositAtomic: '25',
     maxTokens: 10,
     blockTargetTokens: 4,
-    claim: unpriced,
+    claim: onReveal
+      ? async () => ({ ...usage, chargedAtomic: block.bill.chargedAtomic })
+      : unpriced,
     verify: unpriced,
   });
+}
+
+void test('a verifier that omitted the cache count refuses the claim even at an equal total', async () => {
+  const verifier = verifierWithMissingCount(false);
   await assert.rejects(
     verifier.acceptSealed(await sealSessionCheckpoint(final)),
     { code: SESSION_CODES.BINDING },
   );
+});
+
+void test('a recount without the agreed cache count rejects the reveal even at an equal total', async () => {
+  const verifier = verifierWithMissingCount(true);
+  const sealed = await sealSessionCheckpoint(final);
+  await verifier.acceptSealed(sealed);
+  verifier.acknowledge({
+    ...binding,
+    kind: SESSION_BLOCK_KINDS.ACK,
+    blockDigest: sealed.blockDigest,
+    cumulativeAtomic: sealed.bill.cumulativeAtomic,
+  });
+  await assert.rejects(verifier.reveal(final), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
 });
 
 void test('an unsolicited zero cache count is refused before approving a sealed block', async (t) => {
@@ -144,13 +166,17 @@ for (const [cachedInputTokens, rate, expected] of [
   });
 }
 
-for (const negotiated of [true, false]) {
-  void test(`sealed reads keep the full input price without a cache rate (negotiated: ${negotiated})`, async (t) => {
+for (const [negotiated, reads] of [
+  [true, 1],
+  [false, 1],
+  [false, 0],
+] as const) {
+  void test(`${reads} sealed cache reads keep the input price without a cache rate (negotiated: ${negotiated})`, async (t) => {
     const f = await blockProduct();
     t.after(f.close);
     f.offers.generate(async (input) => {
       for (const text of BLOCK_TEXT) await input.onText?.(text);
-      input.onCachedInput?.(1);
+      input.onCachedInput?.(reads);
       return {
         text: BLOCK_TEXT,
         finishReason: ENGINE_DONE_REASONS.STOP,
@@ -171,7 +197,7 @@ for (const negotiated of [true, false]) {
     assert.deepEqual(result.usage, {
       inputTokens: 2,
       outputTokens: BLOCK_TEXT.length,
-      ...(negotiated && { cachedInputTokens: 1 }),
+      ...(negotiated && { cachedInputTokens: reads }),
     });
     for (const side of [f.f.buyer, f.f.seller()])
       assert.equal(side.snapshot().cumulativeAtomic, '80');
