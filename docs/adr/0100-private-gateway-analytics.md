@@ -66,6 +66,28 @@ dashboard nor the product database receives this roster. Do not persist or log
 the request. The references are pseudonymous and the recipient is trusted. The
 public collector and shared buyer identity play no role in this join.
 
+Prepare expensive completed-day reports in the owning D1 database for large
+windows. Bound their age, restrict the reader to the same period and policy, and
+invalidate prepared rows in the erasure transaction. Reserve the due periods
+together in each store before computing the shared previous-day metrics. Update
+them in one transaction. A unique preparation lease prevents a finishing writer
+from reinstating a deleted result. Retain the audit write on every operator
+read. Compute balance, queue, live checkout and reconciliation facts through
+their existing owner paths. This limits work on the read path while adding
+bounded storage and background database work.
+
+The private benchmark accepts explicitly supplied records and verifies the two
+signatures on a direct paid receipt and the channel voucher. A Gateway batch
+authorizes a cumulative sum. Its individual lines require separate matching
+against the manifest, rate schedule and captured usage. For managed Iroh,
+require an explicit buyer association between the Gateway capture and the signed
+request. Absent associations preclude attribution. Treat each increase in the
+watermark as authorized only once. Reconcile finalized settlement and actual
+recipient movements independently. Permit an aggregate statement only through a
+trusted read binding, scoped to the same captured set and accounting day. Keep
+direct evidence, node identifiers and vouchers out of both the operator
+interface and product events.
+
 ## Consequences
 
 Reporting failure cannot authorize an inference or change a charge. Missing

@@ -30,6 +30,45 @@ to distinguish fixture results from unresolved checks. Keep the web pilot,
 gateway collection, optional inference metrics and dashboard disabled until
 separate approval. No remote migrations are part of local validation.
 
+## Data Health and the private paid pilot
+
+The [operator runbook and evidence matrix](analytics-data-health.md) cover four
+cross-phase checks. Update its fixtures, measured limits, acceptance rows and
+remaining gaps with each change to delivery, preparation, refusal handling or
+reconciliation. Keep private evidence outside this repository. An unchecked row
+requires independent verification before making the associated claim.
+
+- [x] Compare independently counted committed events, delivery acknowledgements
+      and stored facts for the last complete UTC day. Verify lost
+      acknowledgements, retries, late events, repeated timestamps, empty history
+      after expiry, consent withdrawal, the ten-account threshold and report
+      freshness. Reserve both periods before sharing the daily integrity read,
+      check that a failed second write rolls both periods back, and verify that
+      withdrawing mid-refresh leaves neither period stored.
+- [x] Exercise the SDK, both migrated SQLite stores and the private queue
+      consumer with 100,000 and 1,000,000 synthetic events. Record delivery,
+      report preparation and operator latency separately.
+- [x] Verify the 10,000,000-event synthetic workload on disk. All 156,250
+      batches were acknowledged, and both stores reported matching aggregates.
+      At that volume, preparing both views took 242,325 ms at the Gateway and
+      54,610 ms at Analytics. Reading the prepared pair took 4 to 24 ms locally.
+      See the
+      [workload and timing limits](analytics-data-health.md#synthetic-scale).
+- [x] Verify the large-window protocol in local Workers with real D1 bindings,
+      separate stores and audited private reads at both supported periods.
+- [x] Separate account charges in USD micros, incremental approvals in USDC
+      atomic units, finalized settlement and recipient transfers. Match the
+      exact closed-day capture set before showing any settlement amount.
+- [x] Distinguish native Gateway captures from direct Iroh traffic and HTTPS
+      batches. Require the transient buyer association for managed Iroh. A
+      missing association prevents attribution.
+- [x] Verify the private single-slot Iroh benchmark with ephemeral signers and
+      simulated finalized history. A direct buyer supplies no Gateway account,
+      conversion event or operator-visible individual row.
+- [ ] Independently confirm live capacity and cash movements with explicit
+      authorization. These tests use synthetic traffic and read-only RPC
+      doubles.
+
 ## Evidence and ownership
 
 Start from the hosted gateway code with the key policy, usage totals, successful
@@ -330,21 +369,25 @@ up to 16 erasures per tick. The receiver rejects late replays using tombstones
 and invalidates affected daily projections. Keep optional data apart from the
 operational record.
 
-The default schedule runs every five minutes. Each pass attempts 1,024 facts. An
-optional private queue carries only the fixed wakeup `analytics-drain-v1`. The
-consumer reads the durable outbox again, checks current membership and the
-allowlist, and schedules one continuation when necessary. Queue retries are
-bounded. The next cron can drain pending rows after a lost wakeup. Use one
-consumer at a time. Replays use the original UUID, including after a lost
-acknowledgement. The inference scanner retains a ten-minute overlap, keeps the
-earliest unfinished range and sweeps the source window once an hour to recover
-late updates. Inspect queue lag and source expiry before expanding. The regular
-pass is a work bound, not a measured requests-per-second rate. An unresolved
-outage past the 30-day source window can leave gaps. A disabled receiver still
-needs its erasure binding and maintenance schedule. An expired linked browser
-token is invalidated at day 30. Keep a deletion reference through day 60 plus
-the five-minute clock allowance. The receiver retains raw rows for 30 days from
-receipt and keeps daily projections through the 90-day observation horizon.
+The default schedule runs every five minutes. Each pass attempts up to 1,024
+facts. An optional private queue carries only the fixed wakeup
+`analytics-drain-v1`. The consumer reads the durable outbox again, checks
+current membership and the allowlist, and schedules one continuation when
+necessary. Queue retries are bounded. The next cron can drain pending rows after
+a lost wakeup. Use one consumer at a time. Replays use the original UUID,
+including after a lost acknowledgement. The inference scanner retains a
+ten-minute overlap, keeps the start time and SQLite row position of the next
+unseen request together, and sweeps the source window hourly to recover late
+updates. The cursor stays in the Gateway. A scan includes both Playground and
+external calls. It keeps the first timestamp of the sweep until the last page so
+activation signals see the whole range. Inspect queue lag and source expiry
+before expanding. The regular pass limits the amount of attempted work. Measure
+the actual delivery rate separately. An unresolved outage past the 30-day source
+window can leave gaps. A disabled receiver still needs its erasure binding and
+maintenance schedule. An expired linked browser token is invalidated at day 30.
+Keep a deletion reference through day 60 plus the five-minute clock allowance.
+The receiver retains raw rows for 30 days from receipt and keeps daily
+projections through the 90-day observation horizon.
 
 Local evidence uses [journey fixtures](../tests/gateway-journey.test.ts),
 [GitHub web callbacks](../tests/gateway-web-auth.test.ts),
@@ -469,11 +512,12 @@ wait cannot retract a committed RPC.
   violates a required column deliberately. D1 rolls the whole transaction back,
   including earlier rows in that batch. No exception text is sent to callers.
 - Every five minutes cleanup removes records received at least 30 days ago,
-  including while collection is disabled. Each run processes at most 16 pages of
-  2,000 rows per table. Larger backlogs roll forward. This is a bounded cleanup
-  target, not a hard deletion deadline or lifetime deduplication. Persistent
-  milestones and longer-term daily activity must be projected before expiry. No
-  operational gateway or Free Credits data is removed.
+  including while collection is disabled. Each run processes at most 20 pages of
+  2,000 rows per table. This covers the 34,723 rows per five minutes needed for
+  a uniform ten-million-event day, subject to database capacity. Larger backlogs
+  roll forward. Monitor expiry separately from delivery. Persistent milestones
+  and longer-term daily activity must be projected before expiry. No operational
+  gateway or Free Credits data is removed.
 
 ### Persistent acquisition cohorts
 
@@ -1091,7 +1135,10 @@ assignments. Free Credits owns reported promotional spend.
   to zero. Withhold stale, future, partial, repeated, ambiguous or out-of-scope
   input. A valid snapshot is at most one hour old and its sellers meet the
   reporting minimum. Completeness is an operator assertion. There is no live
-  chain reader in the reporter.
+  chain reader in the reporter. The separate
+  [settlement check](analytics-data-health.md#reconcile-the-closed-day) binds a
+  private reconciliation to the captured calls. It never infers paid usage from
+  outstanding capital.
 - [Welcome attribution](../apps/gateway/src/edge/welcome.ts) uses a separate
   private binding and disclosure cutoff. Both owners verify GitHub accounts. For
   each read, the gateway sends a new nonce, current UTC cutoff, temporary
