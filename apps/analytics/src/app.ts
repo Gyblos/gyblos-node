@@ -10,7 +10,7 @@ import {
 import type { D1Database } from '@gyblos/worker/d1';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
-import { INGEST } from './constants';
+import { COHORT, INGEST } from './constants';
 import { arrival, validOrigin } from './landing';
 import { project, prune, refresh } from './projections';
 import { facts, intents, landings } from './schema';
@@ -142,9 +142,7 @@ async function accept(
       items.some(
         (item) =>
           item.time <= now - INGEST.retention ||
-          item.time > now + INGEST.future ||
-          !isReference(item.owner) ||
-          !isReference(item.operation),
+          item.time > now + INGEST.future,
       )
     )
       return false;
@@ -192,9 +190,11 @@ export async function forget(
         .bind(reference),
       db
         .prepare(
-          'UPDATE analytics_pending SET due=0 WHERE signup_day IN (SELECT signup_day FROM analytics_accounts WHERE owner=?)',
+          `INSERT INTO analytics_pending(signup_day,due)
+ SELECT signup_day,signup_day+? FROM analytics_accounts WHERE owner=?
+ ON CONFLICT(signup_day) DO UPDATE SET due=excluded.due`,
         )
-        .bind(reference),
+        .bind(COHORT.day, reference),
       db
         .prepare('DELETE FROM analytics_accounts WHERE owner=?')
         .bind(reference),

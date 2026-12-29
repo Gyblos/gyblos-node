@@ -19,7 +19,7 @@ import {
   WORKSPACE_HEADER,
 } from '../constants';
 import { limitedText, parseJson } from '../contract';
-import { browser, type Scope, type VerifiedLogin } from './auth';
+import { auth, browser, type Scope, type VerifiedLogin } from './auth';
 import { payload, reject } from './http';
 import { recordExit } from './login-exits';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
@@ -108,14 +108,15 @@ async function current(context: Scope, actor?: Principal) {
     account: result.results[0]?.account === 1,
   };
 }
-async function remove(context: Scope, actor?: Principal) {
-  const db = context.env.DB;
+function revoke(
+  db: GatewayEnv['DB'],
+  owner: string | null,
+  key: string | null,
+) {
   const now = Date.now();
-  const owner = actor?.owner ?? null;
-  const key = token(context);
   const visits =
     '(person IN (SELECT person FROM product_members WHERE owner=?) OR (token=? AND person IS NULL))';
-  await db.batch([
+  return db.batch([
     db
       .prepare(
         'INSERT OR IGNORE INTO product_removals SELECT visit,? FROM product_visits WHERE ' +
@@ -129,7 +130,26 @@ async function remove(context: Scope, actor?: Principal) {
       .bind(now, owner),
     db.prepare('DELETE FROM product_visits WHERE ' + visits).bind(owner, key),
     db.prepare('DELETE FROM product_members WHERE owner=?').bind(owner),
+    db
+      .prepare(
+        'SELECT m.owner FROM product_visits v JOIN product_members m ON m.person=v.person WHERE v.token=?',
+      )
+      .bind(key),
   ]);
+}
+async function remove(context: Scope, actor?: Principal) {
+  const db = context.env.DB;
+  const key = token(context);
+  const result = await revoke(db, actor?.owner ?? null, key);
+  const linked = result.at(-1)?.results?.[0]?.owner;
+  if (!actor && linked !== undefined) {
+    const session = await auth(context.env).api.getSession({
+      headers: context.req.raw.headers,
+    });
+    if (!session || session.user.id !== linked)
+      return reject(ERRORS.AUTH, STATUS.AUTH);
+    await revoke(db, session.user.id, key);
+  }
   deleteCookie(context, PRODUCT.cookie, options);
   return context.json({
     enabled: false,
@@ -255,6 +275,21 @@ function saveLogin(
       ),
     db
       .prepare(
+        `INSERT OR IGNORE INTO product_deliveries(person,name,source,operation,occurred)
+ SELECT m.person,?,v.visit,v.visit,? FROM product_members m,product_visits v
+ WHERE m.owner=? AND m.since<=? AND v.token=? AND v.person IS NULL AND v.started>? AND v.started<=?`,
+      )
+      .bind(
+        EVENT.VISIT,
+        created,
+        owner,
+        created,
+        key,
+        now - PRODUCT.retention,
+        created,
+      ),
+    db
+      .prepare(
         'UPDATE product_visits SET person=(SELECT person FROM product_members WHERE owner=?) WHERE token=? AND person IS NULL AND started>?',
       )
       .bind(owner, key, now - PRODUCT.retention),
@@ -288,12 +323,8 @@ function trackAuth(
     context.req.method === 'POST' &&
     context.res.ok;
   const login = context.get('login');
-  if (!start && !login && path !== PATHS.signout) return;
+  if (!start && !login) return;
   const key = token(context);
-  if (path === PATHS.signout && key) {
-    deleteCookie(context, PRODUCT.cookie, options);
-    return;
-  }
   const cookie =
     path === PATHS.github || path === PATHS.githubCallback
       ? PRODUCT.web
@@ -311,7 +342,7 @@ function trackAuth(
         .then(() =>
           db
             .prepare(
-              'INSERT INTO product_logins(id,visit,started) SELECT ?,visit,? FROM product_visits WHERE token=? AND started>?',
+              'INSERT INTO product_logins(id,visit,started) SELECT ?,visit,? FROM product_visits WHERE token=? AND person IS NULL AND started>?',
             )
             .bind(flow, now, key, now - PRODUCT.retention)
             .run(),
@@ -331,14 +362,24 @@ function trackAuth(
   }
 }
 export function afterLogin(context: Scope, ports: GatewayPorts) {
-  if (
-    !ports.waitUntil ||
-    !context.req.path.startsWith('/api/') ||
-    !available(context.env) ||
-    context.req.header('sec-gpc') === '1'
-  )
-    return;
   try {
+    if (
+      context.req.path === PATHS.signout &&
+      context.req.method === 'POST' &&
+      context.res.ok
+    ) {
+      for (const name of [PRODUCT.cookie, PRODUCT.web, PRODUCT.device]) {
+        if (getCookie(context, name)) deleteCookie(context, name, options);
+      }
+      return;
+    }
+    if (
+      !ports.waitUntil ||
+      !context.req.path.startsWith('/api/') ||
+      !available(context.env) ||
+      context.req.header('sec-gpc') === '1'
+    )
+      return;
     if (
       context.req.path === PATHS.githubCallback ||
       context.req.path === PATHS.login

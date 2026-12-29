@@ -141,17 +141,19 @@ async function deliver(
   accounts: string,
   now: number,
 ) {
-  const result = await db
-    .prepare(
-      `SELECT d.name,d.person AS owner,d.operation,d.occurred AS time
+  let more = false;
+  for (let page = 0; page < PRODUCT.pages; page++) {
+    const result = await db
+      .prepare(
+        `SELECT d.name,d.person AS owner,d.operation,d.occurred AS time
  FROM product_deliveries d JOIN product_members m ON d.person=m.person JOIN user u ON u.id=m.owner
  WHERE d.sent IS NULL AND d.occurred>? AND ${scope} ORDER BY d.attempted,d.occurred,d.operation LIMIT ?`,
-    )
-    .bind(now - PRODUCT.retention, accounts, limit + 1)
-    .all();
-  const queue = result.results.slice(0, limit);
-  while (queue.length) {
-    const rows = queue.splice(0, LIMIT.facts);
+      )
+      .bind(now - PRODUCT.retention, accounts, LIMIT.facts + 1)
+      .all();
+    more = result.results.length > LIMIT.facts;
+    const rows = result.results.slice(0, LIMIT.facts);
+    if (!rows.length) break;
     const ok = await deliverFacts(
       rows.map((row) => ({ ...row, version: VERSION })),
       (body) => writer.submitBatch(body),
@@ -166,8 +168,9 @@ async function deliver(
       .bind(now, ok ? now : null, ...operations)
       .run();
     if (!ok) return { accepted: false, more: true };
+    if (!more) break;
   }
-  return { accepted: true, more: result.results.length > limit };
+  return { accepted: true, more };
 }
 async function retire(
   db: D1Database,

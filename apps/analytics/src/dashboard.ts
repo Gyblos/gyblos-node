@@ -53,7 +53,7 @@ export async function readDashboard(
     db
       .prepare(
         `SELECT signup_day,through,signups,${columns} FROM analytics_cohorts
- WHERE version=? AND signup_day>=? AND signup_day<? AND signups>=? ORDER BY signup_day DESC`,
+ WHERE version=? AND signup_day>=? AND signup_day<? AND through>signup_day AND signups>=? ORDER BY signup_day DESC`,
       )
       .bind(version, through - retention * day, through, minimum),
 

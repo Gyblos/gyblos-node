@@ -24,7 +24,7 @@ const activity = `SELECT name,COUNT(*) attempts,COUNT(DISTINCT owner) people
 const visitors = `SELECT * FROM (WITH sessions AS (
  SELECT i.visit,f.owner,
  max(i.name=? AND i.dimension=?) visited,sum(i.name=?) clicks
- FROM analytics_intents i LEFT JOIN analytics_facts f ON f.name=? AND f.operation=i.visit
+ FROM analytics_intents i LEFT JOIN analytics_facts f ON f.name=? AND f.operation=i.visit AND f.occurred<?
  WHERE i.occurred>=? AND i.occurred<? AND i.visit IS NOT NULL
  GROUP BY i.visit,f.owner
 )
@@ -33,7 +33,7 @@ const visitors = `SELECT * FROM (WITH sessions AS (
  FROM sessions HAVING count(DISTINCT owner) FILTER(WHERE visited AND clicks>0)>=${minimum})`;
 const surfaces = `SELECT CASE WHEN i.name=? THEN i.name ELSE i.dimension END action,
  count(*) attempts,count(DISTINCT f.owner) accounts FROM analytics_intents i
- JOIN analytics_facts f ON f.operation=i.visit AND f.name=?
+ JOIN analytics_facts f ON f.operation=i.visit AND f.name=? AND f.occurred<?
  WHERE i.occurred>=? AND i.occurred<? AND i.name NOT IN (?,?)
  GROUP BY action HAVING count(DISTINCT f.owner)>=${minimum} ORDER BY action`;
 const trend = `SELECT day,count(*) accounts FROM analytics_activity WHERE day>=? AND day<?
@@ -58,6 +58,7 @@ export function windowQueries(db: D1Database, through: number, days: number) {
         ACTION.VISIT,
         EVENT.LOGIN,
         EVENT.VISIT,
+        through,
         start,
         through,
       ),
@@ -66,6 +67,7 @@ export function windowQueries(db: D1Database, through: number, days: number) {
       .bind(
         EVENT.TOPUP,
         EVENT.VISIT,
+        through,
         start,
         through,
         EVENT.LOGIN,

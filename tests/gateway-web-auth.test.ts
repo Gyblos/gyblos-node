@@ -9,6 +9,7 @@ import {
   record,
 } from '@gyblos/gateway/contract';
 import worker from '@gyblos/gateway/worker';
+import { EVENT } from '@gyblos/sdk-analytics';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
 import { listing, summaryPath } from './support/gateway-managed';
@@ -321,9 +322,13 @@ void test('web OAuth attributes only completed consented flows and does not doub
     )
     .get();
   assert.deepEqual({ ...completed }, { attempts: 2, ok: 1, added: 1 });
-  assert.equal(
-    db.prepare('SELECT count(*) n FROM product_deliveries').get()?.n,
-    1,
+  assert.deepEqual(
+    db
+      .prepare('SELECT name FROM product_deliveries')
+      .all()
+      .map((row) => row.name)
+      .sort(),
+    [EVENT.VISIT, EVENT.SESSION].sort(),
   );
 });
 

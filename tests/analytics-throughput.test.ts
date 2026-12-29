@@ -113,3 +113,35 @@ void test('the incremental cursor avoids history scans between sweeps and backfi
   await f.cron();
   assert.equal(f.completed().length, 6);
 });
+
+void test('withdrawal during one delivery prevents all later batches in the same drain', async (t) => {
+  const f = await burst(t, 130);
+  const writer = f.enable().ANALYTICS_FACTS;
+  let withdrawn = 0;
+  Object.assign(f.env, {
+    ANALYTICS_FACTS: {
+      ...writer,
+      submitBatch: async (body: string) => {
+        const accepted = await writer.submitBatch(body);
+        if (!withdrawn)
+          withdrawn = (
+            await f.request(
+              '/api/console/analytics/consent',
+              { enabled: false },
+              f.sessionCookie,
+              '',
+              f.env.ORIGIN,
+              '7',
+            )
+          ).status;
+        return accepted;
+      },
+    },
+  });
+  await f.cron();
+  assert.equal(withdrawn, 200);
+  assert.equal(f.envelopes.length, 1);
+  assert.equal(f.facts().length, 64);
+  await f.cron();
+  assert.deepEqual(f.facts(), []);
+});

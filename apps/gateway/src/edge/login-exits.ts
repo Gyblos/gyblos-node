@@ -53,7 +53,7 @@ export function recordExit(
         db
           .prepare(
             `INSERT OR IGNORE INTO product_exits(id,reason) SELECT l.id,? FROM product_logins l JOIN product_visits v ON l.visit=v.visit
- WHERE l.id=? AND v.token=? AND v.started>? AND l.started>? AND l.started<=? AND l.completed IS NULL`,
+ WHERE l.id=? AND v.token=? AND v.person IS NULL AND v.started>? AND l.started>? AND l.started<=? AND l.completed IS NULL`,
           )
           .bind(
             reason,

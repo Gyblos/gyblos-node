@@ -346,3 +346,23 @@ void test('returning browsers affect click-through by visit but count only once 
   assert.equal(data?.signed, 12);
   assert.equal(data?.registered, 12);
 });
+
+void test('a visit linked after the window cannot unlock suppressed visits or actions in a closed period', async (t) => {
+  const { env, db, read } = database(t);
+  await simulate(env, 4, 10);
+  db.raw
+    .prepare(
+      'UPDATE analytics_facts SET occurred=? WHERE operation=(SELECT operation FROM analytics_facts WHERE name=? LIMIT 1)',
+    )
+    .run(now, EVENT.VISIT);
+  const data = await read();
+  assert.equal(data?.period.visits, null);
+  assert.equal(data?.loginClicks, null);
+  assert.deepEqual(data?.period.actions, []);
+  const next = await readDashboard(env, 'reader-42', now + day);
+  assert.equal(next?.period.visits?.linked, 10);
+  assert.equal(
+    next?.period.actions.find((row) => row.action === 'typescript')?.accounts,
+    10,
+  );
+});

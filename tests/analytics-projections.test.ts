@@ -5,6 +5,8 @@ import test, { type TestContext } from 'node:test';
 
 import {
   expire,
+  forget,
+  readDashboard,
   receiveBrowser,
   receiveFact,
   refresh,
@@ -359,3 +361,39 @@ void test('projection cleanup failure cannot retain expired raw events', async (
     0,
   );
 });
+
+for (const offset of [0, 90]) {
+  void test(
+    'withdrawal requeues only closed signup days for surviving accounts at D' +
+      offset,
+    async (t) => {
+      const { bindings, emit, tick, cohort } = fixture(t);
+      for (let owner = 1; owner <= 11; owner++) {
+        assert.ok(await emit(owner, EVENT.SIGNUP, 1));
+        assert.ok(await emit(owner, EVENT.EXTERNAL, 2));
+      }
+      await tick(offset);
+      const now = base + offset * day + 4;
+      assert.ok(await forget(bindings, id(11), now));
+      assert.ok(await forget(bindings, id(11), now));
+      await tick(offset);
+      if (offset === 0) {
+        assert.equal(cohort(), undefined);
+        const open = await readDashboard(
+          { ...bindings, REPORTS_ENABLED: '1' },
+          'reader-42',
+          base + day,
+        );
+        assert.deepEqual(open?.cohorts, []);
+        await tick(1);
+      }
+      assert.equal(cohort()?.signups, 10);
+      assert.equal(cohort()?.through, base + Math.max(1, offset) * day);
+      if (offset === 90) {
+        assert.equal(cohort()?.activated, 10);
+        await expire(bindings, now + day);
+        assert.equal(cohort()?.signups, 10);
+      }
+    },
+  );
+}
