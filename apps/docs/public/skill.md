@@ -80,8 +80,8 @@ console.log("Key saved. ID: " + reply.data.id);
 fi
 ```
 
-If a key file already exists, don't use it: that key may be revoked or allowed to spend. Choose another file name,
-such as `opencode-2`, and use it in place of `~/.gyblos-keys/opencode` in the steps below.
+If a key file already exists, don't use it: that key may be revoked or allowed to spend. Run this step
+again with another name, such as `opencode-2`, for both the key and the file, and use that file in the steps below.
 
 ## 5. Connect the tool
 
@@ -89,8 +89,9 @@ such as `opencode-2`, and use it in place of `~/.gyblos-keys/opencode` in the st
 gyblos buyer agent opencode --write --token-env GYBLOS_API_KEY
 ```
 
-It changes only the Gyblos part of the tool's settings and keeps a copy of the previous file with the suffix
-`.before-gyblos`. In OpenCode it also turns off automatic conversation titles, which would be extra requests. If it refuses the file, run it without `--write` and show the person what to add.
+Apart from one OpenCode setting, it changes only the Gyblos part of the tool's settings. It keeps a copy of the
+previous file with the suffix `.before-gyblos`. In OpenCode it also turns off automatic conversation titles, which
+would be extra requests. If it refuses the file, run it without `--write` and show the person what to add.
 
 For `claude`, leave out `--write`. The command changes no file: it prints the lines the person runs in the
 shell where they start Claude Code.
