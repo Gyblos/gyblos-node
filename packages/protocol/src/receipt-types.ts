@@ -16,6 +16,7 @@ import type { ModelSelection, TokenPricesV2 } from './control-types';
 
 export interface ReceiptUsage {
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
   reasoningTokens: number | null;
 }
