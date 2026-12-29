@@ -96,13 +96,14 @@ export async function gatewayReport(
 ) {
   if (source.REPORTS_ENABLED !== PRODUCT.enabled) return null;
   const context = preparation(source, now);
-  const history = await preparedReport(context, days, () =>
-    historical(source.DB, source, context.through, days),
+  const totals = await preparedReport(context, days, () =>
+    gatewayTotals(source.DB, now, days, source),
   );
-  if (!record(history)) return null;
+  if (!record(totals)) return null;
   return {
-    ...history,
-    ...(await current(source.DB, now, days, source)),
+    ...totals,
+    ...(totals.preparedAt !== undefined &&
+      (await current(source.DB, now, days, source))),
     asOf: now,
   };
 }

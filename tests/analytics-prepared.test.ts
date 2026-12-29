@@ -128,6 +128,29 @@ void test('large private windows prepare independently of dashboard reads and ke
   assert.equal(await f.preview(7, through + day), null);
 });
 
+void test('live and prepared gateway reads both report the current erasure backlog without awaiting a refresh', async (t) => {
+  const f = await data(t);
+  const status = async (value: boolean) => {
+    for (const days of [7, 14]) {
+      const result = await f.network(days);
+      assert.deepEqual(result?.queue, { lagging: false, erasing: value });
+    }
+  };
+  const change = () =>
+    f.db.raw
+      .prepare('INSERT INTO product_removals(reference,requested) VALUES(?,?)')
+      .run(crypto.randomUUID(), now - 2 * hour);
+  await status(false);
+  change();
+  await status(true);
+  f.db.raw.exec('DELETE FROM product_removals');
+  f.seed();
+  await f.warm();
+  await status(false);
+  change();
+  await status(true);
+});
+
 void test('erasure invalidates prepared aggregates in both stores and blocks stale results, including after a failed audit', async (t) => {
   const f = await data(t);
   f.seed();
@@ -186,6 +209,7 @@ void test('an erasure during preparation revokes the in-flight write before it c
     0,
   );
 });
+
 void test('a single preparation reuses the closed-day integrity checks for both periods and skips duplicate cron claims', async (t) => {
   const f = await data(t);
   f.seed();
@@ -277,6 +301,7 @@ void test('a failed second write cannot present different refresh times for the 
     assert.equal(saved?.checked, second);
   }
 });
+
 void test('small private windows remain live without a prewarming requirement and reject invalid ranges', async (t) => {
   const f = await data(t);
   await f.warm();
