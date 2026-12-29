@@ -1,4 +1,4 @@
-# ADR 0093: An unanswered identity read is not a refusal
+# ADR 0095: An unanswered identity read is not a refusal
 
 - Status: Accepted
 - Date: 2026-12-29

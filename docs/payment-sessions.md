@@ -1304,7 +1304,7 @@ Selection errors:
   also after repeating it. The text is
   `Gyblos could not verify this seller on the network. Nothing was sent or charged. Try again in a moment.`
   The answer carries `gyblos_never_sent: true`
-  ([ADR 0093](adr/0093-unanswered-identity-is-not-a-refusal.md)).
+  ([ADR 0095](adr/0095-unanswered-identity-is-not-a-refusal.md)).
 - `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
   seller's requests per minute, no other seller can answer, and the time left
   does not fit in this request or `on_busy` is `reject`. The text is
