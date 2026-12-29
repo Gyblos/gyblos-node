@@ -85,12 +85,20 @@ is also copied to your clipboard on macOS and Windows, and on Linux when `xclip`
 gyblos buyer sellers [--model <id>] [--json]
 ```
 
-Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
-discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
-prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
-pinned. Prices are in USDC per million tokens. Without `--model`, a last line names the model from your settings
-and the models served now; `--model <id>` lists another one. When no seller serves the model, the command says
-so, names the models that are served and exits 0. `--json` writes the same listing as one
+Lists the sellers in your settings. If you use discovery, the command also lists sellers with a compatible
+offer for the requested model. Index rows show NodeId, owner, state, prices and whether the offer is free
+or paid. Configured rows show the NodeId, owner and whether the seller is pinned. Prices are in USDC per
+million tokens.
+
+Without `--model`, the command looks up the model in your settings and includes each matching seller’s
+other compatible models. With `--model <id>`, index rows show only the requested model. If the index
+lists the model but the buyer finds no compatible seller, the command says so. If nobody offers it, the
+command lists the models currently served. Both cases exit with code 0.
+
+The final line names your configured model when you omit `--model`. The `Models served now` list
+shows what sellers advertise across the network. Some models may require a different execution profile.
+
+`--json` writes the same listing as one
 [result document](#json-output), with exact prices in atomic units (1 USDC is 1,000,000) and with
 `data.degraded` set to `true` when your setup uses discovery and the
 index could not be read. `data.sellers` then holds only the configured sellers and the exit code stays 0.

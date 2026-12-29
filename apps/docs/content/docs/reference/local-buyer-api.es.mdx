@@ -9,6 +9,14 @@ Un comprador en marcha sirve una API HTTP en `127.0.0.1`. La [app de escritorio]
 
 La API es la versión `2` (`BUYER_API.VERSION` en `@gyblos/protocol`); la instantánea de claves conserva su propia versión `1` (`BUYER_API_KEYS.VERSION`). Las formas de sus peticiones y respuestas quedan registradas como vectores dorados en `packages/protocol/vectors/buyer-api-v2.json`, y `tests/buyer-api-vectors.test.ts` reproduce cada intercambio grabado contra el manejador real de loopback. Esos vectores son el único contrato local entre el comprador, la app de escritorio y tus herramientas de código: un campo renombrado, un estado distinto o un código de error diferente hacen fallar la prueba, y un cambio deliberado registra una nueva versión de vectores en vez de editar los bytes existentes. La versión 2 cambia `status.version` de `1` a `2`; el registro de la versión 1 queda sin cambios en `buyer-api-v1.json`, y un cliente que lea `status.version` debe aceptar `2`.
 
+## Lecturas de caché en el uso [#lecturas-de-cache]
+
+Consulta `usage` en la respuesta completa o en el último evento de uso de un stream exitoso. En Chat Completions y Anthropic Messages, si falta el conteo de caché, el vendedor no proporcionó una medición, y un `0` explícito indica que el vendedor informó cero lecturas. Esto también se aplica a las respuestas que llaman a herramientas.
+
+- Chat Completions incluye la entrada en caché en `prompt_tokens`. El conteo medido aparece en `prompt_tokens_details.cached_tokens`.
+- Responses incluye la entrada en caché en `input_tokens`. El conteo medido aparece en `input_tokens_details.cached_tokens`. El formato de OpenAI exige este campo, así que vale `0` tanto si el vendedor informó cero lecturas como si se desconoce el conteo.
+- Anthropic Messages informa las lecturas de caché por separado en `cache_read_input_tokens`. Suma esa cantidad a `input_tokens` para obtener la entrada total. Si falta el conteo, `input_tokens` ya incluye toda la entrada.
+
 ## Rutas del operador [#rutas-del-operador]
 
 Un token de propietario alcanza todas las rutas. Una clave de API delegada alcanza `GET /v1/models` y `POST /v1/messages/count_tokens`; alcanza `POST /v1/chat/completions`, `POST /v1/messages` y `POST /v1/responses` bajo su propio límite, y `POST /v1/gyblos/chat` solo con el `If-Match` vigente. Las rutas solo del propietario la rechazan.

@@ -3,12 +3,14 @@ import {
   CONTROL_CODES,
   CONTROL_LIMITS,
   CONTROL_RECORD_VERSION,
+  EXECUTION_PROFILES,
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
   PUBLIC_V2_DOMAINS,
 } from './constants';
 import type {
   PublicCatalogV2,
+  PublicModelV2,
   PublicRecordV2,
   PublicTrustV2,
   SignedPublicV2,
@@ -25,6 +27,19 @@ import { bytesHex, hexBytes } from './public-validation';
 import { sign, signingBytes, type Signer } from './signing';
 
 export { parsePublicV2 } from './public-v2-parser';
+export function supportsBaseProfile(model: Pick<PublicModelV2, 'profiles'>) {
+  return (
+    model.profiles === undefined ||
+    (Array.isArray(model.profiles) &&
+      model.profiles.includes(EXECUTION_PROFILES.BASE))
+  );
+}
+
+export function baseProfileSelection(model: PublicModelV2) {
+  if (!supportsBaseProfile(model)) return controlFail(CONTROL_CODES.MODEL);
+  return model.profiles ? { profile: EXECUTION_PROFILES.BASE } : {};
+}
+
 export function validatePublicV2Time(record: PublicRecordV2, now: number) {
   controlInteger(now);
   const lifetime =

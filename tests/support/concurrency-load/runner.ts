@@ -30,6 +30,7 @@ import {
   upstreamPath,
   type LoadOptions,
 } from './seller-config';
+import { serviceEvidence } from './service-evidence';
 import { receiptsAfter } from './stored-receipts';
 import { askStreaming, type LoadAnswer } from './stream-ask';
 
@@ -200,6 +201,19 @@ async function loadThrough(options: LoadOptions, tap: EngineTap) {
     const allReceipts = await storedReceipts(
       expected + recovered.filter((answer) => !answer.error).length,
     );
+    const pools = await Promise.all(buyers.map((buyer) => buyer.pool()));
+    const channels = pools
+      .flat()
+      .flatMap(({ stored }) => (stored ? [stored.snapshot.channelId] : []));
+    const services = await serviceEvidence({
+      receipts: allReceipts.map(({ receipt }) => receipt),
+      deposits: await Promise.all(
+        channels.map(async (channelId) => ({
+          channelId,
+          heldAtomic: String(await host.chain.balance(channelId)),
+        })),
+      ),
+    });
     const charges = chargeChecks({
       answers: [...warmup, ...answers, ...recovered],
       calls: tap.calls,
@@ -221,6 +235,7 @@ async function loadThrough(options: LoadOptions, tap: EngineTap) {
       problems: loadProblems(report, charges, afterLoad),
       hostLoad: { before: hostLoadBefore, after: hostLoadAfter },
       charges,
+      services,
       options: { ...options, engineUrl: undefined, tokenizer: undefined },
       report,
       loginRenewalFailures: clock.failures(),

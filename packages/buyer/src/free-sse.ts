@@ -5,6 +5,7 @@ import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import type { BuyerRoutingCode } from '@gyblos/core/constants';
+import { cachedInput } from '@gyblos/core/engine-provider';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -245,11 +246,26 @@ export async function executeFreeSse(
 const sse = (data: unknown, event?: string) =>
   `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`;
 
-export function reasoningUsage(result: ChatResult) {
-  const count = result.usage.reasoningTokens;
-  return count === undefined
-    ? {}
-    : { completion_tokens_details: { reasoning_tokens: count } };
+export function cachedReads(usage: ChatResult['usage']) {
+  const cached =
+    'cachedInputTokens' in usage ? usage.cachedInputTokens : undefined;
+  return cachedInput(cached, usage.inputTokens);
+}
+
+export function chatUsage({ usage }: ChatResult) {
+  const { inputTokens, outputTokens, reasoningTokens } = usage;
+  const cached = cachedReads(usage);
+  return {
+    prompt_tokens: inputTokens,
+    completion_tokens: outputTokens,
+    ...(cached !== undefined && {
+      prompt_tokens_details: { cached_tokens: cached },
+    }),
+    ...(reasoningTokens !== undefined && {
+      completion_tokens_details: { reasoning_tokens: reasoningTokens },
+    }),
+    total_tokens: inputTokens + outputTokens,
+  };
 }
 export function openAiStream(
   model: string,
@@ -302,12 +318,7 @@ export function openAiStream(
       sse({
         ...header,
         choices: [{ index: 0, delta: {}, finish_reason: result.finishReason }],
-        usage: {
-          prompt_tokens: result.usage.inputTokens,
-          completion_tokens: result.usage.outputTokens,
-          ...reasoningUsage(result),
-          total_tokens: result.usage.inputTokens + result.usage.outputTokens,
-        },
+        usage: chatUsage(result),
         ...paymentFields(result.payment),
         ...executionFields(result),
       }) +

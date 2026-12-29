@@ -13,6 +13,7 @@ import type {
   SignedPublicV2,
 } from '@gyblos/protocol/control-types';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import {
   BUYER_SELECTION,
@@ -324,6 +325,7 @@ function listsModel(signed: SignedPublicV2, selection: ModelSelection) {
 function catalogLists(record: PublicCatalogV2, selection: ModelSelection) {
   return record.models.some(
     (item) =>
+      supportsBaseProfile(item) &&
       item.modelId === selection.modelId &&
       item.variant === selection.variant &&
       item.quantization === selection.quantization,

@@ -284,6 +284,38 @@ request ID and, for results, its method before the buyer authenticates signature
 `parseControlQuery` and `parseControlResponse` return detached validated values;
 parsing a response alone does not authenticate its signed result.
 
+### Model execution profiles
+
+A model in a signed v2 catalog can have an optional `profiles` array.
+Its entries identify alternative execution contracts. Each entry names a
+complete profile. Implementations MUST NOT combine features from different
+entries. This version executes `base-v1`, the existing control, pricing and
+usage contract. It retains the existing free and paid transports.
+
+- Without the field, the model serves the original contract. Both the offer
+  query and signed offer omit `profile`, preserving existing bytes.
+- An explicit list has 1 to 8 distinct ASCII names of at most 48 characters.
+  The grammar is `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-v[1-9][0-9]*$`. Preserve
+  the full list in its original order. Every name, including an unknown one,
+  is covered by the node signature, catalog digest and presence reference.
+- A buyer verifies the complete catalog before selection. A well-formed list
+  without a supported profile excludes that listing from purchase. Invalid
+  fields, invalid structure or an invalid signature invalidate the record.
+  An unknown name never authorizes a feature, a price or a payment.
+- For an explicit list containing `base-v1`, this buyer sends
+  `params.profile = "base-v1"` on `offer.request`. The seller checks the
+  selected listing, includes the choice in the signed offer's `profile` and
+  binds the full request digest. The buyer verifies both digests and requires
+  the exact choice. Missing, injected or mismatched selections cannot
+  authorize execution. An unsupported choice fails before inference.
+- Alternative profiles may be advertised alongside the base only if the
+  seller honors the published base terms. Additional terms require an agreed
+  representation. Base price, usage, terminal and receipt fields stay strict.
+  Upgrade catalog readers, including the index, before advertising the array.
+  The built-in seller continues to publish the original shape.
+
+### Buyer access
+
 When a seller requires a buyer session it replies to an ordinary `offer.request`
 with `CONTROL_BUYER_ACCESS_REQUIRED` and the same request ID. After matching
 the authenticated peer and request ID the buyer sends one version 2 envelope

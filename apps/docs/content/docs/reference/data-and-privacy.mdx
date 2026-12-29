@@ -245,6 +245,10 @@ a withdrawal when it stops or you unpublish it. Anyone can read these records. T
 address. A release build also publishes its version; anyone can read it at `GET /v1/versions?node=<NodeId>` while the
 seller is active. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
 
+Each model in a signed v2 catalog can include `profiles`, an ordered list of the execution profiles
+it supports. The names include a version and are public. The list contains no request data, prices or
+credentials. The seller omits this field by default so older buyers and indexes can still read the catalog.
+
 `gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
 address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
 store your IP address and registration collects no contact. Registering also writes a public entry in

@@ -40,7 +40,11 @@ import {
   signOfferV2,
   verifyOfferV2,
 } from '@gyblos/protocol/offer-v2';
-import { catalogDigestV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
+import {
+  baseProfileSelection,
+  catalogDigestV2,
+  verifyPublicV2,
+} from '@gyblos/protocol/public-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { withinPriceCeilingsV2 } from './pricing-v2';
@@ -122,14 +126,21 @@ function checkPricing(
   )
     return controlFail(CONTROL_CODES.POLICY);
 }
-function selectedModel(query: OfferQuery, catalog: PublicCatalogV2) {
-  const model = catalog.models.find((item) =>
-    sameSelection(query.params.selection, {
+export function catalogListing(
+  catalog: PublicCatalogV2,
+  selection: ModelSelection,
+) {
+  return catalog.models.find((item) =>
+    sameSelection(selection, {
       modelId: item.modelId,
       variant: item.variant,
       quantization: item.quantization,
     }),
   );
+}
+
+function selectedModel(query: OfferQuery, catalog: PublicCatalogV2) {
+  const model = catalogListing(catalog, query.params.selection);
   if (!model) return controlFail(CONTROL_CODES.MODEL);
   if (!model.reasoning.includes(query.params.reasoning))
     return controlFail(CONTROL_CODES.LEVEL);
@@ -217,6 +228,7 @@ async function buildQuote(
   return parseOfferV2({
     ...(context.buyerAccessExpiry !== undefined ? { buyerAccess: true } : {}),
     ...agreed,
+    ...baseProfileSelection(listed),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: context.owner,
@@ -289,7 +301,12 @@ export async function createControlQuote(
   const initialCatalog = catalogSnapshot(context.catalog) ?? controlFail();
   const catalog = await trustedCatalog(context, now);
   // Selection refusal precedes availability observations, signing and all runtime work.
-  selectedModel(query, catalog);
+  const selected = selectedModel(query, catalog);
+  if (baseProfileSelection(selected).profile !== query.params.profile) {
+    const current =
+      query.params.catalogDigest === (await catalogDigestV2(catalog));
+    return controlFail(current ? CONTROL_CODES.POLICY : CONTROL_CODES.STALE);
+  }
   const mapped = context.models.find((item) =>
     sameSelection(item.selection, query.params.selection),
   );
@@ -338,6 +355,7 @@ export async function acceptControlQuote(
   const catalog = await trustedCatalog(trust, trust.now);
   if (
     offer.requestId !== query.requestId ||
+    offer.profile !== query.params.profile ||
     offer.requestDigest !== (await controlRequestDigest(query)) ||
     offer.buyer !== query.params.buyer ||
     offer.buyerNodeId !== query.params.buyerNodeId ||
@@ -353,6 +371,8 @@ export async function acceptControlQuote(
   )
     return controlFail(CONTROL_CODES.POLICY);
   const model = selectedModel(query, catalog);
+  if (offer.profile !== baseProfileSelection(model).profile)
+    return controlFail(CONTROL_CODES.POLICY);
   let expected = tokenPricesOf(model);
   if (query.params.promoCode !== undefined) {
     const payload = await verifyPromoDiscount(

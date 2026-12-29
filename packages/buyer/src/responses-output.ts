@@ -16,6 +16,7 @@ import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, RESPONSES_CODES } from './constants';
 import { contextFull } from './context-full';
 import {
+  cachedReads,
   executionFields,
   paymentFields,
   type ChatErrorCode,
@@ -72,7 +73,7 @@ function usage({ usage: used, reasoningLevel }: ChatResult) {
     reasoningLevel !== REASONING_LEVELS.OFF;
   return {
     input_tokens: used.inputTokens,
-    input_tokens_details: { cached_tokens: 0 },
+    input_tokens_details: { cached_tokens: cachedReads(used) ?? 0 },
     output_tokens: used.outputTokens,
     ...(!uncounted && {
       output_tokens_details: { reasoning_tokens: used.reasoningTokens ?? 0 },

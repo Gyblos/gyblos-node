@@ -10,6 +10,7 @@ import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import type { FreeWinner } from './free-execution';
 import {
@@ -97,7 +98,9 @@ function indexListings(
     catalog.sequence !== newest
       ? []
       : catalog.models
-          .filter((model) => model.modelId === modelId)
+          .filter(
+            (model) => model.modelId === modelId && supportsBaseProfile(model),
+          )
           .map((model) => ({
             owner: catalog.owner,
             nodeId: catalog.nodeId,

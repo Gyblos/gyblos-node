@@ -178,6 +178,15 @@ Registration needs two more pieces of configuration:
 
 ## Security model and limits
 
+A catalog can list
+[execution profiles](../packages/protocol/SPEC.md#model-execution-profiles) per
+model. The index keeps the whole signed record, including unknown profile names,
+so a buyer can verify its signature, sequence and digest. Discovery counts
+describe announced models. A buyer filters those offers by compatibility after
+verification. The CLI's indexed seller rows and the catalog of available offers
+omit incompatible listings. Direct configuration and remembered model names can
+still name a model with no compatible live offer.
+
 The index is an untrusted cache. Acceptance proves only that the NodeId key
 signed a record; clients re-verify everything.
 
