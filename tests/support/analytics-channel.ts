@@ -109,7 +109,7 @@ export function pilot() {
     voucher: await voucher(140),
     items: [await pair(1), await pair(0)],
   });
-  const merchant = async (n = 2) => {
+  const merchant = async (n = 2, ids: string[] = []) => {
     const price = { ...pin.prices, maxInputTokens: 128, maxOutputTokens: 64 };
     const usage = { input: 2, output: 8 };
     const approved = String(channelCost(price, usage));
@@ -117,8 +117,8 @@ export function pilot() {
     const manifest = {
       channelId: pin.channel,
       baseAtomic: '0',
-      lines: Array.from({ length: n }, () => ({
-        requestId: randomUUID(),
+      lines: Array.from({ length: n }, (_, index) => ({
+        requestId: ids[index] ?? randomUUID(),
         requestDigest: '34'.repeat(32),
         maxAtomic: '99',
       })),
@@ -138,6 +138,8 @@ export function pilot() {
       seller: pin.seller,
       model: pin.model,
       ...usage,
+      inputRate: pin.prices.inputAtomicPerMtok,
+      outputRate: pin.prices.outputAtomicPerMtok,
       cost: priceFor(price, usage),
       approved,
       cumulative: bill.cumulativeAtomic,
@@ -152,7 +154,55 @@ export function pilot() {
       items: [{ manifest, invoice: { bill, charges }, captures }],
     };
   };
-  return { pin, voucher, pair, direct, merchant };
+  const native = async (n = 2, ids: string[] = []) => {
+    const prices = {
+      inputAtomicPerMtok: '6730769',
+      outputAtomicPerMtok: '6730769',
+    };
+    const amount = 70 * n;
+    const items = await Promise.all(
+      Array.from({ length: n }, async (_, index) => {
+        const receipt = await pair(index);
+        const managedRequestId = ids[index] ?? randomUUID();
+        const {
+          requestId,
+          requestDigest: executionDigest,
+          sellerNodeId,
+        } = receipt.seller.record;
+        const usage = { input: 2, output: 8 };
+        const cost = priceFor(
+          { ...prices, maxInputTokens: 500, maxOutputTokens: 100 },
+          usage,
+        );
+        return {
+          receipt,
+          link: { requestId, managedRequestId, executionDigest, sellerNodeId },
+          capture: {
+            id: managedRequestId,
+            batch: null,
+            seller: pin.seller,
+            model: pin.model,
+            ...usage,
+            inputRate: prices.inputAtomicPerMtok,
+            outputRate: prices.outputAtomicPerMtok,
+            cost,
+            approved: '70',
+            cumulative: String(70 * (index + 1)),
+            deposit: '10000',
+            resolved: through - day + index * 100 + 123,
+          },
+        };
+      }),
+    );
+    return {
+      source: 'gateway-iroh',
+      pin: { ...pin, prices },
+      expected: n,
+      voucher: await voucher(amount),
+      items,
+    };
+  };
+  return { pin, voucher, pair, direct, merchant, native };
 }
 type Pin = ReturnType<typeof pilot>['pin'];
 const instruction = (accounts: string[], data: Uint8Array) => ({
@@ -196,15 +246,42 @@ function settled(pin: Pin, amount: number, seal: boolean) {
       : instruction([pin.channel], Uint8Array.of(2)),
   ];
 }
-export function chain(pin: Pin, total = 140, closed = true, paid = true) {
+export function chain(
+  pin: Pin,
+  total = 140,
+  closed = true,
+  paid = true,
+  options: {
+    topUp?: number;
+    missingVoucher?: boolean;
+    payout?: number;
+    sealAtWatermark?: boolean;
+  } = {},
+) {
   const open = Buffer.alloc(29);
   open[0] = 1;
-  open.writeBigUInt64LE(10000n, 9);
+  open.writeBigUInt64LE(10000n - BigInt(options.topUp ?? 0), 9);
   const start = instruction(
     [pin.payer, 'x', pin.feePayer, MAINNET_USDC, pin.authorizer, pin.channel],
     Buffer.concat([open, recipients(pin)]),
   );
   const events = [withSignature('open', plainTx('open', [start]), { slot: 1 })];
+  if (options.topUp) {
+    const top = Buffer.alloc(9);
+    top[0] = 3;
+    top.writeBigUInt64LE(BigInt(options.topUp), 1);
+    const ix = instruction(
+      [pin.payer, pin.channel, 'a', 'b', MAINNET_USDC],
+      top,
+    );
+    events.unshift(withSignature('topup', plainTx('topup', [ix]), { slot: 2 }));
+  }
+  const transfer = settled(pin, total, closed && !options.sealAtWatermark);
+  if (options.missingVoucher) transfer.shift();
+  if (options.sealAtWatermark)
+    transfer.push(
+      instruction([pin.feePayer, pin.channel], Uint8Array.of(4, 0)),
+    );
   const escrow = (owner: string, amount: string) => ({
     owner,
     mint: MAINNET_USDC,
@@ -221,7 +298,7 @@ export function chain(pin: Pin, total = 140, closed = true, paid = true) {
         'final',
         plainTx(
           'final',
-          [...settled(pin, total, closed), ...(closed ? [distribute] : [])],
+          [...transfer, ...(closed ? [distribute] : [])],
           closed
             ? {
                 preTokenBalances: [escrow(pin.channel, '10000')],
@@ -242,6 +319,10 @@ export function chain(pin: Pin, total = 140, closed = true, paid = true) {
   const data = Buffer.alloc(CHAIN_LAYOUT.channelAccountBytes);
   data.writeBigUInt64LE(10000n, CHAIN_LAYOUT.channelDepositAt);
   data.writeBigUInt64LE(BigInt(total), CHAIN_LAYOUT.channelSettledAt);
+  data.writeBigUInt64LE(
+    BigInt(options.payout ?? 0),
+    CHAIN_LAYOUT.channelPayoutAt,
+  );
   if (closed)
     events.unshift(
       withSignature(

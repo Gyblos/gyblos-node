@@ -122,6 +122,103 @@ void test('a missing opening, wrong payee, duplicate channel, failed reader or s
   );
 });
 
+void test('top-ups do not increase usage and sealing without a new voucher retains the last signed watermark', async () => {
+  const p = pilot();
+  const channel = await p.direct();
+  const batch = { through, channels: [channel] };
+  const topped = chain(p.pin, 140, true, true, {
+    topUp: 2500,
+    sealAtWatermark: true,
+  });
+  const entry = (await reconcile(batch, now, topped.rpc)).channels[0]!;
+  assert.equal(entry.payout, 'matched');
+  assert.equal(entry.depositAtomic, '10000');
+  assert.equal(entry.approvedAtomic, '140');
+  assert.equal(entry.sellerReceivedAtomic, '134');
+  await assert.rejects(
+    reconcile(
+      batch,
+      now,
+      fakeChainRpc([topped.events[0]!, ...topped.events]).rpc,
+    ),
+    /Finality unavailable/,
+  );
+});
+void test('an expected but absent settlement voucher cannot turn into a zero watermark on reclaim', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  await assert.rejects(
+    reconcile(
+      batch,
+      now,
+      chain(p.pin, 140, true, true, { missingVoucher: true }).rpc,
+    ),
+    /Finality unavailable/,
+  );
+});
+void test('a contradictory payout watermark or changing finalized slots cannot support settlement', async () => {
+  const p = pilot();
+  const batch = { through, channels: [await p.direct()] };
+  await assert.rejects(
+    reconcile(batch, now, chain(p.pin, 70, false, true, { payout: 30 }).rpc),
+    /Finality unavailable/,
+  );
+  const { rpc } = chain(p.pin);
+  let reads = 0;
+  await assert.rejects(
+    reconcile(batch, now, {
+      ...rpc,
+      async signatures(...args) {
+        const signatures = await rpc.signatures(...args);
+        return ++reads === 1
+          ? signatures
+          : signatures.map((row) => ({ ...row, slot: row.slot + 1 }));
+      },
+    }),
+    /Finality unavailable/,
+  );
+});
+void test('native managed Iroh requires the independent buyer link, dual signatures and a matching retail capture without inventing a batch', async () => {
+  const p = pilot();
+  const channel = await p.native();
+  const batch = { through, channels: [channel] };
+  const run = await reconcile(batch, now, chain(p.pin).rpc);
+  assert.equal(run.statement?.settledAtomic, 140);
+  assert.equal(run.channels[0]?.requests[1]?.proof, 'bilateral');
+  assert.ok(
+    !JSON.stringify(run).includes(channel.items[0]!.link.managedRequestId),
+  );
+  const swap = {
+    ...channel.items[0]!.link,
+    managedRequestId: channel.items[1]!.capture.id,
+  };
+  const reject = (link: unknown) =>
+    assert.rejects(
+      reconcile(
+        {
+          through,
+          channels: [
+            {
+              ...channel,
+              items: [{ ...channel.items[0], link }, channel.items[1]],
+            },
+          ],
+        },
+        now,
+      ),
+      /Evidence rejected/,
+    );
+  await reject(swap);
+  await reject({ ...channel.items[0]!.link, executionDigest: 'de'.repeat(32) });
+  await reject({
+    ...channel.items[0]!.link,
+    requestId: channel.items[1]!.link.requestId,
+  });
+  await reject(null);
+  channel.items[1]!.capture.cost++;
+  await assert.rejects(reconcile(batch, now), /Evidence rejected/);
+});
+
 void test('Gateway batch lines reconcile distinct USD credit charges, incremental USDC and a single signed cumulative voucher', async () => {
   const p = pilot();
   const channel = await p.merchant();

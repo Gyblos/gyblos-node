@@ -31,6 +31,7 @@
     "./contract": "./src/contract.ts",
     "./performance": "./src/performance.ts",
     "./usage": "./src/usage.ts",
+    "./reconciliation": "./src/reconciliation.ts",
     "./managed-pricing": "./src/managed-pricing.ts",
     "./merchant-batch": "./src/merchant/batch.ts",
     "./merchant-journal": "./src/merchant/journal.ts",

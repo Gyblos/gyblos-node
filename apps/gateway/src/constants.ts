@@ -310,6 +310,8 @@ export const ANALYSIS = {
   mondayOffset: 3,
   cap: 64,
   maxModels: 128,
+  maxAuditRows: 2048,
+  evidenceTimeout: 500,
   maxAge: 3600000,
 } as const;
 
