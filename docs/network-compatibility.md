@@ -119,10 +119,10 @@ the original exchanges and compare reports before and after recovery.
 - [x] Preserve [API routes and errors](../tests/buyer-api-vectors.test.ts) and
       [existing key formats, limits and holds](../tests/buyer-client-compatibility.test.ts).
       Compare tool calls, event order, usage and disconnects for Chat
-      Completions, Responses and Anthropic Messages. Readers must accept missing
-      cache details. Earlier Responses builds could report zero when the engine
-      supplied no measurement. Version later changes to the meaning of a usage
-      field.
+      Completions, Responses and Anthropic Messages. Readers of Chat Completions
+      and Anthropic Messages must accept missing cache details. Responses always
+      reports a count, with zero when the engine supplied no measurement.
+      Version later changes to the meaning of a usage field.
 - [x] Replay
       [credit reservations and reports](../tests/free-credit-compatibility.test.ts)
       against retained local state after a lost reply. Keep a single charge or a
