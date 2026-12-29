@@ -206,6 +206,7 @@ export const SSE = 'text/event-stream';
 export const JSON_TYPE = 'application/json';
 export const COMPLETION_PREFIX = 'chatcmpl-';
 export const TOKEN_PREFIX = 'Bearer ';
+export const CONSENT_HEADER = 'x-gyblos-consent-revision';
 export const CONSOLE_HEADER = 'x-gyblos-console';
 export const UPGRADE = 'websocket';
 export const METHODS = { CARD: 'card', USDC: 'usdc' } as const;

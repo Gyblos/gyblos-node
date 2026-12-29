@@ -186,7 +186,8 @@ void test('a replayed card confirmation counts one credit and a pending order co
   f.enable(card.env);
   const after = Date.now();
   assert.equal(
-    (await card.request(consent, settings, card.cookie)).status,
+    (await card.request(consent, { ...settings, account: true }, card.cookie))
+      .status,
     200,
   );
   const intent = order();
@@ -310,7 +311,10 @@ void test('withdrawal remains available after disabling the opt-in flag and duri
   const state = await asMap(await account(consent));
   assert.equal(state.allowed, false);
   assert.equal(state.account, true);
-  assert.equal((await account(consent, settings)).status, 404);
+  assert.equal(
+    (await account(consent, { ...settings, account: true })).status,
+    404,
+  );
   assert.equal((await account(consent, { enabled: false })).status, 200);
   assert.equal((await asMap(await account(consent))).account, false);
 });

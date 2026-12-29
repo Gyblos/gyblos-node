@@ -10,6 +10,7 @@ import {
 import { allowed } from '@gyblos/worker/rate-limit';
 
 import {
+  CONSENT_HEADER,
   ERRORS,
   JSON_TYPE,
   LIMITS,
@@ -19,11 +20,12 @@ import {
   WORKSPACE_HEADER,
 } from '../constants';
 import { limitedText, parseJson } from '../contract';
-import { browser, type Scope, type VerifiedLogin } from './auth';
+import { browser, type Scope } from './auth';
 import { payload, reject } from './http';
+import { recordStart, saveLogin } from './login-attribution';
 import { recordExit } from './login-exits';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
-import { choiceRevision, discardWithdrawnChoice, withdraw } from './withdrawal';
+import { choiceRevision, withdraw } from './withdrawal';
 
 const options = {
   httpOnly: true,
@@ -94,7 +96,7 @@ async function current(context: Scope, actor?: Principal) {
     `SELECT
  (SELECT v.visit FROM product_visits v WHERE v.token=? AND v.started>? AND
  ((? IS NULL AND v.person IS NULL) OR v.person=(SELECT person FROM product_members WHERE owner=?))) visit,
- EXISTS(SELECT 1 FROM product_members WHERE owner=?) account`,
+ (SELECT person FROM product_members WHERE owner=?) member`,
   )
     .bind(
       token(context),
@@ -104,9 +106,10 @@ async function current(context: Scope, actor?: Principal) {
       actor?.owner ?? null,
     )
     .all();
+  const member = result.results[0]?.member;
   return {
     visit: result.results[0]?.visit,
-    account: result.results[0]?.account === 1,
+    member: typeof member === 'string' ? member : null,
   };
 }
 async function remove(context: Scope, revision: unknown, actor?: Principal) {
@@ -118,7 +121,12 @@ async function remove(context: Scope, revision: unknown, actor?: Principal) {
     allowed: permitted(context, actor),
   });
 }
-async function enroll(context: Scope, now: number, actor?: Principal) {
+async function enroll(
+  context: Scope,
+  now: number,
+  actor: Principal | undefined,
+  member: string | null,
+) {
   const db = context.env.DB;
   const key = crypto.randomUUID();
   const visit = crypto.randomUUID();
@@ -128,16 +136,16 @@ async function enroll(context: Scope, now: number, actor?: Principal) {
     const [, saved] = await db.batch([
       db
         .prepare(
-          'INSERT OR IGNORE INTO product_members(owner,person,since) SELECT ?,?,? WHERE ' +
+          'INSERT OR IGNORE INTO product_members(owner,person,since) SELECT ?,?,? WHERE ? IS NULL AND ' +
             fresh,
         )
-        .bind(actor.owner, crypto.randomUUID(), now, actor.owner, now),
+        .bind(actor.owner, crypto.randomUUID(), now, member, actor.owner, now),
       db
         .prepare(
-          'INSERT INTO product_visits(token,visit,started,person) SELECT ?,?,?,person FROM product_members WHERE owner=? AND ' +
+          'INSERT INTO product_visits(token,visit,started,person) SELECT ?,?,?,person FROM product_members WHERE owner=? AND (? IS NULL OR person=?) AND ' +
             fresh,
         )
-        .bind(key, visit, now, actor.owner, actor.owner, now),
+        .bind(key, visit, now, actor.owner, member, member, actor.owner, now),
     ]);
     if (!saved?.meta.changes) return reject(ERRORS.CONSENT, STATUS.CONFLICT);
   } else {
@@ -168,30 +176,38 @@ export async function consent(context: Scope) {
   const requested = Date.now();
   const input =
     context.req.method === 'POST' ? await payload(context.req.raw) : undefined;
-  const scopedToVisit =
-    input?.enabled === false &&
-    !context.req.header(WORKSPACE_HEADER) &&
-    typeof input.revision === 'string';
+  const signed = !!context.req.header(WORKSPACE_HEADER);
+  const scoped =
+    input?.enabled === signed && typeof input.revision === 'string';
+  const optIn = signed && input?.enabled === true && input.account === true;
   if (
     input &&
     (typeof input.enabled !== 'boolean' ||
-      Object.keys(input).length !== (scopedToVisit ? 2 : 1))
+      Object.keys(input).length !== (scoped || optIn ? 2 : 1))
   )
     return reject();
   const actor = await check(context, !input || input.enabled === false);
   if (input?.enabled === false) return remove(context, input.revision, actor);
-  const state = await current(context, actor);
+  const { visit, member } = await current(context, actor);
   const key = token(context);
-  if (!input || state.visit)
+  const selection = member
+    ? await choiceRevision('member/' + member)
+    : undefined;
+  if (actor && input && !optIn && (!selection || selection !== input.revision))
+    return reject(ERRORS.CONSENT, STATUS.CONFLICT);
+  if (!input || visit)
     return context.json({
-      enabled: !!state.visit,
-      account: state.account,
-      ...(!actor && state.visit && key
-        ? { revision: await choiceRevision(key) }
-        : {}),
+      enabled: !!visit,
+      account: !!member,
+      revision:
+        !actor && visit && key
+          ? await choiceRevision(key)
+          : !visit
+            ? selection
+            : undefined,
       allowed: permitted(context, actor),
     });
-  return enroll(context, requested, actor);
+  return enroll(context, requested, actor, scoped ? member : null);
 }
 export async function collect(context: Scope) {
   const actor = await check(context);
@@ -228,76 +244,7 @@ export async function collect(context: Scope) {
   return context.json({ ok: true });
 }
 
-function saveLogin(
-  bindings: GatewayEnv,
-  login: VerifiedLogin,
-  key: string,
-  flow: string,
-  now: number,
-) {
-  const db = bindings.DB;
-  const { owner, created, registered, session } = login;
-  return db.batch([
-    ...discardWithdrawnChoice(db, owner, key, now),
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO product_members(owner,person,since)
- SELECT u.id,?,CASE WHEN ? THEN u.created_at ELSE ? END FROM user u,product_visits v
- WHERE u.id=? AND v.token=? AND v.person IS NULL AND v.started>? AND v.started<=?`,
-      )
-      .bind(
-        crypto.randomUUID(),
-        Number(registered),
-        created,
-        owner,
-        key,
-        now - PRODUCT.retention,
-        created,
-      ),
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO product_deliveries(person,name,source,operation,occurred)
- SELECT m.person,?,v.visit,v.visit,? FROM product_members m,product_visits v
- WHERE m.owner=? AND m.since<=? AND v.token=? AND v.person IS NULL AND v.started>? AND v.started<=?`,
-      )
-      .bind(
-        EVENT.VISIT,
-        created,
-        owner,
-        created,
-        key,
-        now - PRODUCT.retention,
-        created,
-      ),
-    db
-      .prepare(
-        'UPDATE product_visits SET person=(SELECT person FROM product_members WHERE owner=?) WHERE token=? AND person IS NULL AND started>?',
-      )
-      .bind(owner, key, now - PRODUCT.retention),
-    db
-      .prepare(
-        `UPDATE product_logins SET completed=?,registered=? WHERE id=? AND completed IS NULL AND started>?
- AND visit IN (SELECT v.visit FROM product_visits v JOIN product_members m ON m.person=v.person WHERE v.token=? AND m.owner=?)`,
-      )
-      .bind(created, Number(registered), flow, now - PRODUCT.flow, key, owner),
-    db
-      .prepare(
-        'INSERT OR IGNORE INTO product_deliveries(person,name,source,operation,occurred) SELECT person,?,?,?,? FROM product_members WHERE owner=? AND since<=?',
-      )
-      .bind(
-        EVENT.SESSION,
-        session,
-        crypto.randomUUID(),
-        created,
-        owner,
-        created,
-      ),
-  ]);
-}
-function trackAuth(
-  context: Scope,
-  waitUntil: NonNullable<GatewayPorts['waitUntil']>,
-) {
+function trackAuth(context: Scope, waitUntil: GatewayPorts['waitUntil']) {
   const path = context.req.path;
   const start =
     (path === PATHS.device || path === PATHS.github) &&
@@ -311,33 +258,28 @@ function trackAuth(
       ? PRODUCT.web
       : PRODUCT.device;
   const now = Date.now();
-  if (start && key) {
+  const previous = getCookie(context, cookie);
+  const revision = context.req.header(CONSENT_HEADER);
+  if (start && waitUntil && key && revision) {
     const flow = crypto.randomUUID();
     setCookie(context, cookie, flow, {
       ...options,
       maxAge: LIMITS.deviceExpires,
     });
+    waitUntil(
+      recordStart(context.env.DB, key, revision, flow, now).catch(
+        () => undefined,
+      ),
+    );
+    return;
+  }
+  if (previous) deleteCookie(context, cookie, options);
+  if (waitUntil && login && eligible(context.env, login.account)) {
+    const flow = isReference(previous) ? previous : '';
     const db = context.env.DB;
     waitUntil(
       Promise.resolve()
-        .then(() =>
-          db
-            .prepare(
-              'INSERT INTO product_logins(id,visit,started) SELECT ?,visit,? FROM product_visits WHERE token=? AND person IS NULL AND started>?',
-            )
-            .bind(flow, now, key, now - PRODUCT.retention)
-            .run(),
-        )
-        .catch(() => undefined),
-    );
-  }
-  if (login && eligible(context.env, login.account)) {
-    const flow = getCookie(context, cookie) ?? '';
-    if (flow) deleteCookie(context, cookie, options);
-    const bindings = context.env;
-    waitUntil(
-      Promise.resolve()
-        .then(() => saveLogin(bindings, login, key ?? '', flow, now))
+        .then(() => saveLogin(db, login, key ?? '', flow, now))
         .catch(() => undefined),
     );
   }
@@ -354,19 +296,20 @@ export function afterLogin(context: Scope, ports: GatewayPorts) {
       }
       return;
     }
+    if (!context.req.path.startsWith('/api/')) return;
+    const schedule =
+      ports.waitUntil &&
+      available(context.env) &&
+      context.req.header('sec-gpc') !== '1'
+        ? ports.waitUntil
+        : undefined;
     if (
-      !ports.waitUntil ||
-      !context.req.path.startsWith('/api/') ||
-      !available(context.env) ||
-      context.req.header('sec-gpc') === '1'
+      schedule &&
+      (context.req.path === PATHS.githubCallback ||
+        context.req.path === PATHS.login)
     )
-      return;
-    if (
-      context.req.path === PATHS.githubCallback ||
-      context.req.path === PATHS.login
-    )
-      recordExit(context, token(context), ports.waitUntil);
-    trackAuth(context, ports.waitUntil);
+      recordExit(context, token(context), schedule);
+    trackAuth(context, schedule);
   } catch {
     return;
   }

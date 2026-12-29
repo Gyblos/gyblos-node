@@ -28,10 +28,16 @@ function saveChoice(
   enabled: boolean,
   signal: AbortSignal,
   workspace?: string,
-  revision?: string,
+  status?: Preference,
 ) {
   const input =
-    !enabled && !workspace && revision ? { enabled, revision } : { enabled };
+    enabled && workspace
+      ? status?.account
+        ? { enabled, revision: status.revision }
+        : { enabled, account: true }
+      : !enabled && !workspace
+        ? { enabled, revision: status?.revision }
+        : { enabled };
   return consoleClient(workspace).call(PATHS.consent, choice, input, signal);
 }
 export function usePrivacy(offered?: boolean, workspace?: string) {
@@ -89,12 +95,7 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
     if (!enabled) client.withdraw();
     wait(true);
     try {
-      const state = await saveChoice(
-        enabled,
-        signal,
-        workspace,
-        status?.revision,
-      );
+      const state = await saveChoice(enabled, signal, workspace, status);
       if (signal.aborted) return;
       if (state.enabled) {
         client.allow();
@@ -142,17 +143,21 @@ export function PrivacyChoice({ value }: { value: Preferences }) {
               ? 'Collection is paused or unavailable for this account. You can still withdraw consent.'
               : 'Allow a 30-day cookie and share landing referrals, clicks, sign-ins, provider setup, key activity, request outcomes, Playground timings, model usage and checkout activity. Gyblos may privately match your GitHub account to welcome credit usage to measure conversion. No prompts, keys or answers. Turn off in Privacy to erase linked analytics.'}
         </FieldDescription>
-        {status?.account && status.allowed && !status.enabled && !blocked && (
-          <Button
-            type="button"
-            size="sm"
-            variant="link"
-            disabled={busy}
-            onClick={() => void change(true)}
-          >
-            Also share clicks on this browser
-          </Button>
-        )}
+        {status?.account &&
+          status.revision &&
+          status.allowed &&
+          !status.enabled &&
+          !blocked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="link"
+              disabled={busy}
+              onClick={() => void change(true)}
+            >
+              Also share clicks on this browser
+            </Button>
+          )}
       </FieldContent>
     </Field>
   );

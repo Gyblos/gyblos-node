@@ -3,6 +3,7 @@ import { z } from 'zod/mini';
 import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 
 import {
+  CONSENT_HEADER,
   CONSOLE_HEADER,
   CREDIT_EVENT,
   CREDITS,
@@ -14,6 +15,7 @@ import {
   LIMITS,
   MANAGED_LIMIT_HEADER,
   METHODS,
+  PATHS,
   PROVIDERS,
   RESULT,
   STATUS,
@@ -215,7 +217,7 @@ export function errorText(error: unknown) {
     ? error.message
     : 'Could not reach the gateway. Check your connection and try again.';
 }
-export function consoleClient(workspace?: string) {
+export function consoleClient(workspace?: string, revision?: string) {
   async function send(
     path: string,
     body?: unknown,
@@ -224,6 +226,13 @@ export function consoleClient(workspace?: string) {
   ) {
     const headers = new Headers({ [CONSOLE_HEADER]: '1' });
     if (workspace) headers.set(WORKSPACE_HEADER, workspace);
+    if (
+      !workspace &&
+      revision &&
+      body !== undefined &&
+      (path === PATHS.github || path === PATHS.device)
+    )
+      headers.set(CONSENT_HEADER, revision);
     if (maxChargeMicros !== undefined)
       headers.set(MANAGED_LIMIT_HEADER, String(maxChargeMicros));
     if (body !== undefined) headers.set('content-type', JSON_TYPE);

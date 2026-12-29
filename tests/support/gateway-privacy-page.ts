@@ -64,6 +64,46 @@ async function scenario(
     : { original, unknown, reload, aborted: signal?.aborted };
 }
 
+async function clickScope(
+  act: Act,
+  mount: Mount,
+  account: boolean,
+  revision?: string,
+) {
+  const node = document.getElementById('root');
+  if (!node) throw Error();
+  let unmount: (() => void) | undefined;
+  let body: unknown;
+  window.fetch = async (_url, init) => {
+    if (init?.method === 'GET')
+      return Response.json({
+        enabled: false,
+        account,
+        allowed: true,
+        revision,
+      });
+    if (typeof init?.body === 'string') body = JSON.parse(init.body);
+    return Response.json(
+      { error: { code: 'consent_changed' } },
+      { status: 409 },
+    );
+  };
+  await act(() => {
+    unmount = mount(node);
+  });
+  const click = account
+    ? [...node.querySelectorAll('button')].find((button) =>
+        button.textContent?.includes('Also share'),
+      )
+    : node.querySelector<HTMLElement>('[role="checkbox"]');
+  await act(() => click?.click());
+  const reload = !!node
+    .querySelector('[role="status"]')
+    ?.textContent?.includes('Reload');
+  await act(() => unmount?.());
+  return { body, reload };
+}
+
 export async function run(act: Act, mount: Mount) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const record = document.createElement('script');
@@ -74,6 +114,9 @@ export async function run(act: Act, mount: Mount) {
       await scenario(act, mount, true),
       await scenario(act, mount, false),
       await scenario(act, mount, true, true),
+      await clickScope(act, mount, false),
+      await clickScope(act, mount, true, 'membership-version'),
+      await clickScope(act, mount, true),
     ]);
   } catch {
     record.textContent = 'null';

@@ -47,5 +47,8 @@ void test('a consent broadcast stops the old tab without confirming a change for
     { original: 'true', unknown: true, reload: true },
     { original: 'false', unknown: true, reload: true, aborted: true },
     { original: 'true', current: 'false', sent: true },
+    { body: { enabled: true, account: true }, reload: true },
+    { body: { enabled: true, revision: 'membership-version' }, reload: true },
+    { reload: false },
   ]);
 });

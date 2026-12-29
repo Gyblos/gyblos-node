@@ -115,9 +115,16 @@ void test('the gateway discards the withdrawal cutoff together with expired anon
   }
 });
 
-for (const phase of ['validation', 'write']) {
+for (const [phase, choice] of [
+  ['validation', 'browser'],
+  ['write', 'browser'],
+  ['validation', 'account'],
+  ['write', 'account'],
+] as const) {
   void test(
-    'withdrawing while a request to share browser clicks waits for ' +
+    'withdrawing while a ' +
+      choice +
+      ' opt-in waits for ' +
       phase +
       ' does not enroll the account again',
     async (t) => {
@@ -125,6 +132,14 @@ for (const phase of ['validation', 'write']) {
       f.enable();
       const first = await f.signin(await f.visit());
       const second = await f.session();
+      const { revision } = await asMap(
+        await f.request(consent, undefined, second),
+      );
+      assert.equal(typeof revision, 'string');
+      const intent =
+        choice === 'browser'
+          ? { enabled: true, revision }
+          : { enabled: true, account: true };
       const started = latch();
       const release = latch();
       const batch = f.db.batch.bind(f.db);
@@ -155,7 +170,7 @@ for (const phase of ['validation', 'write']) {
           return batch(statements);
         };
       }
-      const pending = f.request(consent, { enabled: true }, second);
+      const pending = f.request(consent, intent, second);
       try {
         await Promise.race([
           started.promise,
@@ -196,7 +211,12 @@ void test('a simultaneous account opt-in cannot override withdrawal but a later 
   const session = await f.session();
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
-  const update = (enabled: boolean) => f.request(consent, { enabled }, session);
+  const update = (enabled: boolean) =>
+    f.request(
+      consent,
+      enabled ? { enabled, account: true } : { enabled },
+      session,
+    );
   assert.equal((await update(true)).status, 200);
   assert.equal((await update(false)).status, 200);
   assert.equal((await update(true)).status, 409);

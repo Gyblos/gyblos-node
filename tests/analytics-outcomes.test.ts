@@ -140,11 +140,7 @@ void test('pending device polling is not an exit, explicit cancellation is, and 
   });
   f.enable();
   const visit = await f.visit();
-  const start = await f.request(
-    '/api/console/device',
-    { login: 'pilot' },
-    visit,
-  );
+  const start = await f.start(visit);
   const proof = start.headers
     .getSetCookie()
     .map((line) => line.split(';')[0])

@@ -92,17 +92,20 @@ export function discardWithdrawnChoice(
   db: GatewayEnv['DB'],
   owner: string,
   key: string,
+  flow: string,
   now: number,
 ) {
   const stale =
-    'token=? AND person IS NULL AND started<=(SELECT requested FROM product_withdrawals WHERE owner=?)';
+    'token=? AND person IS NULL AND visit=(SELECT visit FROM product_logins WHERE id=? AND completed IS NULL) AND started<=(SELECT requested FROM product_withdrawals WHERE owner=?)';
   return [
     db
       .prepare(
         'INSERT OR IGNORE INTO product_removals SELECT visit,? FROM product_visits WHERE ' +
           stale,
       )
-      .bind(now, key, owner),
-    db.prepare('DELETE FROM product_visits WHERE ' + stale).bind(key, owner),
+      .bind(now, key, flow, owner),
+    db
+      .prepare('DELETE FROM product_visits WHERE ' + stale)
+      .bind(key, flow, owner),
   ];
 }

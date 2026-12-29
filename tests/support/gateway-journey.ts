@@ -7,7 +7,7 @@ import worker from '@gyblos/gateway/worker';
 import { EVENT } from '@gyblos/sdk-analytics';
 
 import { createSqliteCreditsD1 } from './free-credits-d1';
-import { setupConsole } from './gateway';
+import { asMap, setupConsole } from './gateway';
 
 const consent = '/api/console/analytics/consent';
 const device = '/api/console/device';
@@ -21,6 +21,20 @@ const cookie = (response: Response, match: string) => {
   assert.ok(value, match);
   return value;
 };
+export function browserChoices(f: Awaited<ReturnType<typeof setupConsole>>) {
+  const choices = new Map<string, string>();
+  const visit = async () => {
+    const reply = await f.request(consent, settings);
+    assert.equal(reply.status, 200);
+    assert.match(reply.headers.get('set-cookie') ?? '', /HttpOnly/i);
+    const { revision } = await asMap(reply);
+    assert.ok(typeof revision === 'string');
+    const key = cookie(reply, '__Host-gyblos-stats=');
+    choices.set(key, revision);
+    return key;
+  };
+  return { visit, choices };
+}
 export async function journey(
   t: TestContext,
   custom: Partial<GatewayPorts> = {},
@@ -82,14 +96,14 @@ export async function journey(
   const flush = async () => {
     while (pending.length) await Promise.all(pending.splice(0));
   };
-  const visit = async () => {
-    const reply = await f.request(consent, settings);
-    assert.equal(reply.status, 200);
-    assert.match(reply.headers.get('set-cookie') ?? '', /HttpOnly/i);
-    return cookie(reply, '__Host-gyblos-stats=');
-  };
+  const { visit, choices } = browserChoices(f);
+  const start = (
+    token: string,
+    login = 'pilot',
+    revision = choices.get(token),
+  ) => f.request(device, { login }, token, '', f.env.ORIGIN, '', revision);
   const signin = async (token: string, who = 'pilot') => {
-    const challenge = await f.request(device, { login: who }, token);
+    const challenge = await start(token, who);
     assert.equal(challenge.status, 200);
     await flush();
     const proof = challenge.headers
@@ -109,6 +123,7 @@ export async function journey(
     dbAnalytics: db.raw,
     facts,
     visit,
+    start,
     signin,
     enable,
     cron,
@@ -119,6 +134,19 @@ export async function journey(
     },
     lose: (value: boolean) => {
       lost = value;
+    },
+  };
+}
+
+export function webMeasurement() {
+  return {
+    PRODUCT_ANALYTICS: '1',
+    ANALYTICS_ACCOUNTS: '["472"]',
+    ANALYTICS_LIMITER: { limit: async () => ({ success: true }) },
+    ANALYTICS_EVENTS: { submit: async () => true },
+    ANALYTICS_FACTS: {
+      submitBatch: async () => true,
+      forget: async () => true,
     },
   };
 }

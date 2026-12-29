@@ -51,11 +51,7 @@ void test('an old linked visit cannot collect new device login attempts or exits
   f.enable();
   const visitor = await f.visit();
   const proof = async () => {
-    const response = await f.request(
-      '/api/console/device',
-      { login: 'pilot' },
-      visitor,
-    );
+    const response = await f.start(visitor);
     assert.equal(response.status, 200);
     await f.flush();
     return response.headers
@@ -221,3 +217,125 @@ void test('anonymous withdrawal is tied to the choice on screen even when both s
     '7',
   );
 });
+
+void test('adding a browser from an old screen never restores an account or joins a replacement membership', async (t) => {
+  const f = await fixture(t);
+  f.enable();
+  const first = await f.signin(await f.visit());
+  const second = await f.session();
+  const read = async () => asMap(await f.request(consent, undefined, second));
+  const attach = (revision: unknown) =>
+    f.request(consent, { enabled: true, revision }, second);
+  const before = await read();
+  assert.equal(before.account, true);
+  assert.equal(before.enabled, false);
+  const revoke = await f.request(
+    consent,
+    { enabled: false },
+    first,
+    '',
+    f.env.ORIGIN,
+    '7',
+  );
+  assert.equal(revoke.status, 200);
+  const stale = await attach(before.revision);
+  assert.equal((await read()).account, false);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.headers.get('set-cookie'), null);
+  assert.equal(
+    (await f.request(consent, { enabled: true }, second)).status,
+    409,
+  );
+  assert.equal((await read()).account, false);
+  await f.signin(await f.visit());
+  const current = await read();
+  assert.equal(current.account, true);
+  assert.equal(typeof current.revision, 'string');
+  assert.notEqual(current.revision, before.revision);
+  assert.equal((await attach(before.revision)).status, 409);
+  assert.equal((await read()).enabled, false);
+  const added = await attach(current.revision);
+  assert.equal(added.status, 200);
+  assert.match(added.headers.get('set-cookie') ?? '', /HttpOnly/i);
+  assert.equal((await asMap(added)).enabled, true);
+  const memberships = f.db.raw
+    .prepare('SELECT person FROM product_members')
+    .all();
+  assert.equal(memberships.length, 1);
+  assert.notEqual(current.revision, memberships[0]?.person);
+  assert.equal(
+    f.db.raw
+      .prepare('SELECT count(*) n FROM product_visits WHERE person=?')
+      .get(String(memberships[0]?.person))?.n,
+    2,
+  );
+});
+
+for (const mode of [
+  'absent',
+  'changed',
+  'missing flow',
+  'outdated tab',
+  'wrong revision',
+  'expired',
+  'already completed',
+]) {
+  void test(
+    'device sign-in still succeeds without collecting analytics when the original choice is ' +
+      mode,
+    async (t) => {
+      const f = await fixture(t);
+      f.enable();
+      const initial = mode === 'absent' ? '' : await f.visit();
+
+      const start =
+        mode === 'outdated tab'
+          ? await f.request('/api/console/device', { login: 'pilot' }, initial)
+          : await f.start(
+              initial,
+              'pilot',
+              mode === 'wrong revision' ? 'replaced' : undefined,
+            );
+      assert.equal(start.status, 200);
+      await f.flush();
+      if (mode === 'expired')
+        f.db.raw.exec('UPDATE product_logins SET started=1');
+      if (mode === 'already completed')
+        f.db.raw.exec('UPDATE product_logins SET completed=started');
+      const proof = start.headers
+        .getSetCookie()
+        .map((line) => line.split(';')[0])
+        .filter(
+          (line) =>
+            mode !== 'missing flow' || !line?.includes('gyblos-device-journey'),
+        )
+        .join('; ');
+      const current =
+        mode === 'changed' || mode === 'absent' ? await f.visit() : initial;
+      const result = await f.request(
+        '/api/auth/device',
+        {},
+        current + '; ' + proof,
+      );
+      assert.equal(result.status, 200);
+      assert.match(result.headers.get('set-cookie') ?? '', /session_token/);
+      await f.flush();
+      const row = f.db.raw
+        .prepare(
+          'SELECT (SELECT count(*) FROM product_members) members, (SELECT count(*) FROM product_visits WHERE person IS NOT NULL) linked, (SELECT count(*) FROM product_deliveries) deliveries, (SELECT count(*) FROM product_logins WHERE completed IS NOT NULL) completed',
+        )
+        .get();
+      assert.deepEqual(
+        { ...row },
+        {
+          members: 0,
+          linked: 0,
+          deliveries: 0,
+          completed: Number(mode === 'already completed'),
+        },
+      );
+      await f.cron();
+      assert.deepEqual(f.facts(), []);
+    },
+  );
+}

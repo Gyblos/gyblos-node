@@ -12,6 +12,7 @@ import worker from '@gyblos/gateway/worker';
 import { EVENT } from '@gyblos/sdk-analytics';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
+import { browserChoices, webMeasurement } from './support/gateway-journey';
 import { listing, summaryPath } from './support/gateway-managed';
 
 const member = { id: '472', login: 'pilot', managedOnly: true };
@@ -126,8 +127,18 @@ async function web(t: TestContext, pending?: Promise<unknown>[]) {
     CREDITS_ENABLED: '1',
     MANAGED_BUYERS: JSON.stringify([listing()]),
   });
-  async function start(visit = '') {
-    const response = await f.request(direct, {}, visit);
+  if (pending) Object.assign(f.env, webMeasurement());
+  const { visit, choices } = browserChoices(f);
+  async function start(key = '') {
+    const response = await f.request(
+      direct,
+      {},
+      key,
+      '',
+      f.env.ORIGIN,
+      '',
+      choices.get(key),
+    );
     assert.equal(response.status, 200);
     const body = await asMap(response);
     assert.equal(typeof body.url, 'string');
@@ -147,7 +158,7 @@ async function web(t: TestContext, pending?: Promise<unknown>[]) {
     const cookies = response.headers.getSetCookie();
     assert.ok(cookies.length);
     const cookie = cookies.map((line) => line.split(';')[0]).join('; ');
-    return { cookie: visit ? visit + '; ' + cookie : cookie, state };
+    return { cookie: key ? key + '; ' + cookie : cookie, state };
   }
   function finish(ticket: { cookie: string; state: string }, extra = '') {
     return f.app.request(
@@ -160,7 +171,7 @@ async function web(t: TestContext, pending?: Promise<unknown>[]) {
       f.env,
     );
   }
-  return { ...f, start, finish, code, secret, token, sent, flow };
+  return { ...f, visit, start, finish, code, secret, token, sent, flow };
 }
 
 void test('a GitHub web invite reaches keys, managed catalog and BYOK without a buyer process', async (t) => {
@@ -293,21 +304,7 @@ void test('GitHub callback consumes the browser state, rejects replay, unrelated
 void test('web OAuth attributes only completed consented flows and does not double count a callback', async (t) => {
   const tasks: Promise<unknown>[] = [];
   const f = await web(t, tasks);
-  Object.assign(f.env, {
-    PRODUCT_ANALYTICS: '1',
-    ANALYTICS_ACCOUNTS: '["472"]',
-    ANALYTICS_LIMITER: { limit: async () => ({ success: true }) },
-    ANALYTICS_EVENTS: { submit: async () => true },
-    ANALYTICS_FACTS: {
-      submitBatch: async () => true,
-      forget: async () => true,
-    },
-  });
-  const consent = await f.request('/api/console/analytics/consent', {
-    enabled: true,
-  });
-  const cookie = consent.headers.get('set-cookie')?.split(';')[0];
-  assert.ok(cookie);
+  const cookie = await f.visit();
   const abandoned = await f.start(cookie);
   const ticket = await f.start(cookie);
   await Promise.all(tasks);
@@ -335,25 +332,9 @@ void test('web OAuth attributes only completed consented flows and does not doub
 void test('a declined callback is a hint for its consented visit, never a session or a stored query', async (t) => {
   const tasks: Promise<unknown>[] = [];
   const f = await web(t, tasks);
-  Object.assign(f.env, {
-    PRODUCT_ANALYTICS: '1',
-    ANALYTICS_ACCOUNTS: '["472"]',
-    ANALYTICS_LIMITER: { limit: async () => ({ success: true }) },
-    ANALYTICS_EVENTS: { submit: async () => true },
-    ANALYTICS_FACTS: {
-      submitBatch: async () => true,
-      forget: async () => true,
-    },
-  });
   const privacy = '/api/console/analytics/consent';
-  const visit = async () => {
-    const reply = await f.request(privacy, { enabled: true });
-    const cookie = reply.headers.get('set-cookie')?.split(';')[0];
-    assert.ok(cookie);
-    return cookie;
-  };
-  const first = await visit();
-  const other = await visit();
+  const first = await f.visit();
+  const other = await f.visit();
   const declined = await f.start(first);
   const attempt = await f.start(other);
   await Promise.all(tasks);
@@ -396,4 +377,21 @@ void test('a declined callback is a hint for its consented visit, never a sessio
   const { revision } = await asMap(await f.request(privacy, undefined, first));
   await f.request(privacy, { enabled: false, revision }, first);
   assert.deepEqual(rows(), ['failed']);
+});
+
+void test('GitHub web login ignores a choice that appeared after sign-in started', async (t) => {
+  const tasks: Promise<unknown>[] = [];
+  const f = await web(t, tasks);
+  const ticket = await f.start();
+  const cookie = await f.visit();
+  const reply = await f.finish({
+    ...ticket,
+    cookie: ticket.cookie + '; ' + cookie,
+  });
+  assert.equal(reply.headers.get('location'), '/');
+  await Promise.all(tasks);
+  assert.equal(
+    f.db.raw.prepare('SELECT count(*) n FROM product_members').get()?.n,
+    0,
+  );
 });

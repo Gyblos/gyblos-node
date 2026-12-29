@@ -34,7 +34,8 @@ void test('pre-admission failures collect known unmet demand, group all other na
       .all();
   assert.equal(rows().length, 0);
   assert.equal(
-    (await f.request(consent, { enabled: true }, f.cookie)).status,
+    (await f.request(consent, { enabled: true, account: true }, f.cookie))
+      .status,
     200,
   );
   for (const name of [
@@ -65,7 +66,7 @@ void test('only confirmed failures can enter card alerts, expiry remains distinc
   const f = await withCard(t, { waitUntil: (task) => jobs.push(task) });
   const source = await journey(t);
   source.enable(f.env);
-  await f.request(consent, { enabled: true }, f.cookie);
+  await f.request(consent, { enabled: true, account: true }, f.cookie);
   assert.equal((await f.request(topupPath, order(), f.cookie)).status, 200);
   const failure = 'checkout.session.async_payment_failed';
   const failed = () =>
@@ -102,7 +103,7 @@ void test('a missing attribution store never changes admission, charging or deli
   const source = await journey(t);
   source.enable(f.env);
   Object.assign(f.env, { INFERENCE_METRICS: '1' });
-  await f.request(consent, { enabled: true }, f.cookie);
+  await f.request(consent, { enabled: true, account: true }, f.cookie);
   await f.fund();
   const key = await f.spend();
   assert.equal((await f.post(key)).status, 200);
@@ -167,7 +168,7 @@ void test('a busy first seller sends exactly one call to the alternate with a se
   source.enable(f.env);
   Object.assign(f.env, { INFERENCE_METRICS: '1' });
   f.configure([f.seller, { ...f.other, models: f.seller.models }]);
-  await f.request(consent, { enabled: true }, f.cookie);
+  await f.request(consent, { enabled: true, account: true }, f.cookie);
   await f.fund();
   const key = await f.spend();
   const send = () =>
@@ -201,7 +202,7 @@ void test('card review signals require an enrolled, posted payment and deduplica
   const f = await withCard(t, { waitUntil: (task) => jobs.push(task) });
   const source = await journey(t);
   source.enable(f.env);
-  await f.request(consent, { enabled: true }, f.cookie);
+  await f.request(consent, { enabled: true, account: true }, f.cookie);
   await f.fund();
   const details = { payment_intent: f.checkout.payment_intent };
   const dispute = 'charge.dispute.created';
@@ -246,7 +247,7 @@ void test('reviews arriving before credit keep their financial flag and remain u
   const f = await withCard(t, { waitUntil: (task) => jobs.push(task) });
   const source = await journey(t);
   source.enable(f.env);
-  await f.request(consent, { enabled: true }, f.cookie);
+  await f.request(consent, { enabled: true, account: true }, f.cookie);
   await f.request(topupPath, order(), f.cookie);
   const dispute = () =>
     f.webhook('charge.dispute.created', {

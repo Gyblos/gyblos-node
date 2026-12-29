@@ -18,13 +18,14 @@ import { BRAND, UI } from './constants';
 import {
   call,
   completed,
+  consoleClient,
   device,
   errorText,
   ok,
   ServiceError,
   type Device,
 } from './data';
-import { PrivacyChoice, usePrivacy } from './Privacy';
+import { PrivacyChoice, usePrivacy, type Preferences } from './Privacy';
 
 function useApproval(
   ticket: Device | undefined,
@@ -152,11 +153,17 @@ function Username({
     </FieldGroup>
   );
 }
+function loginRevision({ status, busy, failed, blocked, client }: Preferences) {
+  if (!status?.enabled || !status.allowed || busy || failed || blocked)
+    return undefined;
+  client.login();
+  return status.revision;
+}
 function Form({
   start,
   busy,
 }: {
-  start: (web: boolean, login?: string) => void;
+  start: (web: boolean, login?: string, revision?: string) => void;
   busy: boolean;
 }) {
   const [login, setLogin] = useState('');
@@ -180,8 +187,7 @@ function Form({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        privacy.client.login();
-        start(web, username ? login : undefined);
+        start(web, username ? login : undefined, loginRevision(privacy));
       }}
     >
       <h1>Sign in to Gyblos</h1>
@@ -267,17 +273,24 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
       setBusy(false);
     }
   }
-  async function start(web: boolean, login?: string) {
+  async function start(web: boolean, login?: string, revision?: string) {
     if (busy) return;
     setError('');
     setBusy(true);
     try {
       const signal = AbortSignal.timeout(UI.signInTimeout);
       if (web) {
-        window.location.assign(await githubStart(signal));
+        window.location.assign(await githubStart(signal, revision));
         return;
       }
-      setTicket(await call(PATHS.device, device, { login }, signal));
+      setTicket(
+        await consoleClient(undefined, revision).call(
+          PATHS.device,
+          device,
+          { login },
+          signal,
+        ),
+      );
     } catch (problem) {
       setError(errorText(problem));
     } finally {
@@ -295,7 +308,10 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
           {ticket ? (
             <Pending ticket={ticket} cancel={() => void cancel()} />
           ) : (
-            <Form busy={busy} start={(web, login) => void start(web, login)} />
+            <Form
+              busy={busy}
+              start={(web, login, revision) => void start(web, login, revision)}
+            />
           )}
           <Notice text={error} />
         </div>
