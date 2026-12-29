@@ -2,6 +2,7 @@ import { ACTION, EVENT } from '@gyblos/sdk-analytics';
 import type { D1Database, D1Result, D1Row } from '@gyblos/worker/d1';
 
 import { landingTotals } from './acquisition';
+import { clientSummary, clientTotals } from './client-timing';
 import { COHORT } from './constants';
 import { onboarding } from './onboarding';
 
@@ -33,7 +34,7 @@ const visitors = `SELECT * FROM (WITH sessions AS (
 const surfaces = `SELECT CASE WHEN i.name=? THEN i.name ELSE i.dimension END action,
  count(*) attempts,count(DISTINCT f.owner) accounts FROM analytics_intents i
  JOIN analytics_facts f ON f.operation=i.visit AND f.name=?
- WHERE i.occurred>=? AND i.occurred<? AND i.name<>?
+ WHERE i.occurred>=? AND i.occurred<? AND i.name NOT IN (?,?)
  GROUP BY action HAVING count(DISTINCT f.owner)>=${minimum} ORDER BY action`;
 const trend = `SELECT day,count(*) accounts FROM analytics_activity WHERE day>=? AND day<?
  GROUP BY day HAVING count(*)>=${minimum} ORDER BY day`;
@@ -62,16 +63,33 @@ export function windowQueries(db: D1Database, through: number, days: number) {
       ),
     db
       .prepare(surfaces)
-      .bind(EVENT.TOPUP, EVENT.VISIT, start, through, EVENT.LOGIN),
+      .bind(
+        EVENT.TOPUP,
+        EVENT.VISIT,
+        start,
+        through,
+        EVENT.LOGIN,
+        EVENT.RESPONSE,
+      ),
     db.prepare(trend).bind(start, through),
     db.prepare(core).bind(through - 2 * day * week, through - day * week),
     onboarding(db, through, days),
     landingTotals(db, start, through),
+    clientTotals(db, start, through),
   ];
 }
 export function windowResults(results: D1Result[], days: number) {
-  const [current, previous, visitors, actions, series, core, path, landing] =
-    results;
+  const [
+    current,
+    previous,
+    visitors,
+    actions,
+    series,
+    core,
+    path,
+    landing,
+    client,
+  ] = results;
   if (
     !current?.results ||
     !previous?.results ||
@@ -80,6 +98,7 @@ export function windowResults(results: D1Result[], days: number) {
     !series?.results ||
     !path?.results ||
     !landing?.results ||
+    !client?.results ||
     !core?.results
   )
     throw Error('Report unavailable');
@@ -90,6 +109,7 @@ export function windowResults(results: D1Result[], days: number) {
     period: {
       days,
       landing: landing.results,
+      client: clientSummary(client.results[0]),
       path: path.results[0] ?? null,
       previous: events(previous.results),
       previousCore: core.results[0]?.users ?? null,

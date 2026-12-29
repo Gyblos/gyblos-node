@@ -1,16 +1,53 @@
 import * as z from 'zod/mini';
 
-import { ACTION, EVENT, LIMIT, RESULT, VERSION } from './constants';
+import {
+  ACTION,
+  CLIENT_LIMIT,
+  CLIENT_OUTCOME,
+  EVENT,
+  LIMIT,
+  RESULT,
+  VERSION,
+} from './constants';
 import { deliver } from './delivery';
 
 export { ACTION, EVENT, LANDING, LIMIT, RESULT, VERSION } from './constants';
 
+export { createClientMeter, type ClientMeter } from './client';
+const ms = z.int().check(z.gte(0), z.lte(CLIENT_LIMIT.duration));
+const reading = z
+  .strictObject({
+    streamed: z.boolean(),
+    outcome: z.enum(CLIENT_OUTCOME),
+    firstTextMs: z.nullable(ms),
+    durationMs: ms,
+  })
+  .check(
+    z.refine(({ streamed, outcome, firstTextMs, durationMs }) => {
+      if (firstTextMs !== null)
+        return (
+          streamed &&
+          firstTextMs <= durationMs &&
+          outcome !== CLIENT_OUTCOME.empty &&
+          outcome !== CLIENT_OUTCOME.failed
+        );
+      return (
+        outcome !== CLIENT_OUTCOME.interrupted &&
+        (!streamed || outcome !== CLIENT_OUTCOME.complete)
+      );
+    }),
+  );
 const base = {
   version: z.literal(VERSION),
   id: z.uuidv4(),
   time: z.int().check(z.nonnegative()),
 };
 const schema = z.discriminatedUnion('name', [
+  z.strictObject({
+    ...base,
+    name: z.literal(EVENT.RESPONSE),
+    properties: reading,
+  }),
   z.strictObject({
     ...base,
     name: z.literal(EVENT.ARRIVAL),

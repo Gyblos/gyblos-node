@@ -3,6 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Alerts } from './alerts';
+import { ClientTiming } from './client';
 import { Economy } from './economy';
 import { Friction } from './friction';
 import { Attention, Outcomes } from './issues';
@@ -199,6 +200,7 @@ export function page(
               {report.period?.path && <a href="#onboarding">Onboarding</a>}
               <a href="#events">Product activity</a>
               {sources.network?.friction && <a href="#friction">Friction</a>}
+              {report.period?.client && <a href="#client">Client timing</a>}
               <a href="#cohorts">Cohorts</a>
               <a href="#credits">Credits</a>
               {sources.network?.economics && <a href="#economics">Economics</a>}
@@ -216,6 +218,7 @@ export function page(
             <Onboarding period={report.period} />
             <Activity {...report} />
             <Friction data={sources.network?.friction} />
+            <ClientTiming period={report.period} />
             <Cohorts {...report} />
             <Attention network={sources.network} />
             <Sources {...sources} now={now} filter={filter} />

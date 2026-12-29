@@ -77,12 +77,21 @@ export async function receiveBrowser(
           if (!visit) throw Error('Missing visit');
           return arrival(bindings, item.properties.ticket, visit, now);
         }
+        if (item.name === EVENT.RESPONSE && !visit)
+          throw Error('Missing visit');
         const value =
-          item.name === EVENT.LOGIN
-            ? item.properties.provider
-            : item.name === EVENT.COPY
-              ? item.properties.language
-              : item.properties.surface;
+          item.name === EVENT.RESPONSE
+            ? JSON.stringify([
+                item.properties.streamed,
+                item.properties.outcome,
+                item.properties.firstTextMs,
+                item.properties.durationMs,
+              ])
+            : item.name === EVENT.LOGIN
+              ? item.properties.provider
+              : item.name === EVENT.COPY
+                ? item.properties.language
+                : item.properties.surface;
         return bindings.ANALYTICS_DB.prepare(insertIntent).bind(
           item.id,
           visit,

@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import {
   ACTION,
   createBrowser,
+  createClientMeter,
   EVENT,
   isReference,
   LANDING,
@@ -82,7 +83,13 @@ export function createInteractions(
       void client.flush().catch(() => undefined);
   }
   const action = (surface: Surface) => send(EVENT.ACTION, { surface });
+  const timing = createClientMeter({
+    consent: () => active && !!workspace,
+    now: () => performance.now(),
+    record: (value) => send(EVENT.RESPONSE, value),
+  });
   return {
+    timing,
     action,
     allow() {
       active = true;
@@ -93,11 +100,13 @@ export function createInteractions(
     },
     pause() {
       active = false;
+      timing.withdraw();
       client.withdraw();
     },
     withdraw() {
       arrival = undefined;
       active = false;
+      timing.withdraw();
       client.withdraw();
     },
     flush: client.flush,

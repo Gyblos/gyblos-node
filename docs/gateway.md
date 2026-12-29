@@ -308,6 +308,13 @@ The console can read or change a preference at
 headers. Authenticated changes require the current workspace and browser
 session. Neither route accepts a developer API key or a caller-supplied owner.
 
+With workspace consent, Playground can also submit `playground_response` through
+this route. It contains the streaming flag, outcome, first accepted text time
+and total duration in milliseconds. The private dashboard shows a separate
+client distribution for completed streams from at least ten linked accounts.
+Only server records determine successful API activity and billing. Deploy the
+receiver and report readers before updating the console.
+
 When generating a fresh local configuration, set the optional `analyticsService`
 in `gateway.private.json` to the name of your private analytics Worker. The
 generator preserves independent login and event rate limits, adds two named

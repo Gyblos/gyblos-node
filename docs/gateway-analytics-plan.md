@@ -539,15 +539,15 @@ distributions, outcomes and measurement coverage. Keep old averages labeled.
 Never claim that network observations, Worker measurements and the user's device
 share a clock.
 
-| Measurement                  | Start and end                                                                                                                     | Historical availability                                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Seller first token and total | Seller receipt clock                                                                                                              | Collector p50/p95 bucket upper bounds. Preserve free and paid sides.                                              |
-| Buyer first token            | Buyer observation associated with a receipt                                                                                       | Collector histograms where the observation exists.                                                                |
-| Buyer first text             | Buyer HTTP entry through seller selection, quote, opening, chain reads and dispatch to first answer text                          | Available for qualifying streaming observations. Distinct from seller time and from external SDK latency.         |
-| Gateway legacy first delta   | After route selection to the first recognized content, reasoning or tool delta                                                    | Nullable per stream. Legacy averages filter for successful requests. Preserve its original meaning.               |
-| Gateway legacy total         | Same post-route start until request finalization                                                                                  | Includes terminal processing. Missing finalization may leave gaps.                                                |
-| New gateway times            | Worker HTTP entry to first eligible output delta, first answer text, first reasoning delta, first tool delta and terminal outcome | New versioned fields. Keep all absent measurements null. Never inspect or retain content beyond existing parsing. |
-| Client-visible first text    | External client send to first text delivered to application code                                                                  | Requires opt-in client instrumentation. A Worker cannot prove this observation.                                   |
+| Measurement                  | Start and end                                                                                                                     | Historical availability                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Seller first token and total | Seller receipt clock                                                                                                              | Collector p50/p95 bucket upper bounds. Preserve free and paid sides.                                                    |
+| Buyer first token            | Buyer observation associated with a receipt                                                                                       | Collector histograms where the observation exists.                                                                      |
+| Buyer first text             | Buyer HTTP entry through seller selection, quote, opening, chain reads and dispatch to first answer text                          | Available for qualifying streaming observations. Distinct from seller time and from external SDK latency.               |
+| Gateway legacy first delta   | After route selection to the first recognized content, reasoning or tool delta                                                    | Nullable per stream. Legacy averages filter for successful requests. Preserve its original meaning.                     |
+| Gateway legacy total         | Same post-route start until request finalization                                                                                  | Includes terminal processing. Missing finalization may leave gaps.                                                      |
+| New gateway times            | Worker HTTP entry to first eligible output delta, first answer text, first reasoning delta, first tool delta and terminal outcome | New versioned fields. Keep all absent measurements null. Never inspect or retain content beyond existing parsing.       |
+| Client-visible first text    | External client send to first text delivered to application code                                                                  | Opt-in Playground client delivery and local CLI and Desktop summaries. External clients need their own instrumentation. |
 
 ### Implementation sequence
 
@@ -1129,6 +1129,34 @@ every event arrived. Missing coverage suspends the affected rules.
       statements with independently verified balances and settlement, assess
       true acquisition cost, approve a resource budget and measure live source
       coverage before interpreting the pilot as representative.
+
+### Client timing evidence
+
+- [x] [SDK timing](../tests/sdk-analytics-client.test.ts) and
+      [Playground](../tests/gateway-client-timing.test.ts) establish the
+      monotonic clock before the request. Stop the first-text clock when the
+      consumer accepts a nonempty content delta. Ignore empty chunks, reasoning,
+      tool calls and rejected writes. Preserve zero, exclude buffered answers
+      from first-text ranks and retire active measurements at withdrawal. A
+      failed stream after text counts as interrupted even when HTTP
+      returned 200. This measures application delivery. Browser paint and other
+      developers' clients remain unobserved.
+- [x] [Client reports](../tests/analytics-client.test.ts) first failed on the
+      absent projection and unhandled timing payload. The focused run passed 49
+      tests after wiring the SDK, gateway and private reader. Replaying 155
+      reports from 11 linked visits yields 144 streaming, 122 with observed text
+      and 100 completed streams with text. Exact nearest ranks p50, p90, p95 and
+      p99 are 49, 89, 94 and 98 ms. Removing one contributing account hides the
+      timing distribution. Removing another hides the complete summary.
+- [x] Store only the validated tuple of streaming flag, outcome, nullable first
+      text and elapsed milliseconds in the existing intent dimension. Reject
+      extra fields, inconsistent clocks and durations above one hour. The
+      gateway requires workspace consent and a current session. The Worker uses
+      only visits linked by a trusted fact before the cutoff. Untrusted
+      measurements never increment activations, recognized usage or payments. D1
+      sorts the eligible samples for the selected closed UTC window. The panel
+      never receives raw samples. No additional migration is required for
+      timing.
 
 ### Phase 2 local evidence and rollout limits
 

@@ -2,6 +2,7 @@ import { z } from 'zod/mini';
 
 export const RULES = {
   week: 7,
+  clientDuration: 3_600_000,
   micros: 1000000,
   percent: 100,
   day: 86400000,

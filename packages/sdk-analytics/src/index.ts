@@ -6,7 +6,7 @@ import { deliver } from './delivery';
 
 export * from './browser';
 export { parseLanding } from './landing';
-export { CAMPAIGN, SOURCE } from './constants';
+export { CAMPAIGN, SOURCE, CLIENT_LIMIT, CLIENT_OUTCOME } from './constants';
 
 const fact = z.strictObject({
   version: z.literal(VERSION),

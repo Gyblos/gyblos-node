@@ -1,5 +1,6 @@
 export const EVENT = {
   ARRIVAL: 'landing_arrived',
+  RESPONSE: 'playground_response',
   VISIT: 'visit_linked',
   ACTION: 'console_action',
   PLAYED: 'playground_completed',
@@ -65,4 +66,21 @@ export const CAMPAIGN = {
   english: 'launch-en',
   spanish: 'launch-es',
   journal: 'bitacora',
+} as const;
+
+export const CLIENT_OUTCOME = {
+  complete: 'complete',
+  empty: 'empty',
+  interrupted: 'interrupted',
+  failed: 'failed',
+  cancelled: 'cancelled',
+} as const;
+export const CLIENT_LIMIT = {
+  duration: 3_600_000,
+  capacity: 256,
+  percent: 100,
+  p50: 50,
+  p90: 90,
+  p95: 95,
+  p99: 99,
 } as const;

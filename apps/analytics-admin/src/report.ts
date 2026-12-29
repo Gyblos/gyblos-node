@@ -1,5 +1,6 @@
 import { z } from 'zod/mini';
 
+import { client } from './client-report';
 import { economics } from './economy-report';
 import { friction } from './friction-report';
 import { attention, logins, setupActions } from './issue-report';
@@ -105,6 +106,7 @@ const activities = z
   );
 const period = z.strictObject({
   landing: z.optional(landing),
+  client: z.optional(z.nullable(client)),
   path: z.optional(z.nullable(onboarding)),
   days,
   previous: activities,

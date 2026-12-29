@@ -101,7 +101,9 @@ void test('client timing rejects backwards or invalid clocks, isolates observers
       throw Error();
     },
     now: () => 0,
-    record: assert.fail,
+    record: () => {
+      reports++;
+    },
   })
     .start()
     .complete();
@@ -110,10 +112,13 @@ void test('client timing rejects backwards or invalid clocks, isolates observers
     now: () => {
       throw Error();
     },
-    record: assert.fail,
+    record: () => {
+      reports++;
+    },
   })
     .start()
     .cancel();
+  assert.equal(reports, 1);
   createClientMeter({
     consent: () => true,
     now: () => 0,
@@ -126,7 +131,10 @@ void test('client timing rejects backwards or invalid clocks, isolates observers
   await Promise.resolve();
 });
 void test('client reports are bounded, contain only aggregate measurements and coalesce slow storage without losing the latest state', async () => {
-  const pending = Promise.withResolvers<void>();
+  let release: () => void = () => assert.fail();
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let now = 0;
   const reports: ClientSummary[] = [];
   const meter = createLocalMeter({
@@ -134,7 +142,7 @@ void test('client reports are bounded, contain only aggregate measurements and c
     now: () => now,
     save: async (value) => {
       reports.push(value);
-      await pending.promise;
+      await pending;
     },
   });
   for (let n = 1; n <= 300; n++) {
@@ -143,6 +151,7 @@ void test('client reports are bounded, contain only aggregate measurements and c
     span.text();
     now += 1;
     span.complete();
+    if (n === 1) await Promise.resolve();
   }
   await Promise.resolve();
   assert.equal(reports.length, 1);
@@ -156,7 +165,7 @@ void test('client reports are bounded, contain only aggregate measurements and c
     p95: 288,
     p99: 298,
   });
-  pending.resolve();
+  release();
   await meter.flush();
   assert.equal(reports.length, 2);
   assert.deepEqual(reports[1], last);
