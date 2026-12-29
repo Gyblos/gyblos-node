@@ -11,7 +11,8 @@ interoperability and public deployment require separate verification.
       [free execution](../tests/inference-pipeline.test.ts),
       [paid terminals](../tests/batch-cache-price.test.ts),
       [streamed checkpoints](../tests/session-blocks-cache.test.ts),
-      [stopped answers](../tests/stopped-answer-cache.test.ts) and
+      [stopped answers](../tests/stopped-answer-cache.test.ts),
+      [answers cut at a second call](../tests/one-tool-call-cache.test.ts) and
       [promotional reports](../tests/free-credits-cache.test.ts). Check the
       subset against total input. A buyer cannot independently establish
       physical reuse.
@@ -30,9 +31,9 @@ interoperability and public deployment require separate verification.
       [Auto limits](../tests/buyer-auto-cli.test.ts),
       [funded renewals](../tests/buyer-cache-renewal.test.ts) and
       [promo refusal](../tests/control-quotes-promo.test.ts). A refused coupon
-      is sent only once. A retry without a hard read ceiling lowers the input
-      ceiling to it. Price the worst case for reservation, round the combined
-      cost once and keep seller costs outside the buyer charge.
+      is sent again only in the retry without a hard read ceiling, which lowers
+      the input ceiling to it. Price the worst case for reservation, round the
+      combined cost once and keep seller costs outside the buyer charge.
 
 ## Reproduce the local proof
 

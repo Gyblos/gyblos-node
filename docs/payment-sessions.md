@@ -1176,8 +1176,9 @@ once without the automatic option on a standard request when the caller supplied
 no options. A long input or long answer uses its own refusal handling. With a
 cache price ceiling the buyer always asks that once first, without the ceiling
 and with the input ceiling lowered to it, because an older seller can't read the
-field. This retry happens before execution. It never replays a prompt, a
-reservation or a payment.
+field. That question keeps the promo code. Only if the seller refuses it too
+does the buyer ask a last time without the code. These retries happen before
+execution. They never replay a prompt, a reservation or a payment.
 
 A cache rate that one seller quotes binds only that seller. When the question
 moves to another seller, the limits are the two listed rates and the cache price
@@ -1237,7 +1238,9 @@ reducing a signed amount. The sealed final block uses the measured reads or,
 without a measurement, the regular input rate. An interrupted response keeps the
 amounts already approved. When an answer is cut before the engine reports its
 reads, all its input is valued at the lower rate, with or without blocks, and
-its cache count is the whole input.
+its cache count is the whole input. The same applies when the seller ends an
+answer at its second tool call because the buyer asked for only one. An answer
+stopped before its measurement can already hold the complete text.
 
 The seller's unpaid exposure is one intermediate block, not a fixed amount. With
 a negotiated read discount, the difference between the regular and the cached
