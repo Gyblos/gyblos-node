@@ -54,6 +54,28 @@ async function seller() {
   };
 }
 
+void test('the verifier skips an incompatible variant and requests the shared profile', async () => {
+  const run = await seller();
+  const f = run.fixture;
+  const model = f.catalog.models[0]!;
+  f.context.catalog = await signPublicV2(
+    {
+      ...f.catalog,
+      models: [
+        { ...model, variant: 'future', profiles: ['other-v1'] },
+        { ...model, profiles: ['base-v1'] },
+      ],
+    },
+    f.nodeSigner,
+  );
+  const selection = await run.quoter.open();
+  assert.equal(selection.variant, model.variant);
+  assert.equal(
+    parseOfferV2((await run.quoter.quote(100)).offer).profile,
+    'base-v1',
+  );
+});
+
 void test('a free quote follows a catalog the seller renewed during the run', async () => {
   const run = await seller();
   const selection = await run.quoter.open();

@@ -85,6 +85,20 @@ void test(
   },
 );
 
+void test('a future-only profile does not take a free probe slot', () => {
+  const catalog = {
+    nodeId: 'b'.repeat(64),
+    models: [
+      { ...model('unsupported'), profiles: ['other-v1'] },
+      { ...model('compatible'), profiles: ['other-v1', 'base-v1'] },
+    ],
+  };
+  assert.deepEqual(
+    probeTargets([{ catalog }], 2).map((target) => target.selection.modelId),
+    ['compatible'],
+  );
+});
+
 void test('probe targets are the free offers with reasoning off, once each and capped', () => {
   const listed: ProbeListing[] = [
     {
