@@ -1,5 +1,6 @@
 import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
+import type { PoolQuestion } from '@gyblos/node/idle-deposit-release';
 import { bounded } from '@gyblos/node/operation';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
@@ -69,15 +70,39 @@ export function preparationRefusal(error: unknown) {
   return message === view.code ? message : `${view.code}. ${message}`;
 }
 
+interface ChannelTarget {
+  nodeId: string;
+  choice?: BuyerSellerChoice;
+}
 export async function prepareSellerChannel(
-  ...input: Parameters<typeof prepareQuotedChannel>
+  context: Context,
+  options: BuyerStartupOptions,
+  manager: ReturnType<typeof makeManager>,
+  state: SessionState,
+  target: ChannelTarget,
+  signal: AbortSignal,
 ) {
-  for (let retries = UNOPENED_QUOTE_RETRIES; ; retries--)
-    try {
-      return await prepareQuotedChannel(...input);
-    } catch (error) {
-      if (retries === 0 || !(error instanceof UnopenedQuoteError)) throw error;
-    }
+  const asking = new AbortController();
+  const question = { ended: asking.signal, fixed: true };
+  const asked = { ...target, question };
+  try {
+    for (let retries = UNOPENED_QUOTE_RETRIES; ; retries--)
+      try {
+        return await prepareQuotedChannel(
+          context,
+          options,
+          manager,
+          state,
+          asked,
+          signal,
+        );
+      } catch (error) {
+        if (retries === 0 || !(error instanceof UnopenedQuoteError))
+          throw error;
+      }
+  } finally {
+    asking.abort();
+  }
 }
 
 async function prepareQuotedChannel(
@@ -85,7 +110,7 @@ async function prepareQuotedChannel(
   options: BuyerStartupOptions,
   manager: ReturnType<typeof makeManager>,
   state: SessionState,
-  target: { nodeId: string; choice?: BuyerSellerChoice },
+  target: ChannelTarget & { question: PoolQuestion },
   signal: AbortSignal,
 ) {
   const { prepared, endpoint, relayOnly, role, sessionAccess } = context;
@@ -94,7 +119,7 @@ async function prepareQuotedChannel(
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
   if (role.role !== P2P_ROLES.BUYER) return sessionFail(SESSION_CODES.BINDING);
   if (await sessionAccess?.welcome?.required()) return;
-  const { choice } = target;
+  const { choice, question } = target;
   const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
   const request = routedRequest(
     prepared.config.request,
@@ -151,7 +176,7 @@ async function prepareQuotedChannel(
   return prepareWinner(
     manager,
     state,
-    { ...winner, ...(chosen && { seller: chosen.seller }) },
+    { ...winner, question, ...(chosen && { seller: chosen.seller }) },
     { request: prepared.config.request, role },
     signal,
     check,
@@ -220,7 +245,7 @@ export function startChannelPreparation(
     level: DIAGNOSTIC_LEVELS.WARN,
     sink: context.diagnostics,
   });
-  const run = (target: { nodeId: string; choice?: BuyerSellerChoice }) => {
+  const run = (target: ChannelTarget) => {
     const { signal } = lifetime;
     const prepare = () =>
       prepareSellerChannel(context, options, manager, state, target, signal);

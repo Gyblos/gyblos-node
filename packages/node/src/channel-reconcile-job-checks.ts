@@ -1,5 +1,7 @@
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-
+import {
+  createFreedDeposits,
+  createIdleCloses,
+} from './channel-reconcile-job-freed';
 import { trackOperation } from './operation';
 
 export function createExpiries() {
@@ -46,41 +48,30 @@ export function createExpiries() {
   };
 }
 
-export function createReleases() {
+export function createReleases(reserved: ReadonlyMap<string, bigint>) {
   const pending = new Set<Promise<unknown>>();
   const unsettled = new Map<string, number>();
-  const kept = new Map<string, NodeJS.Timeout>();
-  const take = (sellerNodeId: string) => {
-    clearTimeout(kept.get(sellerNodeId));
-    kept.delete(sellerNodeId);
-  };
+  const freed = createFreedDeposits(reserved);
   return {
-    keep(sellerNodeId: string, drop: () => void) {
-      take(sellerNodeId);
-      const expire = () => {
-        kept.delete(sellerNodeId);
-        drop();
-      };
-      kept.set(
-        sellerNodeId,
-        setTimeout(expire, BATCH_SESSION_DEFAULTS.freedDepositMs).unref(),
-      );
-    },
-    keeps: (sellerNodeId: string) => kept.has(sellerNodeId),
-    keepsOther: (sellerNodeId: string) =>
-      [...kept.keys()].some((id) => id !== sellerNodeId),
-    take,
+    freed,
+    closes: createIdleCloses(),
     unsettledSince: (channelId: string, askedAt: number) =>
       askedAt <= (unsettled.get(channelId) ?? -Infinity),
     closed(channelId: string, settled: boolean) {
       if (settled) unsettled.delete(channelId);
       else unsettled.set(channelId, performance.now());
     },
-    overlap() {
-      const running = pending.size > 0;
-      return () => running || pending.size > 0;
+    overlap(sellerNodeId: string) {
+      const now = () =>
+        pending.size > 0 || freed.elsewhere(sellerNodeId).length > 0;
+      const running = now();
+      return () => running || now();
     },
     run: (release: () => Promise<void>) => trackOperation(pending, release()),
-    ended: () => Promise.allSettled([...pending]),
+    ended: (sellerNodeId: string) =>
+      Promise.allSettled([
+        ...pending,
+        ...freed.elsewhere(sellerNodeId).map(({ dropped }) => dropped),
+      ]),
   };
 }

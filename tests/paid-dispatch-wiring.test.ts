@@ -8,6 +8,7 @@ import {
   dispatchWrite,
   type ChatRequestDispatch,
 } from '@gyblos/buyer/model-routes';
+import { waitingPorts } from '@gyblos/buyer/paid-stop';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import {
@@ -287,10 +288,13 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
       throw signal.reason;
     },
   };
+  const asked = { ended: t.signal, fixed: false };
   const manager = {
     preflight: async () => {},
     checkChannel: async () => {},
     execute: async (): Promise<never> => {
+      const { requestId } = quote.offer;
+      assert.equal(waitingPorts(state).question(requestId), asked);
       throw new UnsentSellerBusyError(nodeId);
     },
     unresolved: async () => false,
@@ -313,6 +317,7 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
     onUnfit: () => {},
     retries: delegatedFreeResends(false),
     long: refusals(state, {}),
+    asked,
     select: async () => ({ nodeId, quote }),
   });
   const controller = new AbortController();

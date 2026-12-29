@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
@@ -10,84 +9,14 @@ import {
   UnsentBalanceFreeingError,
 } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchDeferred } from './support/batch-deferred';
-import { multisellerLoopback } from './support/multiseller-session';
+import { idleMarket as market } from './support/idle-market';
 
-const DEPOSIT = 20_000;
 const SELLERS = 4;
-
-async function market(t: TestContext, deposits: number) {
-  const sent = (name: string) =>
-    f.rigs.flatMap((rig) => rig.calls).filter((call) => call === name).length;
-  const wallet: Parameters<typeof poolWalletFunding>[0] = async (
-    _terms,
-    _signal,
-    unconfirmed = [],
-  ) => {
-    const rows = await inspectBatchPool(f.paths);
-    const signed = unconfirmed.filter(({ channelId }) => {
-      const row = rows.find(
-        ({ stored }) => stored?.snapshot.channelId === channelId,
-      );
-      return !f.rigs.some(
-        ({ terms, calls }) =>
-          terms.sellerNodeId === row?.terms.sellerNodeId &&
-          calls.includes('deposit'),
-      );
-    }).length;
-    return String(
-      DEPOSIT * (deposits - sent('deposit') - signed + sent('refund')),
-    );
-  };
-  const f = await multisellerLoopback(
-    null,
-    String(DEPOSIT),
-    poolWalletFunding(wallet),
-    {
-      buyerNodeId: '12'.repeat(32),
-      sellers: ['34', '56', '78', '9a'].map((byte) => byte.repeat(32)),
-    },
-    wallet,
-  );
-  t.after(f.close);
-  const [idle, other, third, fourth] = f.offers;
-  assert.ok(idle && other && third && fourth);
-  const asking =
-    (buyer: ReturnType<typeof createBuyerSessionPool>) =>
-    async (
-      offer: typeof idle,
-      first: number,
-      beforeRequote: () => Promise<unknown> = async () => {},
-    ) => {
-      let quotes = first;
-      const winner = async () => {
-        if (quotes > first) await beforeRequote();
-        const quote = await offer.quote(quotes++);
-        return { nodeId: quote.offer.nodeId, quote };
-      };
-      return requotedPaidAttempt(
-        ({ quote }) => buyer.execute(quote, offer.input, t.signal),
-        await winner(),
-        winner,
-      );
-    };
-  const duringRelease = (run: () => Promise<unknown>, rig = f.a) => {
-    const { observe } = rig.sellerOptions;
-    let observed = 0;
-    rig.sellerOptions.observe = async (id) => {
-      if (++observed === 2) await run();
-      return observe(id);
-    };
-  };
-  const fund = () => void deposits++;
-  return { f, sent, fund, idle, other, third, fourth, asking, duringRelease };
-}
 
 void test('two questions that choose the same idle deposit at the same moment are both answered', async (t) => {
   const { f, sent, idle, other, third, fourth, asking, duringRelease } =
@@ -271,33 +200,6 @@ for (const setting of [
     await assert.rejects(asking(buyer)(third, 20));
     assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
   });
-
-void test('the deposit that a question freed stays its own while it asks for a new quote', async (t) => {
-  const { f, sent, idle, third, fourth, asking } = await market(t, 1);
-  const buyer = createBuyerSessionPool(f.options);
-  t.after(buyer.close);
-  const ask = asking(buyer);
-  await ask(idle, 1);
-  const rival = async () =>
-    assert.rejects(ask(fourth, 40), InsufficientWalletBalanceError);
-  assert.equal((await ask(third, 20, rival)).value.text, 'ok!');
-  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
-});
-
-void test('the deposit that an abandoned question freed is free for the next one after a short time', async (t) => {
-  const { f, sent, idle, third, fourth, asking } = await market(t, 1);
-  const buyer = createBuyerSessionPool(f.options);
-  t.after(buyer.close);
-  const ask = asking(buyer);
-  await ask(idle, 1);
-  await assert.rejects(
-    ask(third, 20, () => Promise.reject(new Error('Synthetic cancel'))),
-  );
-  await assert.rejects(ask(fourth, 40), InsufficientWalletBalanceError);
-  await delay(BATCH_SESSION_DEFAULTS.freedDepositMs);
-  assert.equal((await ask(fourth, 50)).value.text, 'ok!');
-  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
-});
 
 type Market = Awaited<ReturnType<typeof market>>;
 function busyClose(t: TestContext, { f }: Market, refusals: number) {

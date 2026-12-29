@@ -89,6 +89,11 @@ export const SELLER_IDLE_PLACE = {
   windowMs: 60 * 60 * 1000,
 } as const;
 
+export const BUYER_IDLE_CLOSES = {
+  maxCloses: 10,
+  windowMs: 10 * 60 * 1000,
+} as const;
+
 export const SELLER_LONG_REQUESTS = {
   windowMs: 60 * 60 * 1000,
   unpaidBudgetMs: 10 * 60 * 1000,

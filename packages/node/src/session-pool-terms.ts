@@ -16,6 +16,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import {
   UnsentChannelRequestError,
   verifyUnsentPoolQuote,
+  type StartChannelWork,
 } from './buyer-channel-prepare';
 import {
   InsufficientWalletBalanceError,
@@ -27,6 +28,7 @@ import {
   closeCached,
   returnableSeller,
 } from './buyer-pool-return';
+import type { ReleaseTurn } from './channel-reconcile-job-freed';
 import { idleRelease } from './channel-reconcile-job-idle';
 import { bounded } from './operation';
 import {
@@ -51,17 +53,23 @@ export async function poolTerms<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   signal: AbortSignal,
   waitsForReleases: boolean,
+  authorize: StartChannelWork = (work) => work(),
 ) {
+  const { releases } = state.admission;
+  const id = quote.offer.nodeId;
   while (true) {
     const checked = state.admission.checksOverlap();
-    const released = waitsForReleases && state.admission.releases.overlap();
+    const released = waitsForReleases && releases.overlap(id);
     try {
-      return await fundedTerms(state, quote, signal);
+      return await fundedTerms(state, quote, signal, {
+        authorize,
+        released: false,
+      });
     } catch (error) {
       const freeing = released && released();
       if (!heldByCheck(error) || !(checked() || freeing)) throw error;
       if (freeing) {
-        await bounded(state.admission.releases.ended(), signal);
+        await bounded(releases.ended(id), signal);
         continue;
       }
       const window = AbortSignal.any([
@@ -80,12 +88,17 @@ async function fundedTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  released = false,
+  turn: ReleaseTurn,
 ): Promise<QuotedTerms> {
-  const result = await quotedTerms(state, quote, signal, released);
+  const { nodeId, requestId } = quote.offer;
+  state.admission.releases.freed.follow(
+    state.options.question?.(requestId),
+    nodeId,
+  );
+  const result = await quotedTerms(state, quote, signal, turn);
   if (!('release' in result)) return result;
   await state.admission.releases.run(result.release);
-  return fundedTerms(state, quote, signal, true);
+  return fundedTerms(state, quote, signal, { ...turn, released: true });
 }
 
 function heldOpening<Remote extends BatchDestination>(
@@ -117,7 +130,7 @@ async function quotedTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  released: boolean,
+  turn: ReleaseTurn,
 ): Promise<QuotedTerms | { release: () => Promise<void> }> {
   const id = quote.offer.nodeId;
   if (await bounded(settleDoubt(state, id), signal))
@@ -164,7 +177,7 @@ async function quotedTerms<Remote extends BatchDestination>(
           };
     const release =
       shortfall &&
-      idleRelease(state, pool, quote, signal, manager, shortfall, released);
+      idleRelease(state, pool, quote, signal, manager, shortfall, turn);
     if (release) return { release };
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing || fresh ? proposed : reach(existing, proposed);
