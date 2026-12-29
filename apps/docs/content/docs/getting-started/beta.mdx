@@ -12,7 +12,7 @@ real funds.
 
 | Task                         | Today                                                                                                                                                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat with models             | Desktop app, free offers. You sign in with GitHub; no wallet or funds needed.                                                                                                                                                                                 |
+| Chat with models             | Desktop app, free and priced offers. You sign in with GitHub; free offers need no wallet or funds.                                                                                                                                                            |
 | Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                                                                  |
 | Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                                                     |
 | Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                                                         |
@@ -57,7 +57,8 @@ faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/b
 
 With a local engine, the seller advertises its offer only while at least **1.5 GiB** of memory stays free
 beyond the seller itself, or **0.5 GiB** when the engine is of kind `openai`, such as vLLM. Below that it keeps
-running but stays unlisted. The model needs memory too.
+running but stays unlisted. The model needs memory too. On Linux, reading that memory needs cgroup v2 with its
+memory controller, which current versions of Ubuntu, Debian and Fedora have on by default.
 
 On Linux, membership in the `docker` group gives an account root-level control of the machine. When the
 installer cannot use Docker it suggests adding your account to that group. Do that only if this account

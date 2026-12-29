@@ -34,7 +34,7 @@ estados:
 
 `gyblos seller status --online` informa del estado del servicio, por ejemplo `RUNNING`, y de si una
 consulta encuentra al vendedor (`listed in the index`). Consulta
-[Registro](/es/sellers/register-publish) para saber qué demuestra cada resultado.
+[Registro](/es/sellers/register-publish#confirma-la-publicación) para saber qué demuestra cada resultado.
 
 ## Conexiones y relays [#conexiones-y-relays]
 
@@ -60,12 +60,11 @@ configuración del comprador fija un **tope** (ceiling): nunca autoriza más que
 3. Se conecta al vendedor a través de los relays y pide una cotización.
 4. Con una cotización gratuita, el vendedor ejecuta el modelo y devuelve la respuesta a medida que se
    genera.
-5. Con una cotización con precio, el comprador firma un máximo para esta solicitud y lo deposita en un
-   **canal de pago** en Solana. El vendedor responde, mide los tokens y liquida el canal. El dueño
-   del vendedor recibe el precio, Gyblos recibe su comisión y el resto vuelve al comprador.
-6. En una solicitud gratuita o en una sesión de pago, ambos lados firman un **recibo**: un registro del
-   modelo, los tokens y los tiempos, sin el mensaje ni la respuesta. Una solicitud con precio suelta, sin
-   sesión, no genera recibo.
+5. Con una cotización con precio, el comprador paga desde un **canal de pago** en Solana. Usa su canal abierto con
+   ese vendedor, o abre uno con un depósito que cubre muchas respuestas. Al cerrarse el canal, el dueño del vendedor
+   recibe el precio, Gyblos recibe su comisión y el resto vuelve al comprador.
+6. Por cada respuesta, gratuita o de pago, ambos lados firman un **recibo**: un registro del
+   modelo, los tokens y los tiempos, sin el mensaje ni la respuesta.
 
 El [mainnet](/es/sellers/get-paid#mainnet) usa USDC real. En la red de prueba devnet, los pagos usan **USDC de devnet**, que no tiene valor de mercado. Una **sesión de
 pago** reutilizable, en la que un depósito paga muchas respuestas, funciona con vendedores que publican ofertas con precio. Consulta

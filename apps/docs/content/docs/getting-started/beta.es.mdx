@@ -12,7 +12,7 @@ reales.
 
 | Tarea                           | Hoy                                                                                                                                                                                                                                                                          |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversar con modelos           | App de escritorio, ofertas gratuitas. Inicias sesión con GitHub; no necesitas billetera ni fondos.                                                                                                                                                                           |
+| Conversar con modelos           | App de escritorio, ofertas gratuitas y con precio. Inicias sesión con GitHub; las gratuitas no necesitan billetera ni fondos.                                                                                                                                                |
 | Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                                                                    |
 | Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                                                                   |
 | Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                                                                         |
@@ -58,7 +58,8 @@ para cada camino.
 
 Con un motor local, el vendedor anuncia su oferta solo mientras quede libre al menos **1,5 GiB** de memoria
 además del propio vendedor, o **0,5 GiB** si el motor es de tipo `openai`, como vLLM. Por debajo de eso sigue en
-marcha, pero sin publicarse. El modelo también necesita memoria.
+marcha, pero sin publicarse. El modelo también necesita memoria. En Linux, leer esa memoria necesita cgroup v2 con
+su controlador de memoria, que las versiones actuales de Ubuntu, Debian y Fedora traen activado.
 
 En Linux, pertenecer al grupo `docker` da a una cuenta control de nivel root sobre el equipo. Cuando el
 instalador no puede usar Docker, te sugiere añadir tu cuenta a ese grupo. Hazlo solo si esa cuenta puede

@@ -14,6 +14,8 @@ No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los
 
 - **El equipo Linux donde corre vLLM**, x64 o arm64, con glibc (Ubuntu, Debian, Fedora y similares; no Alpine).
   Deben quedar libres al menos 0,5 GiB de memoria con tu modelo cargado.
+- **cgroup v2**, que el vendedor necesita para leer la memoria libre. Las versiones actuales de Ubuntu, Debian y Fedora lo
+  traen activado. El primer comando de abajo lo comprueba.
 - **Una cuenta de usuario normal** en ese equipo, no `root`. Usa la misma cuenta para todos los comandos.
 - **Node.js con npm**, solo para instalar el comando. El vendedor trae su propio entorno de ejecución.
 - **Salida a internet** por HTTPS y por el puerto UDP 7842. El vendedor no abre ningún puerto de entrada, así que
@@ -22,6 +24,15 @@ No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los
   en el paso 7.
 - **Un modelo cuya licencia te permita vender su uso.**
 - **vLLM 0.35.0 o posterior.** Mantenlo al día: las versiones nuevas incluyen arreglos de seguridad.
+
+Este comando comprueba cgroup v2. La lista que muestra debe incluir `memory`:
+
+```sh
+cat /sys/fs/cgroup/cgroup.controllers
+```
+
+Si falta `memory` o el archivo no existe, el vendedor no puede arrancar en este equipo: mira `CGROUP_V2_REQUIRED` en
+[errores comunes](#errores).
 
 Este comando le pregunta a vLLM qué modelo sirve:
 
@@ -78,7 +89,8 @@ gyblos seller init \
   --context-tokens 32768 \
   --api-key-env none \
   --daily-cap 200000 \
-  --per-buyer-cap 50000
+  --per-buyer-cap 50000 \
+  --no-publish
 ```
 
 Antes de ejecutarlo, cambia estos valores por los de tu servidor:
@@ -214,7 +226,7 @@ ls -l ~/gyblos-keys-backup
 ```
 
 Ahora mueve la carpeta a una memoria USB cifrada o a un gestor de contraseñas, comprueba que puedes abrirla allí y
-borra la copia de este equipo. Qué hace cada llave está en [Identidad y respaldos](/es/sellers/identity#llaves).
+borra la copia de este equipo. Qué hace cada llave está en [Identidad y copias de seguridad](/es/sellers/identity#llaves).
 
 ## 5. Comprueba todo [#comprueba]
 
@@ -435,7 +447,7 @@ gyblos seller service restart
 
 Los tokens de un modelo Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b-a3b` o de `deepseek-v4.1-flash-1214` también los cuenta el comprador. Con cualquier otro modelo cobras los
 tokens que informa vLLM, hasta un máximo que depende del largo del texto. Cómo funcionan los pagos, y qué hacer
-antes de volver a la oferta gratuita, está en [Cobrar](/es/sellers/get-paid).
+antes de volver a la oferta gratuita, está en [Cobra](/es/sellers/get-paid).
 
 ## 11. Protege tu GPU [#protege]
 
@@ -520,6 +532,7 @@ Para volver a empezar, ejecuta `gyblos seller service install`. Tu registro sigu
 | `SELLER_OFFER_API_KEY_MISSING`         | La clave de vLLM no está cargada. Revisa `seller.env` y [cárgalo](#clave-de-api) antes de ejecutar `gyblos doctor`                                                                                                                                             |
 | `ENGINE_UNAVAILABLE`                   | Con `WAITING`, lo más probable es que vLLM aún esté cargando: espera. Si ya responde, la dirección o el nombre del modelo está mal. Repite el comando del [paso 1](#requisitos) y compara el puerto y el `id`; después ejecuta `gyblos seller service restart` |
 | `ENGINE_INVALID_RESPONSE`              | La respuesta de vLLM no sirve, a menudo porque solo trae razonamiento oculto, y `gyblos doctor` aun así puede decir `READY`. Revisa [Desactiva el razonamiento](#razonamiento) y ejecuta `gyblos seller service restart`                                       |
+| `CGROUP_V2_REQUIRED`                   | Este Linux no ofrece cgroup v2 con su controlador de memoria, así que el vendedor no puede leer la memoria libre ni arrancar. Usa una versión de tu distribución que traiga los dos activados, o actívalos y reinicia el equipo                                |
 | `SELLER_MEMORY_HEADROOM`               | Hay menos de 0,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo. `gyblos doctor` no comprueba esto                                                                                                                                 |
 | `SERVICE_COMMAND_FAILED`               | El sistema no pudo iniciar el servicio. La línea anterior al código muestra el comando que falló                                                                                                                                                               |
 | `SERVICE_ROOT_REFUSED`                 | Usaste `root` o `sudo`. Usa tu cuenta normal                                                                                                                                                                                                                   |
@@ -534,7 +547,7 @@ Los demás códigos están en [Solución de problemas](/es/help/troubleshooting)
 
 ## Siguientes pasos
 
-- [Cobrar](/es/sellers/get-paid)
+- [Cobra](/es/sellers/get-paid)
 - [Opera y actualiza](/es/sellers/operate)
-- [Identidad y respaldos](/es/sellers/identity)
+- [Identidad y copias de seguridad](/es/sellers/identity)
 - [Referencia de configuración](/es/reference/configuration)

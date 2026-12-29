@@ -1,3 +1,5 @@
+export const CLI_E2E_MEMORY_COMMANDS: readonly string[] = ['seller', 'doctor'];
+
 export const CLI_E2E_ENV = {
   issuer: 'CLI_E2E_PUBLIC_ISSUER',
   addresses: 'CLI_E2E_ADDRESSES_FILE',

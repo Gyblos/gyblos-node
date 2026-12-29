@@ -67,6 +67,8 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
     'too little free memory for the seller: this machine and the service memory limit each need 1.5 GiB free (0.5 GiB when the engine is kind openai), and a Mac normal memory pressure; free memory or raise --memory',
   [NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED]:
     'the check of the engine and this machine failed; engine-readiness.json in the seller folder holds its reason',
+  [DOCTOR_CODES.CGROUP_V2_REQUIRED]:
+    "the seller reads this machine's free memory through cgroup v2 and its memory controller, and this Linux does not offer both; `cat /sys/fs/cgroup/cgroup.controllers` must list memory. Use a distribution release that has them on by default, or turn them on and restart the machine",
   [DOCTOR_CODES.NOT_CHECKED]: 'fix the failures above first',
   [DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED]:
     'remote engine; `gyblos doctor --online` lists its models (some providers list them without checking the key)',

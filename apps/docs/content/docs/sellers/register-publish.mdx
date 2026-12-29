@@ -47,7 +47,8 @@ the index on its own:
 1. It prints `Pre-simulation funding estimate:` and checks the owner's balance. If the owner has too little
    SOL, it names the owner address and how much to send, then waits and continues when the SOL arrives
    (Ctrl+C stops waiting; run the command again later).
-2. It prints `Estimated registration cost:` and asks `Sign and submit this registration? (yes/no):`.
+2. It prints `Estimated registration cost:` and asks `Sign and submit this registration on Solana mainnet, paying real SOL? (yes/no):` (on devnet,
+   `Sign and submit this registration? (yes/no):`).
 3. Answer `yes` (or `y`) to sign and submit. Any other answer stops with `REGISTER_CANCELLED`: nothing was
    signed or sent, so you can run the command again.
 
@@ -84,7 +85,8 @@ sh install.sh publish
 ```
 
 If you installed in another folder, prefix the same `GYBLOS_DIR=…` (Docker) or `GYBLOS_HOME=…` (native) that
-you installed with. On Windows there is no installer, so set `publish = true` in the `[discovery]` table of
+you installed with. If you installed with npm on macOS or Linux, set `publish` in `~/.gyblos/config.toml` yourself and
+run `gyblos seller service restart`. On Windows there is no installer, so set `publish = true` in the `[discovery]` table of
 `%USERPROFILE%\.gyblos\config.toml`, as shown below for a Docker seller, then validate the file with
 `gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"` and restart `gyblos seller start`.
 
@@ -136,7 +138,7 @@ are published. A listing proves that buyers can find your seller, not that a req
 
 ## Unlist [#unlist-without-losing-your-identity]
 
-Run `sh install.sh unpublish`. It sets `publish = false` and restarts the seller, which keeps running; the
+Run `sh install.sh unpublish` (with an npm install, set `publish = false` yourself and restart the seller). It sets `publish = false` and restarts the seller, which keeps running; the
 index withdraws it within about two minutes. Stopping the seller also withdraws it within two minutes. Never
 delete keys to leave discovery: registration is tied to your public NodeId, and new keys mean a new seller identity.
 

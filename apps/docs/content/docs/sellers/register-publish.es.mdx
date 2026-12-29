@@ -48,7 +48,8 @@ el registro en el índice por su cuenta:
 1. Muestra `Pre-simulation funding estimate:` y comprueba el saldo del dueño. Si al dueño le falta SOL, indica
    su dirección y cuánto enviar, y espera hasta que llegue (Ctrl+C deja de esperar; vuelve a ejecutar el comando
    más tarde).
-2. Muestra `Estimated registration cost:` y pregunta `Sign and submit this registration? (yes/no):`.
+2. Muestra `Estimated registration cost:` y pregunta `Sign and submit this registration on Solana mainnet, paying real SOL? (yes/no):`
+   (en devnet, `Sign and submit this registration? (yes/no):`).
 3. Responde `yes` (o `y`) para firmar y enviar. Cualquier otra respuesta termina con `REGISTER_CANCELLED`: no se
    firmó ni se envió nada, así que puedes volver a ejecutar el comando.
 
@@ -86,7 +87,8 @@ sh install.sh publish
 ```
 
 Si instalaste en otra carpeta, antepón el mismo `GYBLOS_DIR=…` (Docker) o `GYBLOS_HOME=…` (nativo) que usaste
-al instalar. En Windows no hay instalador, así que pon `publish = true` en la tabla `[discovery]` de
+al instalar. Si instalaste con npm en macOS o Linux, cambia `publish` en `~/.gyblos/config.toml` tú mismo y ejecuta
+`gyblos seller service restart`. En Windows no hay instalador, así que pon `publish = true` en la tabla `[discovery]` de
 `%USERPROFILE%\.gyblos\config.toml`, como se muestra abajo para un vendedor Docker, y luego valida el archivo con
 `gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"` y reinicia `gyblos seller start`.
 
@@ -141,7 +143,7 @@ solicitud se haya completado.
 
 ## Retira la oferta [#retira-la-oferta-sin-perder-tu-identidad]
 
-Ejecuta `sh install.sh unpublish`. Pone `publish = false` y reinicia el vendedor, que sigue en marcha; el índice
+Ejecuta `sh install.sh unpublish` (si instalaste con npm, pon `publish = false` tú mismo y reinicia el vendedor). Pone `publish = false` y reinicia el vendedor, que sigue en marcha; el índice
 lo retira en unos dos minutos. Detener el vendedor también lo retira en dos minutos. Nunca borres las llaves
 para salir del descubrimiento: el registro está ligado a tu NodeId público, y llaves nuevas significan una identidad de vendedor nueva.
 
