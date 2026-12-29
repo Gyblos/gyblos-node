@@ -71,6 +71,27 @@ and node must match one row of `WELCOME_NODES` and the Worker configuration. The
 release targets `https://credits.gyblos.com`. Verify its ownership and routing
 before enabling any seller. Keep claims disabled until acceptance.
 
+On upgrade, opt in separately for each sponsored priced model. The existing
+environment switch and designation alone leave every model disabled. After that
+model's price, before the next offer, add the following table.
+
+```toml
+[offers.promotions]
+accepts_gyblos_credits = true
+daily_budget_usd = "20.00"
+```
+
+The seller records the full signed maximum in the private seller file
+`promotion-budget-v1.json` under a process lock before calling reserve. Each
+model has its own total for the UTC day. Preserve this file across restarts. A
+refusal, an interrupted call or a refund to the buyer still counts in full
+against this local cap until the next UTC day. An exhausted budget, corrupt
+file, clock behind the recorded day or storage failure blocks credit use.
+Ordinary priced requests remain available. The index can announce configured
+eligibility while the daily budget is exhausted. The
+[declaration](discovery-index.md#seller-policy-declarations) carries neither the
+budget nor its balance.
+
 A credit model with a pinned tokenizer, `deepseek-v4.1-flash-1214` and
 `qwen4-35b-a3b` today, is recounted like any other offer of that model. Its
 seller must run `gyblos tokenizer --model <model>` for each one it serves right

@@ -678,7 +678,7 @@ so a typo cannot let one seller exhaust its machine. A value out of range is
 
 | Key                          | Default           | Ceiling | Meaning                                                                               |
 | ---------------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------- |
-| `max_concurrent_requests`    | unset             | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_concurrent_requests`    | unset             | 16      | Shared limit on simultaneous requests across all free, credit and paid seller offers. |
 | `max_connections`            | 8                 | 64      | Open buyer connections in total                                                       |
 | `requests_per_minute`        | 120 paid, 30 free | 120     | Requests per buyer NodeId per minute; a value in the file applies to both             |
 | `global_requests_per_minute` | 330               | 1024    | Requests per minute across all buyers                                                 |
@@ -690,10 +690,15 @@ welcome-credit requests share it, and a buyer still has one request at a time. A
 request that finds the seller full is refused before anything is reserved, and
 the seller stays listed. `1` means one request in total, even with several
 offers. The engine must accept at least as many requests, for example with
-`OLLAMA_NUM_PARALLEL`. Without the key, each offer answers one request at a time
-and different offers answer at the same time, so a seller counts as many
-requests as it has offers, up to 16. Above 1 request, omitted keys are derived
-from that number:
+`OLLAMA_NUM_PARALLEL`. In each `[[offers]]` table, `max_concurrent_requests`
+sets a model limit from 1 to 16 before any nested table. The shared limit caps
+each model. A model without an override inherits the shared limit or defaults to
+one. Without a shared limit, use the sum of the model limits up to 16. The
+doctor and status commands report the configured limits. The
+[public declaration](discovery-index.md#seller-policy-declarations) describes
+ceilings, even when a seller is full. Payment channel limits stay separate.
+
+Above one simultaneous request, omitted keys are derived from that number:
 
 - `max_connections` is 4 per request, and at least 8. An explicit value below 3
   per request is `INVALID_LIMIT`: each request can use one connection to ask for
@@ -708,6 +713,13 @@ from that number:
   `max_connections` or `requests_per_minute`.
 - The transport runs two operations per request. Answers, approvals and channel
   openings share them; openings run beside the answers and use at most half.
+
+On a priced offer, `[offers.promotions]` with `accepts_gyblos_credits = true`
+requires a private `daily_budget_usd` string such as `"20.00"`. Use a positive
+amount with at most six decimals, up to `"9007199254.740991"`. Omit the budget
+when disabled. Omitting the section disables credits for that model. See
+[seller execution](free-credits.md#seller-execution) for the additional campaign
+requirements and UTC accounting.
 
 The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 

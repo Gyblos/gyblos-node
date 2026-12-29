@@ -109,7 +109,7 @@ prints the effective limits. They are separate from the token caps of each offer
 
 `max_concurrent_requests` counts free, paid and welcome-credit requests together; `1` means one in total. Your
 engine must accept as many: see [How many requests at once](/en/sellers/requests-at-once).
-Without it, a seller with several offers answers one request for each. When your seller can answer more than one,
+Without it, each offer defaults to one request unless you set a model limit. When your seller can answer more than one,
 two defaults rise if you leave them out:
 
 - `max_connections` becomes 4 for each request, and at least 8. If you set it, use at
@@ -130,6 +130,15 @@ Shorter requests are unaffected. See [Get paid](/en/sellers/get-paid#long-reques
 The seller needs 1 to 32 `[[offers]]` entries. Each model can appear only once, aliases included. Every
 offer must pass its engine's checks, at least one engine must be ready for the seller to start, and only
 ready offers are published.
+
+Inside each `[[offers]]`, set `max_concurrent_requests` from 1 to 16 to cap that model. The shared limit
+still applies. A model with no limit inherits the shared limit or defaults to one. If you set only
+model limits, their sum determines the seller limit, up to 16.
+
+Only paid offers can use `[offers.promotions]`. A designated seller can set `accepts_gyblos_credits = true`
+with a required `daily_budget_usd`, a positive USD string up to `"9007199254.740991"` with six decimal places
+of precision. Otherwise omit the budget. Credits are off by default for each model.
+See [Welcome credits](/en/sellers/get-paid#welcome-credits) for the other requirements.
 
 | Field                    | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

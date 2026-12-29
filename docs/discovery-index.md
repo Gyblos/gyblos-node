@@ -261,7 +261,7 @@ Rate limits:
   (`caches.default`, per Cloudflare location) for 10 seconds, matching their
   `max-age`. Keys are normalized:
   - sellers: `cursor`, the effective `limit` (so `limit=5000` and `limit=200`
-    share an entry) and `model`, in that order;
+    share an entry), `model` and, when requested, `policy=1`, in that order.
   - models, model catalog and network: the route alone;
   - uptime: `?node=<NodeId>`, however the query was spelled;
   - network history: `start`, `end` and `cuts`, as the only accepted spelling;
@@ -1193,6 +1193,29 @@ unset CLOUDFLARE_ENV
    ```text
    {"ok":true,"records":0,"publish":"registered"}
    ```
+
+## Seller policy declarations
+
+A seller can add a `Gyblos-Seller-Policy` header to `POST /v1/records` for a
+signed catalog. The optional
+[signed declaration](../packages/protocol/SPEC.md#seller-policy-declaration-v1)
+binds the shared generation ceiling, each model ceiling and credit eligibility
+to that exact catalog. A missing or invalid declaration leaves policy unknown.
+Neither internal budgets nor engine credentials belong here.
+
+`GET /v1/sellers?model=<model>&policy=1` requests the declaration as an optional
+`policy` string on each seller entry. The response cache distinguishes this
+query. The ordinary page still contains only the signed catalog and presence per
+seller. The HTTP adapter opts in with `includePolicy: true` and checks the proof
+again. An older index may reject this query, so use the ordinary query for mixed
+deployments. Eligibility never authorizes credit, and capacity offers no
+guarantee that a slot is free.
+
+Before deploying the updated index, apply the generated `0016_seller_policy.sql`
+migration through the existing D1 procedure with operator approval. Its nullable
+`discovery_catalogs.seller_policy` column follows the latest catalog. Existing
+rows need no backfill. Replacing a catalog without a declaration clears the old
+proof.
 
 ## Seller release declarations
 

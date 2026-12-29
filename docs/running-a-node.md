@@ -1771,14 +1771,17 @@ restart; renewing availability does not reset them. The per-buyer cap is best
 effort: a new NodeId gets its own allocation, but not more of the shared offer
 cap.
 
-Token caps belong to each free offer, and each offer has its own readiness: one
-offer generating or renewing never makes another's quotes busy. Across the whole
-seller, quotes are single-use through expiry, `[limits] max_concurrent_requests`
-can set how many requests run at a time, and `max_free_buyers_per_day` counts
-buyers across all offers. A quote for an offer the catalog no longer lists is
-refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves gets
-`FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before its
-startup time, so the seller needs a trustworthy wall clock across restarts.
+Token caps and readiness belong to each free offer. A busy model can coexist
+with an available sibling while the seller has room. Set
+`max_concurrent_requests` inside each `[[offers]]` for a model cap and in
+`[limits]` for the shared cap. See
+[seller limits](configuration.md#seller-limits) and
+[per-model welcome credits](free-credits.md#seller-execution). Across the
+seller, quotes are single-use through expiry and `max_free_buyers_per_day`
+counts buyers across all offers. A quote for an offer the catalog no longer
+lists is refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves
+gets `FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before
+its startup time, so the seller needs a trustworthy wall clock across restarts.
 Disconnecting or retrying never refunds uncertain work or reuses a consumed
 quote. No fallback happens after any prompt bytes were sent, and nothing on this
 channel authorizes payment.
