@@ -345,19 +345,17 @@ function relaysCheck(settings: SellerBaseSettings): Result {
     return fail(errorCode(error));
   }
 }
-
 export async function sellerDoctor(
   options: DoctorOptions,
 ): Promise<DoctorReport> {
-  const { environment } = options;
   const checks: DoctorCheck[] = [];
   const add = (check: DoctorCheckName, result: Result) =>
     checks.push({ check, ...result });
   const notChecked = warn(DOCTOR_CODES.NOT_CHECKED);
   const config = await configCheck(options);
   add(DOCTOR_CHECKS.CONFIG, config.result);
-  add(DOCTOR_CHECKS.HOME, await homeCheck(environment));
-  const role = await roleChecks(environment);
+  add(DOCTOR_CHECKS.HOME, await homeCheck(options.environment));
+  const role = await roleChecks(options.environment);
   add(DOCTOR_CHECKS.ROLE, role.role);
   add(DOCTOR_CHECKS.KEYS, role.keys ?? notChecked);
   add(DOCTOR_CHECKS.SEQUENCE, role.sequence ?? notChecked);
@@ -393,7 +391,9 @@ export async function sellerDoctor(
     checks,
     configIssues: config.issues,
     seller: role.seller,
-    offers: config.settings?.offers.map(({ offer }) => offer),
+    offers: config.settings?.offers.map(
+      ({ offer: { promotionBudgetUsdMicros: _budget, ...offer } }) => offer,
+    ),
     publication: config.settings?.publication?.baseUrl,
     limits: config.settings?.limits,
   };

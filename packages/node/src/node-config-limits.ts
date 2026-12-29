@@ -148,6 +148,7 @@ export function readLimits(
   value: unknown,
   path: ConfigPath,
   issues: IssueList,
+  offers: Offers = 1,
 ): NodeLimits | undefined {
   const section = table(value, path, issues);
   if (!section) return undefined;
@@ -170,19 +171,21 @@ export function readLimits(
     issues,
   );
   if (!issues.cleanSince(mark)) return undefined;
-  const requests = read.maxConcurrentRequests ?? 1;
+  const requests = requestsAtOnce(read.maxConcurrentRequests, offers);
+  const effective = sellerLimits(read, offers).transport;
   if (
+    (read.maxConcurrentRequests !== undefined || hasOfferLimit(offers)) &&
     requests > 1 &&
-    read.maxConnections !== undefined &&
-    read.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
+    effective.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
   )
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
       ...path,
-      'max_connections',
+      read.maxConnections === undefined
+        ? 'global_requests_per_minute'
+        : 'max_connections',
     ]);
   // Every connected buyer reserves its per-minute requests from the global budget, so the budget must
   // cover a full pool; otherwise later buyers are refused and one buyer can hold the whole budget.
-  const effective = sellerLimits(read).transport;
   if (
     effective.maxConnections * effective.requestsPerWindow >
     effective.globalRequestsPerWindow
@@ -195,6 +198,12 @@ export function readLimits(
 }
 
 type Offers = number | readonly { maxConcurrentRequests?: number }[];
+function hasOfferLimit(offers: Offers) {
+  return (
+    typeof offers !== 'number' &&
+    offers.some((offer) => offer.maxConcurrentRequests !== undefined)
+  );
+}
 function requestsAtOnce(limit: number | undefined, offers: Offers) {
   if (limit !== undefined) return limit;
   const total =
@@ -214,8 +223,8 @@ export function sellerCapacity(
   const requests = requestsAtOnce(limit, offers);
   const shared =
     limit !== undefined ||
-    (typeof offers !== 'number' &&
-      offers.some((offer) => offer.maxConcurrentRequests !== undefined));
+    hasOfferLimit(offers) ||
+    (typeof offers === 'number' ? offers : offers.length) > requests;
   return {
     perOffer: limit ?? 1,
     slots: shared ? new GenerationSlots(requests) : undefined,

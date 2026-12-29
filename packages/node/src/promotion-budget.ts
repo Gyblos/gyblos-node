@@ -16,6 +16,7 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { PROMOTION_DIAGNOSTICS } from './constants';
+import { NodeError } from './errors';
 
 const MAX_BYTES = 65536;
 const positive = (value: unknown): value is number =>
@@ -39,9 +40,9 @@ async function currentTotals(path: string, day: number) {
     typeof row.totals !== 'object' ||
     Array.isArray(row.totals)
   )
-    throw new Error(PROMOTION_DIAGNOSTICS.codes[0]);
+    throw new NodeError(PROMOTION_DIAGNOSTICS.codes[0]);
   for (const [model, amount] of Object.entries(row.totals)) {
-    if (!positive(amount)) throw new Error(PROMOTION_DIAGNOSTICS.codes[0]);
+    if (!positive(amount)) throw new NodeError(PROMOTION_DIAGNOSTICS.codes[0]);
     if (row.day === day) totals.set(model, amount);
   }
   return totals;
@@ -86,15 +87,13 @@ export function createPromotionBudget(
         );
         return true;
       } finally {
-        await lock
-          .release()
-          .catch((error: unknown) =>
-            operation.report({
-              phase: spec.phases[1],
-              code: spec.codes[1],
-              cause: diagnosticCause(error),
-            }),
-          );
+        await lock.release().catch((error: unknown) =>
+          operation.report({
+            phase: spec.phases[1],
+            code: spec.codes[1],
+            cause: diagnosticCause(error),
+          }),
+        );
       }
     } catch (error) {
       operation.report({

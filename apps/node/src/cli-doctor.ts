@@ -119,10 +119,7 @@ function doctorDocument(
           channels: rentRecovery.channels,
         }
       : null,
-    offers:
-      report.offers?.map(
-        ({ promotionBudgetUsdMicros: _budget, ...offer }) => offer,
-      ) ?? null,
+    offers: report.offers ?? null,
     publication: report.publication ? urlOrigin(report.publication) : null,
     limits: report.limits ?? null,
   };
