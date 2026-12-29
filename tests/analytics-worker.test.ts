@@ -14,7 +14,7 @@ import {
 } from '@gyblos/analytics/app';
 import {
   createBrowser,
-  createServer,
+  deliverFacts,
   EVENT,
   VERSION,
 } from '@gyblos/sdk-analytics';
@@ -254,11 +254,10 @@ void test('workerd exposes only private service bindings and D1 rejects conflict
   }));
   const outcomes = await Promise.all(
     sessions.map(({ owner, operation }) =>
-      createServer({
-        owner,
-        now: () => time,
-        sink: (accepted) => FACTS.submit(JSON.stringify(accepted)),
-      }).record(EVENT.SESSION, operation),
+      deliverFacts(
+        [{ owner, operation, time, version: VERSION, name: EVENT.SESSION }],
+        (body) => FACTS.submitBatch(body),
+      ),
     ),
   );
   assert.deepEqual(outcomes, [true, true]);

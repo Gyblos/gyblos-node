@@ -4,7 +4,6 @@ import test from 'node:test';
 import { report } from '@gyblos/gateway/analytics';
 import {
   createBrowser,
-  createServer,
   EVENT,
   VERSION,
   type Fact,
@@ -42,16 +41,15 @@ const credit = (n: number) => ({
   held: 0,
 });
 void test('offline report deduplicates browser and server retries and emits aggregates only', async () => {
-  const facts: Fact[] = [];
-  const server = createServer({
-    owner: id(0),
-    now: () => 100,
-    sink: async (event) => {
-      facts.push(event);
-      return true;
+  const facts: Fact[] = [
+    {
+      version: VERSION,
+      owner: id(0),
+      operation: id(2),
+      time: 100,
+      name: EVENT.SESSION,
     },
-  });
-  await server.record(EVENT.SESSION, id(2));
+  ];
   const batches: string[] = [];
   const ui = createBrowser({
     id: () => id(3),
@@ -206,4 +204,24 @@ void test('incompatible timing samples do not become dashboard metrics', () => {
       null,
     );
   }
+});
+
+void test('offline cohorts use the same UTC day at verified completion as persistent analytics', () => {
+  const facts = [
+    {
+      owner: id(0),
+      operation: id(10),
+      name: EVENT.SIGNUP,
+      time: 0,
+      version: VERSION,
+    },
+  ];
+  const run = (started: number, total: number | null) =>
+    report({ ...empty, facts, calls: [{ ...call(0), started, total }] });
+  const crossing = run(day - 1000, 2000);
+  assert.equal(crossing?.retentionD1.converted, 1);
+  assert.equal(run(7 * day - 1000, 1000)?.activation7d.converted, 0);
+  assert.equal(run(day, null)?.retentionD1.converted, 0);
+  assert.equal(run(empty.until - 1, 1)?.externalOwners, 0);
+  assert.equal(run(day - 1, 1)?.retentionD1.converted, 1);
 });

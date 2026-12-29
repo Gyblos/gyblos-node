@@ -6,10 +6,13 @@ import { build } from 'esbuild';
 
 import {
   createBrowser,
-  createServer,
+  deliverFacts,
   EVENT,
   parseBatch,
+  parseFact,
+  parseFacts,
   RESULT,
+  VERSION,
 } from '@gyblos/sdk-analytics';
 
 const id = (n: number) =>
@@ -101,30 +104,26 @@ void test('delivery failures are bounded, counted and never expose exceptions', 
 });
 void test('request-local scope and trusted operations survive interleaved delivery', async () => {
   const pairs: string[] = [];
-  const facts = (owner: string) =>
-    createServer({
-      owner,
-      now,
-      sink: async (event) => {
-        await Promise.resolve();
-        pairs.push(event.owner + event.operation);
-        return true;
-      },
-    });
+  const batch = (owner: string, operation: string) => [
+    { version: VERSION, owner, operation, time: now(), name: EVENT.KEY },
+  ];
+  const sink = async (body: string) => {
+    await Promise.resolve();
+    const event = parseFacts(JSON.parse(body))?.[0];
+    if (!event) return false;
+    pairs.push(event.owner + event.operation);
+    return true;
+  };
   await Promise.all([
-    facts(id(1)).record(EVENT.SESSION, id(3)),
-    facts(id(2)).record(EVENT.KEY, id(4)),
+    deliverFacts(batch(id(1), id(3)), sink),
+    deliverFacts(batch(id(2), id(4)), sink),
   ]);
   assert.deepEqual(pairs, [id(1) + id(3), id(2) + id(4)]);
-  assert.equal(await facts(id(1)).record(EVENT.KEY, 'canary'), false);
+  assert.equal(await deliverFacts(batch(id(1), 'canary'), sink), false);
   assert.equal(
-    await createServer({
-      owner: id(2),
-      now,
-      sink: () => {
-        throw Error('canary');
-      },
-    }).record(EVENT.KEY, id(1)),
+    await deliverFacts(batch(id(2), id(1)), () => {
+      throw Error('canary');
+    }),
     false,
   );
 });
@@ -166,15 +165,21 @@ void test('withdrawal aborts an in-flight attempt and cancels retries', async ()
 void test('a stalled server sink releases the caller and receives cancellation', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const signals: AbortSignal[] = [];
-  const facts = createServer({
-    owner: id(1),
-    now,
-    sink: (_, signal) => {
+  const done = deliverFacts(
+    [
+      {
+        version: VERSION,
+        owner: id(1),
+        operation: id(2),
+        time: now(),
+        name: EVENT.KEY,
+      },
+    ],
+    (_, signal) => {
       signals.push(signal);
       return new Promise<boolean>(() => {});
     },
-  });
-  const done = facts.record(EVENT.KEY, id(2));
+  );
   await Promise.resolve();
   const signal = signals[0];
   assert.ok(signal);
@@ -271,7 +276,7 @@ void test('SDK imports are inert and the browser bundle excludes server delivery
     }
     const result: unknown = runInNewContext(
       code +
-        '\n[typeof sdk.createBrowser,typeof sdk.createServer,typeof sdk.createLocalMeter].join(",")',
+        '\n[typeof sdk.createBrowser,typeof sdk.deliverFacts,typeof sdk.createLocalMeter].join(",")',
       globals,
     );
     assert.equal(
@@ -284,4 +289,53 @@ void test('SDK imports are inert and the browser bundle excludes server delivery
     );
     assert.deepEqual(touched, []);
   }
+});
+
+void test('browser and server accept only canonical references before delivery', async () => {
+  const upper = 'ABCDEFAB-1234-4567-8901-ABCDEFABCDEF';
+  const base = {
+    owner: id(1),
+    operation: id(2),
+    time: now(),
+    name: EVENT.KEY,
+    version: VERSION,
+  };
+  for (const item of [
+    { ...base, owner: upper },
+    { ...base, operation: upper },
+  ]) {
+    assert.equal(parseFact(item), null);
+    let called = false;
+    assert.equal(
+      await deliverFacts([base, item], async () => {
+        called = true;
+        return true;
+      }),
+      false,
+    );
+    assert.equal(called, false);
+  }
+  assert.ok(parseFact({ ...base, operation: upper.toLowerCase() }));
+  const ui = createBrowser({
+    id: () => upper,
+    now,
+    consent: () => true,
+    send: async () => true,
+  });
+  assert.equal(ui.track(EVENT.LOGIN, login), RESULT.INVALID);
+  assert.equal(
+    parseBatch(
+      JSON.stringify([
+        {
+          name: EVENT.LOGIN,
+          version: VERSION,
+          id: upper,
+          time: now(),
+          properties: login,
+        },
+      ]),
+      now(),
+    ),
+    null,
+  );
 });

@@ -1,10 +1,11 @@
 import { z } from 'zod/mini';
 
 import { CAMPAIGN, LANDING, SOURCE, VERSION } from './constants';
+import { reference } from './reference';
 
 const shared = {
   version: z.literal(VERSION),
-  view: z.uuidv4().check(z.lowercase()),
+  view: reference,
 };
 const landing = z.discriminatedUnion('kind', [
   z.strictObject({

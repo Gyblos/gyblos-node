@@ -10,6 +10,7 @@ import {
   VERSION,
 } from './constants';
 import { deliver } from './delivery';
+import { reference } from './reference';
 
 export { ACTION, EVENT, LANDING, LIMIT, RESULT, VERSION } from './constants';
 
@@ -39,7 +40,7 @@ const reading = z
   );
 const base = {
   version: z.literal(VERSION),
-  id: z.uuidv4(),
+  id: reference,
   time: z.int().check(z.nonnegative()),
 };
 const schema = z.discriminatedUnion('name', [
@@ -51,7 +52,7 @@ const schema = z.discriminatedUnion('name', [
   z.strictObject({
     ...base,
     name: z.literal(EVENT.ARRIVAL),
-    properties: z.strictObject({ ticket: z.uuidv4().check(z.lowercase()) }),
+    properties: z.strictObject({ ticket: reference }),
   }),
   z.strictObject({
     ...base,
@@ -207,9 +208,5 @@ function makeIntent(
 }
 
 export function isReference(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value === value.toLowerCase() &&
-    z.uuidv4().safeParse(value).success
-  );
+  return reference.safeParse(value).success;
 }

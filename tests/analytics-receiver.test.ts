@@ -6,10 +6,11 @@ import {
   expire,
   receiveBrowser,
   receiveFact,
+  receiveFacts,
 } from '@gyblos/analytics/app';
 import {
   createBrowser,
-  createServer,
+  deliverFacts,
   EVENT,
   VERSION,
 } from '@gyblos/sdk-analytics';
@@ -100,7 +101,7 @@ void test('collection defaults closed, requires trusted consent and an exact sec
   assert.deepEqual([rows().length, facts().length], [0, 0]);
 });
 void test('SDK to D1 accepts only projected values and keeps anonymous clicks separate', async (t) => {
-  const { rows, facts, click, record } = fixture(t);
+  const { rows, facts, click, env } = fixture(t);
   let n = 0;
   const browser = createBrowser({
     now: () => now,
@@ -112,12 +113,10 @@ void test('SDK to D1 accepts only projected values and keeps anonymous clicks se
   browser.track(EVENT.COPY, { language: 'python' });
   browser.track(EVENT.TOPUP, { surface: 'balance' });
   await browser.flush();
-  const server = createServer({
-    owner: id(1),
-    now: () => now,
-    sink: (event) => record(JSON.stringify(event)),
-  });
-  assert.equal(await server.record(EVENT.SESSION, id(2)), true);
+  assert.equal(
+    await deliverFacts([fact], (body) => receiveFacts(env, body, now)),
+    true,
+  );
   assert.deepEqual(
     rows()
       .map((row) => row.dimension)

@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import { isReference } from './browser';
 import { EVENT, LIMIT, VERSION } from './constants';
 import { deliver } from './delivery';
+import { reference } from './reference';
 
 export * from './browser';
 export { parseLanding } from './landing';
@@ -10,8 +11,8 @@ export { CAMPAIGN, SOURCE, CLIENT_LIMIT, CLIENT_OUTCOME } from './constants';
 
 const fact = z.strictObject({
   version: z.literal(VERSION),
-  owner: z.uuidv4(),
-  operation: z.uuidv4(),
+  owner: reference,
+  operation: reference,
   time: z.int().check(z.nonnegative()),
   name: z.enum([
     EVENT.VISIT,
@@ -36,11 +37,11 @@ export function parseFacts(value: unknown) {
   return parsed.success ? parsed.data : null;
 }
 export function deliverRemoval(
-  reference: string,
+  key: string,
   send: (reference: string) => Promise<boolean>,
 ) {
-  return isReference(reference)
-    ? deliver(new AbortController(), () => send(reference))
+  return isReference(key)
+    ? deliver(new AbortController(), () => send(key))
     : Promise.resolve(false);
 }
 export async function deliverFacts(
@@ -52,32 +53,4 @@ export async function deliverFacts(
   return deliver(new AbortController(), (signal) =>
     send(JSON.stringify(items), signal),
   );
-}
-export function createServer({
-  owner,
-  now,
-  sink,
-}: {
-  owner: string;
-  now: () => number;
-  sink: (event: Fact, signal: AbortSignal) => Promise<boolean>;
-}) {
-  async function record(name: Fact['name'], operation: string) {
-    try {
-      const event = parseFact({
-        version: VERSION,
-        owner,
-        name,
-        operation,
-        time: now(),
-      });
-      return (
-        event !== null &&
-        (await deliver(new AbortController(), (signal) => sink(event, signal)))
-      );
-    } catch {
-      return false;
-    }
-  }
-  return { record };
 }

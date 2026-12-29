@@ -146,10 +146,12 @@ function calculate(raw: unknown) {
   const inside = (time: number) => time >= from && time < until;
   const { intents, trusted } = events(batches, facts, inside);
   validateTimings(calls);
-  const attempts = unique(calls, (row) => row.id).filter((row) =>
-    inside(row.started),
-  );
-  const ok = attempts.filter((row) => row.status === RESULT.OK);
+  const attempts = unique(calls, (row) => row.id);
+  const ok = attempts.flatMap((row) => {
+    if (row.status !== RESULT.OK || row.total === null) return [];
+    const completed = row.started + row.total;
+    return inside(completed) ? [{ ...row, completed }] : [];
+  });
   const streams = ok.filter((row) => row.stream);
   const { payers, usdMicros } = balances(ledger, from);
   const signups = new Map<string, number>();
@@ -167,9 +169,9 @@ function calculate(raw: unknown) {
     if (start === undefined || row.started < start) continue;
     active.set(
       row.owner,
-      Math.min(row.started, active.get(row.owner) ?? row.started),
+      Math.min(row.completed, active.get(row.owner) ?? row.completed),
     );
-    days.add(row.owner + '/' + day(row.started));
+    days.add(row.owner + '/' + day(row.completed));
   }
   function cohort(length: number, when: Map<string, number>, exact = false) {
     let converted = 0;
@@ -205,8 +207,9 @@ function calculate(raw: unknown) {
     externalOwners: new Set(
       ok.filter((row) => row.external).map((row) => row.owner),
     ).size,
-    interrupted: attempts.filter((row) => row.status === RESULT.INTERRUPTED)
-      .length,
+    interrupted: attempts.filter(
+      (row) => row.status === RESULT.INTERRUPTED && inside(row.started),
+    ).length,
     legacyFirstDelta: timing(streams.map((row) => row.first)),
     legacyTotal: timing(ok.map((row) => row.total)),
     activation7d: cohort(week, active),
