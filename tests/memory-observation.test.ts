@@ -3,6 +3,8 @@
 // read: the process's own group and its parents on a host, the mount root inside a container, with the
 // tightest limit and that group's OOM count.
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import {
@@ -12,6 +14,15 @@ import {
   parseMemorySnapshot,
   readCgroupMemory,
 } from '@gyblos/runtime/memory';
+
+import {
+  doctor,
+  freeToml,
+  line,
+  REMOTE_FREE,
+  scenario,
+  withOllama,
+} from './support/doctor-fixture';
 
 const input = {
   available: 'MemTotal: 8000000 kB\nMemAvailable: 2000000 kB\n',
@@ -187,3 +198,19 @@ void test('only a Linux host whose cgroup v2 mount offers the memory controller 
   assert.equal(await hasCgroupMemory('linux', absent), false);
   assert.equal(await hasCgroupMemory('darwin', absent), true);
 });
+
+void test('doctor: a local engine needs cgroup v2 memory; a remote one does not', () =>
+  scenario({}, async (run) => {
+    await withOllama(run);
+    const absent = { cgroupMemory: async () => false };
+    await writeFile(join(run.root, 'config.toml'), freeToml(run));
+    const local = await doctor(run, [], {}, absent);
+    assert.equal(local.code, 1, local.output);
+    assert.match(
+      line(local.output, 'engine[1]'),
+      /FAIL\s+engine\[1\]\s+CGROUP_V2_REQUIRED\s+.*cgroup v2/,
+    );
+    await writeFile(join(run.root, 'config.toml'), REMOTE_FREE);
+    const remote = await doctor(run, [], {}, absent);
+    assert.doesNotMatch(remote.output, /CGROUP_V2_REQUIRED/);
+  }));
