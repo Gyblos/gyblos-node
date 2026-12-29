@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
+import { createBuyerControlClient, SellerRefusal } from '@gyblos/buyer/control';
+import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import {
   BUYER_BUSY_POLICIES,
@@ -12,7 +15,12 @@ import {
   createBuyerRouter,
   UnsentSellerBusyError,
 } from '@gyblos/node/buyer-routing';
-import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  PROMO_CODE,
+  REQUEST_OPTIONS,
+} from '@gyblos/protocol/constants';
+import { signPromoCode } from '@gyblos/protocol/promo-code';
 
 import { selectionFixture } from './support/buyer-selection';
 import { fixtureWithPrice, forbidden, rates } from './support/cached-price';
@@ -168,4 +176,76 @@ for (const [rate, answers] of [
     else await assert.rejects(pending, { code: BUYER_ROUTING_CODES.BUSY });
     assert.deepEqual(asked, [rates, rates]);
     assert.equal(attempts, answers ? 2 : 1);
+  });
+
+for (const [cap, questions] of [
+  ['50000', 2],
+  [undefined, 1],
+] as const)
+  void test(`an older seller still honors a coupon (cached cap: ${cap ?? 'none'})`, async (t) => {
+    const { seller, params, asked } = await olderSeller(t, false, HALF);
+    const now = seller.context.now();
+    const promoCode = await signPromoCode(
+      {
+        version: PROMO_CODE.version,
+        owner: seller.context.owner,
+        nonce: 'cd'.repeat(PROMO_CODE.nonceBytes),
+        expiresAt: now + 60_000,
+        discountBps: 5000,
+      },
+      seller.ownerSigner,
+    );
+    const notices: boolean[] = [];
+    const client = createBuyerControlClient(
+      { ...seller.wire.transport, remoteNodeId: seller.context.nodeId },
+      {
+        ...seller.trust(),
+        now: seller.context.now,
+        promoCode,
+        onPromo: (used) => notices.push(used),
+      },
+    );
+    const { offer } = await client.requestOffer({
+      ...params,
+      priceCeilings: {
+        ...rates,
+        ...(cap !== undefined && { cachedInputAtomicPerMtok: cap }),
+      },
+    });
+    assert.deepEqual(offer.prices, {
+      inputAtomicPerMtok: '25000',
+      outputAtomicPerMtok: '50000',
+    });
+    assert.deepEqual(
+      asked.map((query) => Object.hasOwn(query as object, 'promoCode')),
+      Array.from({ length: questions }, () => true),
+    );
+    assert.deepEqual(notices, [true]);
+  });
+
+for (const cap of ['49999', undefined])
+  void test(`a refusal of terms ${cap ? 'over the cached cap leaves no' : 'without a cached cap leaves a'} cooldown`, async (t) => {
+    const run = await selectionFixture(false, undefined, undefined, HALF);
+    t.after(() => run.wire.close());
+    run.context.models = run.context.models.map((model) => ({
+      ...model,
+      cacheUsage: true,
+      cachedInputAtomicPerMtok: '50000',
+    }));
+    if (!cap)
+      run.client.requestOffer = async () => {
+        throw new SellerRefusal(CONTROL_CODES.POLICY);
+      };
+    const stats = new Map<string, LocalSellerStats>();
+    const priceCeilings = {
+      ...rates,
+      ...(cap && { cachedInputAtomicPerMtok: cap }),
+    };
+    const { ok } = await selectVerifiedBuyerQuote(
+      { ...run.config, request: { ...run.config.request, priceCeilings } },
+      { ...run.dependencies, stats },
+    );
+    assert.equal(ok, false);
+    const row = stats.get(run.context.nodeId);
+    assert.equal(row?.cooldownUntil == null, cap !== undefined);
   });

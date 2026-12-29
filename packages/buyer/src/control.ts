@@ -253,33 +253,34 @@ class BuyerControlClient {
       const query = buildOfferQuery(requestId(), asked, promoCode, cache);
       return this.accept(await this.exchange(query, signal), query, current);
     };
-    try {
-      const offer = await quote(scoped);
+    const withCoupon = async (cache: boolean) => {
+      const offer = await quote(scoped, cache);
       if (scoped !== undefined) this.trust.onPromo?.(true);
       return offer;
+    };
+    const refusal = (error: unknown) =>
+      !signal?.aborted && error instanceof SellerRefusal && error.code;
+    const withoutCoupon = async (error: unknown, cache: boolean) => {
+      const code = refusal(error);
+      const declined =
+        code === CONTROL_CODES.POLICY || code === CONTROL_CODES.INVALID;
+      if (scoped === undefined || !declined) throw error;
+      const offer = await quote(undefined, cache);
+      this.trust.onPromo?.(false);
+      return offer;
+    };
+    try {
+      return await withCoupon(true);
     } catch (error) {
-      if (signal?.aborted || !(error instanceof SellerRefusal)) throw error;
-      const capped = priceCeilings.cachedInputAtomicPerMtok !== undefined;
-      const plain = !terms.options && !terms.longAnswer && !terms.longInput;
-      if (
-        scoped === undefined &&
-        (capped || plain) &&
-        error.code === CONTROL_CODES.INVALID
-      )
-        return quote(undefined, false);
-      if (
-        scoped !== undefined &&
-        (error.code === CONTROL_CODES.POLICY ||
-          error.code === CONTROL_CODES.INVALID)
-      ) {
-        const offer = await quote(
-          undefined,
-          error.code !== CONTROL_CODES.INVALID,
+      const invalid = refusal(error) === CONTROL_CODES.INVALID;
+      if (invalid && priceCeilings.cachedInputAtomicPerMtok !== undefined)
+        return withCoupon(false).catch((again: unknown) =>
+          withoutCoupon(again, false),
         );
-        this.trust.onPromo?.(false);
-        return offer;
-      }
-      throw error;
+      const plain = !terms.options && !terms.longAnswer && !terms.longInput;
+      if (invalid && scoped === undefined && plain)
+        return quote(undefined, false);
+      return withoutCoupon(error, !invalid);
     }
   }
   private async accept(
