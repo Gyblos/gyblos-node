@@ -97,7 +97,7 @@ async function fundedTerms<Remote extends BatchDestination>(
   );
   const result = await quotedTerms(state, quote, signal, turn);
   if (!('release' in result)) return result;
-  await state.admission.releases.run(result.release);
+  await state.admission.releases.run(nodeId, result.release);
   return fundedTerms(state, quote, signal, { ...turn, released: true });
 }
 

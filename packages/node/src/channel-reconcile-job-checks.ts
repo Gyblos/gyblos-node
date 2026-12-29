@@ -51,6 +51,7 @@ export function createExpiries() {
 export function createReleases(reserved: ReadonlyMap<string, bigint>) {
   const pending = new Set<Promise<unknown>>();
   const unsettled = new Map<string, number>();
+  const started = { all: 0, own: new Map<string, number>() };
   const freed = createFreedDeposits(reserved);
   return {
     freed,
@@ -64,10 +65,16 @@ export function createReleases(reserved: ReadonlyMap<string, bigint>) {
     overlap(sellerNodeId: string) {
       const now = () =>
         pending.size > 0 || freed.elsewhere(sellerNodeId).length > 0;
+      const others = () => started.all - (started.own.get(sellerNodeId) ?? 0);
       const running = now();
-      return () => running || now();
+      const before = others();
+      return () => running || others() !== before || now();
     },
-    run: (release: () => Promise<void>) => trackOperation(pending, release()),
+    run(sellerNodeId: string, release: () => Promise<void>) {
+      started.all++;
+      started.own.set(sellerNodeId, (started.own.get(sellerNodeId) ?? 0) + 1);
+      return trackOperation(pending, release());
+    },
     ended: (sellerNodeId: string) =>
       Promise.allSettled([
         ...pending,

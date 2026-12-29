@@ -134,37 +134,38 @@ for (const rival of ['question that may not free deposits', 'preparation'])
     assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
   });
 
-void test('questions that were waiting when a close failed do not repeat it, and a later question does', async (t) => {
-  const { f, sent, idle, other, third, fourth, asking } = await market(t, 1);
-  let askedAt = Infinity;
-  const buyer = createBuyerSessionPool({
-    ...f.options,
-    askedAt: () => askedAt,
+for (const closeMs of [5, 300])
+  void test(`questions that were waiting when a close failed after ${closeMs} ms do not repeat it, and a later question does`, async (t) => {
+    const { f, sent, idle, other, third, fourth, asking } = await market(t, 1);
+    let askedAt = Infinity;
+    const buyer = createBuyerSessionPool({
+      ...f.options,
+      askedAt: () => askedAt,
+    });
+    t.after(buyer.close);
+    const ask = asking(buyer);
+    await ask(idle, 1);
+    let closes = 0;
+    const close = t.mock.method(f.a.seller(), 'close', async () => {
+      closes++;
+      await delay(closeMs);
+      throw new Error('Synthetic close without an answer');
+    });
+    const freeing = (error: unknown) =>
+      error instanceof UnsentBalanceFreeingError;
+    askedAt = performance.now();
+    await Promise.all([
+      assert.rejects(ask(other, 10), freeing),
+      assert.rejects(ask(third, 20), freeing),
+    ]);
+    await assert.rejects(ask(fourth, 40), freeing);
+    assert.equal(closes, 1);
+    assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
+    close.mock.restore();
+    askedAt = performance.now();
+    assert.equal((await ask(fourth, 50)).value.text, 'ok!');
+    assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
   });
-  t.after(buyer.close);
-  const ask = asking(buyer);
-  await ask(idle, 1);
-  let closes = 0;
-  const close = t.mock.method(f.a.seller(), 'close', async () => {
-    closes++;
-    await delay(300);
-    throw new Error('Synthetic close without an answer');
-  });
-  const freeing = (error: unknown) =>
-    error instanceof UnsentBalanceFreeingError;
-  askedAt = performance.now();
-  await Promise.all([
-    assert.rejects(ask(other, 10), freeing),
-    assert.rejects(ask(third, 20), freeing),
-  ]);
-  await assert.rejects(ask(fourth, 40), freeing);
-  assert.equal(closes, 1);
-  assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
-  close.mock.restore();
-  askedAt = performance.now();
-  assert.equal((await ask(fourth, 50)).value.text, 'ok!');
-  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
-});
 
 void test('the deposit of a seller with a payment in doubt is never freed', async (t) => {
   const { f, sent, idle, third, asking } = await market(t, 1);
