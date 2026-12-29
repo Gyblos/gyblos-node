@@ -61,6 +61,7 @@ export interface EngineUsage {
   inputTokens: number;
   outputTokens: number;
   reasoningTokens?: number;
+  cachedInputTokens?: number;
   totalDurationNs: number;
   loadDurationNs: number;
   inputDurationNs: number;

@@ -1,4 +1,5 @@
 import {
+  cachedInput,
   elapsedNanoseconds,
   isJsonFields,
   providerCount,
@@ -33,10 +34,14 @@ export function providerUsage(usage: JsonFields) {
   return { inputTokens, outputTokens, ...(outside ? {} : reported) };
 }
 
-const cachedTokensOf = (usage: JsonFields): unknown =>
-  (isJsonFields(usage.prompt_tokens_details)
+function cachedTokensOf(usage: JsonFields): unknown {
+  const reads = isJsonFields(usage.prompt_tokens_details)
     ? usage.prompt_tokens_details.cached_tokens
-    : undefined) ?? usage.prompt_cache_hit_tokens;
+    : undefined;
+  const hits = usage.prompt_cache_hit_tokens;
+  if (reads === undefined) return hits;
+  return hits === undefined || reads === hits ? reads : undefined;
+}
 
 interface ReportedUsage {
   usage?: ReturnType<typeof providerUsage>;
@@ -92,9 +97,12 @@ export function endAtFirstCall(
 export function usageOf(
   usage: ReturnType<typeof providerUsage>,
   started: number,
+  reportedCache: unknown,
 ) {
+  const cachedInputTokens = cachedInput(reportedCache, usage.inputTokens);
   return {
     ...usage,
+    ...(cachedInputTokens !== undefined && { cachedInputTokens }),
     totalDurationNs: elapsedNanoseconds(started),
     loadDurationNs: 0,
     inputDurationNs: 0,
@@ -108,5 +116,5 @@ export function finalUsageOf(
   started: number,
 ) {
   reportCachedInput(input, cached, usage.inputTokens);
-  return usageOf(usage, started);
+  return usageOf(usage, started, cached);
 }
