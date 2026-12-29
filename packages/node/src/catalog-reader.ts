@@ -11,6 +11,7 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 import type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
@@ -77,6 +78,7 @@ function project(
       const expiresAt = shownUntil(seller, model, modelId, checkedAt, network);
       if (expiresAt === null) continue;
       listed?.add(seller.catalog.nodeId);
+      if (!supportsBaseProfile(model)) continue;
       const key = JSON.stringify([
         model.modelId,
         model.variant,

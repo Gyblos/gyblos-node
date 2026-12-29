@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CATALOG_STATE, NETWORK_CATALOG } from '@gyblos/node/catalog-model';
+import { EXECUTION_PROFILES } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -55,7 +56,7 @@ void test('the catalog counts only compatible sellers and keeps compatible varia
     await first([
       { variant: 'paid', profiles: future },
       { variant: 'shared', profiles: future, free: true },
-      { variant: 'mixed', profiles: ['future-v2', 'base-v1'] },
+      { variant: 'mixed', profiles: ['future-v2', EXECUTION_PROFILES.BASE] },
     ]),
     await second([{ variant: 'shared', free: true }]),
   ];
@@ -75,7 +76,11 @@ void test('the catalog counts only compatible sellers and keeps compatible varia
 });
 
 for (const anotherSeller of [false, true]) {
-  void test(`a signed profile change invalidates a paid offer ${anotherSeller ? 'alongside a compatible seller' : 'even when the browse result becomes empty'}`, async (context) => {
+  const when = anotherSeller
+    ? 'alongside a compatible seller'
+    : 'even when the browse result becomes empty';
+  const name = `a signed profile change invalidates a paid offer ${when}`;
+  void test(name, async (context) => {
     const stop = new AbortController();
     context.after(() => stop.abort());
     const chosen = await seller();
@@ -103,7 +108,10 @@ for (const anotherSeller of [false, true]) {
       ...siblings,
     ];
     const refreshed = await session.browse();
-    assert.equal(refreshed.state, sibling ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY);
+    assert.equal(
+      refreshed.state,
+      sibling ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
+    );
     assert.deepEqual(refreshed.models, sibling ? [sibling] : []);
     assert.equal(session.resolve(initial.offerId), undefined);
     assert.equal(await session.refresh(initial.offerId), undefined);

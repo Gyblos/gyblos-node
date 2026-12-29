@@ -175,7 +175,7 @@ function createCatalogView(
           limit,
         );
         if (!closed && sequence === current) {
-          kept = keepsListings(model, loaded);
+          kept = listed.size === 0 && keepsListings(model, loaded);
           refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
           if (!kept) {
             if (model) held.clear();
