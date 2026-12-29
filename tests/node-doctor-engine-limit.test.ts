@@ -91,6 +91,28 @@ void test('doctor: warns when the engine runs fewer requests at once than the se
     }
   }));
 
+void test('doctor checks the effective limit of the individual offer', () =>
+  scenario({}, async (run) => {
+    for (const global of [undefined, 2, 6]) {
+      const text = toml(global).replace(
+        '[[offers]]',
+        '[[offers]]\nmax_concurrent_requests = 4',
+      );
+      await writeFile(join(run.root, 'config.toml'), text);
+      const engine = server({ '/props': { total_slots: 2 } });
+      const result = await doctor(run, [], KEY, { fetch: engine.fetch });
+      assert.equal(result.code, 0, result.output);
+      assert.equal(result.output.includes('ENGINE_LIMIT_LOWER'), global !== 2);
+      assert.match(
+        result.output,
+        new RegExp(
+          'offer\\[1\\].*up to ' + (global === 2 ? 2 : 4) + ' answers',
+        ),
+      );
+      assert.doesNotMatch(result.output, /1 answer per offer/);
+    }
+  }));
+
 void test('doctor: says nothing about an engine that does not report its limit', () =>
   scenario({}, async (run) => {
     for (const routes of [
