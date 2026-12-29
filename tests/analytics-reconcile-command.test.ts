@@ -2,15 +2,29 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 
-import { MAINNET_GENESIS, MAINNET_RPC_URL } from '@gyblos/config/network';
+import { uptoTokenAccount } from 'x402-upto-metered';
+
+import {
+  MAINNET_GENESIS,
+  MAINNET_GYBLOS_TREASURY,
+  MAINNET_RPC_URL,
+  MAINNET_USDC,
+} from '@gyblos/config/network';
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { record } from '@gyblos/gateway/contract';
 import {
   base58Decode,
   base58Encode,
 } from '@gyblos/metrics-collector/chain/base58';
-import { controlObject } from '@gyblos/protocol/control-validation';
+import { CHAIN_ACCOUNTS } from '@gyblos/metrics-collector/constants';
+import {
+  controlArray,
+  controlInteger,
+  controlObject,
+} from '@gyblos/protocol/control-validation';
 
 import { runAudit } from '../tooling/analytics-reconciliation/command';
+import { BOUNDS } from '../tooling/analytics-reconciliation/constants';
 import { reconcile } from '../tooling/analytics-reconciliation/verify';
 import { chain, now, pilot, through } from './support/analytics-channel';
 
@@ -119,6 +133,45 @@ void test('finalized mode pins the network, performs read RPCs only and exports 
     offline,
   );
   assert.equal(small.code, 1);
+});
+
+void test('the same finalized distribution names the payer, escrow and ordered recipient accounts in both encodings', async () => {
+  const { pin } = pilot();
+  const { events, rpc } = chain(pin, 140, true, true, { closure: 'immediate' });
+  const signature = events[0]!.signature;
+  async function last(encoding: string) {
+    const tx = await rpc.transaction(signature, encoding);
+    assert.ok(
+      record(tx) && record(tx.transaction) && record(tx.transaction.message),
+    );
+    const message = tx.transaction.message;
+    const ix = controlArray(message.instructions, BOUNDS.instructions).at(-1);
+    assert.ok(record(ix));
+    return { keys: controlArray(message.accountKeys, BOUNDS.instructions), ix };
+  }
+  const parsed = await last('jsonParsed');
+  const raw = await last('json');
+  const accounts = controlArray(raw.ix.accounts, BOUNDS.instructions).map(
+    (index) => raw.keys[controlInteger(index)],
+  );
+  const layout = CHAIN_ACCOUNTS.distribute;
+  assert.equal(accounts.length, layout.fixed + 2);
+  assert.deepEqual(accounts, parsed.ix.accounts);
+  assert.equal(raw.ix.data, parsed.ix.data);
+  assert.equal(
+    raw.keys[controlInteger(raw.ix.programIdIndex)],
+    parsed.ix.programId,
+  );
+  assert.equal(accounts[layout.channel], pin.channel);
+  assert.equal(accounts[layout.payer], pin.payer);
+  assert.equal(accounts[layout.mint], MAINNET_USDC);
+  const account = (owner: string) =>
+    uptoTokenAccount(owner, MAINNET_USDC, TOKEN_PROGRAM_ADDRESS);
+  assert.ok(accounts.includes(await account(pin.channel)));
+  assert.deepEqual(accounts.slice(layout.fixed), [
+    await account(pin.payTo),
+    await account(MAINNET_GYBLOS_TREASURY),
+  ]);
 });
 
 void test('two encodings of the finalized distribution must identify the same instruction and a complete escrow release', async () => {
