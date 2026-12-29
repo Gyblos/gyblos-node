@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   FREE_EXECUTION_CODES,
+  P2P_ROLES,
   RECEIPT_OUTCOMES,
 } from '@gyblos/protocol/constants';
 import { signSellerReceipt } from '@gyblos/protocol/receipt';
@@ -196,4 +197,58 @@ void test('a local measurement survives a signed base receipt and a replay witho
     assert.equal(report.summary.measuredInputTokens, 2);
     assert.equal(report.summary.verifiedAtomic, '70');
   }
+});
+
+void test('a buyer cancellation and seller measurement retain elapsed time and cache in either order', async () => {
+  const { receipt } = await paidPair();
+  const { record } = receipt.seller;
+  const key = {
+    requestId: record.requestId,
+    sellerNodeId: record.sellerNodeId,
+    buyerNodeId: record.buyerNodeId,
+  };
+  const cancelled = {
+    ...telemetryEvents().find(
+      (event) => event.type === TELEMETRY_EVENTS.FAILED,
+    )!,
+    ...key,
+    role: P2P_ROLES.BUYER,
+    code: FREE_EXECUTION_CODES.CANCELLED,
+    totalMs: 31,
+  };
+  const measured = {
+    ...telemetryEvents().find(
+      (event) => event.type === TELEMETRY_EVENTS.COMPLETED,
+    )!,
+    ...key,
+    usage: { ...record.usage, cachedInputTokens: 1 },
+  };
+  for (const events of [
+    [cancelled, measured],
+    [measured, cancelled],
+  ]) {
+    const report = await serviceEvidence({
+      receipts: [receipt],
+      deposits: [],
+      events,
+    });
+    assert.equal(report.summary.requests, 1);
+    assert.equal(report.summary.cancelled, 1);
+    assert.equal(report.requests[0]?.cancelledAfterMs, 31);
+    assert.equal(report.requests[0]?.totalMs, record.timing.totalMs);
+    assert.equal(report.summary.cacheMeasured, 1);
+    assert.equal(report.requests[0]?.cachedInputTokens, 1);
+    assert.equal(report.summary.verifiedAtomic, record.amountAtomic);
+  }
+  const mismatch = {
+    ...measured,
+    usage: { ...measured.usage, inputTokens: record.usage.inputTokens + 1 },
+  };
+  const unmatched = await serviceEvidence({
+    receipts: [receipt],
+    deposits: [],
+    events: [cancelled, mismatch],
+  });
+  assert.equal(unmatched.summary.cacheUnknown, 1);
+  assert.equal(unmatched.requests[0]?.cachedInputTokens, null);
 });
