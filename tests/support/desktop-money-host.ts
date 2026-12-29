@@ -1,6 +1,7 @@
 import { MAINNET } from '@gyblos/config/network';
 import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
+import { walletScans } from '@gyblos/desktop/channels-scans';
 import type { BuyerFunding } from '@gyblos/desktop/funding-model';
 
 import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
@@ -11,6 +12,7 @@ export const SETTLE_MS = 600;
 const WAIT_LIMIT_MS = 10_000;
 export const seen = {
   lists: 0,
+  scans: 0,
   reads: 0,
   watched: 0,
   quiet: 0,
@@ -60,6 +62,36 @@ export async function until(done: () => boolean) {
   while (!done() && performance.now() < limit) await sleep(SHORT_TIMER_MS);
 }
 
+const scans = walletScans({
+  now: () => performance.now() * (CHANNEL_ROWS.pollMs / SHORT_TIMER_MS),
+  wallet: () => wallet.payer,
+  scan: async () => {
+    seen.scans++;
+    const { payer, onChain = [] } = wallet;
+    const balanceAtomic = wallet.atomic ?? wallet.chainAtomic;
+    const returned = wallet.channels
+      .filter(
+        (row) =>
+          !row.depositPending &&
+          !onChain.some((held) => held.channelId === row.channelId),
+      )
+      .map((row) => row.channelId);
+    await sleep(wallet.listMs);
+    return { wallet: { payer, balanceAtomic }, channels: onChain, returned };
+  },
+});
+
+async function listOnChain(shown?: string | null) {
+  const found = await scans(wallet.channels, shown);
+  const channels = [...wallet.channels];
+  const read = found && channelsAsRead(channels, found);
+  return {
+    channels,
+    solLamports: null,
+    ...(read && { ...read, wallet: found.wallet }),
+  };
+}
+
 export function installHost() {
   Date.now = () => nativeNow() + seen.sleptMs;
   Object.assign(window, {
@@ -93,28 +125,13 @@ export function installHost() {
       },
     },
     desktopChannels: {
-      list: async () => {
+      list: async (shown?: string | null) => {
         seen.lists++;
-        const own = [...wallet.channels];
-        const { onChain } = wallet;
-        const read =
-          onChain &&
-          channelsAsRead(own, {
-            returned: own
-              .filter(
-                (row) =>
-                  !row.depositPending &&
-                  !onChain.some((held) => held.channelId === row.channelId),
-              )
-              .map((row) => row.channelId),
-            channels: onChain,
-          });
-        const { channels, elsewhere } = read ?? {
-          channels: own,
-          elsewhere: wallet.elsewhere,
-        };
+        if (wallet.onChain) return listOnChain(shown);
+        const channels = [...wallet.channels];
+        const { elsewhere } = wallet;
         const searched =
-          !!read || !!elsewhere?.length || wallet.searchedAtomic !== undefined;
+          !!elsewhere?.length || wallet.searchedAtomic !== undefined;
         const { payer } = wallet;
         const balanceAtomic =
           wallet.searchedAtomic ?? wallet.atomic ?? wallet.chainAtomic;

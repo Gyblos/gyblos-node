@@ -325,7 +325,7 @@ void test('the journal is read after the network answers, so one list never mixe
       return null;
     },
   });
-  assert.deepEqual(order, ['network', 'journal']);
+  assert.deepEqual(order, ['journal', 'network', 'journal']);
 });
 
 void test('a search that keeps failing is repeated less and less often', () => {

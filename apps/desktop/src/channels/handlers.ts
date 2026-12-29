@@ -1,3 +1,7 @@
+import {
+  controlAtomic,
+  controlFail,
+} from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -19,15 +23,20 @@ interface Sender {
 }
 interface ChannelListPorts {
   accepts(event: Sender): boolean;
-  list(): Promise<DesktopChannelList>;
+  list(shown?: string | null): Promise<DesktopChannelList>;
   failed(phase: ChannelListPhase): void;
+}
+function shownBalance(args: readonly unknown[]) {
+  const [shown] = args;
+  if (args.length > 1) return controlFail();
+  return shown === undefined || shown === null ? shown : controlAtomic(shown);
 }
 export function channelListHandlers(ports: ChannelListPorts) {
   return {
     async list(event: Sender, args: readonly unknown[]) {
-      if (!ports.accepts(event) || args.length) return null;
+      if (!ports.accepts(event)) return null;
       try {
-        return await ports.list();
+        return await ports.list(shownBalance(args));
       } catch {
         ports.failed(CHANNEL_LIST_PHASES.LIST);
         return null;

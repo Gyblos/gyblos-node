@@ -93,13 +93,15 @@ void test('the channel list parses every listed state and refuses anything malfo
     assert.equal(parseDesktopChannels(bad), null);
 });
 
-void test('only the main frame without arguments lists channels, and a failure lists nothing', async () => {
+void test('only the main frame lists channels with the balance it shows, and a failure lists nothing', async () => {
   let accepted = true;
   let fail = false;
   const failed: string[] = [];
+  const asked: unknown[] = [];
   const handlers = channelListHandlers({
     accepts: () => accepted,
-    async list() {
+    async list(shown) {
+      asked.push(shown);
       if (fail) throw new Error('synthetic canary');
       return LIST;
     },
@@ -107,7 +109,13 @@ void test('only the main frame without arguments lists channels, and a failure l
   });
   const event = { sender: {}, senderFrame: {} };
   assert.deepEqual(await handlers.list(event, []), LIST);
-  assert.equal(await handlers.list(event, ['extra']), null);
+  for (const shown of [undefined, null, '25'])
+    assert.deepEqual(await handlers.list(event, [shown]), LIST);
+  assert.deepEqual(asked, [undefined, undefined, null, '25']);
+  for (const args of [['extra'], [25], ['25', 'extra']])
+    assert.equal(await handlers.list(event, args), null);
+  assert.equal(asked.length, 4);
+  assert.equal(failed.splice(0).length, 3);
   fail = true;
   assert.equal(await handlers.list(event, []), null);
   assert.deepEqual(failed, [CHANNEL_LIST_PHASES.LIST]);

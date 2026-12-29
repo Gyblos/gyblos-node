@@ -26,6 +26,7 @@ import {
 let lastRead: { wallet: string; list: DesktopChannelList } | undefined;
 let mismatched = { payer: '', count: 0 };
 let rereading = '';
+let asking = false;
 
 function askNewerBalance(payer: string) {
   if (rereading === payer) return;
@@ -79,7 +80,9 @@ function withLastRead(list: DesktopChannelList): DesktopChannelList {
 
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
-  const read = (await window.desktopChannels?.list().catch(() => null)) ?? null;
+  const shown = asking ? undefined : (walletRead()?.balanceAtomic ?? null);
+  const read =
+    (await window.desktopChannels?.list(shown).catch(() => null)) ?? null;
   const list = read && withLastRead(read);
   const count = () =>
     listed(
@@ -125,6 +128,12 @@ export function useOpeningWatch(payer: string | undefined, busy: boolean) {
   useLayoutEffect(() => {
     if (payer) openingMoney().follow(payer);
   }, [payer]);
+  useLayoutEffect(() => {
+    asking = busy;
+    return () => {
+      asking = false;
+    };
+  }, [busy]);
   useEffect(() => {
     if (payer && busy && openingMoney().stale())
       return whenVisible(() => void observeBuyerFunding(payer));

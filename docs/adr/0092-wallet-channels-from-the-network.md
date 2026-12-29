@@ -41,6 +41,12 @@ the channels come from.
   twice. When they differ, the window keeps the last matching answer while it
   still explains the balance, shows no figure otherwise, and asks for a newer
   balance.
+- The search competes with a question for the same RPC, so none starts while a
+  question is being prepared or sent. The app reuses the last reading, and reads
+  once after the question ends. At other times it reuses the reading for up to
+  one minute, or for a whole opening, while the shown balance and the journal's
+  confirmed deposits stay the same. When either changed, the reading no longer
+  counts: the app reads again, or shows no figure until it can.
 - A failed search, one that takes over five seconds, an impossible amount or
   more than 99 unfinished channels is unknown, never zero. The last answer is
   kept only while the wallet balance has not changed.
@@ -61,5 +67,7 @@ the channels come from.
 - A search that misses a channel this profile does not name is not detected when
   that channel was not known before: Total leaves it out until a later search
   finds it.
+- What a seller collects from a channel this profile does not name can take up
+  to one more minute, or until the question ends, to lower Total.
 - **Billing → Channels** still lists only the channels of its profile, because
   using or closing a channel needs the journal.

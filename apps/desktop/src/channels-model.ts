@@ -232,7 +232,7 @@ export function parseDesktopChannelClose(
 declare global {
   interface Window {
     desktopChannels?: {
-      list(): Promise<DesktopChannelList | null>;
+      list(shown?: string | null): Promise<DesktopChannelList | null>;
       close(nodeId: string): Promise<DesktopChannelClose | null>;
       retry(nodeId: string): Promise<boolean>;
     };

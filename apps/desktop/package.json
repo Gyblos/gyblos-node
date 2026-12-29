@@ -14,6 +14,7 @@
     "./channels-handlers": "./src/channels/handlers.ts",
     "./channels-list": "./src/channels/list.ts",
     "./channels-as-read": "./src/channels/as-read.ts",
+    "./channels-scans": "./src/channels/scans.ts",
     "./channels-close": "./src/channels/close.ts",
     "./channel-settings": "./src/channel-settings.ts",
     "./links-model": "./src/links/model.ts",

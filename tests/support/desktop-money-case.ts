@@ -71,6 +71,10 @@ export const MONEY_CASE = {
   RETURNED_BEFORE_START: 'returned-before-start',
   RETURNED_LATE: 'returned-late',
   RECHARGE_LANDED: 'recharge-landed',
+  SCANS_QUESTION: 'scans-question',
+  SCANS_OPENING: 'scans-opening',
+  SCANS_OPENING_MINUTE: 'scans-opening-minute',
+  SCANS_IDLE_MINUTE: 'scans-idle-minute',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

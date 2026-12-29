@@ -137,7 +137,7 @@ async function openLong() {
 const cases: Record<string, () => Promise<void>> = {
   ...refundCases(listAgain, (active) => setActive(active)),
   ...elsewhereCases(listAgain, (payer) => setPayer(payer)),
-  ...returnedCases(listAgain),
+  ...returnedCases(listAgain, (busy) => setBusy(busy)),
   ...openingCases(
     (busy) => setBusy(busy),
     (active) => setActive(active),

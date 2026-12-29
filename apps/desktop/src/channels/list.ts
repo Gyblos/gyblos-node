@@ -6,18 +6,20 @@ import {
 
 import type { DesktopChannelList } from '../channels-model';
 import { channelsAsRead } from './as-read';
+import type { JournalRow } from './scans';
 
 export async function desktopChannelList(options: {
   environment: HomeEnvironment;
   now(): number;
   solLamports(): Promise<string | null>;
   requested(): Promise<ReadonlySet<string>>;
-  reading(): Promise<WalletChannels | null>;
+  reading(rows: readonly JournalRow[]): Promise<WalletChannels | null>;
 }): Promise<DesktopChannelList> {
+  const before = await listBuyerChannels(options.environment, options.now());
   const [solLamports, requested, found] = await Promise.all([
     options.solLamports().catch(() => null),
     options.requested(),
-    options.reading().catch(() => null),
+    options.reading(before).catch(() => null),
   ]);
   const rows = await listBuyerChannels(options.environment, options.now());
   const channels = rows.map((row) => ({

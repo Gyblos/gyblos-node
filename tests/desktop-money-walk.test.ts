@@ -12,6 +12,7 @@ import type {
   DesktopChannel,
   DesktopChannelList,
 } from '@gyblos/desktop/channels-model';
+import { walletScans } from '@gyblos/desktop/channels-scans';
 import { composerFigures } from '@gyblos/desktop/composer-funding';
 import { countedOnce } from '@gyblos/desktop/opening-money';
 import { readBeside } from '@gyblos/desktop/read-beside';
@@ -24,10 +25,11 @@ import { BUYER_CHANNEL_STATES as STATE } from '@gyblos/node/constants';
 
 import { moneyChannel } from './support/desktop-money-case';
 
-const WALKS = 1500;
+const WALKS = 20_000;
 const STEPS = 30;
 const FREE = 1_000_000_000n;
 const UNITS = 1_000_000;
+const LONGEST_WAIT_MS = 40_000;
 
 type Channel = {
   id: string;
@@ -238,7 +240,7 @@ function figures(
 }
 
 const bridge: {
-  desktopChannels: { list(): Promise<DesktopChannelList> };
+  desktopChannels: { list(shown?: string | null): Promise<DesktopChannelList> };
   desktopFunding: { balance(): Promise<unknown> };
 } = {
   desktopChannels: { list: () => assert.fail('no walk') },
@@ -264,33 +266,38 @@ async function walk(seed: number, random: Random) {
       faucetAvailable: false,
       channelRemainingAtomic: null,
     });
-  bridge.desktopChannels.list = () => {
-    const read = seen();
+  let clock = 0;
+  const scans = walletScans({
+    now: () => (clock += random(LONGEST_WAIT_MS)),
+    wallet: () => payer,
+    scan: () => {
+      const read = seen();
+      if (random(8) === 0) return Promise.resolve(null);
+      return Promise.resolve({
+        wallet: { payer, balanceAtomic: String(read.free) },
+        returned: read.channels
+          .filter((row) => row.returned)
+          .map((row) => row.id),
+        channels: read.channels
+          .filter((row) => row.onChain)
+          .map((row) => ({
+            channelId: row.id,
+            depositAtomic: String(row.deposit),
+            heldAtomic: String(row.deposit - row.settled),
+          })),
+      });
+    },
+  });
+  bridge.desktopChannels.list = async (shown) => {
     const channels = world.channels.filter((row) => row.own).map(journalRow);
-    const reading =
-      random(8) === 0
-        ? null
-        : channelsAsRead(channels, {
-            returned: read.channels
-              .filter((row) => row.returned)
-              .map((row) => row.id),
-            channels: read.channels
-              .filter((row) => row.onChain)
-              .map((row) => ({
-                channelId: row.id,
-                depositAtomic: String(row.deposit),
-                heldAtomic: String(row.deposit - row.settled),
-              })),
-          });
+    const found = await scans(channels, random(3) === 0 ? undefined : shown);
+    const reading = found && channelsAsRead(channels, found);
     truth = total(world);
-    return Promise.resolve({
+    return {
       channels,
       solLamports: null,
-      ...(reading && {
-        ...reading,
-        wallet: { payer, balanceAtomic: String(read.free) },
-      }),
-    });
+      ...(reading && { ...reading, wallet: found.wallet }),
+    };
   };
   const path: string[] = [];
   for (let step = 0; step < STEPS; step++) {

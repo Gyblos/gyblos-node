@@ -12,6 +12,7 @@ import {
   wallet,
 } from './desktop-money-case';
 import { SETTLE_MS, sleep } from './desktop-money-host';
+import { scanCases, scansStart } from './desktop-money-scans';
 
 const LEFT = '988183';
 const held = (
@@ -34,6 +35,7 @@ const next = (pending: boolean): DesktopChannel => ({
 const recharged = { ...moneyChannel(false, '0'), depositAtomic: '500000' };
 
 export function returnedStart(name: string) {
+  scansStart(name);
   if (name === MONEY_CASE.OUTAGE) wallet.atomic = null;
   if (name === MONEY_CASE.UNSEEN_REFUND)
     wallet.channels = [moneyChannel(false, '200000')];
@@ -57,6 +59,7 @@ export function returnedStart(name: string) {
 
 export function returnedCases(
   listAgain: () => Promise<void>,
+  busy: (busy: boolean) => void,
 ): Record<string, () => Promise<void>> {
   async function refunded() {
     wallet.atomic = LEFT;
@@ -74,6 +77,7 @@ export function returnedCases(
     await listAgain();
   }
   return {
+    ...scanCases(busy),
     [MONEY_CASE.RETURNED]: async () => {
       await refunded();
       await openNext();
