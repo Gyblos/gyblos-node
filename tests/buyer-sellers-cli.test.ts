@@ -7,10 +7,18 @@ import { buyerSelection } from '@gyblos/buyer/free-startup';
 import { homeLayout } from '@gyblos/config/home';
 import { main as chatMain } from '@gyblos/node-app/buyer-chat-cli';
 import { main as sellersMain } from '@gyblos/node-app/buyer-sellers-cli';
+import { EXECUTION_PROFILES } from '@gyblos/protocol/constants';
+import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { writeBuyerConfig } from './support/buyer-config';
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
-import { fakeFetch } from './support/discovery-fixture';
+import {
+  DISCOVERY_NOW,
+  discoverySeller,
+  fakeFetch,
+  jsonResponse,
+  sellersBody,
+} from './support/discovery-fixture';
 
 async function sellersHome() {
   const home = await discoveryHome();
@@ -267,4 +275,90 @@ void test('chat rejects an unknown flag with usage and exit code 1', async (t) =
   await chatMain({}, ['--bogus']);
   assert.equal(process.exitCode, 1);
   assert.match(errors.join(''), /Usage: gyblos buyer chat/);
+});
+
+async function mixedSeller(modelId: string, compatible: boolean) {
+  const source = await discoverySeller({ modelId });
+  const first = source.catalog.models[0]!;
+  const catalog = {
+    ...source.catalog,
+    models: [
+      {
+        ...first,
+        profiles: [compatible ? EXECUTION_PROFILES.BASE : 'other-v2'],
+      },
+      { ...first, modelId: 'unsupported-model', profiles: ['other-v2'] },
+      { ...first, modelId: 'compatible-sibling' },
+    ],
+  };
+  return {
+    catalog: await signPublicV2(catalog, source.signer),
+    presence: await source.presenceFor(catalog),
+  };
+}
+
+void test('buyer sellers shows only compatible index models without dropping a mixed seller', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const modelId = run.config.request.selection.modelId;
+  const rows = [
+    await mixedSeller(modelId, true),
+    await mixedSeller(modelId, false),
+  ];
+  const listing = async (args: string[]) => {
+    const out: string[] = [];
+    await sellersMain(['--json', ...args], {
+      environment: home.environment,
+      now: () => DISCOVERY_NOW,
+      fetchImpl: async () => jsonResponse(200, sellersBody(rows)),
+      out: (text) => out.push(text),
+    });
+    const result = JSON.parse(out.join('')) as {
+      data: { sellers: { source: string; models: { modelId: string }[] }[] };
+    };
+    return result.data.sellers
+      .filter((row) => row.source === 'index')
+      .map((row) => row.models.map((m) => m.modelId));
+  };
+  assert.deepEqual(await listing(['--model', modelId]), [[modelId]]);
+  assert.deepEqual(await listing([]), [[modelId, 'compatible-sibling']]);
+});
+
+void test('buyer sellers distinguishes an incompatible model from one nobody serves', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const modelId = run.config.request.selection.modelId;
+  const seller = await mixedSeller(modelId, false);
+  for (const args of [['--model', modelId], []]) {
+    const out: string[] = [];
+    await sellersMain(args, {
+      environment: home.environment,
+      now: () => DISCOVERY_NOW,
+      fetchImpl: async (url) =>
+        String(url).endsWith('/models')
+          ? jsonResponse(200, {
+              models: [{ id: modelId, sellers: 1 }],
+              generatedAt: DISCOVERY_NOW,
+            })
+          : jsonResponse(200, sellersBody([seller])),
+      out: (text) => out.push(text),
+    });
+    const text = out.join('');
+    assert.ok(
+      text.includes(
+        `The buyer found no compatible seller of ${modelId} in the discovery index.`,
+      ),
+    );
+    assert.doesNotMatch(text, /compatible-sibling/);
+    assert.equal(
+      text.includes('the model in your settings'),
+      args.length === 0,
+    );
+  }
 });

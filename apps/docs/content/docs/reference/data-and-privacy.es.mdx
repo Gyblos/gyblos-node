@@ -250,6 +250,11 @@ estos registros. No contienen direcciones IP. Un release también publica su nú
 leerlo en `GET /v1/versions?node=<NodeId>` mientras el vendedor está activo. Pon `publish = false` para dejar de publicar (consulta
 [Registra y publica](/es/sellers/register-publish)).
 
+Cada modelo de un catálogo firmado de la versión 2 puede incluir `profiles`, una lista ordenada de los
+perfiles de ejecución que admite. Los nombres incluyen la versión y son públicos. La lista no contiene
+datos de las solicitudes, precios ni credenciales. Por defecto, el vendedor omite este campo para que
+los compradores e índices anteriores puedan seguir leyendo el catálogo.
+
 `gyblos seller register` envía tu NodeId público al índice. El índice guarda tu NodeId, la dirección
 del dueño y el asset del registro de agentes 8004, la hora y el país de la solicitud en dos letras. No
 guarda tu dirección IP y el registro no recoge ningún contacto. El registro también escribe una entrada

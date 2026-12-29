@@ -81,6 +81,8 @@ is [apps/docs](../apps/docs/README.md).
 - [Static analysis](static-analysis.md): the Semgrep workflow.
 - [Third-party notices](third-party-notices.md): bundled third-party material
   and its terms.
+- [Network compatibility plan](network-compatibility.md) covers the first
+  supported release and verification across versions.
 - [Protocol specification](../packages/protocol/SPEC.md): wire contracts,
   signing domains and golden vectors.
 

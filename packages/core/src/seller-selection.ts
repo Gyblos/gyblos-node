@@ -13,6 +13,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import {
   PINNED_REJECTIONS,
@@ -108,6 +109,7 @@ function passesSellerFilters(
 function passesListingFilters(listing: PublicModelV2, request: SellerRequest) {
   const { pricing } = listing;
   return (
+    supportsBaseProfile(listing) &&
     isAtomic(pricing.inputAtomicPerMtok) &&
     isAtomic(pricing.outputAtomicPerMtok) &&
     pricing.network === request.network &&
@@ -141,7 +143,11 @@ export function pinnedRejection(
 ): PinnedRejection | undefined {
   if (!passesSellerFilters(seller, request, now)) return undefined;
   const { modelId } = request.selection;
-  if (!seller.catalog.models.some((item) => item.modelId === modelId))
+  if (
+    !seller.catalog.models.some(
+      (item) => item.modelId === modelId && supportsBaseProfile(item),
+    )
+  )
     return PINNED_REJECTIONS.MODEL;
   const listing = findListing(seller.catalog, request.selection);
   if (!listing || !passesListingFilters(listing, request)) return undefined;

@@ -12,6 +12,7 @@ import {
 import { CATALOG_REFRESH_DIAGNOSTICS } from './catalog-constants';
 import {
   CATALOG_STATE,
+  CatalogProfiles,
   emptyCatalog,
   NETWORK_CATALOG,
   parseNetworkCatalog,
@@ -24,6 +25,7 @@ import {
   listedTwice,
   readAnnouncements,
   renewalReader,
+  sellerFingerprint,
   type CatalogSellerChoice,
 } from './catalog-reader';
 
@@ -61,6 +63,7 @@ function readCatalog(
   offers: Map<string, CatalogSellerChoice>,
   listed: Set<string>,
   network: SolanaNetwork,
+  profiles: CatalogProfiles,
   sink?: DiagnosticSink,
   limit?: number,
 ) {
@@ -77,8 +80,11 @@ function readCatalog(
         listed,
         undefined,
         limit,
+        profiles,
       )
-    : browseAnnouncements(fetch, now, signal, offers, network, listed);
+    : browseAnnouncements(fetch, now, signal, offers, network, listed, {
+        profiles,
+      });
 }
 function heldOffers(now: () => number) {
   let offers = new Map<string, CatalogSellerChoice>();
@@ -107,6 +113,7 @@ function createCatalogView(
   now: () => number,
   signal: AbortSignal,
   network: SolanaNetwork,
+  profiles: CatalogProfiles,
   sink?: DiagnosticSink,
 ) {
   let snapshot = emptyCatalog();
@@ -118,7 +125,16 @@ function createCatalogView(
   let pending: PendingLookup | null = null;
   function summary() {
     snapshot = expireListings(snapshot, now());
-    return parseNetworkCatalog(snapshot);
+    const models = snapshot.models.filter(profiles.allows);
+    return parseNetworkCatalog(
+      models.length === snapshot.models.length
+        ? snapshot
+        : {
+            ...snapshot,
+            models,
+            state: models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
+          },
+    );
   }
   function close() {
     closed = true;
@@ -171,11 +187,12 @@ function createCatalogView(
           offers,
           listed,
           network,
+          profiles,
           sink,
           limit,
         );
         if (!closed && sequence === current) {
-          kept = keepsListings(model, loaded);
+          kept = listed.size === 0 && keepsListings(model, loaded);
           refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
           if (!kept) {
             if (model) held.clear();
@@ -256,6 +273,28 @@ function createCatalogView(
   };
 }
 
+function current(
+  profiles: CatalogProfiles,
+  offerId: string,
+  choice?: CatalogSellerChoice,
+) {
+  return choice &&
+    profiles.allows({
+      offerId,
+      sellerFingerprint: sellerFingerprint(choice.nodeId),
+    })
+    ? choice
+    : undefined;
+}
+
+function remember(held: Map<string, string>, catalog: NetworkCatalog) {
+  if (catalog.state === CATALOG_STATE.ERROR) return catalog;
+  held.clear();
+  for (const model of catalog.models)
+    if (model.offerId) held.set(model.offerId, catalog.query);
+  return catalog;
+}
+
 export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
@@ -263,8 +302,11 @@ export function createCatalogSession(
   sink: DiagnosticSink | undefined,
   network: SolanaNetwork,
 ) {
-  const browse = createCatalogView(fetch, now, signal, network, sink);
-  const manual = createCatalogView(fetch, now, signal, network, sink);
+  const profiles = new CatalogProfiles();
+  const view = () =>
+    createCatalogView(fetch, now, signal, network, profiles, sink);
+  const browse = view();
+  const manual = view();
   let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
     browse: new Map<string, string>(),
@@ -273,16 +315,19 @@ export function createCatalogSession(
   };
   const renew = renewalReader(
     (query, offers) =>
-      readCatalog(fetch, query, now, signal, offers, new Set(), network, sink),
+      readCatalog(
+        fetch,
+        query,
+        now,
+        signal,
+        offers,
+        new Set(),
+        network,
+        profiles,
+        sink,
+      ),
     now,
   );
-  const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
-    if (catalog.state === CATALOG_STATE.ERROR) return catalog;
-    held.clear();
-    for (const model of catalog.models)
-      if (model.offerId) held.set(model.offerId, catalog.query);
-    return catalog;
-  };
   const browsed = (catalog: NetworkCatalog) => {
     for (const { offerId, modelId } of catalog.models) {
       if (!offerId) continue;
@@ -298,6 +343,7 @@ export function createCatalogSession(
   };
   return {
     ...browse,
+    profiles,
     browse: () => browse.browse().then(browsed),
     lookup(model: string, automatic = false) {
       if (!automatic)
@@ -306,7 +352,7 @@ export function createCatalogSession(
           .then((found) =>
             found.query === model ? remember(listed.manual, found) : found,
           );
-      auto ??= createCatalogView(fetch, now, signal, network, sink);
+      auto ??= view();
       return auto
         .lookup(model)
         .then((found) =>
@@ -314,11 +360,17 @@ export function createCatalogSession(
         );
     },
     resolve: (id: string) =>
-      browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
+      current(
+        profiles,
+        id,
+        browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
+      ),
     async refresh(id: string) {
       const query =
         listed.manual.get(id) ?? listed.auto.get(id) ?? listed.browse.get(id);
-      return query === undefined ? undefined : renew(query, id);
+      return query === undefined
+        ? undefined
+        : current(profiles, id, await renew(query, id));
     },
   };
 }
@@ -327,6 +379,7 @@ export function createOfferResolver(
   catalog: ReturnType<typeof createCatalogSession>,
   search: ReturnType<typeof createCatalogSession>,
 ) {
+  catalog.profiles.share(search.profiles);
   const resolve = (offerId: string) =>
     catalog.resolve(offerId) ?? search.resolve(offerId);
   return async (offerId: string) => {
