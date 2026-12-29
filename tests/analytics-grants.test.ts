@@ -128,6 +128,11 @@ void test('reserved balances, unresolved proof, time boundaries, sparse delays a
   free.raw
     .prepare('UPDATE credit_claims SET created_at=? WHERE github_user_id=3')
     .run(signup - 1);
+  free.raw
+    .prepare(
+      "UPDATE credit_grants SET created_at=? WHERE id='synthetic-grant-3'",
+    )
+    .run(signup - 1);
   f.sql.exec(
     "UPDATE credit_ledger SET proof=NULL WHERE owner='account-4';UPDATE credit_ledger SET proof='' WHERE owner='account-7';UPDATE credit_ledger SET amount=24 WHERE owner='account-5';DELETE FROM product_members WHERE owner='account-6'",
   );
@@ -311,6 +316,20 @@ for (const [field, mutation] of [
   [
     'mismatched issue',
     "UPDATE credit_grants SET created_at=created_at+1 WHERE id='synthetic-grant-11'",
+  ],
+  [
+    'claim before signup with later issuance',
+    'UPDATE credit_claims SET created_at=created_at-2 WHERE github_user_id=11',
+  ],
+  [
+    'claim outside the lower cutoff with issuance in the window',
+    'UPDATE credit_claims SET created_at=0 WHERE github_user_id=11',
+  ],
+  [
+    'claim at the upper cutoff with issuance in the window',
+    'UPDATE credit_claims SET created_at=' +
+      monday +
+      ' WHERE github_user_id=11',
   ],
   [
     'fractional claim',

@@ -82,17 +82,18 @@ function read(input: unknown, through: number): Audience | null {
 }
 
 const { REPORTED, RESERVED } = CREDIT_RESERVATION_STATES;
-const claims = `SELECT c.github_user_id account,c.created_at claimed,g.budget_usd_micros budget,g.remaining_usd_micros remaining,
+const claims = `SELECT c.github_user_id account,c.created_at claimed,g.created_at issued,g.budget_usd_micros budget,g.remaining_usd_micros remaining,
  coalesce(sum(r.actual_usd_micros) FILTER(WHERE r.state='${REPORTED}'),0) live,
  coalesce(sum(r.actual_usd_micros) FILTER(WHERE r.state='${REPORTED}' AND r.updated_at<?),0) reported,
  coalesce(sum(r.reserved_usd_micros) FILTER(WHERE r.state='${RESERVED}'),0) reserved,
  max(r.updated_at) FILTER(WHERE r.state='${REPORTED}' AND r.actual_usd_micros>0 AND r.updated_at<?) final,
  ${validGrant} valid
- FROM credit_claims c JOIN credit_grants g ON g.id=c.grant_id LEFT JOIN credit_reservations r ON r.grant_id=g.id
- WHERE c.created_at>=? AND c.created_at<? AND c.github_user_id>? GROUP BY c.github_user_id ORDER BY c.github_user_id LIMIT ?`;
+ FROM credit_claims c LEFT JOIN credit_grants g ON g.id=c.grant_id LEFT JOIN credit_reservations r ON r.grant_id=g.id
+ WHERE ((c.created_at>=? AND c.created_at<?) OR (g.created_at>=? AND g.created_at<?))
+ AND c.github_user_id>? GROUP BY c.github_user_id ORDER BY c.github_user_id LIMIT ?`;
 function verified(row: D1Row, entry: Participant, through: number) {
   const { claimed, budget, remaining, live, reported, reserved, final } = row;
-  if (!instant(claimed)) throw Error();
+  if (!instant(claimed) || row.issued !== claimed) throw Error();
   if (claimed < entry.signup) return;
   if (
     row.valid !== 1 ||
@@ -184,6 +185,8 @@ export async function grantConversion(
         .prepare(claims)
         .bind(
           through,
+          through,
+          through - horizon,
           through,
           through - horizon,
           through,
