@@ -363,6 +363,7 @@ function paidRoute(
               routeCeilings,
               request.priceCeilings,
               listingGuard,
+              Boolean(model?.sellerChoice),
             ),
           ),
         );

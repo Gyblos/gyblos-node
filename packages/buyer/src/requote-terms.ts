@@ -38,13 +38,20 @@ export function routedLimits(
   route: TokenPricesV2,
   request: TokenPricesV2,
   guard: ListingGuard | undefined,
+  chosen: boolean,
 ) {
   const limits = lowerCeilings(route, request);
   if (guard?.marginNodeId === winner.nodeId) return limits;
   if (guard?.autoCeilings) return lowerCeilings(limits, guard.autoCeilings);
-  return limits.cachedInputAtomicPerMtok === undefined
-    ? undefined
-    : lowerCeilings(limits, limitPrices(winner));
+  if (limits.cachedInputAtomicPerMtok === undefined) return undefined;
+  const confirmed = limitPrices(winner);
+  const bounded = lowerCeilings(limits, confirmed);
+  return chosen
+    ? {
+        ...confirmed,
+        cachedInputAtomicPerMtok: bounded.cachedInputAtomicPerMtok,
+      }
+    : bounded;
 }
 
 export function renewalPrices(

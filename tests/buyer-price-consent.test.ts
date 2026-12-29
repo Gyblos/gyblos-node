@@ -299,3 +299,40 @@ void test('a funded routed renewal after a promo expires cannot lose a hard read
   );
   assert.deepEqual(sent, [first.offer.requestId]);
 });
+
+void test('a manually chosen seller can renew the same output price above Auto while a strict read cap still applies', async (t) => {
+  const setup = await routeSetup(t);
+  const { first, second, nodeId } = setup;
+  const limits = {
+    ...prices('1000000', '100000'),
+    cachedInputAtomicPerMtok: '1000000',
+  };
+  setup.request.priceCeilings = limits;
+  const sellerChoice = {
+    ...first.offer.selection,
+    owner: first.offer.owner,
+    nodeId,
+    contextTokens: first.offer.model.contextTokens,
+    ...first.offer.prices,
+    expiresAt: first.offer.expiresAt,
+  };
+  const sent: string[] = [];
+  const ports = portsFor(
+    setup,
+    manager(async (quote) => {
+      sent.push(quote.offer.requestId);
+      if (quote === first)
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      throw new Error('accepted unchanged manual choice');
+    }),
+    { selection: setup.request.selection, maxTokens: 10, sellerChoice },
+    { selections: new Map(), sending: new Map() },
+    [],
+    { sellerPolicy: false },
+  );
+  await assert.rejects(
+    ports.paid({ nodeId, quote: first }, new AbortController().signal),
+    /accepted unchanged manual choice/,
+  );
+  assert.deepEqual(sent, [first.offer.requestId, second.offer.requestId]);
+});
