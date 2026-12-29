@@ -109,6 +109,16 @@ Gyblos $version: the desktop app for buyers and the seller node.
 Updating from beta.20 needs no configuration change or other preparation. beta.20 buyers and sellers work
 with beta.21 ones, so the order of updates does not matter.
 
+**Buyers**
+
+- The desktop app now opens on **API keys**: choose the tool, create its key and connect it. The suggested limit
+  for a new key goes from 0.01 to 1 USDC. You can pick another amount or **Free only** before creating it.
+- **Total USDC** and **USDC in open channels** now count every open channel of your wallet, also one opened by
+  another Gyblos app or on another computer. Before, the app left those out and showed less than you have.
+  **Billing → Channels** still lists only the channels opened by that app.
+
+**Sellers**
+
 - Sellers can offer hosted models that always think and stream their thinking as parts of the answer, such as
   the GLM models on Mistral's API. Before, every answer from them failed with \`ENGINE_INVALID_RESPONSE\`.
   Offer them with \`reasoning = ["off"]\`: the buyer gets only the answer. Your provider still charges you for the

@@ -169,6 +169,10 @@ void test('the beta.21 notes ask nothing of a beta.20 node and keep the beta.20 
     'beta.20 needs no configuration change',
     'ENGINE_INVALID_RESPONSE',
     'cgroup v2',
+    '**API keys**',
+    '1 USDC',
+    '**Total USDC**',
+    '**Billing → Channels**',
   ])
     assert.ok(current.includes(expected), expected);
   assert.doesNotMatch(current, /disable_thinking|tokenizer|sign in/);
