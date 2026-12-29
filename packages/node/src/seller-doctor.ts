@@ -52,6 +52,7 @@ import {
   type SellerBaseSettings,
   type SellerOfferSettings,
 } from './seller-settings';
+import { creditsCheck } from './welcome-promotion';
 
 export type DoctorResultCode =
   DoctorCode | NodeErrorCode | RelayConfigurationCode | EngineErrorCode;
@@ -353,16 +354,14 @@ export async function sellerDoctor(
     checks.push({ check, ...result });
   const notChecked = warn(DOCTOR_CODES.NOT_CHECKED);
   const config = await configCheck(options);
+  const { settings } = config;
   add(DOCTOR_CHECKS.CONFIG, config.result);
   add(DOCTOR_CHECKS.HOME, await homeCheck(options.environment));
   const role = await roleChecks(options.environment);
   add(DOCTOR_CHECKS.ROLE, role.role);
   add(DOCTOR_CHECKS.KEYS, role.keys ?? notChecked);
   add(DOCTOR_CHECKS.SEQUENCE, role.sequence ?? notChecked);
-  add(
-    DOCTOR_CHECKS.TOKENIZER,
-    await tokenizerCheck(options, config.settings?.offers),
-  );
+  add(DOCTOR_CHECKS.TOKENIZER, await tokenizerCheck(options, settings?.offers));
   if (config.settings) {
     const engines: Result[] = [];
     for (const { engine } of config.settings.offers)
@@ -384,6 +383,7 @@ export async function sellerDoctor(
       DOCTOR_CHECKS.PAYMENTS,
       await paymentsCheck(role.config, options, config.settings.chain),
     );
+  checks.push(...creditsCheck(settings, role.config, options.environment));
   const index = config.settings?.publication?.baseUrl;
   if (options.online && index)
     add(DOCTOR_CHECKS.CLOCK, await clockCheck(index, options.probes?.fetch));
