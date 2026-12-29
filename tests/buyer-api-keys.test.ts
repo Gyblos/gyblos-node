@@ -1,5 +1,6 @@
 // Synthetic key authorities use an in-memory private store, never wallets or network services.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -368,4 +369,44 @@ void test('freeOnly treats a revoked key as free-only, and a key the store does 
   await keys.revoke(paid.id);
   assert.equal(keys.freeOnly(paid.id), true);
   assert.equal(keys.freeOnly('missing-key'), true);
+});
+
+void test('the v1 key ledger survives an update with both an approved amount and a pending hold', async (t) => {
+  const files = storage();
+  const first = await createBuyerApiKeys({ files, scope });
+  t.after(() => first.close());
+  const { id, secret } = await first.create('Synthetic', '100');
+  assert.ok(/^gyb_[A-Za-z0-9_-]{43}$/u.test(secret));
+  const used = first.operation(id);
+  await used.reserve(quote('50'));
+  await used.complete('20', BUYER_KEY_CHARGE.APPROVED);
+  const pending = first.operation(id);
+  await pending.reserve(quote('70'));
+  await first.close();
+  const saved = JSON.parse(files.value()!);
+  const held = saved.pending[0].id;
+  assert.deepEqual(saved, {
+    version: 1,
+    scope,
+    keys: [
+      {
+        id,
+        name: 'Synthetic',
+        limitAtomic: '100',
+        settledAtomic: '0',
+        approvedAtomic: '20',
+        spentAtomic: '20',
+        reservedAtomic: '70',
+        revoked: false,
+        hint: secret.slice(-4),
+        digest: createHash('sha256').update(secret).digest('hex'),
+      },
+    ],
+    pending: [{ ...quote('70'), id: held, keyId: id }],
+  });
+  const after = await createBuyerApiKeys({ files, scope });
+  t.after(() => after.close());
+  assert.equal(after.authenticate(secret), id);
+  assert.equal(after.operation(id).ceiling('100'), '10');
+  assert.equal((await after.snapshot()).blocked, true);
 });
