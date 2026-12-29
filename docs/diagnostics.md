@@ -190,8 +190,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
   operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
   observing or closing an idle channel throws, and
-  `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
-  The record holds no error text.
+  `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time. A
+  second record of the same operation, phase `refusal`, holds the session or
+  paid-execution code of the error, for example the seller's busy code. No
+  record holds error text.
 - **Earlier closes a buyer could not finish.** Component `buyer-channel`,
   operation `finish-previous-close`, phase `close`: `PREVIOUS_CLOSE_UNFINISHED`
   when a question needs the earlier channel of its seller closed and the close

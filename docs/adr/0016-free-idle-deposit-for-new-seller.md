@@ -44,19 +44,32 @@ balance.
   refused as before.
 - If an observation or a close fails or does not return in time, the question is
   not sent. It is refused as never sent with `PAID_BUYER_BALANCE_FREEING` (HTTP
-  429). The question does not retry the close, and no journal or lock is
-  cleared. A question that was already waiting when a close failed does not
-  repeat that close: it observes the channel once more and, if it is still open,
-  is refused the same way. The channel may still be closing: the seller may
-  settle it, and a later observation counts that settlement at zero.
+  429). Except for a busy seller, the question does not retry the close, and no
+  journal or lock is cleared. A question that was already waiting when a close
+  failed does not repeat that close: it observes the channel once more and, if
+  it is still open, is refused the same way. The channel may still be closing:
+  the seller may settle it, and a later observation counts that settlement at
+  zero.
+- A seller whose turns are all taken answers a close with busy. The buyer asks
+  again for up to 10 seconds (`idleCloseBusyMs`), inside the time limit of the
+  question, and only then treats the close as failed.
+- Once the balance is freed, the buyer asks the same seller for a new quote.
+  That quote may not raise the prices or the maximum of the one before. The
+  freed balance stays reserved for that question for up to 15 seconds
+  (`freedDepositMs`), so that no other question spends it meanwhile.
 - A failed or unsettled close records a diagnostic with the code
-  `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`. It never
-  records the error text.
-- An unpinned request frees idle channels for its chosen seller only when no
-  other seller holds a usable open channel; otherwise a short wallet refuses and
-  the request moves to such a seller. The buyer never retries the same quote,
-  because a retry would repeat its authorization. A pinned request, or one for a
-  seller the user chose, frees on its first attempt.
+  `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`, and a second
+  one with the code of the refusal when there is one. It never records the error
+  text.
+- An unpinned request, from the app, the command line or an API key, first moves
+  to another seller with a usable open channel that can answer it. Only when
+  none can does the buyer free idle channels, for the seller it chose first and
+  with a new quote from it. It never uses the first quote again, because a retry
+  would repeat its authorization, and it closes nothing when the new quote
+  raises the prices or the maximum. A channel that another question opened
+  meanwhile is asked before any channel closes. When no other seller holds a
+  usable open channel, the request frees on its first attempt, and so does a
+  pinned request or one for a seller the user chose.
 - A request that waited for its turn at a seller is not pinned to it for this
   rule. The buyer returns it to that seller only to keep its place, so it frees
   nothing on its first attempt while another seller holds a usable open channel.
@@ -70,13 +83,12 @@ balance.
 - The channel of a seller the buyer stopped using
   ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)), or of one that
   did not deliver a paid answer, does not count as a usable open channel. When
-  it is the only one, idle channels are freed as if there were none. When
-  another seller holds one too, the request moves to that seller first; if it
-  finds none that can answer, the buyer asks the chosen seller for a new quote
-  and frees the idle channels of stopped sellers only. A free seller that could
-  answer at a lower reasoning level is tried only after that. If the other
-  seller is only busy, the buyer waits for it, or for the free seller, and frees
-  nothing ([ADR 0059](0059-reasoning-levels-from-agents.md)).
+  it is the only one, idle channels are freed as if there were none. When it is
+  closed, it has no priority: the order is still least recently used first.
+- A free seller that could answer at a lower reasoning level is tried only after
+  the idle channels. If another seller with an open channel that can answer is
+  only busy, the buyer waits for it, or for the free seller, and frees nothing
+  ([ADR 0059](0059-reasoning-levels-from-agents.md)).
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -86,8 +98,8 @@ balance.
   floor, not at the full deposit.
 - A closed seller gets a new channel the next time it is needed, under the same
   settings.
-- If the quote expires while a close runs, the question is refused after the
-  close and the refund stays in the wallet.
+- If the seller gives no new quote after a close, the question is refused and
+  the refund stays in the wallet.
 - Ask mode does not free channels, because closing another channel needs a
   confirmation the command line cannot give.
 - The desktop shows the refusal with its existing busy reason; a dedicated line
@@ -104,6 +116,8 @@ balance.
   wait, shared by the questions already waiting, a free seller can answer an
   unpinned question with a reasoning level above `off`; any other question is
   refused as never sent.
-- An unpinned request closes the idle channel of a seller it still uses only
-  when no other seller holds a usable open channel, so automatic routing does
-  not churn channels.
+- Two models that take turns on one deposit close one channel for each switch.
+  The person gets back the exact unspent amount, and the sellers pay the network
+  fees. A model that an open channel can serve closes nothing.
+- When the only channel has an answer in progress, a question for another model
+  is refused for the balance, because that channel is never closed.

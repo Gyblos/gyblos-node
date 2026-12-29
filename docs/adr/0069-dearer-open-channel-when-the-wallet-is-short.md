@@ -53,8 +53,8 @@ channel, or the recharge fails, and it cannot fund a replacement either. While a
 recharge is in doubt, the question does not move to a dearer seller.
 
 No deposit is made, the channel is not recharged for this question or after it,
-and no channel is closed. The dearer channel is tried before the deposit of a
-stopped seller is freed and before a free seller at `off`.
+and no channel is closed. The dearer channel is tried before idle channels are
+closed and before a free seller at `off`.
 
 ## Consequences
 
