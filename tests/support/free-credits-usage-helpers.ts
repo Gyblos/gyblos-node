@@ -28,6 +28,7 @@ export async function reserveBody(
     maxUsdMicros?: number;
     modelId?: string;
     input?: number;
+    cachedInput?: number;
     output?: number;
     seller?: { address: string };
     buyerKey?: typeof buyer;
@@ -41,6 +42,9 @@ export async function reserveBody(
     modelId: options.modelId ?? CREDIT_MODELS.QWEN3_8_FLASH,
     inputUsdMicrosPerMillion: options.input ?? 1000000,
     outputUsdMicrosPerMillion: options.output ?? 1000000,
+    ...(options.cachedInput !== undefined && {
+      cachedInputUsdMicrosPerMillion: options.cachedInput,
+    }),
     maxUsdMicros: options.maxUsdMicros ?? 4096,
   };
   return {
@@ -65,8 +69,15 @@ export async function reportBody(
   sellerKey = seller,
   sellerAddress = seller.address,
   outputTokens = 0,
+  cachedInputTokens?: number,
 ) {
-  const report = { useId, seller: sellerAddress, inputTokens, outputTokens };
+  const report = {
+    useId,
+    seller: sellerAddress,
+    inputTokens,
+    outputTokens,
+    ...(cachedInputTokens !== undefined && { cachedInputTokens }),
+  };
   return {
     ...report,
     sellerSignature: await signFreeCreditMessage(
