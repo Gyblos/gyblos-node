@@ -83,8 +83,25 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
   });
   assert.notEqual(run('-1', '1').status, 0);
   assert.deepEqual(await read(), updated);
-  assert.equal(run('off').status, 0);
+  const text = await readFile(fixture.path, 'utf8');
+  await writeFile(
+    fixture.path,
+    text.replace(
+      '[request.price_ceilings]',
+      '$&\ncached_input_usdc_per_mtok = "0"',
+    ),
+  );
+  const disabled = run('off');
+  assert.equal(disabled.status, 0, disabled.stderr);
   assert.deepEqual((await read()).discovery, before.discovery);
+  const edited = run('0.04', '0.2');
+  assert.equal(edited.status, 0, edited.stderr);
+  const saved = await loadBuyerSelectionConfig(fixture.environment);
+  assert.deepEqual(saved?.request.priceCeilings, {
+    inputAtomicPerMtok: '40000',
+    outputAtomicPerMtok: '200000',
+    cachedInputAtomicPerMtok: '0',
+  });
 });
 
 void test('when-exhausted stop stores only the mode without a limit, and ask keeps the limit of continue', async (t) => {
