@@ -203,3 +203,21 @@ void test('doctor: shows how many requests the seller answers at once, and that 
     const one = await doctor(run);
     assert.match(one.output, /at once\s+1 answer in total$/m);
   }));
+
+void test('doctor JSON omits the private promotion budget and engine key', () =>
+  scenario({}, async (run) => {
+    const text = toml(4).replace(
+      'free = { daily_token_cap = 20000, per_buyer_cap = 2000 }',
+      'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }\n' +
+        '[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
+    );
+    await writeFile(join(run.root, 'config.toml'), text);
+    const result = await doctor(run, ['--json'], KEY, {
+      fetch: server({}).fetch,
+    });
+    assert.match(result.output, /acme\/chat-small/);
+    assert.doesNotMatch(
+      result.output,
+      /17111111|promotionBudgetUsdMicros|FAKE0SECRET/,
+    );
+  }));

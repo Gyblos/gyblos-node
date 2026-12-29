@@ -69,6 +69,7 @@ export async function welcomeFixture(
   const { live } = fakeLiveOffer(0, now, {}, id);
   live.offer = {
     kind: OFFER_PRICING_KINDS.PAID,
+    promotionBudgetUsdMicros: BUDGET,
     modelId: id,
     reasoning: reasoning ? [REASONING_LEVELS.LOW] : live.offer.reasoning,
     prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
@@ -143,7 +144,14 @@ export async function welcomeFixture(
   };
   const ledger = new FreeSellerLedger(now - 1, 1);
   const diagnostics: unknown[] = [];
-  const serve = (allowed = node) =>
+  const serve = (
+    allowed = node,
+    reserveBudget: (
+      model: string,
+      limit: number,
+      amount: number,
+    ) => Promise<boolean> = async () => true,
+  ) =>
     createSellerFreeOffers(() => [live], {
       owner: quote.offer.owner,
       nodeId: node,
@@ -151,6 +159,7 @@ export async function welcomeFixture(
       ledger,
       welcome: {
         origin: ORIGIN,
+        reserveBudget,
         diagnostics: (record) => {
           diagnostics.push(record);
         },
