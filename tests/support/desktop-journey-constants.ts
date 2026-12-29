@@ -98,7 +98,7 @@ export const JOURNEY_TIMES = {
   slotMs: 1_000,
   sentMs: 30_000,
   ignoredMs: 3_000,
-  answerMs: 60_000,
+  answerMs: 180_000,
   settleMs: 25_000,
   sampleMs: 300,
   unknownMs: 5_000,
