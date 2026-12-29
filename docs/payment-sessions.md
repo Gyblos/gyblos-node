@@ -1299,6 +1299,12 @@ Selection errors:
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now; or the seller
   an unpinned request was waiting for stopped answering.
+- `SELLER_VERIFICATION_UNAVAILABLE` (503): the network did not answer the
+  identity check of the pinned seller, or of a seller when no other can serve,
+  also after repeating it. The text is
+  `Gyblos could not verify this seller on the network. Nothing was sent or charged. Try again in a moment.`
+  The answer carries `gyblos_never_sent: true`
+  ([ADR 0093](adr/0093-unanswered-identity-is-not-a-refusal.md)).
 - `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
   seller's requests per minute, no other seller can answer, and the time left
   does not fit in this request or `on_busy` is `reject`. The text is
