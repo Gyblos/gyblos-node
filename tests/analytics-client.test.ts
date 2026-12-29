@@ -160,3 +160,68 @@ void test('only a consenting authenticated console can report client timings and
     1,
   );
 });
+
+void test('client response rates require ten distinct streaming accounts even with many samples from one', async (t) => {
+  const f = await journey(t);
+  const env = { ...f.source, REPORTS_ENABLED: '1', ANALYTICS_ORIGIN: origin };
+  const view = await operator();
+  const visits = Array.from({ length: 10 }, () => crypto.randomUUID());
+  for (const visit of visits) {
+    const fact = {
+      owner: crypto.randomUUID(),
+      name: EVENT.VISIT,
+      operation: visit,
+      time,
+      version: VERSION,
+    };
+    assert.ok(await receiveFacts(env, JSON.stringify([fact]), time));
+    assert.ok(
+      await receiveBrowser(
+        env,
+        JSON.stringify([response(null, 'complete', false)]),
+        origin,
+        true,
+        time,
+        visit,
+      ),
+    );
+  }
+  for (const [index, visit] of visits.entries()) {
+    const data = await readDashboard(env, 'reader-42', cutoff);
+    assert.ok(data?.period.client);
+    assert.equal(data.period.client.streamed, null);
+    assert.equal(data.period.client.observed, null);
+    assert.equal(data.period.client.text, null);
+    if (index <= 1) {
+      const page = await view('/', async () => data);
+      assert.equal(page.status, 200);
+      const html = await page.text();
+      assert.match(html, /Responses completed with text/);
+      assert.doesNotMatch(html, /NaN%|Streams that delivered text/);
+      const invalid = {
+        ...data,
+        period: {
+          ...data.period,
+          client: { ...data.period.client, streamed: 1, observed: 1 },
+        },
+      };
+      assert.equal((await view('/', async () => invalid)).status, 503);
+    }
+    const batch = Array.from({ length: index === 0 ? 10 : 1 }, () =>
+      response(5),
+    );
+    assert.ok(
+      await receiveBrowser(
+        env,
+        JSON.stringify(batch),
+        origin,
+        true,
+        time,
+        visit,
+      ),
+    );
+  }
+  const visible = await readDashboard(env, 'reader-42', cutoff);
+  assert.equal(visible?.period.client?.streamed, 19);
+  assert.equal(visible?.period.client?.observed, 19);
+});

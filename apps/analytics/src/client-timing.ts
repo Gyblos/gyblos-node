@@ -20,7 +20,9 @@ const query = `SELECT * FROM (WITH readings AS MATERIALIZED (
  FROM analytics_intents i JOIN analytics_facts f ON f.operation=i.visit AND f.name=?
  WHERE i.name=? AND i.version=? AND i.occurred>=? AND i.occurred<? AND f.occurred<?
 ), totals AS (
- SELECT count(DISTINCT owner) accounts,count(*) samples,sum(streamed) streamed,count(ms) observed,
+ SELECT count(DISTINCT owner) accounts,count(*) samples,
+ CASE WHEN count(DISTINCT owner) FILTER(WHERE streamed=1)>=${COHORT.minimum} THEN sum(streamed) END streamed,
+ CASE WHEN count(DISTINCT owner) FILTER(WHERE streamed=1)>=${COHORT.minimum} THEN count(ms) END observed,
  sum(outcome=?) completed,sum(outcome=?) cancelled,sum(outcome=?) interrupted,
  sum(outcome=?) failed,sum(outcome=?) empty
  FROM readings HAVING count(DISTINCT owner)>=${COHORT.minimum}
@@ -52,9 +54,17 @@ export function clientTotals(db: D1Database, start: number, through: number) {
 }
 export function clientSummary(row?: D1Row) {
   if (!row) return null;
-  const { owners, measured, p50, p90, p95, p99, ...summary } = row;
+  const { owners, measured, p50, p90, p95, p99 } = row;
   return {
-    ...summary,
+    accounts: row.accounts,
+    samples: row.samples,
+    streamed: row.streamed,
+    observed: row.observed,
+    completed: row.completed,
+    cancelled: row.cancelled,
+    interrupted: row.interrupted,
+    failed: row.failed,
+    empty: row.empty,
     text:
       owners === null
         ? null

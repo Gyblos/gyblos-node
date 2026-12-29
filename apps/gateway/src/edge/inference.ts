@@ -119,7 +119,12 @@ function metadata(entry: Entry, stream = false) {
     'cache-control': 'no-store',
   };
 }
-function completion(db: D1Database, entry: Entry, observation: Observation) {
+function completion(
+  db: D1Database,
+  entry: Entry,
+  observation: Observation,
+  requestedStream: boolean,
+) {
   return async (
     status: Outcome,
     code: number,
@@ -139,7 +144,8 @@ function completion(db: D1Database, entry: Entry, observation: Observation) {
         entry.id,
         status,
         tokens,
-        firstToken !== undefined,
+        firstToken !== undefined ||
+          (status === RESULT.CANCELLED && requestedStream),
         finalized,
       );
   };
@@ -280,7 +286,7 @@ export async function chat(
     owner: actor.owner,
     started: Date.now(),
   };
-  const complete = completion(db, entry, observation);
+  const complete = completion(db, entry, observation, !!input.stream);
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment =
     destination.provider === PROVIDERS.MANAGED

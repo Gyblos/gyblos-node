@@ -134,7 +134,7 @@ export class OutputClock {
   private cached: number | null = null;
   private reasoningTokens: number | null = null;
   private multiple = false;
-  private invalidDetails = false;
+  private mixedUsage = false;
   private unreliable = false;
   constructor(private readonly elapsed: () => number | null) {}
   observe(frame: Record<string, unknown>) {
@@ -148,11 +148,11 @@ export class OutputClock {
       this.reasoningTokens = record(completion)
         ? subset(completion.reasoning_tokens, counts.output)
         : null;
-      this.invalidDetails =
+      this.mixedUsage ||=
         completion !== undefined &&
         (!record(completion) ||
           (completion.reasoning_tokens !== undefined &&
-            this.reasoningTokens === null));
+            this.reasoningTokens !== 0));
     }
     if (!Array.isArray(frame.choices)) return;
     if (frame.choices.length > 1) this.multiple = true;
@@ -196,9 +196,8 @@ export class OutputClock {
       reasoning === null &&
       tool === null &&
       !this.multiple &&
-      !this.invalidDetails &&
-      !this.unreliable &&
-      !reasoningTokens;
+      !this.mixedUsage &&
+      !this.unreliable;
     const tps = measurable
       ? ((tokens.output - 1) * OBSERVATION.scale) / (last - text)
       : null;

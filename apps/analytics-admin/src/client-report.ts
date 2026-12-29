@@ -27,8 +27,8 @@ export const client = z
   .strictObject({
     accounts: eligible,
     samples: eligible,
-    streamed: count,
-    observed: count,
+    streamed: z.nullable(eligible),
+    observed: z.nullable(count),
     completed: count,
     cancelled: count,
     interrupted: count,
@@ -38,24 +38,27 @@ export const client = z
   })
   .check(
     z.refine((row) => {
-      const { text } = row;
+      const { text, streamed, observed } = row;
       return (
         row.samples >= row.accounts &&
-        row.observed <= row.streamed &&
-        row.streamed <= row.samples &&
         row.completed +
           row.cancelled +
           row.interrupted +
           row.failed +
           row.empty ===
           row.samples &&
-        row.interrupted <= row.observed &&
-        row.observed <= row.completed + row.cancelled + row.interrupted &&
-        (!text ||
-          (text.accounts <= row.accounts &&
-            text.samples <= row.completed &&
-            text.samples + row.interrupted <= row.observed &&
-            row.observed <= text.samples + row.interrupted + row.cancelled))
+        (streamed === null
+          ? observed === null && text === null
+          : observed !== null &&
+            observed <= streamed &&
+            streamed <= row.samples &&
+            row.interrupted <= observed &&
+            observed <= row.completed + row.cancelled + row.interrupted &&
+            (!text ||
+              (text.accounts <= row.accounts &&
+                text.samples <= row.completed &&
+                text.samples + row.interrupted <= observed &&
+                observed <= text.samples + row.interrupted + row.cancelled)))
       );
     }),
   );

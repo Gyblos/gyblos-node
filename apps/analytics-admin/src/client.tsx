@@ -16,16 +16,19 @@ export function ClientTiming({ period }: Pick<Report, 'period'>) {
         request and stops when the app accepts the first nonempty text.
       </p>
       <div className="pair">
-        <Card>
-          <Ratio
-            label="Streams that delivered text"
-            value={data.observed}
-            total={data.streamed}
-          />
-          <small>
-            {data.streamed} streaming · {data.samples - data.streamed} buffered
-          </small>
-        </Card>
+        {data.streamed !== null && data.observed !== null && (
+          <Card>
+            <Ratio
+              label="Streams that delivered text"
+              value={data.observed}
+              total={data.streamed}
+            />
+            <small>
+              {data.streamed} streaming · {data.samples - data.streamed}{' '}
+              buffered
+            </small>
+          </Card>
+        )}
         <Card>
           <Ratio
             label="Responses completed with text"

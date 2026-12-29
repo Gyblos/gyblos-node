@@ -241,7 +241,7 @@ export class X402Client {
       onSellerBusy,
     );
     this.requestId = id;
-    const reply = measureReply(this.analytics, this.controller.signal, onDelta);
+    const reply = measureReply(this.analytics, this.controller, onDelta);
     const work = this.execute(
       this.connection,
       id,
