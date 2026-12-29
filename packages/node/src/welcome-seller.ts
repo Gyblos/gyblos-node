@@ -1,4 +1,4 @@
-import { MAINNET, MAINNET_USDC } from '@gyblos/config';
+import { HTTP_STATUS, MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
   CONTROL_METERING_MODES,
@@ -10,10 +10,12 @@ import {
 import type { EngineInput } from '@gyblos/protocol/engine';
 import {
   signFreeCreditMessage,
+  verifyFreeCreditGrant,
   type FreeCreditUsePayload,
 } from '@gyblos/protocol/free-credit';
 import {
   freeExecutionFail as fail,
+  FreeExecutionError,
   welcomeUse,
   type FreeExecutionRequest,
   type FreeExecutionResponse,
@@ -53,6 +55,19 @@ function refused(seller: WelcomeSeller, path: string, error: unknown) {
 const CONFLICT = 409;
 const POST_MS = 10000;
 const MAX_REPLY_BYTES = 4096;
+const REFUSED_STATUSES: readonly number[] = [
+  HTTP_STATUS.badRequest,
+  HTTP_STATUS.paymentRequired,
+  HTTP_STATUS.forbidden,
+  HTTP_STATUS.payloadTooLarge,
+  HTTP_STATUS.tooManyRequests,
+];
+class CreditRefusal extends FreeExecutionError {}
+function unsupported(response?: Response): never {
+  if (response && REFUSED_STATUSES.includes(response.status))
+    throw new CreditRefusal(FREE_EXECUTION_CODES.UNSUPPORTED);
+  return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+}
 async function sendPost(
   seller: WelcomeSeller,
   path: string,
@@ -74,7 +89,7 @@ async function sendPost(
     refused(seller, path, error);
     if ((!response || response.ok) && !retry && path === FREE_CREDIT.reportPath)
       return undefined;
-    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+    return unsupported(response);
   }
 }
 
@@ -95,7 +110,7 @@ async function post(
     value = JSON.parse(text);
   } catch (error) {
     refused(seller, path, error);
-    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+    return unsupported(response);
   }
   if (
     retry &&
@@ -116,7 +131,7 @@ async function post(
     Reflect.get(value, field) !== expected
   ) {
     refused(seller, path, undefined);
-    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+    return unsupported(response);
   }
 }
 
@@ -148,9 +163,14 @@ function cost(use: FreeCreditUsePayload, input: number, output: number) {
   );
 }
 
+interface Reservation {
+  use: FreeCreditUsePayload;
+  settle: (spent: bigint) => Promise<void>;
+}
+
 async function report(
   seller: WelcomeSeller,
-  use: FreeCreditUsePayload,
+  { use, settle }: Reservation,
   inputTokens: number,
   outputTokens: number,
 ) {
@@ -160,8 +180,8 @@ async function report(
     inputTokens,
     outputTokens,
   };
-  const refund =
-    BigInt(use.maxUsdMicros) - cost(use, inputTokens, outputTokens);
+  const spent = cost(use, inputTokens, outputTokens);
+  const refund = BigInt(use.maxUsdMicros) - spent;
   if (refund < 0n) return fail(FREE_EXECUTION_CODES.LIMIT);
   const sellerSignature = await signFreeCreditMessage(
     'report',
@@ -177,6 +197,7 @@ async function report(
     Number(refund),
     false,
   );
+  await settle(spent);
 }
 
 type Deliver = (text: string) => Promise<void>;
@@ -221,12 +242,12 @@ function capture(stream: WelcomeStream) {
 
 async function reportCut(
   seller: WelcomeSeller,
-  use: FreeCreditUsePayload,
+  reservation: Reservation,
   stream: ReturnType<typeof capture> | undefined,
   inputTokens: number,
   request: FreeExecutionRequest,
 ) {
-  if (!stream?.text) return report(seller, use, 0, 0);
+  if (!stream?.text) return report(seller, reservation, 0, 0);
   const { input } = request;
   const { text, final, live, running } = stream;
   const usage = final
@@ -236,7 +257,7 @@ async function reportCut(
     return refused(seller, FREE_CREDIT.reportPath, undefined);
   await report(
     seller,
-    use,
+    reservation,
     Math.min(usage.inputTokens, inputTokens),
     usage.outputTokens,
   );
@@ -247,7 +268,7 @@ async function reserveWelcome(
   request: FreeExecutionRequest,
   inputTokens: number,
   signal: AbortSignal,
-) {
+): Promise<Reservation> {
   const { credit, quote } = request;
   const offer = quote.offer;
   if (
@@ -262,24 +283,28 @@ async function reserveWelcome(
   )
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
   const use = welcomeUse(quote, credit.grant);
-  if (
-    cost(use, inputTokens, request.input.maxTokens) > BigInt(use.maxUsdMicros)
-  )
-    return fail(FREE_EXECUTION_CODES.LIMIT);
+  const most = cost(use, inputTokens, request.input.maxTokens);
+  if (most > BigInt(use.maxUsdMicros)) return fail(FREE_EXECUTION_CODES.LIMIT);
+  await verifyFreeCreditGrant(credit.grant, seller.grantKey).catch(
+    (error: unknown) => {
+      refused(seller, FREE_CREDIT.reservePath, error);
+      return unsupported();
+    },
+  );
   const sellerSignature = await signFreeCreditMessage(
     'reserve',
     use,
     seller.sign,
   );
   signal.throwIfAborted();
-  if (
-    !(await seller.reserveBudget(
-      offer.selection.modelId,
-      promotionBudgetUsdMicros,
-      use.maxUsdMicros,
-    ))
-  )
-    return fail(FREE_EXECUTION_CODES.LIMIT);
+  const giveBack = await seller.reserveBudget(
+    offer.selection.modelId,
+    promotionBudgetUsdMicros,
+    Number(most),
+  );
+  if (!giveBack) return fail(FREE_EXECUTION_CODES.DAILY_CAP);
+  const settle = (spent: bigint) => giveBack(Number(most - spent));
+  if (signal.aborted) await settle(0n);
   signal.throwIfAborted();
   await post(
     seller,
@@ -288,8 +313,11 @@ async function reserveWelcome(
     'reservedUsdMicros',
     use.useId,
     use.maxUsdMicros,
-  );
-  return use;
+  ).catch(async (error: unknown) => {
+    if (error instanceof CreditRefusal) await settle(0n);
+    throw error;
+  });
+  return { use, settle };
 }
 
 const REPORT_MS = POST_MS * 2;
@@ -314,7 +342,13 @@ export async function serveWelcome(
   remainingMs?: () => number,
 ) {
   const { seller } = promotion;
-  const use = await reserveWelcome(promotion, request, inputTokens, signal);
+  const reservation = await reserveWelcome(
+    promotion,
+    request,
+    inputTokens,
+    signal,
+  );
+  const { use } = reservation;
   const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
   let usage: InferenceUsage | undefined;
@@ -340,15 +374,15 @@ export async function serveWelcome(
     )
       return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
-    await reportCut(seller, use, progress, inputTokens, request).catch(
+    await reportCut(seller, reservation, progress, inputTokens, request).catch(
       (failure: unknown) => refused(seller, FREE_CREDIT.reportPath, failure),
     );
     throw error;
   }
   try {
     if (response.result && received(response.result))
-      await report(seller, use, usage.inputTokens, usage.outputTokens);
-    else await report(seller, use, 0, 0);
+      await report(seller, reservation, usage.inputTokens, usage.outputTokens);
+    else await report(seller, reservation, 0, 0);
   } catch (error) {
     if (!progress?.text) throw error;
     refused(seller, FREE_CREDIT.reportPath, error);

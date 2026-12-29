@@ -22,6 +22,8 @@ const MAX_BYTES = 65536;
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
+type Change = (totals: Map<string, number>, day: number) => boolean;
+
 async function currentTotals(path: string, day: number) {
   const data = await readPrivateFile(path, MAX_BYTES);
   const totals = new Map<string, number>();
@@ -48,7 +50,7 @@ async function currentTotals(path: string, day: number) {
   return totals;
 }
 
-export function createPromotionBudget(
+function budgetFile(
   environment: HomeEnvironment,
   now: () => number,
   sink: DiagnosticSink,
@@ -66,26 +68,23 @@ export function createPromotionBudget(
   const spec = PROMOTION_DIAGNOSTICS;
   const diagnostics = createDiagnostics({ ...spec, sink });
   let writing = Promise.resolve();
-  async function reserve(model: string, limit: number, amount: number) {
-    if (!positive(limit) || !positive(amount) || amount > limit) return false;
+  async function update(change: Change) {
     const operation = diagnostics.start();
     try {
       await ensurePrivateDirectory(dirname(path));
       const lock = await acquireProcessLock(lockPath);
       try {
         const day = Math.floor(now() / FREE_EXECUTION_ADMISSION.utcDayMs);
-        if (!Number.isSafeInteger(day) || day < 0) return false;
+        if (!Number.isSafeInteger(day) || day < 0) return undefined;
         const totals = await currentTotals(path, day);
-        const spent = totals.get(model) ?? 0;
-        if (amount > limit - spent) return false;
-        totals.set(model, spent + amount);
+        if (!change(totals, day)) return undefined;
         await lock.verify();
         await writePrivateFile(
           path,
           JSON.stringify({ day, totals: Object.fromEntries(totals) }),
           MAX_BYTES,
         );
-        return true;
+        return day;
       } finally {
         await lock.release().catch((error: unknown) =>
           operation.report({
@@ -101,15 +100,45 @@ export function createPromotionBudget(
         code: spec.codes[0],
         cause: diagnosticCause(error),
       });
-      return false;
+      return undefined;
     }
   }
-  return (model: string, limit: number, amount: number) => {
-    const result = writing.then(() => reserve(model, limit, amount));
+  return (change: Change) => {
+    const result = writing.then(() => update(change));
     writing = result.then(
       () => undefined,
       () => undefined,
     );
     return result;
+  };
+}
+
+export function createPromotionBudget(
+  ...options: Parameters<typeof budgetFile>
+) {
+  const queued = budgetFile(...options);
+  return async (model: string, limit: number, amount: number) => {
+    if (!positive(limit) || !positive(amount) || amount > limit)
+      return undefined;
+    const reserved = await queued((totals) => {
+      const spent = totals.get(model) ?? 0;
+      if (amount > limit - spent) return false;
+      totals.set(model, spent + amount);
+      return true;
+    });
+    if (reserved === undefined) return undefined;
+    let held = amount;
+    return async (unused: number) => {
+      const returned = Math.min(unused, held);
+      if (!positive(returned)) return;
+      held -= returned;
+      await queued((totals, day) => {
+        const spent = (totals.get(model) ?? 0) - returned;
+        if (day !== reserved || spent < 0) return false;
+        if (spent) totals.set(model, spent);
+        else totals.delete(model);
+        return true;
+      });
+    };
   };
 }
