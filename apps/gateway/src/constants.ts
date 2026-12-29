@@ -187,6 +187,7 @@ export const ERRORS = {
   KEY: 'invalid_api_key',
   FAILED: 'request_failed',
   EXPIRED: 'sign_in_expired',
+  CONSENT: 'consent_changed',
   UPSTREAM: 'upstream_interrupted',
   LOGIN: 'buyer_login_required',
 } as const;

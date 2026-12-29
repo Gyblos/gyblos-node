@@ -10,5 +10,6 @@
   "0008_product_progress.sql": "1ae048d9c8e3eeacd5da23b2e0e0ced97bd18d5e88e59cc89c43ab9f7e1101d7",
   "0009_operator_snapshot.sql": "b43112b19986bc2afc6fd915877eded4f81a950383e3b4148df0361fbf4b38ad",
   "0010_onboarding_outcomes.sql": "f895c0f0f0e655bf073e1fbdeca8d9654ca1cd0b8bff6de0d076d4eb0213cea9",
-  "0011_matched_review_reasons.sql": "d4dfbe42331eb694a9078749ab5f8dc49dc09c301a7bf56adc89d04c17137ba6"
+  "0011_matched_review_reasons.sql": "d4dfbe42331eb694a9078749ab5f8dc49dc09c301a7bf56adc89d04c17137ba6",
+  "0012_product_withdrawals.sql": "6861d4d3b0480e03b0629fd5645c2e7ec50848c914e4ad73a51b2ea16d35a13a"
 }

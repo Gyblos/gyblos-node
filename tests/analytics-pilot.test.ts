@@ -256,7 +256,9 @@ void test('private pilot runs four product Workers over isolated local D1 stores
     headers,
     body: '{"enabled":true}',
   });
-  assert.equal(consent.status, 200, await consent.text());
+  assert.equal(consent.status, 200);
+  const choice: unknown = await consent.json();
+  assert.ok(record(choice) && typeof choice.revision === 'string');
   const cookie = consent.headers.get('set-cookie')?.split(';')[0];
   assert.ok(cookie);
   const body = JSON.stringify([
@@ -315,7 +317,7 @@ void test('private pilot runs four product Workers over isolated local D1 stores
       await runtime.dispatchFetch(url + 'consent', {
         method: 'POST',
         headers: { ...headers, cookie },
-        body: '{"enabled":false}',
+        body: JSON.stringify({ enabled: false, revision: choice.revision }),
       })
     ).status,
     200,

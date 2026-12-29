@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod/mini';
 
 import { PATHS } from '../constants';
@@ -16,11 +16,27 @@ import { ACTION, createInteractions, withdrawalChannel } from './interactions';
 const choice = z.strictObject({
   enabled: z.boolean(),
   account: z.boolean(),
+  revision: z.optional(z.string()),
   allowed: z.boolean(),
 });
 type Preference = z.infer<typeof choice>;
+type Tab = {
+  signal: AbortSignal;
+  channel: ReturnType<typeof withdrawalChannel>;
+};
+function saveChoice(
+  enabled: boolean,
+  signal: AbortSignal,
+  workspace?: string,
+  revision?: string,
+) {
+  const input =
+    !enabled && !workspace && revision ? { enabled, revision } : { enabled };
+  return consoleClient(workspace).call(PATHS.consent, choice, input, signal);
+}
 export function usePrivacy(offered?: boolean, workspace?: string) {
   const client = useMemo(() => createInteractions(workspace), [workspace]);
+  const active = useRef<Tab>(undefined);
   const [status, set] = useState<Preference>();
   const [busy, wait] = useState(false);
   const [failed, fail] = useState(false);
@@ -33,6 +49,7 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
     function update(state: Preference) {
       if (controller.signal.aborted) return;
       set(state);
+      fail(false);
       if (state.enabled && state.allowed && !blocked) {
         client.allow();
         client.action(workspace ? ACTION.DASHBOARD : ACTION.VISIT);
@@ -48,8 +65,10 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
     const channel = withdrawalChannel(() => {
       client.withdraw();
       controller.abort();
-      set((old) => old && { ...old, enabled: false, account: false });
+      set(undefined);
+      fail(true);
     });
+    active.current = { signal: controller.signal, channel };
     return () => {
       client.withdraw();
       controller.abort();
@@ -57,24 +76,34 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
     };
   }, [client, offered, workspace, blocked]);
   async function change(enabled: boolean) {
-    if (busy || !offered || (enabled && (blocked || !status?.allowed))) return;
+    const tab = active.current;
+    if (
+      !tab ||
+      tab.signal.aborted ||
+      busy ||
+      !offered ||
+      (enabled && (blocked || !status?.allowed))
+    )
+      return;
+    const { signal, channel } = tab;
     if (!enabled) client.withdraw();
     wait(true);
     try {
-      const state = await consoleClient(workspace).call(PATHS.consent, choice, {
+      const state = await saveChoice(
         enabled,
-      });
+        signal,
+        workspace,
+        status?.revision,
+      );
+      if (signal.aborted) return;
       if (state.enabled) {
         client.allow();
         client.action(workspace ? ACTION.DASHBOARD : ACTION.VISIT);
-      } else {
-        const channel = withdrawalChannel();
-        channel?.notify();
-        channel?.close();
-      }
+      } else channel?.notify();
       set(state);
       fail(false);
     } catch {
+      if (signal.aborted) return;
       client.withdraw();
       fail(true);
     } finally {
@@ -86,6 +115,12 @@ export function usePrivacy(offered?: boolean, workspace?: string) {
 export type Preferences = ReturnType<typeof usePrivacy>;
 export function PrivacyChoice({ value }: { value: Preferences }) {
   const { status, blocked, failed, busy, change } = value;
+  if (failed)
+    return (
+      <FieldDescription role="status">
+        Could not verify your analytics preference. Reload to check it.
+      </FieldDescription>
+    );
   const enabled = !!(status?.enabled || status?.account);
   return (
     <Field orientation="horizontal" className="mt-4 items-start">
@@ -117,11 +152,6 @@ export function PrivacyChoice({ value }: { value: Preferences }) {
           >
             Also share clicks on this browser
           </Button>
-        )}
-        {failed && (
-          <span role="status">
-            Could not verify your preference. Reload to check it.
-          </span>
         )}
       </FieldContent>
     </Field>

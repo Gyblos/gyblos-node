@@ -19,10 +19,11 @@ import {
   WORKSPACE_HEADER,
 } from '../constants';
 import { limitedText, parseJson } from '../contract';
-import { auth, browser, type Scope, type VerifiedLogin } from './auth';
+import { browser, type Scope, type VerifiedLogin } from './auth';
 import { payload, reject } from './http';
 import { recordExit } from './login-exits';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
+import { choiceRevision, discardWithdrawnChoice, withdraw } from './withdrawal';
 
 const options = {
   httpOnly: true,
@@ -108,48 +109,8 @@ async function current(context: Scope, actor?: Principal) {
     account: result.results[0]?.account === 1,
   };
 }
-function revoke(
-  db: GatewayEnv['DB'],
-  owner: string | null,
-  key: string | null,
-) {
-  const now = Date.now();
-  const visits =
-    '(person IN (SELECT person FROM product_members WHERE owner=?) OR (token=? AND person IS NULL))';
-  return db.batch([
-    db
-      .prepare(
-        'INSERT OR IGNORE INTO product_removals SELECT visit,? FROM product_visits WHERE ' +
-          visits,
-      )
-      .bind(now, owner, key),
-    db
-      .prepare(
-        'INSERT OR IGNORE INTO product_removals SELECT person,? FROM product_members WHERE owner=?',
-      )
-      .bind(now, owner),
-    db.prepare('DELETE FROM product_visits WHERE ' + visits).bind(owner, key),
-    db.prepare('DELETE FROM product_members WHERE owner=?').bind(owner),
-    db
-      .prepare(
-        'SELECT m.owner FROM product_visits v JOIN product_members m ON m.person=v.person WHERE v.token=?',
-      )
-      .bind(key),
-  ]);
-}
-async function remove(context: Scope, actor?: Principal) {
-  const db = context.env.DB;
-  const key = token(context);
-  const result = await revoke(db, actor?.owner ?? null, key);
-  const linked = result.at(-1)?.results?.[0]?.owner;
-  if (!actor && linked !== undefined) {
-    const session = await auth(context.env).api.getSession({
-      headers: context.req.raw.headers,
-    });
-    if (!session || session.user.id !== linked)
-      return reject(ERRORS.AUTH, STATUS.AUTH);
-    await revoke(db, session.user.id, key);
-  }
+async function remove(context: Scope, revision: unknown, actor?: Principal) {
+  await withdraw(context, token(context), revision, actor?.owner);
   deleteCookie(context, PRODUCT.cookie, options);
   return context.json({
     enabled: false,
@@ -157,24 +118,28 @@ async function remove(context: Scope, actor?: Principal) {
     allowed: permitted(context, actor),
   });
 }
-async function enroll(context: Scope, actor?: Principal) {
+async function enroll(context: Scope, now: number, actor?: Principal) {
   const db = context.env.DB;
-  const now = Date.now();
   const key = crypto.randomUUID();
   const visit = crypto.randomUUID();
   if (actor) {
-    await db.batch([
+    const fresh =
+      'NOT EXISTS(SELECT 1 FROM product_withdrawals WHERE owner=? AND requested>=?)';
+    const [, saved] = await db.batch([
       db
         .prepare(
-          'INSERT OR IGNORE INTO product_members(owner,person,since) VALUES(?,?,?)',
+          'INSERT OR IGNORE INTO product_members(owner,person,since) SELECT ?,?,? WHERE ' +
+            fresh,
         )
-        .bind(actor.owner, crypto.randomUUID(), now),
+        .bind(actor.owner, crypto.randomUUID(), now, actor.owner, now),
       db
         .prepare(
-          'INSERT INTO product_visits(token,visit,started,person) SELECT ?,?,?,person FROM product_members WHERE owner=?',
+          'INSERT INTO product_visits(token,visit,started,person) SELECT ?,?,?,person FROM product_members WHERE owner=? AND ' +
+            fresh,
         )
-        .bind(key, visit, now, actor.owner),
+        .bind(key, visit, now, actor.owner, actor.owner, now),
     ]);
+    if (!saved?.meta.changes) return reject(ERRORS.CONSENT, STATUS.CONFLICT);
   } else {
     await db
       .prepare('INSERT INTO product_visits(token,visit,started) VALUES(?,?,?)')
@@ -185,7 +150,12 @@ async function enroll(context: Scope, actor?: Principal) {
     ...options,
     maxAge: PRODUCT.retention / LIMITS.second,
   });
-  return context.json({ enabled: true, account: !!actor, allowed: true });
+  return context.json({
+    enabled: true,
+    account: !!actor,
+    allowed: true,
+    ...(!actor && { revision: await choiceRevision(key) }),
+  });
 }
 function permitted(context: Scope, actor?: Principal) {
   return (
@@ -195,23 +165,33 @@ function permitted(context: Scope, actor?: Principal) {
   );
 }
 export async function consent(context: Scope) {
+  const requested = Date.now();
   const input =
     context.req.method === 'POST' ? await payload(context.req.raw) : undefined;
+  const scopedToVisit =
+    input?.enabled === false &&
+    !context.req.header(WORKSPACE_HEADER) &&
+    typeof input.revision === 'string';
   if (
     input &&
-    (Object.keys(input).length !== 1 || typeof input.enabled !== 'boolean')
+    (typeof input.enabled !== 'boolean' ||
+      Object.keys(input).length !== (scopedToVisit ? 2 : 1))
   )
     return reject();
   const actor = await check(context, !input || input.enabled === false);
-  if (input?.enabled === false) return remove(context, actor);
+  if (input?.enabled === false) return remove(context, input.revision, actor);
   const state = await current(context, actor);
+  const key = token(context);
   if (!input || state.visit)
     return context.json({
       enabled: !!state.visit,
       account: state.account,
+      ...(!actor && state.visit && key
+        ? { revision: await choiceRevision(key) }
+        : {}),
       allowed: permitted(context, actor),
     });
-  return enroll(context, actor);
+  return enroll(context, requested, actor);
 }
 export async function collect(context: Scope) {
   const actor = await check(context);
@@ -258,6 +238,7 @@ function saveLogin(
   const db = bindings.DB;
   const { owner, created, registered, session } = login;
   return db.batch([
+    ...discardWithdrawnChoice(db, owner, key, now),
     db
       .prepare(
         `INSERT OR IGNORE INTO product_members(owner,person,since)

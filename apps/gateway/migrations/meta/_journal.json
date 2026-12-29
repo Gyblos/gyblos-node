@@ -85,6 +85,13 @@
       "when": 1798509269341,
       "tag": "0011_matched_review_reasons",
       "breakpoints": false
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798521518633,
+      "tag": "0012_product_withdrawals",
+      "breakpoints": false
     }
   ]
 }

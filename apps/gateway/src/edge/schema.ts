@@ -346,6 +346,15 @@ export const deliveries = table(
     index('product_expiry').on(fields.occurred),
   ],
 );
+export const withdrawals = table(
+  'product_withdrawals',
+  {
+    owner: owner().primaryKey(),
+    requested: int('requested').notNull(),
+  },
+  (fields) => [index('product_withdrawal_age').on(fields.requested)],
+);
+
 export const removals = table(
   'product_removals',
   {

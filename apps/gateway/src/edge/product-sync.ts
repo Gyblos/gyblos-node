@@ -203,6 +203,9 @@ export async function syncProduct(bindings: GatewayEnv, now: number) {
   await db.batch([
     ...expireSignals(db, now),
     db
+      .prepare('DELETE FROM product_withdrawals WHERE requested<=?')
+      .bind(now - PRODUCT.retention),
+    db
       .prepare('DELETE FROM product_logins WHERE started<=?')
       .bind(now - PRODUCT.retention),
     db

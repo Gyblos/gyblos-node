@@ -13,6 +13,7 @@ import { EVENT, parseLanding, VERSION } from '@gyblos/sdk-analytics';
 
 import { operator } from './support/analytics-admin';
 import { createSqliteCreditsD1 } from './support/free-credits-d1';
+import { asMap } from './support/gateway';
 import { journey } from './support/gateway-journey';
 
 const day = 86_400_000;
@@ -317,7 +318,12 @@ void test('a gateway binds arrival to its HttpOnly visit only, never to a client
     assigned,
     f.db.raw.prepare('SELECT visit FROM product_visits').get()?.visit,
   );
-  await f.request('/api/console/analytics/consent', { enabled: false }, visit);
+  const consent = '/api/console/analytics/consent';
+  const { revision } = await asMap(await f.request(consent, undefined, visit));
+  assert.equal(
+    (await f.request(consent, { enabled: false, revision }, visit)).status,
+    200,
+  );
   await f.cron();
   assert.equal(
     f.dbAnalytics.prepare('SELECT count(*) n FROM analytics_landings').get()?.n,

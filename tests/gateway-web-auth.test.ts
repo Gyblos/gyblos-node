@@ -345,10 +345,9 @@ void test('a declined callback is a hint for its consented visit, never a sessio
       forget: async () => true,
     },
   });
+  const privacy = '/api/console/analytics/consent';
   const visit = async () => {
-    const reply = await f.request('/api/console/analytics/consent', {
-      enabled: true,
-    });
+    const reply = await f.request(privacy, { enabled: true });
     const cookie = reply.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie);
     return cookie;
@@ -394,6 +393,7 @@ void test('a declined callback is a hint for its consented visit, never a sessio
       .get()?.n,
     0,
   );
-  await f.request('/api/console/analytics/consent', { enabled: false }, first);
+  const { revision } = await asMap(await f.request(privacy, undefined, first));
+  await f.request(privacy, { enabled: false, revision }, first);
   assert.deepEqual(rows(), ['failed']);
 });

@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { EVENT } from '@gyblos/sdk-analytics';
 
+import { asMap } from './support/gateway';
 import { journey as fixture } from './support/gateway-journey';
 
 const consent = '/api/console/analytics/consent';
@@ -12,9 +13,19 @@ void test('a stale tab can withdraw linked consent only with the matching active
   const f = await fixture(t);
   f.enable();
   const visitor = await f.visit();
+  const { revision } = await asMap(
+    await f.request(consent, undefined, visitor),
+  );
   const session = await f.signin(visitor);
   const withdraw = (cookie: string) =>
-    f.request(consent, { enabled: false }, cookie, '', f.env.ORIGIN, '');
+    f.request(
+      consent,
+      { enabled: false, revision },
+      cookie,
+      '',
+      f.env.ORIGIN,
+      '',
+    );
   const counts = () =>
     Object.values(
       f.db.raw
@@ -148,4 +159,65 @@ void test('a returning consented account links a new anonymous visit at sign-in 
   const link = f.facts().find((fact) => fact.operation === visit);
   assert.equal(link?.name, EVENT.VISIT);
   assert.ok(Number(link?.occurred) >= before);
+});
+
+void test('anonymous withdrawal is tied to the choice on screen even when both session and cookie are replaced', async (t) => {
+  const f = await fixture(t);
+  f.enable();
+  Object.assign(f.env, { ANALYTICS_ACCOUNTS: '["7","8"]' });
+  const visitor = await f.visit();
+  const displayed = await asMap(await f.request(consent, undefined, visitor));
+  const session = await f.signin(visitor);
+  const logout = await f.request(
+    '/api/auth/sign-out',
+    {},
+    session,
+    '',
+    f.env.ORIGIN,
+    '7',
+  );
+  assert.equal(logout.status, 200);
+  const otherVisitor = await f.visit();
+  const other = await asMap(await f.request(consent, undefined, otherVisitor));
+  const replacement = await f.signin(otherVisitor, 'guest');
+  const withdraw = (cookie: string, revision: unknown) =>
+    f.request(
+      consent,
+      { enabled: false, revision },
+      cookie,
+      '',
+      f.env.ORIGIN,
+      '',
+    );
+  const count = () =>
+    f.db.raw.prepare('SELECT count(*) n FROM product_members').get()?.n;
+  assert.equal(count(), 2);
+  for (const cookie of [replacement, '', await f.session('guest')]) {
+    const stale = await withdraw(cookie, displayed.revision);
+    assert.equal(stale.status, 409);
+    assert.deepEqual((await asMap(stale)).error, {
+      message: 'consent_changed',
+      type: 'gateway_error',
+      code: 'consent_changed',
+    });
+    assert.equal(stale.headers.get('set-cookie'), null);
+    assert.equal(count(), 2);
+  }
+  assert.equal((await withdraw(replacement, undefined)).status, 409);
+  assert.equal(count(), 2);
+  assert.equal(typeof displayed.revision, 'string');
+  assert.notEqual(displayed.revision, other.revision);
+  const raw = f.db.raw.prepare('SELECT token,visit FROM product_visits').all();
+  for (const { token, visit } of raw) {
+    assert.notEqual(displayed.revision, token);
+    assert.notEqual(displayed.revision, visit);
+  }
+  assert.equal((await withdraw(replacement, other.revision)).status, 200);
+  assert.equal(count(), 1);
+  assert.equal(
+    f.db.raw
+      .prepare('SELECT name FROM user JOIN product_members ON owner=id')
+      .get()?.name,
+    '7',
+  );
 });

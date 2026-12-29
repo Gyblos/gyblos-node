@@ -12,6 +12,7 @@
   },
   "exports": {
     "./interactions": "./src/web/interactions.ts",
+    "./privacy": "./src/web/Privacy.tsx",
     "./operator": "./src/edge/operator.ts",
     "./analytics": "./scripts/analytics.ts",
     "./merchant": "./src/merchant/service.ts",
