@@ -594,9 +594,11 @@ quotes are refused even when the buyer declares a zero budget elsewhere.
 
 The optional `credit` extension on complete and streaming requests carries exactly `grant`
 and `useSignature`. The request digest covers both. A legacy peer rejects
-the extra field. The extension requires a priced, nonzero-budget quote. Both peers reconstruct the v2 credit use
+the extra field. The extension requires a priced, nonzero-budget quote. Both peers reconstruct the credit use
 from the grant ID, quote request ID, seller node key in base58, selection model
-ID, both quoted rates and maximum in USD micros. The buyer node signs the use.
+ID, both quoted rates and maximum in USD micros. With `cache_usage_v1`,
+the use also includes the effective read rate under the v3 domain specified
+above. Without it the original v2 use is unchanged. The buyer node signs the use.
 Its public key must match the grant and the authenticated peer. The designated
 seller signs the same use for the credit Worker, which verifies the grant,
 both signatures, expiry, model, seller and remaining budget. The seller must
@@ -672,6 +674,8 @@ Request fields (required unless marked optional; unknown fields at every level a
 
 Success response:
 `{version: 4, requestId, requestDigest, result: {text, usage: {inputTokens, outputTokens}, finishReason, toolCalls?}}`.
+With `cache_usage_v1`, usage may also include the measured subset
+`cachedInputTokens`, including a reported zero.
 Usage contains non-negative safe integer counts under the public context bound;
 output must not exceed the requested maximum, and combined usage must fit the
 quoted context. `finishReason` is `stop`, `length` or `tool_calls`; a result
@@ -985,11 +989,14 @@ The seller record has exactly these fields:
 - `selection: { modelId, variant, quantization }`, using the control selection
   grammar; exact `reasoning`, `engineKind`, `metering` and boolean `streaming`.
 - `pricing: { kind: 'free' }` or `{ kind: 'paid', prices, network, asset }`.
-  Prices use `inputAtomicPerMtok` and `outputAtomicPerMtok`; amounts and prices
+  Prices use `inputAtomicPerMtok` and `outputAtomicPerMtok`. A negotiated
+  channel receipt can also carry `cachedInputAtomicPerMtok`. Amounts and prices
   use the existing canonical decimal/u64 bounds. `amountAtomic`, `feeAtomic`.
 - `usage: { inputTokens, outputTokens, reasoningTokens }`, where reasoning
   tokens are nullable to mean unmeasured; the other counts are nonnegative safe
-  integers. `sizes: { inputBytes, outputBytes, inputChars, outputChars }` uses
+  integers. A free or paid-channel receipt under `cache_usage_v1` can add
+  `usage.cachedInputTokens` subject to the measured subset rule above.
+  `sizes: { inputBytes, outputBytes, inputChars, outputChars }` uses
   nonnegative safe integers; chars count Unicode code points.
 - `timing: { receivedAt, firstTokenMs, totalMs }`: nonnegative safe integers,
   with `receivedAt` in epoch milliseconds and nullable `firstTokenMs`.

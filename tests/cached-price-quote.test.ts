@@ -174,7 +174,9 @@ void test('a removed cached price is an increase even when ordinary rates fall',
 
 void test('a free catalog cannot advertise cache pricing, including zero', async () => {
   const fixture = await controlFixture(true);
-  fixture.catalog.models[0]!.pricing.cachedInputAtomicPerMtok = '0';
+  Object.assign(fixture.catalog.models[0]!.pricing, {
+    cachedInputAtomicPerMtok: '0',
+  });
   await assert.rejects(signPublicV2(fixture.catalog, fixture.nodeSigner), {
     code: CONTROL_CODES.INVALID,
   });

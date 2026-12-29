@@ -26,7 +26,8 @@ interoperability and public deployment require separate verification.
       not add an independent signature to every text fragment.
 - [x] Cover [integer pricing and maximums](../tests/cached-pricing.test.ts),
       [per-model rates](../tests/seller-cache-price.test.ts),
-      [Auto limits](../tests/buyer-auto-cli.test.ts) and
+      [Auto limits](../tests/buyer-auto-cli.test.ts),
+      [funded renewals](../tests/buyer-cache-renewal.test.ts) and
       [promo refusal](../tests/control-quotes-promo.test.ts). A refused coupon
       is sent only once. A retry cannot silently remove a hard read ceiling.
       Price the worst case for reservation, round the combined cost once and
@@ -53,8 +54,8 @@ model file. For Ollama set `GYBLOS_LAB_OLLAMA=1` and point `OLLAMA_MODELS` at a
 local store containing `qwen2.5:0.5b`. The fixture starts and stops loopback
 children and uses ephemeral signers and a private ledger.
 
-Both engines reported 287 reads in 288 input tokens in every case. The buyer
-observed the same counts. The table lists synthetic atomic units for a
+In this worked example both engines and the buyer agree on 287 reads in 288
+input tokens for each case. The table lists synthetic atomic units for a
 1,000,000-unit deposit with one channel per engine. Output lengths vary, so
 recompute each charge from the observed usage on every run.
 

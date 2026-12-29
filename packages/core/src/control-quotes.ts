@@ -47,6 +47,7 @@ import { withinPriceCeilingsV2 } from './pricing-v2';
 import {
   discountPricesV2,
   promoDiscountBps,
+  quotedPrices,
   redeemPromoCode,
   tokenPricesOf,
   verifyPromoDiscount,
@@ -173,25 +174,6 @@ function agreedOptions(
   );
   return options?.length ? { options } : {};
 }
-function quotePrices(
-  query: OfferQuery,
-  mapped: QuoteModel,
-  listed: PublicModelV2,
-  discountBps: number | undefined,
-) {
-  const agreed = agreedOptions(query, mapped);
-  const listedPrices = tokenPricesOf(listed);
-  if (
-    agreed.options?.includes(CACHE_USAGE_OPTION) &&
-    mapped.cachedInputAtomicPerMtok !== undefined
-  )
-    listedPrices.cachedInputAtomicPerMtok = mapped.cachedInputAtomicPerMtok;
-  const prices =
-    discountBps === undefined
-      ? listedPrices
-      : discountPricesV2(listedPrices, discountBps);
-  return { agreed, prices };
-}
 async function buildQuote(
   query: OfferQuery,
   context: QuoteContext,
@@ -221,7 +203,13 @@ async function buildQuote(
     BigInt(listed.pricing.outputAtomicPerMtok) === 0n;
   const promo = await promoDiscountBps(query, context, now);
   const discountBps = promo?.discountBps;
-  const { agreed, prices } = quotePrices(query, mapped, listed, discountBps);
+  const agreed = agreedOptions(query, mapped);
+  const prices = quotedPrices(
+    listed,
+    agreed,
+    mapped.cachedInputAtomicPerMtok,
+    discountBps,
+  );
   if (free && mapped.promoRequired && discountBps === undefined)
     return controlFail(CONTROL_CODES.POLICY);
   const maxAtomic = free ? '0' : query.params.maxAtomic;

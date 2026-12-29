@@ -5,7 +5,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { controlFail, controlHex } from '@gyblos/protocol/control-validation';
-import { tokenPricesV2 } from '@gyblos/protocol/pricing-v2';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import {
   PromoCodeError,
   verifyPromoCode,
@@ -34,7 +34,22 @@ export function discountPricesV2(
 }
 
 export function tokenPricesOf(model: PublicModelV2): TokenPricesV2 {
-  return tokenPricesV2(model.pricing);
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = model.pricing;
+  return { inputAtomicPerMtok, outputAtomicPerMtok };
+}
+
+export function quotedPrices(
+  model: PublicModelV2,
+  agreed: { options?: readonly string[] },
+  readRate: string | undefined,
+  discountBps: number | undefined,
+) {
+  const prices = tokenPricesOf(model);
+  if (cacheUsageEnabled(agreed) && readRate !== undefined)
+    prices.cachedInputAtomicPerMtok = readRate;
+  return discountBps === undefined
+    ? prices
+    : discountPricesV2(prices, discountBps);
 }
 
 export class PromoRedemptionLedger {
