@@ -158,3 +158,28 @@ void test('seller schema and validator reject invalid capacity, unsafe funding d
   );
   assert.ok(!JSON.stringify(invalid.issues).includes('secret-canary'));
 });
+
+void test('model-derived limits require three connections per simultaneous request', () => {
+  const limits = (key: string, amount: number, offers = priced('5')) =>
+    parseNodeConfig(BASE + '[limits]\n' + key + ' = ' + amount + '\n' + offers);
+  for (const [key, value] of [
+    ['max_connections', 1],
+    ['max_connections', 14],
+    ['global_requests_per_minute', 449],
+  ] as const) {
+    const parsed = limits(key, value);
+    assert.ok(!parsed.ok, key);
+    assert.equal(parsed.issues[0]?.code, 'INVALID_LIMIT');
+    assert.equal(parsed.issues[0]?.path, 'limits.' + key);
+  }
+  assert.ok(limits('max_connections', 15).ok);
+  assert.ok(limits('global_requests_per_minute', 450).ok);
+  const mixed = priced('5') + FREE_SELLER_OFFER;
+  assert.equal(limits('max_connections', 17, mixed).ok, false);
+  assert.ok(limits('max_connections', 18, mixed).ok);
+  assert.ok(limits('max_connections', 1, FREE_SELLER_OFFER).ok);
+  assert.ok(
+    limits('max_connections', 9, 'max_concurrent_requests = 3\n' + priced('5'))
+      .ok,
+  );
+});

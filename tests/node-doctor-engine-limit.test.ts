@@ -4,6 +4,8 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { sellerDoctor } from '@gyblos/node/seller-doctor';
+
 import {
   doctor,
   freeToml,
@@ -216,8 +218,18 @@ void test('doctor JSON omits the private promotion budget and engine key', () =>
       fetch: server({}).fetch,
     });
     assert.match(result.output, /acme\/chat-small/);
+    const report = await sellerDoctor({
+      cwd: run.root,
+      environment: {
+        GYBLOS_HOME: run.home,
+        GYBLOS_RELAY_TOKEN: 'synthetic',
+        ...KEY,
+      },
+      probes: { fetch: server({}).fetch },
+    });
+    assert.equal(report.offers?.[0]?.modelId, 'acme/chat-small');
     assert.doesNotMatch(
-      result.output,
+      result.output + JSON.stringify(report),
       /17111111|promotionBudgetUsdMicros|FAKE0SECRET/,
     );
   }));

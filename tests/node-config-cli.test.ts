@@ -291,3 +291,27 @@ void test('the gyblos script entry sets the process exit code', async () => {
     assert.match(bad.stderr, /UNKNOWN_KEY\s+node\.colour/);
   });
 });
+
+void test('validate reports model limits without the private promotion amount', async () => {
+  const text =
+    BASE +
+    offer({
+      extra:
+        'max_concurrent_requests = 4\n[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
+    });
+  await withFile(text, async (path) => {
+    const result = await run([
+      'config',
+      'validate',
+      '--config',
+      path,
+      '--json',
+    ]);
+    assert.equal(result.code, 0);
+    assert.match(result.output, /"maxConcurrentRequests":\s*4/);
+    assert.doesNotMatch(
+      result.output,
+      /17111111|17\.111111|promotionBudgetUsdMicros/,
+    );
+  });
+});
