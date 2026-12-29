@@ -265,5 +265,11 @@ export async function validatorChannel(
       'Local validator OPEN ms ' + Math.round(performance.now() - start),
     );
   }
-  return { buyer, seller, terms };
+  return {
+    buyer,
+    seller,
+    terms,
+    owner: f.owner,
+    observe: sellerOptions.observe,
+  };
 }
