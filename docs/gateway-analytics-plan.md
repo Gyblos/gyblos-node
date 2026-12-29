@@ -58,7 +58,10 @@ requires independent verification before making the associated claim.
       separate stores and audited private reads at both supported periods.
 - [x] Separate account charges in USD micros, incremental approvals in USDC
       atomic units, finalized settlement and recipient transfers. Match the
-      exact closed-day capture set before showing any settlement amount.
+      exact closed-day capture set before showing any settlement amount. Verify
+      the escrow release under the distribution instruction. Compare the same
+      day across both trend periods and exclude unrelated channels from that
+      day's payout status.
 - [x] Distinguish native Gateway captures from direct Iroh traffic and HTTPS
       batches. Require the transient buyer association for managed Iroh. A
       missing association prevents attribution.
@@ -382,12 +385,14 @@ updates. The cursor stays in the Gateway. A scan includes both Playground and
 external calls. It keeps the first timestamp of the sweep until the last page so
 activation signals see the whole range. Inspect queue lag and source expiry
 before expanding. The regular pass limits the amount of attempted work. Measure
-the actual delivery rate separately. An unresolved outage past the 30-day source
-window can leave gaps. A disabled receiver still needs its erasure binding and
-maintenance schedule. An expired linked browser token is invalidated at day 30.
-Keep a deletion reference through day 60 plus the five-minute clock allowance.
-The receiver retains raw rows for 30 days from receipt and keeps daily
-projections through the 90-day observation horizon.
+the actual delivery rate separately. Gateway request cleanup retains today and
+the previous 29 UTC dates. Warn when the last completed scan predates the first
+retained midnight, even during an outage shorter than 30 full days. A disabled
+receiver still needs its erasure binding and maintenance schedule. An expired
+linked browser token is invalidated at day 30. Keep a deletion reference through
+day 60 plus the five-minute clock allowance. The receiver retains raw rows for
+30 days from receipt and keeps daily projections through the 90-day observation
+horizon.
 
 Local evidence uses [journey fixtures](../tests/gateway-journey.test.ts),
 [GitHub web callbacks](../tests/gateway-web-auth.test.ts),
@@ -507,10 +512,12 @@ wait cannot retract a committed RPC.
   provider account IDs have no columns.
 - Event ID identifies a browser observation. Fact name and operation identify a
   trusted transition. The partial unique index allows one retained signup per
-  owner. An exact replay does no update and retains the original receipt
-  timestamp. When an ID is reused with different fields, the conditional upsert
-  violates a required column deliberately. D1 rolls the whole transaction back,
-  including earlier rows in that batch. No exception text is sent to callers.
+  owner. An identical browser retry leaves the stored row unchanged. An
+  identical trusted fact retry increments only its replay counter. Both retain
+  the original receipt timestamp. When an ID is reused with different fields,
+  the conditional upsert violates a required column deliberately. D1 rolls the
+  whole transaction back, including earlier rows in that batch. No exception
+  text is sent to callers.
 - Every five minutes cleanup removes records received at least 30 days ago,
   including while collection is disabled. Each run processes at most 20 pages of
   2,000 rows per table. This covers the 34,723 rows per five minutes needed for

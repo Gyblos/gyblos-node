@@ -59,10 +59,13 @@ to admit an inference, spend or acknowledge a payment.
    receipts and replays. Keep the same operations when delivery resumes. A
    pending acknowledgement is compatible with 100% received.
 3. After an outage, compare again after the queue drains and a full sweep
-   completes. A source gap survives an expired unconfirmed operation or an
-   outage long enough to exceed the 30-day source window. The warning remains
-   relevant to the 90-day analysis horizon. Withhold affected cohort claims
-   until independent reconstruction establishes their coverage.
+   completes. A source gap survives an expired unconfirmed operation or an last
+   complete scan older than the first retained UTC day. The Gateway keeps today
+   and 29 preceding UTC days. For example, a scan on January 1 at 18:00 UTC can
+   miss entries when the scanner resumes on January 31 at 01:00 UTC. The January
+   1 partition may already be gone. The warning remains relevant to the 90-day
+   analysis horizon. Withhold affected cohort claims until independent
+   reconstruction establishes their coverage.
 4. If counts or summaries still disagree, compare the restricted source records
    within their owners. Never copy account identifiers, prompts, credentials,
    journals or individual signed material into telemetry, logs or a ticket.
@@ -103,6 +106,8 @@ request paths alone.
       mismatch. A 3,370-call timestamp tie drains fully and the next sweep finds
       one late call. Migrating a last scan older than the source retention
       window must retain the history warning even without a new scan timestamp.
+      The scan at the first retained millisecond stays eligible. One millisecond
+      earlier must trigger the warning for either current or legacy progress.
 - [x] [Prepared views](../tests/analytics-prepared.test.ts) check both periods,
       operator audit failure, stale and disabled policies, failed refresh,
       erasure during an in-flight write and live small windows. Regression
@@ -152,14 +157,17 @@ node --import tsx --test tests/lab/analytics-load.test.ts
 The regression checks must fail on a replay that changes the owner or time, a
 missing admitted line, out-of-order progress across retention, an attempted
 restore after erasure, an incomplete chain history, or a change to price or
-usage at equal monetary total. A lost acknowledgement must drain successfully
-with the original operation. Evaluate numeric coverage, agreement and age
-separately. The ordinary CI workload always uses the small smoke fixture. The
-targeted command covers 256 tests on the reference implementation, including
-workerd, local D1, statement validation and managed purchase fixtures. All 256
-pass with zero failures, cancellations or skips. The three larger file-backed
-volumes pass individually. Keep the integration suite and live acceptance checks
-separate from those targeted totals.
+usage at equal monetary total. Reject a reservation that exceeds its channel's
+deposit and an unrelated transfer that masks an incorrect escrow payout. Require
+consistent results for the same closed UTC day across trend windows. A lost
+acknowledgement must drain successfully with the original operation. Evaluate
+numeric coverage, agreement and age separately. The ordinary CI workload always
+uses the small smoke fixture. The targeted command covers 265 tests on the
+reference implementation, including workerd, local D1, statement validation and
+managed purchase fixtures. All 265 pass with zero failures, cancellations or
+skips. The three larger file-backed volumes pass individually. Keep the
+integration suite and live acceptance checks separate from those targeted
+totals.
 
 ## Synthetic scale
 
@@ -316,11 +324,15 @@ leave this path unverified. Never guess the association from timing, amount,
 model, wallet or a shared buyer node.
 
 In merchant mode, compare the invoice against each captured approval and
-recalculate the expected retail charge and wholesale amount. A batch watermark
-covers that batch as a whole. Reject a partial batch allocation instead of
-inventing which user was settled first. A missing request, unsent line or
-unsupported zero-charge outcome needs explicit investigation. Never treat a
-bundle of paid successes as the denominator for availability.
+recalculate the expected retail charge and wholesale amount. All lines must
+identify the same deposit. The initial watermark plus the sum of maximum charges
+must fit that deposit before the seller accepts the batch. Two lines with a
+ceiling of 99 each cannot reserve 198 against a deposit of 180, even if the
+final charges total only 146. A batch watermark covers that batch as a whole.
+Reject a partial batch allocation instead of inventing which user was settled
+first. A missing request, unsent line or unsupported zero-charge outcome needs
+explicit investigation. Never treat a bundle of paid successes as the
+denominator for availability.
 
 ### Finalized settlement and distribution
 
@@ -336,17 +348,29 @@ suites inject an RPC double. They perform no live lookup.
    declaring an unreadable new voucher. Match the opening, mint, payer,
    authorizer, fee payer and protocol split. Process top-ups and settlement in
    order. An absent opening, unrecognized transaction, absent account with no
-   closure proof or inconsistent watermark prevents a confirmed result.
+   closure proof or inconsistent watermark prevents a confirmed result. When the
+   account still exists in distributed state, its payout watermark must equal
+   the settled amount. For a missing account require a distribution and either a
+   later reclaim or a drop to zero lamports on the channel account in the
+   distribution transaction.
 2. Count each increase once. For two approvals of 70 and 70 the cumulative
    watermarks are 70 and 140. Total approved is 140. With a finalized watermark
    of 70 the first direct request has 70 covered and the second has zero. The
    pending amount is 70. Without an independent chain reading all three chain
    observations are unknown.
 3. Distinguish gross USDC settled from actual seller and protocol transfers,
-   escrow movements, refunds and integer-rounding residue. A distribution
-   mismatch demands reconciliation even when gross settlement equals approved
-   usage. A deposit is collateral. A refund returns unused collateral to the
-   channel payer. Neither is a customer top-up.
+   escrow movements, refunds and integer-rounding residue. For each distribution
+   make one extra finalized transaction read with the raw instruction encoding.
+   Require the same signature, slot, program, channel, instruction index and
+   instruction bytes in both encodings. The
+   [escrow reader](../tooling/analytics-reconciliation/release.ts) passes only
+   instructions nested under that distribution to the shared x402 receipt
+   reader. Require the escrow to close. Attribute transfers from its USDC
+   account to the expected token accounts. Ignore unrelated credits to the same
+   owner, even in the same transaction. Incomplete evidence is inconclusive. A
+   distribution mismatch demands reconciliation even when gross settlement
+   equals approved usage. A deposit is collateral. A refund returns unused
+   collateral to the channel payer. Neither is a customer top-up.
 4. Require the expected signed use, a verified positive increment, complete
    coverage, matching final distribution and no pending difference before
    declaring a paid run complete. A chain provider remains a trusted source for
@@ -356,16 +380,21 @@ suites inject an RPC double. They perform no live lookup.
 ## Reconcile the closed day
 
 The optional `--finalized --statement` mode emits only the private Gateway
-statement for captures resolved during the previous complete day. It requires at
-least ten captured lines and never emits direct pilot evidence. Only the Gateway
-can count distinct customer accounts. It independently enforces the ten-account
-minimum **before** consulting the optional read-only `SETTLEMENT_AUDITS`
-binding. The deployment owner must provision a private reader exposing
-`get(key)` and a separately trusted statement producer. Use the key
-`settlement/<through>` with the UTC cutoff in milliseconds. No publisher, remote
-namespace or credentials are configured by this change. A missing or slow reader
-(over 500 ms) leaves the independent credit totals available without a verified
-settlement.
+statement for captures resolved during the previous complete day. Validate each
+supplied channel history, then compute payout agreement only across channels
+with captures in that day. Keep the reconciliation check on the same UTC date
+when an operator changes the margin period between seven and fourteen days. A
+discrepancy nine days ago can withhold a fourteen-day margin without hiding a
+valid distribution yesterday. An unmatched approval yesterday must still block a
+match. The statement requires at least ten captured lines and never emits direct
+pilot evidence. Only the Gateway can count distinct customer accounts. It
+independently enforces the ten-account minimum **before** consulting the
+optional read-only `SETTLEMENT_AUDITS` binding. The deployment owner must
+provision a private reader exposing `get(key)` and a separately trusted
+statement producer. Use the key `settlement/<through>` with the UTC cutoff in
+milliseconds. No publisher, remote namespace or credentials are configured by
+this change. A missing or slow reader (over 500 ms) leaves the independent
+credit totals available without a verified settlement.
 
 The statement carries the computation time `asOf`, `through`, `requests`,
 `approvedAtomic`, `capturedMicros`, `settledAtomic`, `distributed`, `mismatch`
@@ -390,10 +419,11 @@ public receipt count.
 
 ### Acceptance matrix
 
-| State                     | Evidence and expected result                                                                                                                                                                                                                              |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [x] Private evidence      | [Reconciliation cases](../tests/analytics-reconciliation.test.ts) exercise paired and missing signatures, altered usage, mismatched pins, repeated lines, overlapping executions, finality failure, partial settlement, wrong payee and payout diversion. |
-| [x] Private command       | [Command checks](../tests/analytics-reconcile-command.test.ts) exercise size, redaction, default offline behavior, pinned genesis, finalized reads and restricted statement output.                                                                       |
-| [x] Operator evidence     | [Settlement cases](../tests/analytics-settlement.test.ts) cover the ten-account boundary, broken captures, data drift at equal volume, invalid or stale evidence, pending settlement and distribution mismatches.                                         |
-| [ ] Deployment            | Approve the D1 migrations, private queue, reader policy, trusted statement producer, billing policy and resource limits independently.                                                                                                                    |
-| [ ] Paid pilot acceptance | Collect a full authorized run and independently validated final transfers. A synthetic fixture, successful signature check or approved invoice alone cannot satisfy this row.                                                                             |
+| State                     | Evidence and expected result                                                                                                                                                                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [x] Private evidence      | [Reconciliation cases](../tests/analytics-reconciliation.test.ts) exercise paired and missing signatures, altered usage, mismatched pins, repeated lines, overlapping executions, finality failure, partial settlement, wrong payee and payout diversion.                                      |
+| [x] Channel distribution  | [Escrow fixtures](../tests/support/analytics-distribution.ts) include a redirected transfer followed by an independent credit. Require a mismatch, reject evidence for a different instruction, and accept verified immediate closure or a retained account with the correct payout watermark. |
+| [x] Private command       | [Command checks](../tests/analytics-reconcile-command.test.ts) exercise size, redaction, default offline behavior, pinned genesis, finalized reads and restricted statement output.                                                                                                            |
+| [x] Operator evidence     | [Settlement cases](../tests/analytics-settlement.test.ts) cover the ten-account boundary, broken captures, data drift at equal volume, invalid or stale evidence, pending settlement and distribution mismatches.                                                                              |
+| [ ] Deployment            | Approve the D1 migrations, private queue, reader policy, trusted statement producer, billing policy and resource limits independently.                                                                                                                                                         |
+| [ ] Paid pilot acceptance | Collect a full authorized run and independently validated final transfers. A synthetic fixture, successful signature check or approved invoice alone cannot satisfy this row.                                                                                                                  |
