@@ -202,7 +202,7 @@ void test('the deployed credit Worker trusts the pinned sign-in key and serves t
     { pattern: new URL(ORIGIN).host, custom_domain: true },
   ]);
   const seller = await readFile(
-    new URL('../packages/node/src/welcome-seller.ts', import.meta.url),
+    new URL('../packages/node/src/welcome-promotion.ts', import.meta.url),
     'utf8',
   );
   assert.ok(seller.includes("origin: '" + ORIGIN + "'"));
