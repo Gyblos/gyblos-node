@@ -159,8 +159,8 @@ Shorter requests keep working, and `gyblos doctor` shows the setting.
 ## Welcome credits [#welcome-credits]
 
 Only sellers and models designated by Gyblos on mainnet can accept welcome credits. If that includes
-you, keep `GYBLOS_WELCOME_CREDIT=1` in your seller environment. On upgrade, enable each participating
-priced model separately. Add this table after its price and before the next offer.
+you, keep `GYBLOS_WELCOME_CREDIT=1` in your seller environment. After you upgrade from 0.1.0-beta.20, your
+seller accepts no credits until you enable each participating priced model. Add this table after its price and before the next offer.
 
 ```toml
 [offers.promotions]
@@ -168,9 +168,13 @@ accepts_gyblos_credits = true
 daily_budget_usd = "20.00"
 ```
 
-This model can reserve up to 20 USD per UTC day. The seller counts the full maximum for each request
-before it contacts the credit service. A refusal or buyer refund does not restore that day's allowance.
-Your total survives restarts. When the budget runs out, ordinary paid requests can continue.
+Upgrade first, then add the table right away: 0.1.0-beta.20 refuses a file that has it, so remove it before
+going back to that version. `gyblos doctor` warns with `CREDITS_NOT_ACCEPTED` while no designated model has it.
+
+This model can spend up to 20 USD per UTC day. Before each answer, the seller counts the most that request can
+cost at your prices, and afterwards it returns the part that was not used. If the credit service refuses the
+request, the whole amount returns. If the seller can't confirm the result, the amount stays counted until the
+next UTC day. Your total survives restarts. When the budget runs out, ordinary paid requests can continue.
 Omit this table to keep credits off. Remove it before switching the model to free.
 
 ## Back to free [#back-to-free]

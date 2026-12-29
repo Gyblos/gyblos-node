@@ -32,7 +32,8 @@ Agrega `max_concurrent_requests = 2` justo debajo de `[[offers]]` para ese model
 anidadas. Elige de 1 a 16. Con un límite compartido de 5, ese modelo puede usar dos lugares y otro modelo
 puede ocupar los tres restantes. Ningún modelo puede superar el límite compartido. Un modelo sin ajuste
 propio hereda el límite compartido o usa uno por defecto. Si solo fijas límites por modelo, su suma
-determina el límite compartido, hasta 16.
+determina el límite compartido, hasta 16. La versión 0.1.0-beta.20 rechaza un archivo con un límite por modelo:
+actualiza antes de agregarlo y quítalo antes de volver a ella.
 
 Ejecuta `gyblos doctor` para revisar los ajustes. El vendedor puede publicar los límites configurados.
 Un límite no indica cuántos lugares quedan libres ahora. Cada canal de pago sigue procesando una solicitud a la vez.

@@ -23,20 +23,23 @@ catalog position. The declaration grants no authority to spend or reserve a
 slot.
 
 Require a positive, private UTC daily budget for each participating priced
-offer, in addition to the existing campaign controls. Persist the full signed
-maximum under a lock before contacting the credits service. Count this amount
-against the local limit through the UTC day even when the service refuses or
-refunds some credit. A process restart then needs no remote reconciliation to
-bound the seller's exposure.
+offer, in addition to the existing campaign controls. Check the grant with the
+pinned grant key, then persist the seller's own maximum for the request under a
+lock before contacting the credits service. The maximum that the buyer signed is
+not used, because the buyer chooses it. Return the amount only when the service
+definitely refused the reservation, and its unused part when the service
+accepted the usage report, always within the same UTC day. Keep it after any
+uncertain result. A process restart then needs no remote reconciliation to bound
+the seller's exposure.
 
 ## Consequences
 
 Older buyers keep their signed catalog and presence. An older index can ignore
 the optional header. Buyers requesting the new response need a supporting index.
 Sellers must configure each sponsored offer explicitly and preserve their
-private accounting file across restarts. A day of small or unsuccessful requests
-can exhaust the local budget early. The credit service continues to account for
-each buyer's actual balance.
+private accounting file across restarts. Uncertain results can exhaust the local
+budget early. Replacing the grant key needs a seller release. The credit service
+continues to account for each buyer's actual balance.
 
 See [seller compatibility](../network-compatibility-seller.md) and
 [the protocol](../../packages/protocol/SPEC.md#seller-policy-declaration-v1).

@@ -719,7 +719,10 @@ Above one simultaneous request, omitted keys are derived from that number:
 On a priced offer, `[offers.promotions]` with `accepts_gyblos_credits = true`
 requires a private `daily_budget_usd` string such as `"20.00"`. Use a positive
 amount with at most six decimals, up to `"9007199254.740991"`. Omit the budget
-when disabled. Omitting the section disables credits for that model. See
+when disabled. Omitting the section disables credits for that model. A seller on
+`0.1.0-beta.20` refuses a file with this section or with
+`max_concurrent_requests` inside `[[offers]]`: upgrade before adding them, and
+remove them before going back. See
 [seller execution](free-credits.md#seller-execution) for the additional campaign
 requirements and UTC accounting.
 
@@ -823,6 +826,7 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                                                                                                                                     |
 | `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `payments`    | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                                                                                                                                     |
+| `credits`     | Only when a designated mainnet seller sets `GYBLOS_WELCOME_CREDIT=1` and none of its designated models accepts credits: warns `CREDITS_NOT_ACCEPTED`. [Seller execution](free-credits.md#seller-execution) shows the section to add                                                                                                                                                                                                                                                   |
 | `clock`       | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                                                                                                                                            |
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01

@@ -142,7 +142,9 @@ puede impedir que el vendedor alcance ese mínimo y provocar `INVALID_LIMIT`.
 Solo las ofertas de pago admiten `[offers.promotions]`. Un vendedor autorizado puede activar
 `accepts_gyblos_credits = true` con el campo obligatorio `daily_budget_usd`, un importe positivo en USD
 entre comillas de hasta `"9007199254.740991"` con seis decimales de precisión. En otro caso omite el presupuesto.
-Los créditos están desactivados por defecto en cada modelo. Consulta los demás requisitos en
+Los créditos están desactivados por defecto en cada modelo. La versión 0.1.0-beta.20 rechaza un archivo con
+`[offers.promotions]` o con `max_concurrent_requests` propio de un modelo: actualiza antes de agregarlos y quítalos
+antes de volver a ella. Consulta los demás requisitos en
 [Créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida).
 
 | Campo                    | Regla                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
