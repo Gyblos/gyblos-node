@@ -60,6 +60,10 @@ function publicModel(
   listed: ControlOffer,
 ): PublicCatalogV2['models'][number] {
   const { selection, offer, model } = checkedControlOffer(listed);
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = listedPrices(
+    offer,
+    options.protocolFeeBps,
+  );
   return {
     ...selection,
     contextTokens: model.contextTokens,
@@ -67,7 +71,8 @@ function publicModel(
       network: options.network,
       asset: options.mint,
       unit: V2_PRICING.unit,
-      ...listedPrices(offer, options.protocolFeeBps),
+      inputAtomicPerMtok,
+      outputAtomicPerMtok,
     },
     reasoning: [...offer.reasoning],
   };

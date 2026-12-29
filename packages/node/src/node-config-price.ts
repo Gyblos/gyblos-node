@@ -9,6 +9,7 @@ import {
   USDC_ATOMIC_UNITS_PER_USDC,
 } from './constants';
 import { NodeError } from './errors';
+import type { ConfigPath, IssueList } from './node-config-fields';
 
 // No sign, exponent, leading zeros or empty part; trailing fractional zeros are dropped afterwards.
 const PRICE_DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
@@ -42,6 +43,17 @@ function readDecimal(value: string, integerDigits: number): PriceDecimal {
 
 export function readPriceDecimal(value: string): PriceDecimal {
   return readDecimal(value, NODE_CONFIG_LIMITS.priceIntegerDigits);
+}
+
+export function priceDecimalField(
+  value: unknown,
+  path: ConfigPath,
+  issues: IssueList,
+) {
+  if (typeof value !== 'string')
+    return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
+  const price = readPriceDecimal(value);
+  return price.ok ? price.canonical : issues.add(price.code, path);
 }
 
 function atomicUnits(price: Extract<PriceDecimal, { ok: true }>): bigint {
