@@ -80,10 +80,14 @@ function preparation(source: Source, now: number) {
 export async function prepareGateway(source: Source, now: number) {
   if (source.REPORTS_ENABLED !== PRODUCT.enabled) return;
   const context = preparation(source, now);
-  return prepareReports(context, async (days) => ({
-    ...(await historical(source.DB, source, context.through, days)),
-    preparedAt: now,
-  }));
+  return prepareReports(
+    context,
+    () => dailyMetrics(source.DB, source, context.through),
+    async (days, metrics) => ({
+      ...(await historical(source.DB, source, context.through, days, metrics)),
+      preparedAt: now,
+    }),
+  );
 }
 export async function gatewayReport(
   source: Source,
@@ -170,11 +174,22 @@ async function current(
     keys: keys.results[0] ?? null,
   };
 }
+async function dailyMetrics(
+  db: D1Database,
+  settings: Settings,
+  through: number,
+) {
+  return {
+    health: await deliveryHealth(db, settings, through).catch(() => null),
+    comparison: await compare(db, settings, through),
+  };
+}
 async function historical(
   db: D1Database,
   settings: Settings,
   through: number,
   days: number,
+  metrics?: Awaited<ReturnType<typeof dailyMetrics>>,
 ) {
   const since = through - days * LIMITS.day;
   const usage = await db
@@ -193,8 +208,7 @@ async function historical(
     .all();
   if (!usage.results) throw Error('Report unavailable');
   return {
-    health: await deliveryHealth(db, settings, through).catch(() => null),
-    comparison: await compare(db, settings, through),
+    ...(metrics ?? (await dailyMetrics(db, settings, through))),
     friction: await friction(db, settings, since, through),
     routes: usage.results,
   };

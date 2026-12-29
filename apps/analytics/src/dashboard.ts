@@ -60,10 +60,15 @@ function settings({ ANALYTICS_DB: db }: Source, now: number) {
 }
 export async function prepareDashboard(source: Source, now: number) {
   if (!enabled(source)) return;
-  return prepareReports(settings(source, now), async (days) => ({
-    ...(await totals(source, now, days)),
-    preparedAt: now,
-  }));
+  const context = settings(source, now);
+  return prepareReports(
+    context,
+    () => receiverHealth(context.db, context.through).catch(() => null),
+    async (days, delivery) => ({
+      ...(await totals(source, now, days, undefined, delivery)),
+      preparedAt: now,
+    }),
+  );
 }
 export async function operatorDashboard(
   source: Source,
@@ -98,6 +103,7 @@ async function totals(
   now: number,
   days: number,
   operator?: string,
+  delivery?: Awaited<ReturnType<typeof receiverHealth>> | null,
 ) {
   const db = bindings.ANALYTICS_DB;
   const through = Math.floor(now / day) * day;
@@ -131,7 +137,10 @@ async function totals(
   if (!cohorts?.results || !active?.results) throw Error('Report unavailable');
   return {
     through,
-    delivery: await receiverHealth(db, through).catch(() => null),
+    delivery:
+      delivery === undefined
+        ? await receiverHealth(db, through).catch(() => null)
+        : delivery,
     cohorts: cohorts.results,
     active: active.results[0] ?? null,
     ...windowResults(windows, days),

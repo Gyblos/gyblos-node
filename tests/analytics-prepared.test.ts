@@ -182,12 +182,50 @@ void test('an erasure during preparation revokes the in-flight write before it c
     await building;
   }
   assert.equal(
-    f.dbAnalytics
-      .prepare('SELECT count(*) n FROM prepared_reports WHERE days=7')
-      .get()?.n,
+    f.dbAnalytics.prepare('SELECT count(*) n FROM prepared_reports').get()?.n,
     0,
   );
 });
+void test('a single preparation reuses the closed-day integrity checks for both periods and skips duplicate cron claims', async (t) => {
+  const f = await data(t);
+  f.seed();
+  let fromGateway = 0;
+  let fromAnalytics = 0;
+  const source = f.gateway.DB;
+  const db = f.receiver.ANALYTICS_DB;
+  const gateway = {
+    ...f.gateway,
+    DB: {
+      prepare(sql: string) {
+        if (sql.includes('SELECT e.owner owner,e.name name')) fromGateway++;
+        return source.prepare(sql);
+      },
+      batch: source.batch.bind(source),
+    },
+  };
+  const receiver = {
+    ...f.receiver,
+    ANALYTICS_DB: {
+      ...db,
+      prepare(sql: string) {
+        if (sql.includes('sum(replays)')) fromAnalytics++;
+        return db.prepare(sql);
+      },
+    },
+  };
+  await Promise.all([
+    prepareGateway(gateway, now),
+    prepareGateway(gateway, now),
+    prepareDashboard(receiver, now),
+    prepareDashboard(receiver, now),
+  ]);
+  assert.deepEqual([fromGateway, fromAnalytics], [1, 1]);
+  for (const days of [7, 14]) {
+    assert.ok(await f.preview(days));
+    assert.ok(await f.network(days));
+  }
+});
+
 void test('a failed refresh preserves the audited report only for the remainder of its original lifetime', async (t) => {
   const f = await data(t);
   f.seed();
@@ -210,6 +248,35 @@ void test('a failed refresh preserves the audited report only for the remainder 
   assert.equal(await f.preview(7, initial + 16 * 60_000), null);
 });
 
+void test('a failed second write cannot present different refresh times for the two periods', async (t) => {
+  const f = await data(t);
+  f.seed();
+  const initial = through + hour;
+  await prepareDashboard(f.receiver, initial);
+  f.dbAnalytics.exec(
+    "CREATE TRIGGER stop_last_period BEFORE UPDATE OF payload ON prepared_reports WHEN NEW.days=14 BEGIN SELECT RAISE(ABORT,'test'); END",
+  );
+  const second = initial + 10 * 60_000;
+  await assert.rejects(
+    prepareDashboard(f.receiver, second),
+    /Preparation failed/,
+  );
+  for (const days of [7, 14]) {
+    const saved = f.dbAnalytics
+      .prepare('SELECT checked,claimed FROM prepared_reports WHERE days=?')
+      .get(days);
+    assert.equal(saved?.checked, initial);
+    assert.equal(saved?.claimed, initial);
+  }
+  f.dbAnalytics.exec('DROP TRIGGER stop_last_period');
+  await prepareDashboard(f.receiver, second);
+  for (const days of [7, 14]) {
+    const saved = f.dbAnalytics
+      .prepare('SELECT checked FROM prepared_reports WHERE days=?')
+      .get(days);
+    assert.equal(saved?.checked, second);
+  }
+});
 void test('small private windows remain live without a prewarming requirement and reject invalid ranges', async (t) => {
   const f = await data(t);
   await f.warm();

@@ -39,61 +39,71 @@ async function key(policy: unknown) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
-async function build(
-  input: Preparation,
+function claim(
+  { db, now, through }: Preparation,
   days: number,
+  lease: string,
   policy: string,
-  load: (days: number) => Promise<unknown>,
 ) {
-  const { db, now, through } = input;
-  const lease = crypto.randomUUID();
-  const claim = await db
+  return db
     .prepare(
       `INSERT INTO prepared_reports(days,lease,claimed) VALUES(?,?,?)
  ON CONFLICT(days) DO UPDATE SET lease=excluded.lease,claimed=excluded.claimed
  WHERE claimed<=? OR claimed<? OR claimed>? OR (checked=claimed AND policy<>?)`,
     )
-    .bind(days, lease, now, now - limits.interval, through, now, policy)
-    .run();
-  if (!claim.meta.changes) return;
+    .bind(days, lease, now, now - limits.interval, through, now, policy);
+}
+export async function prepareReports<T>(
+  input: Preparation,
+  shared: () => Promise<T>,
+  load: (days: number, common: T) => Promise<unknown>,
+) {
+  const { db, now, through, week } = input;
+  if (!(await large(input))) {
+    await discardReports(db).run();
+    return;
+  }
+  const policy = await key(input.policy);
+  const lease = crypto.randomUUID();
+  const periods = [week, 2 * week];
+  const claims = await db.batch(
+    periods.map((days) => claim(input, days, lease, policy)),
+  );
+  const claimed = periods.filter((_, i) => claims[i]?.meta.changes === 1);
+  if (!claimed.length) return;
   try {
-    const result = await load(days);
-    if (!result) throw Error();
-    const data = JSON.stringify(result);
-    if (new TextEncoder().encode(data).byteLength > limits.bytes) throw Error();
-    await db
-      .prepare(
-        'UPDATE prepared_reports SET checked=?,policy=?,payload=? WHERE days=? AND lease=?',
-      )
-      .bind(now, policy, data, days, lease)
-      .run();
+    const common = await shared();
+    const writes: D1PreparedStatement[] = [];
+    for (const days of claimed) {
+      const result = await load(days, common);
+      if (!result) throw Error();
+      const data = JSON.stringify(result);
+      if (new TextEncoder().encode(data).byteLength > limits.bytes)
+        throw Error();
+      writes.push(
+        db
+          .prepare(
+            'UPDATE prepared_reports SET checked=?,policy=?,payload=? WHERE days=? AND lease=?',
+          )
+          .bind(now, policy, data, days, lease),
+      );
+    }
+    await db.batch(writes);
   } catch {
     await db.batch([
       db
         .prepare(
-          'DELETE FROM prepared_reports WHERE days=? AND lease=? AND (checked IS NULL OR checked<? OR policy<>?)',
+          'DELETE FROM prepared_reports WHERE lease=? AND (checked IS NULL OR checked<? OR policy<>?)',
         )
-        .bind(days, lease, Math.max(through, now - limits.expires), policy),
+        .bind(lease, Math.max(through, now - limits.expires), policy),
       db
         .prepare(
-          'UPDATE prepared_reports SET claimed=checked WHERE days=? AND lease=? AND checked IS NOT NULL',
+          'UPDATE prepared_reports SET claimed=checked WHERE lease=? AND checked IS NOT NULL',
         )
-        .bind(days, lease),
+        .bind(lease),
     ]);
     throw Error('Preparation failed');
   }
-}
-export async function prepareReports(
-  input: Preparation,
-  load: (days: number) => Promise<unknown>,
-) {
-  if (!(await large(input))) {
-    await discardReports(input.db).run();
-    return;
-  }
-  const policy = await key(input.policy);
-  for (const days of [input.week, 2 * input.week])
-    await build(input, days, policy, load);
 }
 export async function preparedReport(
   input: Preparation,
