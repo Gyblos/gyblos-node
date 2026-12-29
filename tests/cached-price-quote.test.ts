@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { generateKeyPairSigner } from '@solana/kit';
+
+import { createBuyerControlClient } from '@gyblos/buyer/control';
 import {
   fallbackPriceCeilings,
   parseBuyerRoutingPolicy,
@@ -12,10 +15,14 @@ import {
 } from '@gyblos/core/control-quotes';
 import { priceGuard, withinPinnedMargin } from '@gyblos/core/price-guard';
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
+import { prepareSellerControl } from '@gyblos/node/control-startup';
 import {
   CACHE_USAGE_OPTION,
   CONTROL_CODES,
+  OFFER_PRICING_KINDS,
   PROMO_CODE,
+  PUBLIC_RECORD_KINDS,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import { parseOfferQuery } from '@gyblos/protocol/control-requests';
 import { parseOfferV2, signOfferV2 } from '@gyblos/protocol/offer-v2';
@@ -24,6 +31,13 @@ import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
 import { controlFixture } from './support/control-fixture';
+import { controlLoopback } from './support/control-loopback';
+import {
+  PUBLIC_TEST_NOW,
+  PUBLIC_TEST_OWNER,
+  publicFixture,
+} from './support/public-records';
+import { fakeLiveOffer } from './support/seller-offers';
 
 const rates = { inputAtomicPerMtok: '100000', outputAtomicPerMtok: '200000' };
 const cached = { ...rates, cachedInputAtomicPerMtok: '20000' };
@@ -187,4 +201,77 @@ void test('budget filtering validates cached prices and rejects malformed ceilin
   assert.throws(() => priceGuard(rates, malformed), {
     code: CONTROL_CODES.INVALID,
   });
+});
+
+void test('live seller catalog keeps two prices while private signed quotes include the exact read rate and fee', async (t) => {
+  const owner = await generateKeyPairSigner();
+  const node = publicFixture();
+  const { live } = fakeLiveOffer(0, PUBLIC_TEST_NOW);
+  const { modelId } = live.selection;
+  const { network, asset } = node.catalog.models[0]!.pricing;
+  const now = () => PUBLIC_TEST_NOW;
+  let sequence = 1;
+  const { service, records } = await prepareSellerControl({
+    owner,
+    nodeId: node.catalog.nodeId,
+    nodeSigner: node.signer,
+    network,
+    mint: asset,
+    payTo: owner.address,
+    feePayer: PUBLIC_TEST_OWNER,
+    authorizer: PUBLIC_TEST_OWNER,
+    endpoint: { relayUrl: null, directAddresses: [] },
+    relayOnly: false,
+    sequence: {
+      next: async (minimum = 0) => (sequence = Math.max(sequence, minimum) + 1),
+    },
+    now,
+    offers: {
+      listed: () => [
+        {
+          ...live,
+          offer: {
+            modelId,
+            kind: OFFER_PRICING_KINDS.PAID,
+            reasoning: [REASONING_LEVELS.OFF],
+            prices: cached,
+          },
+        },
+      ],
+      readiness: live.readiness,
+    },
+  });
+  const { record } = records.current();
+  if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return assert.fail();
+  assert.ok(
+    !Object.hasOwn(record.models[0]!.pricing, 'cachedInputAtomicPerMtok'),
+  );
+  const wire = await controlLoopback(service, '2'.repeat(64));
+  t.after(() => wire.close());
+  const client = createBuyerControlClient(
+    { ...wire.transport, remoteNodeId: node.catalog.nodeId },
+    {
+      owner: owner.address,
+      nodeId: node.catalog.nodeId,
+      now,
+      relayAllowed: () => false,
+    },
+  );
+  const priceCeilings = {
+    inputAtomicPerMtok: '104000',
+    outputAtomicPerMtok: '208000',
+    cachedInputAtomicPerMtok: '20800',
+  };
+  const { offer } = await client.requestOffer({
+    buyer: PUBLIC_TEST_OWNER,
+    selection: live.selection,
+    reasoning: REASONING_LEVELS.OFF,
+    maxTokens: 10,
+    maxAtomic: '100',
+    priceCeilings,
+    network,
+    asset,
+  });
+  assert.deepEqual(offer.options, [CACHE_USAGE_OPTION]);
+  assert.deepEqual(offer.prices, priceCeilings);
 });

@@ -15,10 +15,7 @@ import {
   CONTROL_VERSION,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
-import {
-  cacheOption,
-  parseControlQuery,
-} from '@gyblos/protocol/control-requests';
+import { buildOfferQuery } from '@gyblos/protocol/control-requests';
 import {
   matchControlResponse,
   parseControlResponse,
@@ -237,49 +234,38 @@ class BuyerControlClient {
       this.trust.owner,
       this.now(),
     );
-    const quote = async (promoCode?: string) => {
-      const build = async (cache: boolean) =>
-        parseControlQuery({
-          version: CONTROL_VERSION,
-          requestId: requestId(),
-          method: CONTROL_METHODS.OFFER,
-          params: {
-            ...terms,
-            ...(cache && cacheOption(terms.options)),
-            buyerNodeId: this.transport.localNodeId,
-            catalogDigest: await catalogDigestV2(current.record),
-            ...(promoCode === undefined ? {} : { promoCode }),
-          },
-        });
-      const request = async (query: ControlQuery) =>
-        this.accept(await this.exchange(query, signal), query, current);
-      try {
-        return await request(await build(true));
-      } catch (error) {
-        if (
-          terms.options ||
-          terms.priceCeilings.cachedInputAtomicPerMtok !== undefined ||
-          signal?.aborted ||
-          !(error instanceof SellerRefusal) ||
-          error.code !== CONTROL_CODES.INVALID
-        )
-          throw error;
-        return request(await build(false));
-      }
+    const base = {
+      ...terms,
+      buyerNodeId: this.transport.localNodeId,
+      catalogDigest: await catalogDigestV2(current.record),
+    };
+    const quote = async (promoCode?: string, cache = true) => {
+      const query = buildOfferQuery(requestId(), base, promoCode, cache);
+      return this.accept(await this.exchange(query, signal), query, current);
     };
     try {
       const offer = await quote(scoped);
       if (scoped !== undefined) this.trust.onPromo?.(true);
       return offer;
     } catch (error) {
+      if (signal?.aborted || !(error instanceof SellerRefusal)) throw error;
+      if (
+        scoped === undefined &&
+        !terms.options &&
+        terms.priceCeilings.cachedInputAtomicPerMtok === undefined &&
+        error.code === CONTROL_CODES.INVALID
+      )
+        return quote(undefined, false);
       if (
         scoped !== undefined &&
-        !signal?.aborted &&
-        error instanceof SellerRefusal &&
         (error.code === CONTROL_CODES.POLICY ||
           error.code === CONTROL_CODES.INVALID)
       ) {
-        const offer = await quote();
+        const offer = await quote(
+          undefined,
+          error.code !== CONTROL_CODES.INVALID ||
+            terms.priceCeilings.cachedInputAtomicPerMtok !== undefined,
+        );
         this.trust.onPromo?.(false);
         return offer;
       }

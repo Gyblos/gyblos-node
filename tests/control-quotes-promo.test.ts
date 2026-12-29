@@ -319,3 +319,23 @@ void test('a promo code passed in the quote terms is never sent', async () => {
     );
   }
 });
+
+void test('a declined promo keeps an explicit cache ceiling in its single unpromoted quote', async () => {
+  const seller = await controlFixture();
+  const code = await codeFor(seller, 5000);
+  seller.setNow(NOW);
+  const { client, requests } = promoClient(seller, code, CONTROL_CODES.INVALID);
+  await client.useCatalog(seller.context.catalog);
+  const priceCeilings = {
+    ...seller.request.params.priceCeilings,
+    cachedInputAtomicPerMtok: '2',
+  };
+  const signed = await client.requestOffer({
+    ...seller.request.params,
+    priceCeilings,
+  });
+  assert.equal(signed.offer.prices.inputAtomicPerMtok, '1');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1]?.params.promoCode, undefined);
+  assert.deepEqual(requests[1]?.params.priceCeilings, priceCeilings);
+});

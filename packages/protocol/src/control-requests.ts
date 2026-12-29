@@ -35,7 +35,7 @@ import { bytesHex } from './public-validation';
 import { parseOptionNames } from './request-options';
 import { signingBytes } from './signing';
 
-export function cacheOption(options: readonly string[] | undefined) {
+function cacheOption(options: readonly string[] | undefined) {
   if (
     options &&
     (!options.length ||
@@ -44,6 +44,24 @@ export function cacheOption(options: readonly string[] | undefined) {
   )
     return {};
   return { options: [...(options ?? []), CACHE_USAGE_OPTION] };
+}
+
+export function buildOfferQuery(
+  requestId: string,
+  terms: Omit<ControlOfferParams, 'promoCode'>,
+  promoCode: string | undefined,
+  cache: boolean,
+): OfferQuery {
+  return parseOfferQuery({
+    version: CONTROL_VERSION,
+    method: CONTROL_METHODS.OFFER,
+    requestId,
+    params: {
+      ...terms,
+      ...(cache && cacheOption(terms.options)),
+      ...(promoCode === undefined ? {} : { promoCode }),
+    },
+  });
 }
 
 export function parseModelSelection(value: unknown): ModelSelection {
