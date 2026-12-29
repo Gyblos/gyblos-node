@@ -6,6 +6,7 @@ import {
   uptoTokenAccount,
 } from 'x402-upto-metered';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { chainForMint } from '@gyblos/config/chain';
 import { COMMITMENT } from '@gyblos/config/network';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
@@ -18,7 +19,7 @@ import {
   createBuyerObservationRpc,
   type BuyerObservationFetch,
 } from './buyer-observation-transport';
-import { BUYER_CHANNELS_READ, CHANNEL_ACCOUNT } from './constants';
+import { BUYER_CHANNELS_READ_MS, CHANNEL_ACCOUNT } from './constants';
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -89,13 +90,9 @@ export async function buyerSolBalance(
   }
 }
 
-export interface ChannelDeposit {
-  channelId: string;
-  heldAtomic: string;
-}
 export interface WalletChannels {
-  walletAtomic: string;
-  channels: ChannelDeposit[];
+  wallet: { payer: string; balanceAtomic: string } | null;
+  channels: { channelId: string; heldAtomic: string }[];
 }
 type ChannelsRpc = ReturnType<typeof createBuyerChannelsRpc>;
 
@@ -108,7 +105,7 @@ async function channelAddresses(
     .getProgramAccounts(address(UPTO_PROGRAM.id), {
       commitment: COMMITMENT,
       encoding: 'base64',
-      dataSlice: { offset: 0, length: 0 },
+      dataSlice: { offset: CHANNEL_ACCOUNT.statusOffset, length: 1 },
       filters: [
         { dataSize: CHANNEL_ACCOUNT_SIZE },
         {
@@ -121,7 +118,12 @@ async function channelAddresses(
       ],
     })
     .send({ abortSignal });
-  return found.map(({ pubkey }) => pubkey);
+  return found.flatMap(({ pubkey, account }) =>
+    Buffer.from(account.data[0], 'base64')[0] ===
+    UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED
+      ? []
+      : [pubkey],
+  );
 }
 
 async function walletSnapshot(
@@ -130,7 +132,7 @@ async function walletSnapshot(
   abortSignal: AbortSignal,
 ) {
   const ids = await channelAddresses(rpc, payer, abortSignal);
-  if (ids.length > BUYER_CHANNELS_READ.maxChannels) return null;
+  if (ids.length > BATCH_SESSION_DEFAULTS.maxWalletChannels) return null;
   const token = await uptoTokenAccount(payer, mint, TOKEN_PROGRAM_ADDRESS);
   const { value } = await rpc
     .getMultipleAccounts([token, ...ids], {
@@ -139,14 +141,14 @@ async function walletSnapshot(
     })
     .send({ abortSignal });
   const [wallet, ...accounts] = value;
-  const walletAtomic = tokenBalance(wallet, payer, mint);
-  if (walletAtomic === null || accounts.length !== ids.length) return null;
+  const balanceAtomic = tokenBalance(wallet, payer, mint);
+  if (balanceAtomic === null || accounts.length !== ids.length) return null;
   const rows = accounts.flatMap((account, index) =>
     account && Array.isArray(account.data)
       ? [{ pubkey: ids[index]!, account: { ...account, data: account.data } }]
       : [],
   );
-  return { walletAtomic, rows };
+  return { balanceAtomic, rows };
 }
 
 export async function buyerWalletChannels(
@@ -158,7 +160,7 @@ export async function buyerWalletChannels(
   try {
     const rpc = createBuyerChannelsRpc(rpcUrl, fetcher);
     const chain = chainForMint(mint);
-    const abortSignal = AbortSignal.timeout(BUYER_CHANNELS_READ.limitMs);
+    const abortSignal = AbortSignal.timeout(BUYER_CHANNELS_READ_MS);
     const [genesis, snapshot] = await readTogether(
       rpc.getGenesisHash().send({ abortSignal }),
       walletSnapshot(rpc, { payer, mint }, abortSignal),
@@ -186,7 +188,8 @@ export async function buyerWalletChannels(
       channelId,
       heldAtomic: String(heldAtomic),
     }));
-    return { walletAtomic: snapshot.walletAtomic, channels };
+    const { balanceAtomic } = snapshot;
+    return { wallet: { payer, balanceAtomic }, channels };
   } catch {
     return null;
   }

@@ -28,7 +28,7 @@ export async function desktopChannelList(options: {
     solLamports,
     ...(found && {
       elsewhere: found.channels,
-      walletAtomic: found.walletAtomic,
+      wallet: found.wallet,
     }),
   };
 }

@@ -96,14 +96,15 @@ export function installHost() {
         seen.lists++;
         const channels = [...wallet.channels];
         const { elsewhere } = wallet;
-        const walletAtomic =
+        const { payer } = wallet;
+        const balanceAtomic =
           wallet.searchedAtomic ?? wallet.atomic ?? wallet.chainAtomic;
         await sleep(wallet.listMs);
         if (wallet.listsFail) return null;
         return {
           channels,
           solLamports: null,
-          ...(elsewhere && { elsewhere, walletAtomic }),
+          ...(elsewhere && { elsewhere, wallet: { payer, balanceAtomic } }),
         };
       },
     },

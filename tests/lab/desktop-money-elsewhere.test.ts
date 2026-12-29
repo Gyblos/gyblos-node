@@ -68,3 +68,13 @@ void test('a balance behind the search never counts a deposit and its new channe
     /Total USDC 2\.00 .*Available USDC 1\.00 .*USDC in open channels 1\.00/,
   );
 });
+
+void test('a top-up equal to what the other app holds is not taken for its refund', async () => {
+  const { frames } = await run(MONEY_CASE.ELSEWHERE_EQUAL_TOP_UP);
+  assert.match(frames.at(-1)!, /Total USDC 4\.00 /);
+});
+
+void test('another wallet never shows the channels of the previous one', async () => {
+  const { frames } = await run(MONEY_CASE.ELSEWHERE_OTHER_WALLET);
+  assert.doesNotMatch(frames.at(-1)!, /USDC in open channels 1\.00/);
+});

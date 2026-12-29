@@ -32,8 +32,8 @@ the channels come from.
   new deposit would otherwise be counted twice. When they differ, the window
   keeps the last matching answer and asks for a newer balance.
 - A failed search, one that takes over five seconds, an impossible amount or
-  more than 99 channels is unknown, never zero. The last answer is kept only
-  while the wallet balance has not changed.
+  more than 99 unfinished channels is unknown, never zero. The last answer is
+  kept only while the wallet balance has not changed.
 - The result is only shown. **Available USDC**, spending limits, the choice of a
   channel and recovery do not use it.
 
@@ -45,6 +45,8 @@ the channels come from.
 - An RPC that refuses `getProgramAccounts` leaves Total and the open channels
   unknown. Chat repeats the search less and less often, up to every five
   minutes.
+- When the search finds no other channel and none was known, the balance shown
+  is not compared with the one read beside it.
 - An RPC node that is behind and finds no channel at all is not detected when no
   channel was known before: Total leaves it out until a later search finds it.
 - **Billing → Channels** still lists only the channels of its profile, because

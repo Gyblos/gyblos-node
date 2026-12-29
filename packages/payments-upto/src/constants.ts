@@ -77,7 +77,7 @@ export const BUYER_CHANNELS_RPC_METHODS = [
   'getProgramAccounts',
   'getMultipleAccounts',
 ] as const;
-export const BUYER_CHANNELS_READ = { limitMs: 5000, maxChannels: 99 } as const;
+export const BUYER_CHANNELS_READ_MS = 5000;
 export const BUYER_RPC_READ_DIAGNOSTICS = {
   component: 'buyer-rpc-read',
   operation: 'read',

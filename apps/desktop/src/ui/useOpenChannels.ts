@@ -55,6 +55,7 @@ function channelMoney(list: DesktopChannelList | null) {
         channelId,
         depositAtomic: heldAtomic,
         usedAtomic: '0',
+        elsewhere: true,
       })),
     ],
   };

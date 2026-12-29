@@ -22,34 +22,35 @@ import {
   walletRead,
 } from './useBuyerFunding';
 
-type Wallet = ReturnType<typeof walletRead>;
 let lastElsewhere: { wallet: string; found: ElsewhereChannel[] } | undefined;
-let mismatches = 0;
-let rereading = false;
+let mismatched = { payer: '', count: 0 };
+let rereading = '';
 
 function askNewerBalance(payer: string) {
-  if (rereading) return;
-  rereading = true;
-  const delay = mismatches === 0 ? 0 : unreadPollMs(mismatches);
-  mismatches++;
+  if (rereading === payer) return;
+  rereading = payer;
+  const count = mismatched.payer === payer ? mismatched.count : 0;
+  mismatched = { payer, count: count + 1 };
+  const delay = count === 0 ? 0 : unreadPollMs(count);
   whenVisibleAfter(delay, () => {
     void balanceReadsIdle()
       .then(() => observeBuyerFunding(payer))
       .finally(() => {
-        rereading = false;
+        if (rereading === payer) rereading = '';
       });
   });
 }
 
-function withLastElsewhere(list: DesktopChannelList, before: Wallet) {
+function withLastElsewhere(list: DesktopChannelList) {
   const wallet = walletRead();
-  if (!wallet || wallet.key !== before?.key) return list;
-  const { elsewhere, walletAtomic, ...own } = list;
+  if (!wallet) return list;
+  const { elsewhere, wallet: searched, ...own } = list;
+  if (searched && searched.payer !== wallet.payer) return own;
   const last =
     lastElsewhere?.wallet === wallet.key ? lastElsewhere.found : undefined;
-  if (elsewhere && walletAtomic === wallet.balanceAtomic) {
+  if (elsewhere && searched?.balanceAtomic === wallet.balanceAtomic) {
     lastElsewhere = { wallet: wallet.key, found: elsewhere };
-    mismatches = 0;
+    mismatched.count = 0;
     return list;
   }
   if (elsewhere) {
@@ -61,9 +62,8 @@ function withLastElsewhere(list: DesktopChannelList, before: Wallet) {
 
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
-  const wallet = walletRead();
   const read = (await window.desktopChannels?.list().catch(() => null)) ?? null;
-  const list = read && withLastElsewhere(read, wallet);
+  const list = read && withLastElsewhere(read);
   const count = () => listed(list?.channels ?? null, balanceReadsStarted());
   return { list, count };
 }

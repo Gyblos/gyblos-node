@@ -201,7 +201,7 @@ export async function listOtherWalletChannels(
   fetcher?: RpcFetch,
 ): Promise<WalletChannels | null> {
   if (!(await roleNetwork(P2P_ROLES.BUYER, environment)))
-    return { walletAtomic: '0', channels: [] };
+    return { wallet: null, channels: [] };
   const role = await loadRole(P2P_ROLES.BUYER, environment);
   if (role.role !== P2P_ROLES.BUYER) return null;
   const found = await buyerWalletChannels(

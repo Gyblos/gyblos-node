@@ -18,6 +18,7 @@ export function firstSearchFails() {
 
 export const elsewhereCases = (
   listAgain: () => Promise<void>,
+  setPayer: (payer: string) => void,
 ): Record<string, () => Promise<void>> => {
   async function twoApps() {
     wallet.atomic = '0';
@@ -57,6 +58,23 @@ export const elsewhereCases = (
     },
     [MONEY_CASE.ELSEWHERE_FIRST_FAILS]: async () => {
       wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
+      await sleep(3 * SETTLE_MS);
+    },
+    [MONEY_CASE.ELSEWHERE_EQUAL_TOP_UP]: async () => {
+      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
+      await listAgain();
+      wallet.atomic = '3000000';
+      requestBuyerFundingRefresh();
+      await sleep(3 * SETTLE_MS);
+    },
+    [MONEY_CASE.ELSEWHERE_OTHER_WALLET]: async () => {
+      wallet.elsewhere = [{ channelId: OTHER_PAYER, heldAtomic: '1000000' }];
+      await listAgain();
+      wallet.silent = true;
+      wallet.atomic = '5000000';
+      wallet.elsewhere = [];
+      wallet.payer = OTHER_PAYER;
+      setPayer(OTHER_PAYER);
       await sleep(3 * SETTLE_MS);
     },
     [MONEY_CASE.ELSEWHERE_SEARCH_BEHIND]: async () => {

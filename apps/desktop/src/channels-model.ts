@@ -25,7 +25,7 @@ export const DESKTOP_CHANNELS = {
   CLOSE_CHANNEL: 'desktop:channels-close',
   RETRY_CHANNEL: 'desktop:channels-retry',
   MAX_CHANNELS: BATCH_SESSION_DEFAULTS.maxSessions,
-  MAX_ELSEWHERE: 99,
+  MAX_ELSEWHERE: BATCH_SESSION_DEFAULTS.maxWalletChannels,
   NODE_ID_BYTES: 32,
 } as const;
 export type DesktopChannel = {
@@ -50,7 +50,7 @@ export type ElsewhereChannel = { channelId: string; heldAtomic: string };
 export type DesktopChannelList = {
   channels: DesktopChannel[];
   elsewhere?: ElsewhereChannel[];
-  walletAtomic?: string;
+  wallet?: { payer: string; balanceAtomic: string } | null;
   solLamports: string | null;
 };
 const KEYS = [
@@ -118,11 +118,8 @@ function parseChannel(value: unknown): DesktopChannel {
 }
 function parseElsewhere({
   elsewhere,
-  walletAtomic,
-}: Record<string, unknown>): Pick<
-  DesktopChannelList,
-  'elsewhere' | 'walletAtomic'
-> {
+  wallet,
+}: Record<string, unknown>): Pick<DesktopChannelList, 'elsewhere' | 'wallet'> {
   try {
     const rows = controlArray(elsewhere, DESKTOP_CHANNELS.MAX_ELSEWHERE);
     const found = rows.map((item) => {
@@ -132,7 +129,15 @@ function parseElsewhere({
         heldAtomic: controlAtomic(row.heldAtomic),
       };
     });
-    return { elsewhere: found, walletAtomic: controlAtomic(walletAtomic) };
+    if (wallet === null) return { elsewhere: found, wallet };
+    const read = controlObject(wallet, ['payer', 'balanceAtomic']);
+    return {
+      elsewhere: found,
+      wallet: {
+        payer: controlAddress(read.payer),
+        balanceAtomic: controlAtomic(read.balanceAtomic),
+      },
+    };
   } catch {
     return {};
   }
@@ -148,7 +153,7 @@ export function parseDesktopChannels(
     const list = controlObject(value, [
       'channels',
       'solLamports',
-      ...(read ? ['elsewhere', 'walletAtomic'] : []),
+      ...(read ? ['elsewhere', 'wallet'] : []),
     ]);
     return {
       channels: controlArray(list.channels, DESKTOP_CHANNELS.MAX_CHANNELS).map(

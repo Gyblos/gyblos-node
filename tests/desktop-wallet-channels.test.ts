@@ -5,13 +5,9 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 
-import { address } from '@solana/kit';
 import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { MAINNET_RPC_URL, TIMEOUTS } from '@gyblos/config';
-import { solanaChain } from '@gyblos/config/chain';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import {
   channelMoneyKey,
   channelsOverviewView,
@@ -30,98 +26,13 @@ import { buyerWalletChannels } from '@gyblos/payments-upto/buyer-funding';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { moneyChannel, OTHER_PAYER, PAYER } from './support/desktop-money-case';
-import { channelAccount } from './support/upto-withdraw-chain';
+import {
+  chainChannel,
+  mainnet,
+  network,
+} from './support/wallet-channels-chain';
 
-const mainnet = solanaChain(SOLANA_NETWORKS.MAINNET);
-const { OPEN, SEALED, CLOSING, DISTRIBUTED } = UPTO_CHANNEL_ACCOUNT.statuses;
-async function chainChannel({
-  payer,
-  salt,
-  deposit,
-  settled = 0n,
-  status = OPEN,
-  mint = mainnet.usdc,
-  payerWithdrawnAt = 0n,
-}: {
-  payer: string;
-  salt: bigint;
-  deposit: bigint;
-  settled?: bigint;
-  status?: number;
-  mint?: string;
-  payerWithdrawnAt?: bigint;
-}) {
-  const { channelId, account } = await channelAccount({
-    payer: address(payer),
-    payee: address(PAYER),
-    authorizedSigner: address(PAYER),
-    mint: address(mint),
-    rentPayer: address(OTHER_PAYER),
-    status,
-    deposit,
-    settled,
-    closureStartedAt: 0n,
-    payerWithdrawnAt,
-    gracePeriod: 900,
-    distributionHash: new Uint8Array(32),
-    salt,
-  });
-  return {
-    pubkey: channelId,
-    account: { ...account, executable: false, lamports: 1, rentEpoch: 0 },
-  };
-}
-type ChainChannel = Awaited<ReturnType<typeof chainChannel>>;
-
-function network(
-  rows: readonly ChainChannel[],
-  {
-    genesis = mainnet.genesis,
-    atomic = '0',
-    payer = PAYER,
-  }: { genesis?: string; atomic?: string; payer?: string } = {},
-) {
-  const token = {
-    owner: TOKEN_PROGRAM_ADDRESS,
-    executable: false,
-    data: {
-      program: 'spl-token',
-      parsed: {
-        type: 'account',
-        info: {
-          owner: payer,
-          mint: mainnet.usdc,
-          state: 'initialized',
-          tokenAmount: { amount: atomic },
-        },
-      },
-    },
-  };
-  const calls: { method: string; params: unknown }[] = [];
-  const fetcher = async (_url: string, init?: RequestInit) => {
-    const {
-      id,
-      method,
-      params,
-    }: { id: string; method: string; params: unknown } = JSON.parse(
-      String(init?.body),
-    );
-    calls.push({ method, params });
-    const results: Record<string, unknown> = {
-      getGenesisHash: genesis,
-      getProgramAccounts: rows.map(({ pubkey }) => ({
-        pubkey,
-        account: { data: ['', 'base64'] },
-      })),
-      getMultipleAccounts: {
-        context: { slot: 1 },
-        value: [token, ...rows.map(({ account }) => account)],
-      },
-    };
-    return Response.json({ jsonrpc: '2.0', id, result: results[method] });
-  };
-  return { calls, fetcher };
-}
+const { SEALED, CLOSING, DISTRIBUTED } = UPTO_CHANNEL_ACCOUNT.statuses;
 
 void test('one read finds every channel of the wallet that still holds a deposit', async () => {
   const rows = await Promise.all([
@@ -153,7 +64,7 @@ void test('one read finds every channel of the wallet that still holds a deposit
     fetcher,
   );
   assert.deepEqual(found, {
-    walletAtomic: '42',
+    wallet: { payer: PAYER, balanceAtomic: '42' },
     channels: [999_702, 980_000, 500].map((held, index) => ({
       channelId: rows[index]!.pubkey,
       heldAtomic: String(held),
@@ -185,7 +96,10 @@ void test('a refused, failed or foreign network read is unknown, never an empty 
     await read(network([], { genesis: 'another chain' }).fetcher),
     null,
   );
-  const empty = { walletAtomic: '0', channels: [] };
+  const empty = {
+    wallet: { payer: PAYER, balanceAtomic: '0' },
+    channels: [],
+  };
   assert.deepEqual(await read(network([]).fetcher), empty);
   const impossible = await chainChannel({
     payer: PAYER,
@@ -220,7 +134,7 @@ void test('a profile with an empty journal lists the channels its wallet opened 
     network([opened], { payer }).fetcher,
   );
   assert.deepEqual(found, {
-    walletAtomic: '0',
+    wallet: { payer, balanceAtomic: '0' },
     channels: [{ channelId: opened.pubkey, heldAtomic: '988226' }],
   });
   assert.equal(
@@ -230,6 +144,29 @@ void test('a profile with an empty journal lists the channels its wallet opened 
     ),
     null,
   );
+});
+
+void test('finished channels never use up the places of the open ones', async () => {
+  const finished = await Promise.all(
+    Array.from({ length: DESKTOP_CHANNELS.MAX_ELSEWHERE }, (_, index) =>
+      chainChannel({
+        payer: PAYER,
+        salt: BigInt(index),
+        deposit: 1n,
+        status: DISTRIBUTED,
+      }),
+    ),
+  );
+  const open = await chainChannel({ payer: PAYER, salt: 999n, deposit: 5n });
+  const found = await buyerWalletChannels(
+    PAYER,
+    MAINNET_RPC_URL,
+    mainnet.usdc,
+    network([...finished, open]).fetcher,
+  );
+  assert.deepEqual(found?.channels, [
+    { channelId: open.pubkey, heldAtomic: '5' },
+  ]);
 });
 
 void test('a search that never answers is unread after its limit', async () => {
@@ -251,7 +188,7 @@ void test('a home without a buyer wallet has no channels elsewhere and asks the 
     await listOtherWalletChannels({ GYBLOS_HOME: home }, () =>
       assert.fail('no wallet, no read'),
     ),
-    { walletAtomic: '0', channels: [] },
+    { wallet: null, channels: [] },
   );
 });
 
@@ -330,14 +267,15 @@ void test('the channel list leaves out what the network did not answer', async (
     solLamports: async () => null,
     requested: async () => new Set<string>(),
   };
-  const found = { walletAtomic: '7', channels: [elsewhere(other)] };
+  const wallet = { payer: PAYER, balanceAtomic: '7' };
+  const found = { wallet, channels: [elsewhere(other)] };
   assert.deepEqual(
     await desktopChannelList({ ...options, elsewhere: async () => found }),
     {
       channels: [],
       solLamports: null,
       elsewhere: found.channels,
-      walletAtomic: '7',
+      wallet,
     },
   );
   for (const unread of [
@@ -377,7 +315,10 @@ void test('a search that keeps failing is repeated less and less often', () => {
 
 void test('a malformed answer from elsewhere is dropped and never hides the channels of this app', () => {
   const list = { channels: [own], solLamports: null };
-  const read = { elsewhere: [elsewhere(other)], walletAtomic: '7' };
+  const read = {
+    elsewhere: [elsewhere(other)],
+    wallet: { payer: PAYER, balanceAtomic: '7' },
+  };
   const good = { ...list, ...read };
   assert.deepEqual(parseDesktopChannels(good), good);
   assert.deepEqual(parseDesktopChannels(list), list);
@@ -392,5 +333,11 @@ void test('a malformed answer from elsewhere is dropped and never hides the chan
     ),
   ])
     assert.deepEqual(parseDesktopChannels({ ...good, elsewhere: bad }), list);
-  assert.deepEqual(parseDesktopChannels({ ...good, walletAtomic: '-1' }), list);
+  assert.deepEqual(
+    parseDesktopChannels({
+      ...good,
+      wallet: { payer: PAYER, balanceAtomic: '-1' },
+    }),
+    list,
+  );
 });
