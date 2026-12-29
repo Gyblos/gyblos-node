@@ -341,7 +341,7 @@ reissued with the explicit fields and fresh signatures/digests. Rollout must not
 reuse old retained catalogs as if their prices had the new unit; normal sequence,
 cache and withdrawal rules remain in force.
 
-For complete usage, `@gyblos/core/pricing-v2` computes exactly
+For complete usage at the two base rates, `@gyblos/core/pricing-v2` computes exactly
 `ceil((inputTokens * inputAtomicPerMtok + outputTokens * outputAtomicPerMtok) / 1_000_000)`.
 Round **once over the combined weighted total**, not separately for each side or
 stream chunk. Zero weighted usage costs zero; a positive fraction rounds up to
@@ -353,6 +353,45 @@ charge is a static typed limit error, never truncation or floating-point roundin
 This helper is pure policy. Paid execution separately applies combined rounding,
 caps the amount at the authorized ceiling, and charges zero if no output was
 delivered or the output count is zero.
+
+**Negotiated cache reads.** The buyer may include `cache_usage_v1` in the
+existing private request option list. Only a seller that returns this name in
+the signed offer may use the extended contract. The request digest covers the
+requested option and any separate ceiling. A seller cannot add the option on
+its own. The public catalog always has two prices. Peers without agreement
+exchange the original result and price shapes.
+
+With this option the request ceilings and the signed quote prices may include
+`cachedInputAtomicPerMtok` between zero and the normal input rate. Omission
+uses the input rate. The buyer checks the effective signed price against the
+effective ceiling even when a discount disappears. Reserve at the normal
+input price. For `C` measured reads, replace the input term above with
+`(inputTokens - C) * inputAtomicPerMtok + C * effectiveReadRate`.
+Discounts apply before that calculation. Output is unchanged and the sum still
+rounds up once. A partial block cannot promise a later discount. Before seal
+its approval uses the minimum input rate and only verified output. The final
+block binds the available measurement.
+
+The optional terminal field `usage.cachedInputTokens` is an integer in
+`[0, inputTokens]`. Zero means measured zero. Omission means unknown and
+charges ordinary input. Writes count as ordinary input. A receiver rejects
+unsolicited or out-of-range counts. Signed free and channel receipts can
+include the same subset and channel receipts may include the quoted read
+price. Receipt verification checks the signed terms and observed count.
+Physical reuse remains an engine assertion. See the
+[quote vector](vectors/control-v2-cache.json), [free receipt](vectors/receipt-measured-cache.json)
+and [channel receipt](vectors/receipt-cache-v2.json).
+
+A negotiated welcome-credit use and reservation bind the effective price as
+`cachedInputUsdMicrosPerMillion`. Their signing domains are
+`gyblos/free-credit-use/v3` and `gyblos/free-credit-reserve-cache/v1`,
+respectively. The signed `gyblos/free-credit-report/v3` report includes
+`cachedInputTokens` with an integer or explicit `null` for unknown. As with
+the original domains, each prefix ends in a real LF. The optional rate on the
+stored reservation determines the required report shape. A legacy hold still
+requires a v2 report without this field. A report with the wrong shape never
+settles either kind of hold. See the [credit vector](vectors/free-credit-cache.json)
+and [migration order](../../docs/free-credits.md#upgrade-an-existing-credit-service-for-cache-reads).
 
 USDC-per-million configuration prices map exactly to atomic-per-million rates
 by multiplying by 1,000,000 (at most six decimal places); there is no division
