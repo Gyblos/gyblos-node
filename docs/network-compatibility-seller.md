@@ -16,10 +16,11 @@ readers that explicitly request a signed policy. See
       processes one request at a time.
 - [x] Require explicit credit eligibility and a positive private daily budget
       per priced model alongside existing campaign controls. A sibling with no
-      opt-in remains ineligible. Count the full signed maximum under a lock
-      before the service call, including across restarts. Expose only the
-      ceilings and eligibility. Keep budgets, local totals and upstream
-      credentials private.
+      opt-in remains ineligible. Count the seller's own maximum for the request
+      under a lock before the service call, including across restarts, and
+      return it only after a definite refusal or as the unused part of a
+      reported answer. Expose only the ceilings and eligibility. Keep budgets,
+      local totals and upstream credentials private.
 
 ## Evidence and limits
 
@@ -40,12 +41,10 @@ connections when no other models are present. The
 open to verify that the next generation waits for that model.
 
 In the loopback fixture, choose one slot for Ollama, two for llama.cpp and two
-for the seller. Each simultaneous request can generate ten output tokens. An
-eligible promotion in this example costs 16 microdollars. For two sequential
-paid answers of 34 UTF-8 bytes each at ten synthetic units per byte, the signed
-approvals are 340 and 680 cumulative units. The validator finalizes a refund of
-1,000,000 − 680 = 999,320 units. The example channel opened in 550 ms. Text
-lengths, charges and timing can vary.
+for the seller. An eligible promotion costs the reported tokens at the listed
+prices, and the rest of the reservation returns to the grant. Two sequential
+paid answers sign growing cumulative approvals on one channel. When it closes,
+the validator finalizes a refund of the deposit minus the last approval.
 
 These checks use synthetic identities, a private ledger and an in-process index.
 They establish no public network, production eligibility, provider pricing or

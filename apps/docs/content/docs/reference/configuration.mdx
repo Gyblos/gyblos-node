@@ -140,6 +140,8 @@ that minimum and cause `INVALID_LIMIT`.
 Only paid offers can use `[offers.promotions]`. A designated seller can set `accepts_gyblos_credits = true`
 with a required `daily_budget_usd`, a positive USD string up to `"9007199254.740991"` with six decimal places
 of precision. Otherwise omit the budget. Credits are off by default for each model.
+Version 0.1.0-beta.20 refuses a file with `[offers.promotions]` or a model's own `max_concurrent_requests`: upgrade
+before you add them, and remove them before going back to it.
 See [Welcome credits](/en/sellers/get-paid#welcome-credits) for the other requirements.
 
 | Field                    | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

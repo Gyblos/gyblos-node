@@ -465,9 +465,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Seller credit budget.** Component `seller-credit`, operation `budget`,
   records `CREDIT_BUDGET_FAILED` in phase `persist` when private accounting
   fails and `CREDIT_BUDGET_UNLOCK_FAILED` in phase `release` if the lock cannot
-  be released. An accounting failure refuses the credit reservation. A cleanup
-  failure preserves the result. Both omit model, amount, path and exception
-  text.
+  be released. An accounting failure refuses the credit reservation, or keeps an
+  amount that was due back. A cleanup failure preserves the result. Both omit
+  model, amount, path and exception text.
 
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure
