@@ -311,8 +311,9 @@ usage contract. It retains the existing free and paid transports.
 - Alternative profiles may be advertised alongside the base only if the
   seller honors the published base terms. Additional terms require an agreed
   representation. Base price, usage, terminal and receipt fields stay strict.
-  `base-v1` permits the negotiated `cache_usage_v1` option, because both peers
-  sign it per request; the profile name alone never enables it.
+  `base-v1` permits the negotiated `cache_usage_v1` option: the buyer requests
+  it and the seller's signed offer confirms it for each quote. The profile name
+  alone never enables it.
   Upgrade catalog readers, including the index, before advertising the array.
   The built-in seller continues to publish the original shape.
 
