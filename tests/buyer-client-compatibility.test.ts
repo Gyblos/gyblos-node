@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import {
@@ -137,7 +140,10 @@ for (const [path, body] of Object.entries(requests)) {
     `${path} aborts the only dispatched execution on stream disconnect`,
     { timeout: 5000 },
     async (t) => {
-      const stopped = Promise.withResolvers<void>();
+      let stop = () => {};
+      const stopped = new Promise<void>((resolve) => {
+        stop = resolve;
+      });
       let attempts = 0;
       const server = await startFreeBuyerHttp(
         async () => assert.fail('expected streaming'),
@@ -149,7 +155,7 @@ for (const [path, body] of Object.entries(requests)) {
             attempts++;
             await delta('first');
             if (!signal.aborted) await once(signal, 'abort');
-            stopped.resolve();
+            stop();
             return CALLS;
           },
         },
@@ -160,8 +166,65 @@ for (const [path, body] of Object.entries(requests)) {
       const reader = response.body!.getReader();
       assert.equal((await reader.read()).done, false);
       await reader.cancel();
-      await stopped.promise;
+      await stopped;
       assert.equal(attempts, 1);
     },
   );
 }
+
+void test('the v1 key ledger survives an update with both an approved amount and a pending hold', async (t) => {
+  const scope = {
+    network: 'synthetic-network',
+    mint: '1'.repeat(32),
+    payer: '2'.repeat(32),
+  };
+  const quote = (maxAtomic: string) => ({
+    maxAtomic,
+    requestId: 'synthetic-request',
+    requestDigest: 'a'.repeat(64),
+    sellerNodeId: 'b'.repeat(64),
+  });
+  let stored: string | undefined;
+  const files = {
+    read: async () => stored,
+    write: async (value: string) => {
+      stored = value;
+    },
+  };
+  const first = await createBuyerApiKeys({ files, scope });
+  t.after(() => first.close());
+  const { id, secret } = await first.create('Synthetic', '100');
+  assert.ok(/^gyb_[A-Za-z0-9_-]{43}$/u.test(secret));
+  const used = first.operation(id);
+  await used.reserve(quote('50'));
+  await used.complete('20', BUYER_KEY_CHARGE.APPROVED);
+  const pending = first.operation(id);
+  await pending.reserve(quote('70'));
+  await first.close();
+  const saved = JSON.parse(stored!);
+  const held = saved.pending[0].id;
+  assert.deepEqual(saved, {
+    version: 1,
+    scope,
+    keys: [
+      {
+        id,
+        name: 'Synthetic',
+        limitAtomic: '100',
+        settledAtomic: '0',
+        approvedAtomic: '20',
+        spentAtomic: '20',
+        reservedAtomic: '70',
+        revoked: false,
+        hint: secret.slice(-4),
+        digest: createHash('sha256').update(secret).digest('hex'),
+      },
+    ],
+    pending: [{ ...quote('70'), id: held, keyId: id }],
+  });
+  const after = await createBuyerApiKeys({ files, scope });
+  t.after(() => after.close());
+  assert.equal(after.authenticate(secret), id);
+  assert.equal(after.operation(id).ceiling('100'), '10');
+  assert.equal((await after.snapshot()).blocked, true);
+});

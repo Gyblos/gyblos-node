@@ -5,6 +5,7 @@ import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import type { BuyerRoutingCode } from '@gyblos/core/constants';
+import { cachedInput } from '@gyblos/core/engine-provider';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -248,12 +249,7 @@ const sse = (data: unknown, event?: string) =>
 export function cachedReads(usage: ChatResult['usage']) {
   const cached =
     'cachedInputTokens' in usage ? usage.cachedInputTokens : undefined;
-  return typeof cached === 'number' &&
-    Number.isSafeInteger(cached) &&
-    cached >= 0 &&
-    cached <= usage.inputTokens
-    ? cached
-    : undefined;
+  return cachedInput(cached, usage.inputTokens);
 }
 
 export function chatUsage({ usage }: ChatResult) {
