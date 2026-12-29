@@ -46,10 +46,12 @@ export function channelsAsRead(
   const found = new Map(read.map((item) => [item.channelId, item]));
   const live = rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
   const named = new Set(live.map((row) => row.channelId));
-  const unseen = live.some(
-    ({ channelId, depositPending }) =>
-      !depositPending && !found.has(channelId) && !returned.includes(channelId),
-  );
+  const unseen = live.some(({ channelId, depositPending, usedAtomic }) => {
+    const item = found.get(channelId);
+    return item
+      ? BigInt(usedAtomic) > BigInt(item.depositAtomic)
+      : !depositPending && !returned.includes(channelId);
+  });
   if (unseen) return null;
   const closed = new Map(rows.map((row) => [row.channelId, row]));
   return {

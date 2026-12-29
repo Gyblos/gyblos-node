@@ -24,13 +24,14 @@ export function channelsAsBefore(
   before: readonly DesktopChannel[],
 ) {
   const last = byChannel(before);
+  const listed = new Set(before.map((row) => row.channelId));
   const now = byChannel(rows);
   const moved =
-    [...now].some(([id, row]) => !row.depositPending && !last.has(id)) ||
-    [...last].some(([id, { depositAtomic, refundSettled }]) => {
+    rows.some((row) => !row.depositPending && !listed.has(row.channelId)) ||
+    [...last].some(([id, { depositAtomic, depositPending, refundSettled }]) => {
       const used = now.get(id)?.usedAtomic;
       if (used === undefined) return !refundSettled;
-      return BigInt(used) > BigInt(depositAtomic);
+      return BigInt(used) > (depositPending ? 0n : BigInt(depositAtomic));
     });
   if (moved) return null;
   return rows.map((row) => {

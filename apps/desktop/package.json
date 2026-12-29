@@ -169,6 +169,7 @@
     "./model-mark": "./src/ui/model-mark.ts",
     "./channel-rows": "./src/ui/channel-rows.ts",
     "./read-beside": "./src/ui/read-beside.ts",
+    "./last-read": "./src/ui/last-read.ts",
     "./channel-copy": "./src/ui/channel-copy.ts",
     "./chat-history": "./src/ui/chat-history.ts",
     "./chat-archive-model": "./src/chat-archive-model.ts",

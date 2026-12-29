@@ -6,6 +6,7 @@ import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 import { MAINNET_RPC_URL } from '@gyblos/config';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
 import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import { channelsAsBefore } from '@gyblos/desktop/last-read';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { buyerWalletChannels } from '@gyblos/payments-upto/buyer-funding';
 
@@ -71,6 +72,7 @@ void test('a reading corrects what the journal has not recorded yet', () => {
     elsewhere: [],
   });
   assert.equal(read(null), null);
+  assert.equal(read({ depositAtomic: '424', heldAtomic: '424' }), null);
   assert.deepEqual(
     read({ depositAtomic: '1999702', heldAtomic: '1999702' })?.channels,
     [{ ...row, depositAtomic: '1999702', returnsAtomic: '1999277' }],
@@ -90,4 +92,17 @@ void test('a reading corrects what the journal has not recorded yet', () => {
       elsewhere: [{ channelId: row.channelId, heldAtomic: '999277' }],
     },
   );
+});
+
+void test('the last channels are kept only while the money they describe has not moved', () => {
+  const opening = moneyChannel(true);
+  const landed = { ...moneyChannel(false, '0'), depositAtomic: '1000000' };
+  assert.deepEqual(channelsAsBefore([landed], [opening]), [
+    { ...landed, depositPending: true },
+  ]);
+  const spent = { ...landed, usedAtomic: '1' };
+  assert.equal(channelsAsBefore([spent], [opening]), null);
+  const closed = { ...spent, state: BUYER_CHANNEL_STATES.CLOSED };
+  assert.equal(channelsAsBefore([closed], []), null);
+  assert.deepEqual(channelsAsBefore([closed], [closed]), [closed]);
 });
