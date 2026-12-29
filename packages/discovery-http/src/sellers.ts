@@ -4,9 +4,14 @@ import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
+  SELLER_POLICY,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 import { parsePublicV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
+import {
+  verifiedSellerPolicy,
+  type SellerPolicy,
+} from '@gyblos/protocol/seller-policy';
 
 import {
   DISCOVERY_ERROR_CODES,
@@ -30,6 +35,7 @@ import {
 export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   presence: NonNullable<KnownSeller['presence']>;
   withdrawal: null;
+  policy?: SellerPolicy;
 };
 
 export interface FetchSellersInput {
@@ -42,6 +48,7 @@ export interface FetchSellersInput {
   signal?: AbortSignal;
   limit?: number;
   cursor?: string;
+  includePolicy?: boolean;
   // The caller's persisted high-water sequence for a NodeId (shared by all record kinds), if any.
   // Entries whose presence sequence is at or below it are dropped as replays.
   lastSequence?: (nodeId: string) => number | undefined;
@@ -124,6 +131,7 @@ function checkPage(value: unknown, maxSellers: number): SellersPage {
 type LastSequence = (nodeId: string) => number | undefined;
 
 interface VerifyContext {
+  includePolicy?: boolean;
   model: string;
   now: number;
   lastSequence: LastSequence | undefined;
@@ -146,12 +154,22 @@ async function verifyEntry(
   context: VerifyContext,
 ): Promise<DiscoveredSeller | null> {
   const { model, now } = context;
-  if (!isPlainObject(entry, ENTRY_KEYS)) return null;
+  if (
+    !isPlainObject(entry, ENTRY_KEYS) &&
+    !(
+      context.includePolicy &&
+      isPlainObject(entry, [...ENTRY_KEYS, SELLER_POLICY.query])
+    )
+  )
+    return null;
   try {
     const signed = entry.catalog;
-    const claimed = parsePublicV2(
-      isPlainObject(signed, ['record', 'signature']) ? signed.record : null,
-    );
+    if (
+      !isPlainObject(signed, ['record', 'signature']) ||
+      typeof signed.signature !== 'string'
+    )
+      return null;
+    const claimed = parsePublicV2(signed.record);
     const trust = { owner: claimed.owner, nodeId: claimed.nodeId, now };
     const catalog = await verifyPublicV2(signed, trust);
     if (
@@ -166,7 +184,13 @@ async function verifyEntry(
       lastSequence: knownSequence(context, catalog.nodeId),
     });
     if (presence.kind !== PUBLIC_RECORD_KINDS.PRESENCE) return null;
-    return { catalog, presence, withdrawal: null };
+    const policy = context.includePolicy
+      ? await verifiedSellerPolicy(
+          { record: catalog, signature: signed.signature },
+          entry.policy,
+        )
+      : undefined;
+    return { catalog, presence, withdrawal: null, ...(policy && { policy }) };
   } catch (error) {
     if (error instanceof ControlError) return null;
     throw error;
@@ -215,6 +239,8 @@ export async function fetchSellers(
     !input ||
     typeof input !== 'object' ||
     typeof input.now !== 'function' ||
+    (input.includePolicy !== undefined &&
+      typeof input.includePolicy !== 'boolean') ||
     (input.lastSequence !== undefined &&
       typeof input.lastSequence !== 'function')
   )
@@ -226,7 +252,10 @@ export async function fetchSellers(
   const url = indexUrl(
     input.baseUrl,
     DISCOVERY_PATHS.sellers,
-    sellersQuery(model, limit, input.cursor),
+    sellersQuery(model, limit, input.cursor) +
+      (input.includePolicy
+        ? `&${SELLER_POLICY.query}=${SELLER_POLICY.requested}`
+        : ''),
   );
   const request = {
     url,
@@ -254,7 +283,12 @@ export async function fetchSellers(
   const now = input.now();
   if (!Number.isSafeInteger(now) || now < 0)
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  return verifyPage(page, { model, now, lastSequence: input.lastSequence });
+  return verifyPage(page, {
+    model,
+    now,
+    lastSequence: input.lastSequence,
+    includePolicy: input.includePolicy,
+  });
 }
 
 // Model names are discovery hints. The seller pages still verify each signed listing.

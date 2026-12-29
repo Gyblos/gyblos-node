@@ -24,7 +24,7 @@ export interface WelcomeSeller {
 }
 
 export function promotionBudget(
-  welcome: WelcomeSeller | undefined,
+  welcome: Pick<WelcomeSeller, 'nodes'> | undefined,
   nodeId: string,
   offer: SellerCatalogOffer,
 ): number | undefined {

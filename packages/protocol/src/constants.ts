@@ -202,6 +202,13 @@ export const CONTROL_DOMAINS = {
   REQUEST: 'gyblos/control-request/v1\n',
   OFFER: 'gyblos/signed-inference-offer/v2\n',
 } as const;
+export const SELLER_POLICY = {
+  header: 'Gyblos-Seller-Policy',
+  domain: 'gyblos/seller-policy/v1\n',
+  maxCharacters: 8192,
+  query: 'policy',
+  requested: '1',
+} as const;
 export const SELLER_VERSION = {
   header: 'Gyblos-Seller-Version',
   domain: 'gyblos/seller-version/v1\n',

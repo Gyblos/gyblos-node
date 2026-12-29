@@ -288,7 +288,13 @@ async function bindSellerEndpoint(start: SellerStart, sellsSessions: boolean) {
         .sign([...bytes])
         .toBytes(),
     );
-  return { endpoint, address, info, nodeSigner, serving };
+  const welcome = configuredWelcome(
+    settings.chain.caip2,
+    config.nodeId,
+    nodeSigner,
+    start.diagnostics.write,
+  );
+  return { endpoint, address, info, nodeSigner, serving, welcome };
 }
 
 function openReceipts(start: SellerStart, signer: Signer) {
@@ -329,7 +335,7 @@ function canPublish(offers: SellerOfferSet) {
   );
 }
 
-function publishRecords(baseUrl: string, nodeSigner: Signer) {
+function publishRecords(baseUrl: string, network: Network, start: SellerStart) {
   return async (record: SignedPublicV2, signal: AbortSignal) => {
     await publishSellerRecord(
       {
@@ -340,7 +346,13 @@ function publishRecords(baseUrl: string, nodeSigner: Signer) {
         timeoutMs: SELLER_DISCOVERY.requestMs,
       },
       process.env,
-      nodeSigner,
+      network.nodeSigner,
+      {
+        requests: start.capacity.requests,
+        perOffer: start.capacity.perOffer,
+        offers: start.settings.offers.map(({ offer }) => offer),
+        welcome: network.welcome,
+      },
     );
   };
 }
@@ -450,12 +462,7 @@ function serveOffers(
       control: control.service,
       receipts: receipts.service,
       free: createSellerFreeOffers(() => offers.all(), {
-        welcome: configuredWelcome(
-          settings.chain.caip2,
-          nodeId,
-          network.nodeSigner,
-          start.diagnostics.write,
-        ),
+        welcome: network.welcome,
         requireBuyerAccess: options.buyerAuthKeys !== undefined,
         telemetry,
         receipts: { publisher: receipts.publisher, engineKind },
@@ -495,10 +502,7 @@ async function publishOffers(
         },
         records: control.records,
         canPublish: () => canPublish(offers),
-        publish: publishRecords(
-          settings.publication.baseUrl,
-          network.nodeSigner,
-        ),
+        publish: publishRecords(settings.publication.baseUrl, network, start),
       })
     : undefined;
   if (publication) {

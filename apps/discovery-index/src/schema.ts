@@ -72,6 +72,7 @@ export const catalogs = sqliteTable(
     expiresAt: integer('expires_at').notNull(),
     digest: text('digest').notNull(),
     json: text('signed_json').notNull(),
+    policy: text('seller_policy'),
   },
   (table) => [
     index('discovery_catalogs_by_expiry').on(table.expiresAt),

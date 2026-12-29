@@ -38,7 +38,7 @@ eachStorage(
       {
         requests: 16,
         perOffer: 1,
-        offers: models.toReversed().map((modelId) => ({
+        offers: [...models].reverse().map((modelId) => ({
           kind: OFFER_PRICING_KINDS.PAID,
           modelId,
           reasoning: [REASONING_LEVELS.OFF],

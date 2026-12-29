@@ -229,13 +229,14 @@ export function recordQueries(database: DiscoveryDatabase, entry: StoredEntry) {
             nodeId: valueField(entry.nodeId, 'nodeId'),
             owner: valueField(entry.owner, 'owner'),
             ...selectedRecord(entry),
+            policy: valueField(entry.policy ?? null, 'policy'),
           })
           .from(nodes)
           .where(and(eq(nodes.nodeId, entry.nodeId), won)),
       )
       .onConflictDoUpdate({
         target: catalogs.nodeId,
-        set: { owner: entry.owner, ...fields },
+        set: { owner: entry.owner, ...fields, policy: entry.policy ?? null },
       }),
     database
       .delete(models)
