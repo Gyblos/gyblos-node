@@ -13,6 +13,7 @@ import { openGateway, sharedSlot } from './support/gateway-open';
 async function pool(
   t: TestContext,
   mode: 'busy' | 'offline' | 'lost' | 'available',
+  scoped = false,
 ) {
   let bridge: GatewayPorts['bridge'];
   const f = await openGateway(t, (...args) => bridge(...args));
@@ -58,7 +59,9 @@ async function pool(
                 emit({ id, type: 'end' });
               },
             });
-            return Object.defineProperty(new Response(null), 'webSocket', {
+            const response = new Response(null);
+            if (scoped) response.headers.set('x-gyblos-mask-scopes', '1');
+            return Object.defineProperty(response, 'webSocket', {
               value: peer,
             });
           },
@@ -69,6 +72,22 @@ async function pool(
   );
   return { f, slots, sent };
 }
+
+void test('the bridge sends opaque mask scopes to supporting hosts only', async (t) => {
+  for (const supported of [false, true]) {
+    const { f, sent } = await pool(t, 'available', supported);
+    const actor = await f.join(491);
+    assert.equal((await actor.chat()).status, 200);
+    const message: unknown = JSON.parse(sent[0] ?? '');
+    assert.ok(record(message));
+    if (supported) {
+      assert.equal(typeof message.maskScope, 'string');
+      assert.notEqual(message.maskScope, actor.keyId);
+    } else assert.ok(!('maskScope' in message));
+    assert.deepEqual(message.body, { ...sampleChat, max_tokens: 512 });
+    assert.ok(!sent[0]?.includes(actor.secret));
+  }
+});
 
 for (const [mode, status, hops, requests] of [
   ['busy', 429, 2, 0],

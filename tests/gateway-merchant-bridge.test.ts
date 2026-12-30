@@ -251,6 +251,16 @@ function durable(name: string) {
   };
   return { wake, join };
 }
+void test('a reconnect can remove the negotiated mask capability after hibernation', () => {
+  const name = 'free-west';
+  const { wake, join } = durable(name);
+  for (const supported of [true, false]) {
+    join(wake().connect(name, null, binding, supported));
+    const call = wake().call(randomUUID(), binding);
+    assert.equal(call?.maskScopes, supported);
+  }
+});
+
 void test('durable saturation survives hibernation and a dropped caller returns only one slot', () => {
   for (const [name, capacity, limit] of [
     [account, '200', 200],
