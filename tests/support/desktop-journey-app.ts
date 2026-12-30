@@ -246,6 +246,7 @@ export async function launchJourneyApp(options: JourneyLaunch) {
       options.build.main,
       `--user-data-dir=${join(root, 'chromium')}`,
       '--use-mock-keychain',
+      ...(process.platform === 'linux' ? ['--disable-gpu'] : []),
     ],
     {
       cwd: root,
