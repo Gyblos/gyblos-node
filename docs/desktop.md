@@ -46,7 +46,7 @@ blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 | Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
 | Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
 | Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
-| Ways to use    | Compares the desktop app, the CLI and the web page, which is marked Coming soon                            |
+| Ways to use    | Compares the desktop app and the CLI: what you install, who holds the money, fee                           |
 | Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Plugins        | Web tools; unavailable services show as unavailable                                                        |
 | Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
