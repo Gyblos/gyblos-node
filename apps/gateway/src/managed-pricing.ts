@@ -220,6 +220,31 @@ export function approvalFor(
   };
 }
 
+export function nativeRelease(value: unknown, lookup: NativeLookup) {
+  const frame = controlObject(value, [
+    'lineId',
+    'seller',
+    'model',
+    'prices',
+    'maxAtomic',
+    'error',
+  ]);
+  const error = controlObject(frame.error, [BUYER_API.UNCHARGED_FIELD]);
+  const prices = parseTokenPricesV2(frame.prices);
+  if (
+    error[BUYER_API.UNCHARGED_FIELD] !== true ||
+    frame.lineId !== lookup.requestId ||
+    frame.seller !== lookup.seller ||
+    frame.model !== lookup.model ||
+    frame.maxAtomic !== lookup.maxAtomic ||
+    prices.inputAtomicPerMtok !== lookup.prices.inputAtomicPerMtok ||
+    prices.outputAtomicPerMtok !== lookup.prices.outputAtomicPerMtok ||
+    prices.cachedInputAtomicPerMtok !== lookup.prices.cachedInputAtomicPerMtok
+  )
+    throw Error(ERRORS.REVIEW);
+  return frame;
+}
+
 export function nativeReceipt(value: unknown, lookup: NativeLookup) {
   const frame = controlObject(value, [
     'lineId',

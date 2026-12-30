@@ -35,13 +35,13 @@ const receiptRoom = `(link<>'${MANAGED_TRANSPORT.NATIVE}' OR (
     SELECT h.seq FROM managed_calls m LEFT JOIN credit_ledger h
       ON h.operation='${CREDIT_EVENT.HOLD}/'||m.id AND h.owner=m.owner
     WHERE m.seller=node AND m.transport=link AND m.resolved IS NULL
-  ), captures AS (
-    SELECT 1 FROM credit_ledger l CROSS JOIN managed_calls m ON m.id=l.ref
-    WHERE l.seq>(SELECT min(seq) FROM pending) AND l.kind='${CREDIT_EVENT.CAPTURE}'
+  ), completions AS (
+    SELECT l.kind FROM credit_ledger l CROSS JOIN managed_calls m ON m.id=l.ref
+    WHERE l.seq>(SELECT min(seq) FROM pending) AND l.kind IN ('${CREDIT_EVENT.CAPTURE}','${CREDIT_EVENT.RELEASE}')
       AND m.seller=node AND m.transport=link
-    LIMIT ${BUYER_API_KEY_STORAGE.MAX_RECEIPTS}
+    LIMIT ${2 * BUYER_API_KEY_STORAGE.MAX_RECEIPTS}
   )
-  SELECT count(seq)=count(*) AND count(*)+(SELECT count(*) FROM captures)<${BUYER_API_KEY_STORAGE.MAX_RECEIPTS} FROM pending
+  SELECT count(seq)=count(*) AND count(*)+coalesce((SELECT max(n) FROM (SELECT count(*) AS n FROM completions GROUP BY kind)),0)<${BUYER_API_KEY_STORAGE.MAX_RECEIPTS} FROM pending
 ))`;
 const admission =
   'INSERT INTO managed_calls (id,operation,owner,key_id,seller,alias,model,transport,input_rate,cached_input_rate,output_rate,max_input,max_output,ceiling,created,review) SELECT ?,?,?,?,node,?,?,link,?,?,?,?,?,?,?,? FROM (' +
