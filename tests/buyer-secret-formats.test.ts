@@ -175,6 +175,8 @@ void test('declared values come from a private file in the buyer home', async ()
       '#second-1',
       'third value',
     ]);
+    await writeFile(path, 'x'.repeat(2000));
+    await assert.rejects(hiddenValues(path));
     await writeFile(path, 'short\n');
     await assert.rejects(hiddenValues(path), (error: Error) => {
       assert.ok(!error.message.includes('short'));
@@ -189,6 +191,14 @@ void test('declared values come from a private file in the buyer home', async ()
   }
 });
 
+const roundTrip = (text: string, declared: readonly string[]) => {
+  const mask = secretMasks(undefined, declared)();
+  const [message] = mask.sent({
+    maxTokens: 10,
+    messages: [user(text)],
+  }).messages;
+  return { mask, text: message?.content ?? '' };
+};
 const toolCall = (json: string) => ({
   role: FREE_CHAT_ROLES.ASSISTANT,
   content: '',
@@ -293,6 +303,7 @@ void test('a password with separators or the other quote is hidden whole', () =>
   for (const [text, rest] of [
     ['PASSWORD=abc123;def456gh', 'def456gh'],
     ['PASSWORD=ab!12cd,ef99zz', 'ef99zz'],
+    ['DB_PASSWORD=Abcd3f9kQ27zz<pp1', 'd3f9kQ'],
     ['DB_PASSWORD=Abc(d3f9kQ27zzpp', 'd3f9kQ'],
     [`password="abcdef1'ghij99"`, 'ghij99'],
     [`password='abc(def1"ghij99'`, 'ghij99'],
@@ -315,4 +326,56 @@ void test('a declared value is hidden in the encodings tools print', () => {
     value.normalize('NFD'),
   ])
     assert.match(hidden(`a ${form} b`, [value]), /^a GYBLOS_SECRET_\w{12} b$/u);
+});
+
+void test('a very long labelled value is hidden without failing the request', () => {
+  const long = body(160).repeat(700);
+  const many = Array.from(
+    { length: 256 },
+    (_, index) => `token=${index}x${long.slice(0, 4000)}`,
+  ).join('\n');
+  for (const text of [`token=${long}\nagain ${long}`, many])
+    assert.ok(!hidden(text).includes(body(160)));
+  const declared = Array.from({ length: 60 }, (_, index) =>
+    `${index} ñ`.repeat(200).slice(0, 1000),
+  );
+  assert.ok(!hidden(`a ${declared[7]} b`, declared).includes('7 ñ7'));
+});
+
+void test('nested shapes keep every secret hidden and restore exactly', () => {
+  const nested = `EAAA2222bbbb3333cccc_token=${body(24)}`;
+  const { mask, text } = roundTrip(
+    `${nested} then API_KEY=${body(30)} horse42`,
+    ['horse42'],
+  );
+  assert.ok(!text.includes('EAAA2222') && !text.includes(body(12)), text);
+  assert.equal(mask.shown(text), `${nested} then API_KEY=${body(30)} horse42`);
+  const plain = roundTrip(nested, []);
+  assert.equal(plain.mask.shown(plain.text), nested);
+  const pieces = [
+    'EAAA2222bbbb3333cccc_',
+    'glsa_',
+    'token=',
+    'password: ',
+    'Bearer ',
+    body(24),
+    'horse42',
+    'n1test!y9Kq',
+    ' ',
+    '\n',
+    ':',
+    '-',
+  ];
+  let state = 11;
+  const next = () => {
+    state = (state * 48271) % 2147483647;
+    return pieces[state % pieces.length] ?? '';
+  };
+  for (let round = 0; round < 3000; round += 1) {
+    const source = `${Array.from({ length: 9 }, next).join('')}\nAPI_KEY=Zq8${body(27)}`;
+    const sent = roundTrip(source, ['horse42']);
+    assert.ok(!sent.text.includes('horse42'), source);
+    assert.ok(!sent.text.includes('Zq8'), source);
+    assert.equal(sent.mask.shown(sent.text), source);
+  }
 });
