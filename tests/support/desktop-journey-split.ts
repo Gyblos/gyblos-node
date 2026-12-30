@@ -1,6 +1,7 @@
 import type { CliE2eLanded } from './cli-e2e-landing';
+import type { CliE2eCall } from './cli-e2e-rpc-server';
 import { CLI_E2E_SLOW } from './cli-e2e-slow';
-import type { JourneyCall } from './desktop-journey-rpc';
+import { JOURNEY_APP_PATH } from './desktop-journey-rpc';
 
 interface Span {
   from: number;
@@ -32,7 +33,7 @@ const length = (spans: readonly Span[]) =>
 export function journeySplit(
   asked: Span,
   landings: readonly CliE2eLanded[],
-  calls: readonly JourneyCall[],
+  calls: readonly CliE2eCall[],
 ) {
   const waits = joined(
     landings.map(({ sentAt, landedAt }) => ({
@@ -45,9 +46,15 @@ export function journeySplit(
   let at = asked.from;
   const ours = (to: number) => {
     const gap = { from: at, to };
-    const reads = calls.filter(({ from }) => from >= at && from < to);
+    const inside = calls.filter(({ from }) => from >= at && from < to);
+    const waited = (app: boolean) => {
+      const reads = inside.filter(
+        ({ path }) => (path === JOURNEY_APP_PATH) === app,
+      );
+      return `${reads.length} reads in ${seconds(length(joined(reads, gap)))}`;
+    };
     parts.push(
-      `ours ${seconds(to - at)} (${reads.length} reads, ${seconds(length(joined(reads, gap)))} waiting for them)`,
+      `ours ${seconds(to - at)} (app ${waited(true)}, sellers ${waited(false)})`,
     );
   };
   for (const { from, to } of waits) {

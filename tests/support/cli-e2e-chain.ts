@@ -320,6 +320,7 @@ export async function cliE2eChain(now = Date.now) {
     url,
     vm,
     calls: rpc.calls,
+    log: rpc.log,
     sent: landing.sent,
     failures: landing.failures,
     landings: landing.landings,

@@ -265,8 +265,8 @@ async function journeyWorld(
     },
     spent: () => session,
     split: (from: number, to: number) =>
-      journeySplit({ from, to }, host.chain.landings(), rpc.calls()),
-    trace: () => ({ calls: rpc.calls(), landings: host.chain.landings() }),
+      journeySplit({ from, to }, host.chain.landings(), host.chain.log()),
+    trace: () => ({ calls: host.chain.log(), landings: host.chain.landings() }),
     quietSince() {
       if (host.chain.traveling()) return Infinity;
       const landed = host.chain.landings().at(-1)?.landedAt ?? 0;

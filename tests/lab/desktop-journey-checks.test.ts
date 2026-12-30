@@ -106,13 +106,14 @@ void test('the time to the seller is split into the chain and the rest', () => {
       { sentAt: 23_000, landedAt: 25_000 },
     ],
     [
-      { method: 'getAccountInfo', from: 2_000, to: 2_500 },
-      { method: 'getAccountInfo', from: 2_200, to: 2_700 },
-      { method: 'getAccountInfo', from: 8_000, to: 8_500 },
+      { method: 'getSlot', path: '/app', from: 2_000, to: 2_500 },
+      { method: 'getSlot', path: '/app', from: 2_200, to: 2_700 },
+      { method: 'getSlot', path: '/', from: 3_000, to: 3_400 },
+      { method: 'getSlot', path: '/app', from: 8_000, to: 8_500 },
     ],
   );
   assert.equal(
     split,
-    'chain 30.0 s, ours 9.0 s: ours 3.0 s (2 reads, 0.7 s waiting for them), chain 15.0 s, ours 4.0 s (0 reads, 0.0 s waiting for them), chain 15.0 s, ours 2.0 s (0 reads, 0.0 s waiting for them)',
+    'chain 30.0 s, ours 9.0 s: ours 3.0 s (app 2 reads in 0.7 s, sellers 1 reads in 0.4 s), chain 15.0 s, ours 4.0 s (app 0 reads in 0.0 s, sellers 0 reads in 0.0 s), chain 15.0 s, ours 2.0 s (app 0 reads in 0.0 s, sellers 0 reads in 0.0 s)',
   );
 });
