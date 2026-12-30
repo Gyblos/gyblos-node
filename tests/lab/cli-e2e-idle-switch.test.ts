@@ -257,33 +257,35 @@ void test(
   },
 );
 
-void test(
-  'the switches of a person in the app have no limit, and an API key at its limit does not stop them',
-  JOURNEY,
-  async () => {
-    const made = await market([FIRST, SECOND], DEPOSIT, true);
-    const { maxCloses } = BUYER_IDLE_CLOSES;
-    const turn = (index: number) => (index % 2 === 0 ? FIRST : SECOND);
-    try {
-      await made.buyer.start();
-      const app = await appOf(made);
-      const key = await keyOf(made);
-      let index = 0;
-      for (; index <= maxCloses + 1; index++)
-        assert.equal(await app.auto(turn(index)), 'answered');
-      for (let closes = 0; closes < maxCloses; closes++, index++)
-        assert.equal(await key(turn(index)), HTTP_STATUS.ok);
-      const open = await made.open();
-      assert.equal(await key(turn(index)), HTTP_STATUS.paymentRequired);
-      assert.deepEqual(await made.open(), open);
-      assert.equal(await app.auto(turn(index)), 'answered');
-      assert.deepEqual(await made.open(), [turn(index)]);
-      await made.settled(BigInt(index + 1));
-      await app.close();
-    } catch (error) {
-      throw await made.explained(error);
-    } finally {
-      await made.host.close();
-    }
-  },
-);
+const LAST = BUYER_IDLE_CLOSES.maxCloses + 1;
+const turn = (index: number) => (index % 2 === 0 ? FIRST : SECOND);
+for (const byKey of [false, true])
+  void test(
+    byKey
+      ? 'an API key at its limit closes nothing, and the app still switches'
+      : 'the switches of a person in the app have no limit',
+    JOURNEY,
+    async () => {
+      const made = await market([FIRST, SECOND], DEPOSIT, true);
+      try {
+        await made.buyer.start();
+        const app = await appOf(made);
+        const key = await keyOf(made);
+        for (let index = 0; index < LAST; index++)
+          if (byKey) assert.equal(await key(turn(index)), HTTP_STATUS.ok);
+          else assert.equal(await app.auto(turn(index)), 'answered');
+        if (byKey) {
+          assert.equal(await key(turn(LAST)), HTTP_STATUS.paymentRequired);
+          assert.deepEqual(await made.open(), [turn(LAST - 1)]);
+        }
+        assert.equal(await app.auto(turn(LAST)), 'answered');
+        assert.deepEqual(await made.open(), [turn(LAST)]);
+        await made.settled(BigInt(LAST + 1));
+        await app.close();
+      } catch (error) {
+        throw await made.explained(error);
+      } finally {
+        await made.host.close();
+      }
+    },
+  );
