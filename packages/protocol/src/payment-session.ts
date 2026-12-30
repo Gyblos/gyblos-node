@@ -163,6 +163,7 @@ export interface SessionBuyer {
     channelId: string,
     request: SessionRequest,
     counted: boolean,
+    proof?: SessionSnapshot,
   ): Promise<void>;
   releaseAbandoned?(
     confirm: (proof: SellerProof) => Promise<boolean>,

@@ -173,32 +173,54 @@ void test('H60 cancellation does not wait indefinitely for durable admission and
   assert.equal(f.offers.generations(), 0);
 });
 
-void test('H60 seller timeout before any checkpoint releases only the confirmed unsigned request', async (t) => {
-  const f = await blockProduct({ maxInFlight: 2 });
-  t.after(f.close);
-  const { buyer } = f.f;
-  const seller = f.f.seller();
-  await f.buyer.execute(await f.offers.quote(1), f.offers.input, t.signal);
-  const sibling = f.f.request(2, '137');
-  await buyer.beginBlocks(sibling);
-  await seller.reserveBlocks(sibling, f.f.terms.buyerNodeId);
-  const generate = t.mock.method(f.offers.live.engine, 'generate', async () => {
-    throw new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT);
-  });
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(3), f.offers.input, t.signal),
+for (const inconsistent of [false, true])
+  void test(
+    inconsistent
+      ? 'H60 seller timeout retains the hold when its sibling disappears from the snapshot'
+      : 'H60 seller timeout before any checkpoint releases only the confirmed unsigned request',
+    async (t) => {
+      const f = await blockProduct({ maxInFlight: 2 });
+      t.after(f.close);
+      const { buyer } = f.f;
+      const seller = f.f.seller();
+      await f.buyer.execute(await f.offers.quote(1), f.offers.input, t.signal);
+      const sibling = f.f.request(2, '137');
+      await buyer.beginBlocks(sibling);
+      await seller.reserveBlocks(sibling, f.f.terms.buyerNodeId);
+      const snapshot = seller.snapshot.bind(seller);
+      const incomplete = inconsistent
+        ? t.mock.method(seller, 'snapshot', () => ({
+            ...snapshot(),
+            reservedAtomic: '0',
+          }))
+        : undefined;
+      const generate = t.mock.method(
+        f.offers.live.engine,
+        'generate',
+        async () => {
+          throw new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT);
+        },
+      );
+      await assert.rejects(
+        f.buyer.execute(await f.offers.quote(3), f.offers.input, t.signal),
+      );
+      assert.equal(generate.mock.callCount(), 1);
+      generate.mock.restore();
+      incomplete?.mock.restore();
+      assert.equal(seller.snapshot().reservedAtomic, '137');
+      if (inconsistent) {
+        assert.equal(buyer.snapshot().reservedAtomic, '337');
+        return;
+      }
+      assert.deepEqual(buyer.snapshot(), seller.snapshot());
+      const next = await f.buyer.execute(
+        await f.offers.quote(4),
+        f.offers.input,
+        t.signal,
+      );
+      assert.equal(next.text, BLOCK_TEXT);
+      assert.equal(buyer.snapshot().cumulativeAtomic, '160');
+      assert.deepEqual(buyer.snapshot(), seller.snapshot());
+      assert.deepEqual(f.f.calls, ['deposit']);
+    },
   );
-  assert.equal(generate.mock.callCount(), 1);
-  generate.mock.restore();
-  assert.equal(seller.snapshot().reservedAtomic, '137');
-  assert.deepEqual(buyer.snapshot(), seller.snapshot());
-  const next = await f.buyer.execute(
-    await f.offers.quote(4),
-    f.offers.input,
-    t.signal,
-  );
-  assert.equal(next.text, BLOCK_TEXT);
-  assert.equal(buyer.snapshot().cumulativeAtomic, '160');
-  assert.deepEqual(buyer.snapshot(), seller.snapshot());
-  assert.deepEqual(f.f.calls, ['deposit']);
-});

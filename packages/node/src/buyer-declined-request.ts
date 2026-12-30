@@ -215,11 +215,11 @@ async function interruptedWindow<Remote extends BatchDestination>(
   ]);
   const release = releaseWindowKey(context, request);
   try {
-    if (
+    const proof =
       buyer.releaseDeclined &&
-      (await verifiedWindowRelease(context, { channelId, ...request }, limit))
-    ) {
-      await buyer.releaseDeclined(channelId, request, true);
+      (await verifiedWindowRelease(context, { channelId, ...request }, limit));
+    if (proof && buyer.releaseDeclined) {
+      await buyer.releaseDeclined(channelId, request, true, proof);
       await release?.();
     }
   } catch {
@@ -255,7 +255,8 @@ async function releaseRefused<Remote extends BatchDestination>(
   if (
     window &&
     'snapshot' in result &&
-    result.snapshot.reservedAtomic !== '0'
+    (result.snapshot.reservedAtomic !== '0' ||
+      buyer.snapshot().reservedAtomic !== request.maxAtomic)
   ) {
     const absentRequestId = request.requestId;
     result = await context.rpc(
@@ -280,7 +281,12 @@ async function releaseRefused<Remote extends BatchDestination>(
   )
     throw failure;
   if (!buyer.releaseDeclined) throw failure;
-  await buyer.releaseDeclined(channelId, request, !busy && !expired);
+  await buyer.releaseDeclined(
+    channelId,
+    request,
+    !busy && !expired,
+    window ? result.snapshot : undefined,
+  );
   if (
     ownChannel &&
     !window &&

@@ -59,11 +59,15 @@ export function initialRecord(
     pending: {},
   };
 }
-export function reserved(record: BatchRecord): bigint {
+export function reserved(record: BatchRecord, confirmedOnly = false): bigint {
   if (record.state === SESSION_STATES.CLOSED || batchOpeningAbsent(record))
     return 0n;
   return Object.values(record.requests)
-    .filter((request) => !request.accepted)
+    .filter(
+      (request) =>
+        !request.accepted &&
+        (!confirmedOnly || !!record.blocks?.[request.requestId]?.accepted),
+    )
     .reduce((total, request) => {
       const progress = record.blocks?.[request.requestId];
       if (progress)
@@ -74,6 +78,24 @@ export function reserved(record: BatchRecord): bigint {
           BigInt(record.cumulativeAtomic);
       return total + (signed ? 0n : BigInt(request.maxAtomic));
     }, 0n);
+}
+
+export function confirmsOtherHolds(
+  record: BatchRecord,
+  maxAtomic: string,
+  counted: boolean,
+  proof: SessionSnapshot,
+) {
+  if (
+    proof.channelId !== record.channelId ||
+    proof.state !== SESSION_STATES.OPEN ||
+    proof.cumulativeAtomic !== record.cumulativeAtomic
+  )
+    return false;
+  const reported = BigInt(proof.reservedAtomic);
+  const remaining = reserved(record) - BigInt(maxAtomic);
+  if (reported === remaining) return true;
+  return !counted && reported < remaining && reported >= reserved(record, true);
 }
 
 export function snapshot(state: BatchRecord): SessionSnapshot {

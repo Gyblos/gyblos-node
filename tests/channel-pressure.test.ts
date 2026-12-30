@@ -287,62 +287,81 @@ void test(
   },
 );
 
-void test(
-  'C06 an inconsistent refusal snapshot cannot free an unsigned hold beside a live sibling',
-  { timeout: 20000 },
-  async (t) => {
-    const f = await blockProduct({ maxInFlight: 2, settleInterrupted: true });
-    t.after(f.close);
-    await f.buyer.execute(await f.offers.quote(1), f.offers.input);
-    const ready = batchDeferred<void>();
-    const release = batchDeferred<void>();
-    const sibling = f.buyer.execute(
-      await f.offers.quote(2),
-      f.offers.input,
-      t.signal,
-      async () => {
-        ready.resolve();
-        await release.promise;
-      },
-    );
-    try {
-      await Promise.race([ready.promise, sibling]);
-      const seller = f.f.seller();
-      const snapshot = seller.snapshot.bind(seller);
-      const quote = await f.offers.quote(3);
-      const reserve = seller.reserveBlocks.bind(seller);
-      t.mock.method(
-        seller,
-        'reserveBlocks',
-        async (
-          ...args: Parameters<typeof reserve>
-        ): ReturnType<typeof reserve> => {
-          const grant = await reserve(...args);
-          assert.ok(
-            f.service.stop?.(
-              {
-                channelId: snapshot().channelId,
-                requestId: quote.offer.requestId,
-              },
-              f.f.terms.buyerNodeId,
-            ),
-          );
-          return grant;
+for (const scenario of ['stop', 'busy', 'excess'] as const)
+  void test(
+    scenario === 'stop'
+      ? 'C06 an inconsistent refusal snapshot cannot free an unsigned hold beside a live sibling'
+      : 'C06 a busy refusal preserves both holds for an inconsistent ' +
+          scenario +
+          ' reservation',
+    { timeout: 20000 },
+    async (t) => {
+      const f = await blockProduct({ maxInFlight: 2, settleInterrupted: true });
+      t.after(f.close);
+      await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+      const ready = batchDeferred<void>();
+      const release = batchDeferred<void>();
+      const sibling = f.buyer.execute(
+        await f.offers.quote(2),
+        f.offers.input,
+        t.signal,
+        async () => {
+          ready.resolve();
+          await release.promise;
         },
       );
-      const incomplete = t.mock.method(seller, 'snapshot', () => ({
-        ...snapshot(),
-        reservedAtomic: '0',
-      }));
-      await assert.rejects(f.buyer.execute(quote, f.offers.input, t.signal));
-      incomplete.mock.restore();
-      assert.equal(snapshot().reservedAtomic, '168');
-      assert.equal(f.f.buyer.snapshot().reservedAtomic, '368');
-    } finally {
-      release.resolve();
-      await sibling;
-    }
-    assert.equal(f.f.buyer.snapshot().reservedAtomic, '200');
-    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '160');
-  },
-);
+      try {
+        await Promise.race([ready.promise, sibling]);
+        const seller = f.f.seller();
+        const snapshot = seller.snapshot.bind(seller);
+        const quote = await f.offers.quote(3);
+        const reserve = seller.reserveBlocks.bind(seller);
+        if (scenario !== 'stop') {
+          const begin = f.f.buyer.beginBlocks.bind(f.f.buyer);
+          t.mock.method(
+            f.f.buyer,
+            'beginBlocks',
+            async (...args: Parameters<typeof begin>) => {
+              const grant = await begin(...args);
+              f.offers.busy(true);
+              return grant;
+            },
+          );
+        } else
+          t.mock.method(
+            seller,
+            'reserveBlocks',
+            async (
+              ...args: Parameters<typeof reserve>
+            ): ReturnType<typeof reserve> => {
+              const grant = await reserve(...args);
+              assert.ok(
+                f.service.stop?.(
+                  {
+                    channelId: snapshot().channelId,
+                    requestId: quote.offer.requestId,
+                  },
+                  f.f.terms.buyerNodeId,
+                ),
+              );
+              return grant;
+            },
+          );
+        const incomplete = t.mock.method(seller, 'snapshot', () => ({
+          ...snapshot(),
+          reservedAtomic: scenario === 'excess' ? '169' : '0',
+        }));
+        await assert.rejects(f.buyer.execute(quote, f.offers.input, t.signal));
+        assert.ok(incomplete.mock.callCount() > 0);
+        incomplete.mock.restore();
+        assert.equal(snapshot().reservedAtomic, '168');
+        assert.equal(f.f.buyer.snapshot().reservedAtomic, '368');
+      } finally {
+        f.offers.busy(false);
+        release.resolve();
+        await sibling;
+      }
+      assert.equal(f.f.buyer.snapshot().reservedAtomic, '200');
+      assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '160');
+    },
+  );

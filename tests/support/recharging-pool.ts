@@ -25,7 +25,11 @@ import {
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
@@ -154,6 +158,9 @@ export async function rechargingPool(
   });
   const handler: BatchChannelService = {
     ...service,
+    channelOpen: (peer) =>
+      peer === rig.terms.buyerNodeId &&
+      rig.seller().snapshot().state === SESSION_STATES.OPEN,
     ...(supported && {
       topUp: (request, peer) => {
         sent.push(request);

@@ -12,6 +12,7 @@ import {
   sessionFail,
   type SellerProof,
   type SessionBuyer,
+  type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
@@ -33,6 +34,7 @@ import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
   acceptRequest,
   active,
+  confirmsOtherHolds,
   initialRecord,
   recordClosing,
   recordLandedOpening,
@@ -67,9 +69,9 @@ export async function createBatchBuyer(
 
   return {
     ...buyerWindow(store, exclusive, options),
-    releaseDeclined: (channel, request, counted) =>
+    releaseDeclined: (channel, request, counted, proof) =>
       exclusive(
-        () => releaseDeclined(store, channel, request, counted),
+        () => releaseDeclined(store, channel, request, counted, proof),
         store.declinedRelease(channel, request),
       ),
     releaseAbandoned: (confirm) =>
@@ -324,6 +326,7 @@ function releaseDeclined(
   channelId: string,
   request: Parameters<SessionBuyer['begin']>[0],
   counted: boolean,
+  proof?: SessionSnapshot,
 ) {
   return store.update((state) => {
     requireIdleWriter(state);
@@ -339,6 +342,8 @@ function releaseDeclined(
       entry.bill ||
       block?.pending ||
       block?.accepted ||
+      (proof &&
+        !confirmsOtherHolds(state, request.maxAtomic, counted, proof)) ||
       (!state.maxInFlight &&
         block &&
         block.baseAtomic !== state.cumulativeAtomic) ||

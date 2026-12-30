@@ -32,7 +32,7 @@ export async function verifiedWindowRelease<Remote extends BatchDestination>(
   }: Pick<SellerProof, 'channelId' | 'requestId' | 'requestDigest'>,
   signal: AbortSignal,
 ) {
-  if (!requestDigest) return false;
+  if (!requestDigest) return undefined;
   await stopAbandoned(context, { channelId, requestId }, signal);
   const result = await context
     .rpc(
@@ -49,8 +49,7 @@ export async function verifiedWindowRelease<Remote extends BatchDestination>(
         return undefined;
       throw error;
     });
-  return (
-    !!result &&
+  return !!result &&
     'snapshot' in result &&
     result.snapshot.channelId === channelId &&
     result.snapshot.state === SESSION_STATES.OPEN &&
@@ -58,7 +57,8 @@ export async function verifiedWindowRelease<Remote extends BatchDestination>(
       context.options.buyer.snapshot().cumulativeAtomic &&
     result.absentRequestId === requestId &&
     result.releasedDigest === requestDigest
-  );
+    ? result.snapshot
+    : undefined;
 }
 
 export function sellerProof<Remote extends BatchDestination>(
@@ -126,7 +126,7 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
       if (proof.requestDigest) {
         const confirmed = await verifiedWindowRelease(context, proof, current);
         refused ||= !confirmed;
-        return confirmed;
+        return !!confirmed;
       }
       const answer = await proven(proof);
       refused ||= !answer.confirmed;
