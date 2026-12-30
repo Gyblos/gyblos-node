@@ -10,6 +10,7 @@ import { chatSendState } from '@gyblos/desktop/chat-send-state';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import { MODEL_SOURCE } from '@gyblos/desktop/ui-constants';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
+import { emptyX402 } from '@gyblos/desktop/x402-model';
 import {
   ENGINE_DONE_REASONS,
   MODEL_IDS,
@@ -30,7 +31,7 @@ function cast<T>(value: unknown): T {
   return value as T;
 }
 
-async function app(t: TestContext, maxAtomic: string) {
+async function app(t: TestContext, maxAtomic: string, picked: typeof PICKED) {
   const asked: (RoutedModel | undefined)[] = [];
   const answer = async (
     _input: unknown,
@@ -46,7 +47,13 @@ async function app(t: TestContext, maxAtomic: string) {
       execution: OFFER_PRICING_KINDS.FREE,
     };
   };
-  const listed = await routesFor([announced(PICKED.modelId, PICKED)], 32, true);
+  const listed = await routesFor(
+    [picked, { ...picked, variant: 'base' }].map((model) =>
+      announced(model.modelId, model),
+    ),
+    32,
+    true,
+  );
   const host = await startFreeBuyerHttp(
     answer,
     {
@@ -63,6 +70,9 @@ async function app(t: TestContext, maxAtomic: string) {
         mint: DEVNET_USDC,
         payer: policy.payer,
         maxAtomic,
+        autoRoutes: [
+          { id: policy.model, modelId: policy.model, maxTokens: 32 },
+        ],
       },
     },
   );
@@ -84,20 +94,27 @@ async function app(t: TestContext, maxAtomic: string) {
   return { asked, budget, client, handle, frame };
 }
 
-async function pickAndAsk(t: TestContext, maxAtomic: string) {
-  const { asked, budget, client, handle, frame } = await app(t, maxAtomic);
-  const chat = new ChatController('chat');
-  chat.setDraft('the question');
-  const model = {
+function listing({ modelId: name, ...build }: typeof PICKED) {
+  return {
     id: 'picked',
-    name: PICKED.modelId,
-    variant: PICKED.variant,
-    quantization: PICKED.quantization,
+    name,
+    ...build,
     free: true,
     input: 0,
     output: 0,
     source: MODEL_SOURCE.ANNOUNCED,
   };
+}
+
+async function pickAndAsk(t: TestContext, maxAtomic: string, picked = PICKED) {
+  const { asked, budget, client, handle, frame } = await app(
+    t,
+    maxAtomic,
+    picked,
+  );
+  const chat = new ChatController('chat');
+  chat.setDraft('the question');
+  const model = listing(picked);
   const x402 = cast<NonNullable<SendContext['x402']>>({
     busy: false,
     state: { policy: client.policy(), summary: await budget.summary() },
@@ -135,7 +152,7 @@ async function pickAndAsk(t: TestContext, maxAtomic: string) {
   assert.equal(answer?.text, 'the answer');
   assert.deepEqual(
     asked.map((route) => route?.selection),
-    [PICKED],
+    [picked],
   );
   const { spentAtomic, blocked } = await budget.summary();
   assert.deepEqual(
@@ -153,4 +170,30 @@ void test('a buyer that may also pay sends a question to any free model of the l
   const route = await pickAndAsk(t, '100');
   assert.equal(route?.freeOnly, true);
   assert.equal(route?.explicitFree, true);
+});
+
+void test('the variant that was picked answers when the profile names the same model', async (t) => {
+  for (const maxAtomic of ['0', '100'])
+    await pickAndAsk(t, maxAtomic, { ...PICKED, modelId: policy.model });
+});
+
+void test('a buyer that serves one model still says so when another free model is picked', () => {
+  const notice = (modelId: string) => {
+    const model = listing({ ...PICKED, modelId });
+    return chatSendState({
+      x402: cast<NonNullable<SendContext['x402']>>({
+        state: { policy: { ...policy, maxAtomic: '0' }, summary: emptyX402() },
+      }),
+      model,
+      models: [model],
+      funding: null,
+      loading: false,
+      reasoning: null,
+    }).limitNotice;
+  };
+  assert.equal(
+    notice(PICKED.modelId),
+    'Select the free model served by this buyer.',
+  );
+  assert.equal(notice(policy.model), undefined);
 });

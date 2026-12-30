@@ -60,8 +60,10 @@ Holding Enter acts once: the window drops the repeated presses
 sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
 the message box.
 
-Any free model in the list can be chosen: the question names that model and only
-a free seller can answer it, whichever model the buyer profile is set to.
+With open discovery and no pinned or configured seller, any free model in the
+list can be chosen: the question names that model and variant, and only a free
+seller can answer it. A buyer with a pinned or configured seller sends free
+questions only to the model of its profile, and the composer says so.
 
 A free choice never becomes a paid one by itself. If the free offer of a model
 leaves while its sellers window or the model menu is open, **Cheapest** stops

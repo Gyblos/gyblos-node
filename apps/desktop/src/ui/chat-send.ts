@@ -161,7 +161,7 @@ function paymentRequest(
       freeOnly: true,
       policyId: x402.state.policy?.policyId,
     }),
-    ...pickedFreeModel(model, x402.state.policy?.model),
+    ...pickedFreeModel(model, x402.state.policy),
     ...(model.automatic && {
       auto: true,
       model: model.name,
@@ -172,13 +172,19 @@ function paymentRequest(
   };
 }
 
-function pickedFreeModel(model: ModelOption, served: string | undefined) {
-  const { name, variant = null, quantization = null } = model;
-  return model.source === MODEL_SOURCE.ANNOUNCED &&
-    model.free &&
-    name !== served
-    ? { model: catalogRouteName({ modelId: name, variant, quantization }) }
-    : {};
+function pickedFreeModel(
+  model: ModelOption,
+  policy: X402View['state']['policy'],
+) {
+  if (
+    model.source !== MODEL_SOURCE.ANNOUNCED ||
+    !model.free ||
+    !policy?.autoRoutes
+  )
+    return {};
+  const { name: modelId, variant = null, quantization = null } = model;
+  const name = catalogRouteName({ modelId, variant, quantization });
+  return name === policy.model ? {} : { model: name };
 }
 
 export type OfferRequest = {
