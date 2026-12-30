@@ -126,7 +126,7 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
       if (proof.requestDigest) {
         const confirmed = await verifiedWindowRelease(context, proof, current);
         refused ||= !confirmed;
-        return !!confirmed;
+        return confirmed ?? false;
       }
       const answer = await proven(proof);
       refused ||= !answer.confirmed;

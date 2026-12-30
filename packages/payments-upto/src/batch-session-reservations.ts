@@ -1,15 +1,23 @@
 import {
   PaymentSessionError,
   SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
   type SessionRequest,
+  type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
-import { planReservation } from './batch-session-common';
+import { confirmsOtherHolds, planReservation } from './batch-session-common';
+import { workCheckpoints } from './batch-session-history';
+import { releaseRequest } from './batch-session-released-requests';
 import type { BatchStore, serial } from './batch-session-store';
 import type { BatchBuyerOptions } from './batch-session-types';
-import { interruptedHolds } from './batch-session-window';
-import { MAX_HOLDS_PER_PUBLICATION } from './constants';
+import { interruptedHolds, requireIdleWriter } from './batch-session-window';
+import {
+  BATCH_BUYER_CHECKPOINTS,
+  MAX_HOLDS_PER_PUBLICATION,
+} from './constants';
 
 type Plan = ReturnType<typeof planReservation>;
 type Grant = ReturnType<Plan['grant']>;
@@ -126,4 +134,47 @@ export function buyerReservations(
     begin: (request) =>
       exclusive(() => store.update(plan(request, false).change)),
   };
+}
+
+export function releaseDeclined(
+  store: BatchStore,
+  channelId: string,
+  request: SessionRequest,
+  counted: boolean,
+  proof?: { snapshot: SessionSnapshot; exact: boolean },
+) {
+  return store.update((state) => {
+    requireIdleWriter(state);
+    const entry = state.requests[request.requestId];
+    const block = state.blocks?.[request.requestId];
+    if (
+      state.channelId !== channelId ||
+      state.state !== SESSION_STATES.OPEN ||
+      !entry ||
+      entry.requestDigest !== request.requestDigest ||
+      entry.maxAtomic !== request.maxAtomic ||
+      entry.accepted ||
+      entry.bill ||
+      block?.pending ||
+      block?.accepted ||
+      (proof &&
+        !confirmsOtherHolds(
+          state,
+          request.maxAtomic,
+          proof.exact,
+          proof.snapshot,
+        )) ||
+      (!state.maxInFlight &&
+        block &&
+        block.baseAtomic !== state.cumulativeAtomic) ||
+      workCheckpoints(state).length
+    )
+      return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (!state.maxInFlight)
+      state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] =
+        request.requestId;
+    if (counted) return releaseRequest(state, entry);
+    delete state.requests[request.requestId];
+    if (state.blocks) delete state.blocks[request.requestId];
+  });
 }

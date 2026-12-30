@@ -174,6 +174,8 @@ every charge and show isolation under failures before any rollout decision.
 | H101 | 1     | Resolved | C06  | A refusal or timeout could release a hold despite an inconsistent sibling balance. Check the proof against the durable balance inside the release operation.                                                                      |
 | H102 | 2     | Resolved | F06  | The Iroh recharge fixture omitted the open-channel notification. Verify replenishment with the same eligibility signals as the runtime.                                                                                           |
 | H103 | 4     | Resolved | G03  | Renewing test seller readiness left the old signed listing to expire. Verify a stable listing before renewal and a fresh catalog and presence after expiry.                                                                       |
+| H104 | 2     | Resolved | R01  | Recovery discarded the seller balance after checking the release digest. Recheck remaining holds inside the journal operation before releasing a reservation.                                                                     |
+| H105 | 3     | Resolved | T01  | A new seller module broke the node kit freeze. Validate profile changes in existing session modules and check the frozen inventory before handoff.                                                                                |
 
 ## Concurrency and cancellation
 
@@ -458,7 +460,10 @@ every charge and show isolation under failures before any rollout decision.
       [Concurrent refusals](../tests/batch-window-release.test.ts) hold another
       stream open, reject equal-size substitutions and check older snapshots.
       [Interrupted executions](../tests/batch-window-cut.test.ts) require STOP
-      and release proof for the exact execution, including after restart.
+      and release proof for the exact execution, including after restart. Keep
+      200 local units if the correct release digest still leaves one unaccounted
+      unit at the seller. With a consistent repeat, require zero holds, one
+      original generation and one deposit.
       [Request-level recovery](../tests/batch-window-reconciliation.test.ts)
       verifies the charge of each API key and each request when the last
       signature is missing at the seller or its acknowledgment never arrived.
@@ -710,7 +715,8 @@ every charge and show isolation under failures before any rollout decision.
       on both sides. Require unchanged cumulative charges on restart, zero holds
       on each side and the same channel and deposit. The test does not assert
       that an unknown or mismatched hold is releasable. Check the
-      [negative cases](../tests/batch-window-cut.test.ts) and
+      [negative cases](../tests/batch-window-cut.test.ts), including a valid
+      release digest with an excess seller reserve, and
       [reopened journals](../tests/batch-block-window.test.ts). When
       [compacted evidence](../tests/channel-folded-window.test.ts) lacks the
       signed total, keep the reference unresolved across restart.
@@ -880,10 +886,11 @@ separately. H88 still applies.
       [A mixed native endpoint](../tests/batch-window-mixed-native.test.ts)
       serves /4, /6 and /7 on one listener. Check width and identity on restart
       in the [registry](../tests/lab/seller-session-profiles-native.test.ts) and
-      [saved buyer profile](../tests/buyer-window-compatibility.test.ts).
-      Existing sequential sessions can request cache reporting without a window
-      upgrade. Test an incompatible /7 before admission and require Auto to
-      consider only eligible alternatives. For the same pair, check
+      [saved buyer profile](../tests/buyer-window-compatibility.test.ts). Run
+      `pnpm node-kit:check` after changing seller session modules. Existing
+      sequential sessions can request cache reporting without a window upgrade.
+      Test an incompatible /7 before admission and require Auto to consider only
+      eligible alternatives. For the same pair, check
       [seller admission](../tests/seller-session-closing-admission.test.ts),
       [pool renewal](../tests/batch-pool-renewal.test.ts) and the
       [CLI round trip](../tests/lab/channel-apps.ts) across widths 1, 4, 2

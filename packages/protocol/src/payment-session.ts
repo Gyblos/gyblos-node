@@ -166,7 +166,7 @@ export interface SessionBuyer {
     proof?: SessionSnapshot,
   ): Promise<void>;
   releaseAbandoned?(
-    confirm: (proof: SellerProof) => Promise<boolean>,
+    confirm: (proof: SellerProof) => Promise<boolean | SessionSnapshot>,
   ): Promise<boolean>;
   openingRecovery?: {
     claim(): Promise<boolean>;

@@ -33,9 +33,13 @@ Distinguish three situations.
    [ADR 0108](0108-interleaved-block-approvals.md).
 3. If an execution may have been sent without a reply, stop only that ID.
    Require the seller's persisted release digest matching the original request
-   before freeing an unbilled hold. An execution still in flight may be absent
-   at the time of a query. Never infer a release from a different request, a
-   missing digest or a transport timeout.
+   before freeing an unbilled hold. During recovery recheck the seller's
+   remaining reserve against the current journal for each release. Local
+   unsigned holds without proof stay committed even if the seller does not
+   report them. Reject an excess or a shortfall against acknowledged siblings.
+   An execution still in flight may be absent at the time of a query. Never
+   infer a release from a different request, a missing digest or a transport
+   timeout.
 
 The optional `absentRequestId` in a window SNAPSHOT names the original
 execution. Check the authenticated peer, request digest, channel, open state and

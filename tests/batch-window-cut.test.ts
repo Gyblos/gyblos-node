@@ -40,6 +40,33 @@ void test('H68 reconciliation keeps unknown holds and verifies each later releas
   assert.deepEqual(f.f.calls, ['deposit']);
 });
 
+void test('H68 recovery retains a released request until the remaining reservation is consistent', async (t) => {
+  const f = await blockProduct({ maxInFlight: 2 });
+  t.after(f.close);
+  const { buyer } = f.f;
+  const seller = f.f.seller();
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input, t.signal);
+  const hold = f.f.request(2, '200');
+  await buyer.beginBlocks(hold);
+  await seller.reserveBlocks(hold, f.f.terms.buyerNodeId);
+  assert.equal(await seller.releaseUnbilled?.(hold.requestId), true);
+  const original = seller.snapshot.bind(seller);
+  const snapshot = t.mock.method(seller, 'snapshot', () => ({
+    ...original(),
+    reservedAtomic: '1',
+  }));
+  await assert.rejects(f.buyer.reconcile(t.signal), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  assert.equal(buyer.snapshot().reservedAtomic, '200');
+  snapshot.mock.restore();
+  await f.buyer.reconcile(t.signal);
+  assert.equal(buyer.snapshot().reservedAtomic, '0');
+  assert.deepEqual(buyer.snapshot(), seller.snapshot());
+  assert.equal(f.offers.generations(), 1);
+  assert.deepEqual(f.f.calls, ['deposit']);
+});
+
 void test('H68 a cut after a durable unbilled release recovers only the named hold without replay', async (t) => {
   const f = await blockProduct({ maxInFlight: 2 });
   t.after(f.close);

@@ -10,9 +10,7 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
-  type SellerProof,
   type SessionBuyer,
-  type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
@@ -34,16 +32,16 @@ import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
   acceptRequest,
   active,
-  confirmsOtherHolds,
   initialRecord,
   recordClosing,
   recordLandedOpening,
   recordOwnerClose,
 } from './batch-session-common';
 import { confirmedDeposit } from './batch-session-deposit';
-import { workCheckpoints } from './batch-session-history';
-import { releaseRequest } from './batch-session-released-requests';
-import { buyerReservations } from './batch-session-reservations';
+import {
+  buyerReservations,
+  releaseDeclined,
+} from './batch-session-reservations';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import { buyerTopUp } from './batch-session-top-up-buyer';
 import type { BatchBuyerOptions } from './batch-session-types';
@@ -71,7 +69,14 @@ export async function createBatchBuyer(
     ...buyerWindow(store, exclusive, options),
     releaseDeclined: (channel, request, counted, proof) =>
       exclusive(
-        () => releaseDeclined(store, channel, request, counted, proof),
+        () =>
+          releaseDeclined(
+            store,
+            channel,
+            request,
+            counted,
+            proof && { snapshot: proof, exact: counted },
+          ),
         store.declinedRelease(channel, request),
       ),
     releaseAbandoned: (confirm) =>
@@ -321,47 +326,9 @@ async function recoverApproval(options: BatchBuyerOptions, store: BatchStore) {
   return { bill, voucher };
 }
 
-function releaseDeclined(
-  store: BatchStore,
-  channelId: string,
-  request: Parameters<SessionBuyer['begin']>[0],
-  counted: boolean,
-  proof?: SessionSnapshot,
-) {
-  return store.update((state) => {
-    requireIdleWriter(state);
-    const entry = state.requests[request.requestId];
-    const block = state.blocks?.[request.requestId];
-    if (
-      state.channelId !== channelId ||
-      state.state !== SESSION_STATES.OPEN ||
-      !entry ||
-      entry.requestDigest !== request.requestDigest ||
-      entry.maxAtomic !== request.maxAtomic ||
-      entry.accepted ||
-      entry.bill ||
-      block?.pending ||
-      block?.accepted ||
-      (proof &&
-        !confirmsOtherHolds(state, request.maxAtomic, counted, proof)) ||
-      (!state.maxInFlight &&
-        block &&
-        block.baseAtomic !== state.cumulativeAtomic) ||
-      workCheckpoints(state).length
-    )
-      return sessionFail(SESSION_CODES.UNVERIFIED);
-    if (!state.maxInFlight)
-      state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] =
-        request.requestId;
-    if (counted) return releaseRequest(state, entry);
-    delete state.requests[request.requestId];
-    if (state.blocks) delete state.blocks[request.requestId];
-  });
-}
-
 async function releaseAbandoned(
   store: BatchStore,
-  confirm: (proof: SellerProof) => Promise<boolean>,
+  confirm: Parameters<NonNullable<SessionBuyer['releaseAbandoned']>>[0],
 ) {
   const state = store.read();
   if (state.state !== SESSION_STATES.OPEN) return false;
@@ -379,7 +346,15 @@ async function releaseAbandoned(
       cumulativeAtomic: state.cumulativeAtomic,
     });
     if (confirmed) {
-      const release = releaseDeclined(store, state.channelId, request, true);
+      if (window && confirmed === true)
+        return sessionFail(SESSION_CODES.UNVERIFIED);
+      const release = releaseDeclined(
+        store,
+        state.channelId,
+        request,
+        true,
+        confirmed === true ? undefined : { snapshot: confirmed, exact: false },
+      );
       if (!window)
         return release.then(
           () => true,

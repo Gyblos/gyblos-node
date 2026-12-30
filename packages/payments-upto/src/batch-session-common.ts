@@ -83,7 +83,7 @@ export function reserved(record: BatchRecord, confirmedOnly = false): bigint {
 export function confirmsOtherHolds(
   record: BatchRecord,
   maxAtomic: string,
-  counted: boolean,
+  exact: boolean,
   proof: SessionSnapshot,
 ) {
   if (
@@ -95,7 +95,7 @@ export function confirmsOtherHolds(
   const reported = BigInt(proof.reservedAtomic);
   const remaining = reserved(record) - BigInt(maxAtomic);
   if (reported === remaining) return true;
-  return !counted && reported < remaining && reported >= reserved(record, true);
+  return !exact && reported < remaining && reported >= reserved(record, true);
 }
 
 export function snapshot(state: BatchRecord): SessionSnapshot {
