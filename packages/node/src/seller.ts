@@ -70,7 +70,6 @@ import { loadSellerSettings, type SellerSettings } from './seller-settings';
 import { openSellerStatus, type SellerStatusFile } from './seller-status';
 import { bindSellerEndpoint, serveSellerTransport } from './seller-transport';
 import { createLocalTelemetry } from './telemetry-startup';
-import { configuredWelcome } from './welcome-promotion';
 
 // Refresh refusals that a later observation can clear.
 const TRANSIENT = new Set<string>([
@@ -567,6 +566,29 @@ async function publishOffers(
   return publication;
 }
 
+async function startTransport(
+  start: SellerStart,
+  status: SellerStatusFile,
+  sessions: Awaited<ReturnType<typeof openSessions>> | undefined,
+) {
+  const { settings, config, options, disposers, diagnostics } = start;
+  await status.stage(
+    settings.transportMode === SELLER_TRANSPORT_MODES.HTTPS
+      ? 'https-endpoint'
+      : 'iroh-endpoint',
+  );
+  const network = await bindSellerEndpoint(
+    settings,
+    config.nodeId,
+    sessions !== undefined,
+    options.bind,
+    diagnostics.write,
+    !!sessions?.service.blockWindow,
+  );
+  disposers.push(() => network.serving.close());
+  return network;
+}
+
 async function runStages(
   options: SellerStartOptions,
   startedAt: number,
@@ -614,21 +636,7 @@ async function runStages(
   const sessions = paid?.sessions
     ? await openSessions(start, paid, () => receipts)
     : undefined;
-  const sellsSessions = sessions !== undefined;
-  await status.stage(
-    settings.transportMode === SELLER_TRANSPORT_MODES.HTTPS
-      ? 'https-endpoint'
-      : 'iroh-endpoint',
-  );
-  const network = await bindSellerEndpoint(
-    settings,
-    config.nodeId,
-    sellsSessions,
-    options.bind,
-    observability.diagnostics.write,
-    !!sessions?.service.blockWindow,
-  );
-  disposers.push(() => network.serving.close());
+  const network = await startTransport(start, status, sessions);
   await assertOffersHeadroom(ready, memorySnapshot);
   assertReadinessCurrent(offers.readiness().validUntil, Date.now());
   const receipts = openReceipts(start, network.nodeSigner);
@@ -636,7 +644,7 @@ async function runStages(
     start,
     network,
     paid,
-    sellsSessions,
+    sessions !== undefined,
     sequence,
   );
   serveOffers(start, network, control, receipts, sessions);

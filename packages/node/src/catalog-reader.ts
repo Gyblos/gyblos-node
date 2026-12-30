@@ -150,9 +150,8 @@ export async function readAnnouncements(
   followPages = false,
   sink?: DiagnosticSink,
   listed?: Set<string>,
-  options: Pick<CatalogBrowseOptions, 'baseUrl' | 'transport'> = {},
+  options: CatalogBrowseOptions = {},
   limit: number = NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
-  profiles?: CatalogProfiles,
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -205,6 +204,7 @@ export async function readAnnouncements(
   }
   const checkedAt = now();
   const rows = [...sellers.values()];
+  const { profiles } = options;
   if (profiles && !signal.aborted)
     for (const seller of rows)
       observeCatalog(profiles, seller.catalog, network);
@@ -279,8 +279,6 @@ export async function browseAnnouncements(
           undefined,
           listed,
           options,
-          undefined,
-          options.profiles,
         );
         pages[index] = page;
         rows += page.models.length;

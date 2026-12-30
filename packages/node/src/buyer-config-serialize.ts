@@ -1,17 +1,11 @@
 import { stringify } from 'smol-toml';
 
-import {
-  array,
-  record,
-  sellerHttpsSettings,
-  text,
-  usdcOut,
-  type Table,
-} from './buyer-config-toml';
+import { array, record, text, usdcOut, type Table } from './buyer-config-toml';
 import {
   BUYER_CONFIG_VERSION,
   CHANNEL_WHEN_EXHAUSTED,
 } from './buyer-init-constants';
+import { sellerHttpsSettings } from './config-toml-values';
 
 function selectionFromInternal(value: unknown): Table {
   const row = record(value);

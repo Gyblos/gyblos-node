@@ -82,9 +82,8 @@ function readCatalog(
         true,
         sink,
         listed,
-        { transport },
+        { transport, profiles },
         limit,
-        profiles,
       )
     : browseAnnouncements(fetch, now, signal, offers, network, listed, {
         profiles,

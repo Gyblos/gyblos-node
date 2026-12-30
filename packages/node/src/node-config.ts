@@ -249,9 +249,7 @@ function readTransport(value: unknown, path: ConfigPath, issues: IssueList) {
       ...path,
       'external_addr',
     ]);
-  const hasIroh = [relayOnly, bind, externalAddress].some(
-    (item) => item !== undefined,
-  );
+  const hasIroh = relayOnly !== undefined || bind || externalAddress;
   if (
     (mode === SELLER_TRANSPORT_MODES.HTTPS && hasIroh) ||
     (mode === SELLER_TRANSPORT_MODES.BOTH && relayOnly === true)

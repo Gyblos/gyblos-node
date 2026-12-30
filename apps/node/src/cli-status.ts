@@ -48,7 +48,7 @@ import {
   discoverySettings,
   homeEnvironmentOf,
   sellerIdentity,
-  type SellerOutput,
+  type SellerOutput as StatusOutput,
 } from './seller-home';
 import type { DaemonStatus, StatusOffer } from './status';
 import {
@@ -61,7 +61,6 @@ import {
   type StatusSystem,
 } from './status-system';
 
-type StatusOutput = SellerOutput;
 type HomeEnvironment = StatusOutput['env'];
 
 function daemonLine(daemon: DaemonFile) {

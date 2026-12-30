@@ -144,16 +144,6 @@ async function configCheck(options: DoctorOptions) {
   }
 }
 
-async function homeCheck(environment: HomeEnvironment): Promise<Result> {
-  try {
-    await assertRoleHome(P2P_ROLES.SELLER, environment);
-    await assertTokenizerHome(environment);
-    return OK;
-  } catch (error) {
-    return fail(errorCode(error));
-  }
-}
-
 // The seller signs only with the owner key and its node key.
 const KEY_NAMES = [ROLE_KEY_FILES.owner, ROLE_FILES.nodeKey];
 
@@ -358,8 +348,12 @@ export async function sellerDoctor(
   const config = await configCheck(options);
   const { base, settings } = config;
   add(DOCTOR_CHECKS.CONFIG, config.result);
-  add(DOCTOR_CHECKS.HOME, await homeCheck(options.environment));
-  const role = await roleChecks(options.environment);
+  const { environment } = options;
+  await inspect(DOCTOR_CHECKS.HOME, async () => {
+    await assertRoleHome(P2P_ROLES.SELLER, environment);
+    await assertTokenizerHome(environment);
+  });
+  const role = await roleChecks(environment);
   add(DOCTOR_CHECKS.ROLE, role.role);
   add(DOCTOR_CHECKS.KEYS, role.keys ?? notChecked);
   add(DOCTOR_CHECKS.SEQUENCE, role.sequence ?? notChecked);
@@ -389,7 +383,7 @@ export async function sellerDoctor(
       DOCTOR_CHECKS.PAYMENTS,
       await paymentsCheck(role.config, options, settings.chain),
     );
-  checks.push(...creditsCheck(settings, role.config, options.environment));
+  checks.push(...creditsCheck(settings, role.config, environment));
   const index = settings?.publication?.baseUrl;
   if (options.online && index)
     add(DOCTOR_CHECKS.CLOCK, await clockCheck(index, options.probes?.fetch));

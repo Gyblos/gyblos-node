@@ -29,6 +29,7 @@ import { NodeError } from './errors';
 import type { SellerLimits } from './node-config-limits';
 import { nodeSecret, peerIdentity } from './roles';
 import { loadSellerTls, type SellerSettings } from './seller-settings';
+import { configuredWelcome } from './welcome-promotion';
 
 export function serveSellerTransport(
   endpoint: SellerEndpoint | readonly SellerEndpoint[],
@@ -198,7 +199,7 @@ export async function bindSellerEndpoint(
   nodeId: string,
   sellsSessions: boolean,
   bind: typeof bindEndpoint = bindEndpoint,
-  sink?: DiagnosticSink,
+  sink: DiagnosticSink,
   blockWindow?: boolean,
 ) {
   const secret = await nodeSecret(P2P_ROLES.SELLER);
@@ -248,6 +249,12 @@ export async function bindSellerEndpoint(
       endpoints,
       routes: sellerRoutes(settings, listener, iroh, report),
       nodeSigner: identity.signer,
+      welcome: configuredWelcome(
+        settings.chain.caip2,
+        nodeId,
+        identity.signer,
+        sink,
+      ),
       serving,
     };
   } catch (error) {

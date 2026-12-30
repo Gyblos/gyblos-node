@@ -1,3 +1,5 @@
+import { parseHttpsOrigin } from '@gyblos/protocol/https-peer';
+
 import { BUYER_CONFIG_TOML_CODES } from './buyer-init-constants';
 import { atomicToUsdc, usdcToAtomic } from './node-config-price';
 
@@ -71,6 +73,24 @@ export function usdc(value: unknown): string {
 export function usdcOut(value: unknown): string {
   try {
     return atomicToUsdc(BigInt(text(value)));
+  } catch {
+    return fail();
+  }
+}
+
+export function sellerHttpsSettings(
+  origin: unknown,
+  iroh: unknown,
+  relay: string | null,
+  direct: readonly unknown[],
+): { httpsOrigin?: string; irohAvailable?: true } {
+  if (iroh !== undefined && (iroh !== true || origin === undefined)) fail();
+  if (origin === undefined) return {};
+  try {
+    const httpsOrigin = parseHttpsOrigin(origin);
+    return iroh || relay || direct.length
+      ? { httpsOrigin, irohAvailable: true }
+      : { httpsOrigin };
   } catch {
     return fail();
   }

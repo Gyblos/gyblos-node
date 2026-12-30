@@ -120,7 +120,7 @@ async function cacheKey(options: NativeBuild) {
     .update(await fingerprint())
     .update(process.version)
     .update(`${node.size}:${node.mtimeMs}`)
-    .update(await binding(options))
+    .update(options.withoutIroh ? 'without-iroh' : await binding(options))
     .update(options.version)
     .update(options.target)
     .digest('hex')

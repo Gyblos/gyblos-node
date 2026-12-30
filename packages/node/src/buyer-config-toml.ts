@@ -4,7 +4,6 @@ import {
   BATCH_SESSION_DEFAULTS,
   BUYER_SESSION_DEFAULT_POLICY,
 } from '@gyblos/config/batch-session';
-import { parseHttpsOrigin } from '@gyblos/protocol/https-peer';
 
 import {
   BUYER_CONFIG_LIMITS,
@@ -24,6 +23,7 @@ import {
   numbers,
   optionalText,
   record,
+  sellerHttpsSettings,
   table,
   text,
   usdc,
@@ -31,7 +31,15 @@ import {
   type Table,
 } from './config-toml-values';
 
-export { array, BuyerConfigTomlError, record, text, usdcOut, type Table };
+export {
+  array,
+  BuyerConfigTomlError,
+  record,
+  sellerHttpsSettings,
+  text,
+  usdcOut,
+  type Table,
+};
 
 const MAX_DEPTH = 8;
 const ROOT_KEYS = [
@@ -227,23 +235,6 @@ export function withExhaustedChannelPolicy(session: Table): Table {
       session.renewalBudgetAtomic ??
       BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic,
   };
-}
-export function sellerHttpsSettings(
-  origin: unknown,
-  iroh: unknown,
-  relay: string | null,
-  direct: readonly unknown[],
-): { httpsOrigin?: string; irohAvailable?: true } {
-  if (iroh !== undefined && (iroh !== true || origin === undefined)) fail();
-  if (origin === undefined) return {};
-  try {
-    const httpsOrigin = parseHttpsOrigin(origin);
-    return iroh || relay || direct.length
-      ? { httpsOrigin, irohAvailable: true }
-      : { httpsOrigin };
-  } catch {
-    return fail();
-  }
 }
 function sellerToInternal(value: unknown): Table {
   const row = table(value, SELLER_KEYS);

@@ -23,8 +23,10 @@ import {
   lockedPackage,
   NATIVE,
   nativeLayout,
+  TAR,
 } from '../tooling/native-build';
 import { windowsLauncherScript } from '../tooling/native-launchers';
+import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 import { PACKAGED_VERSION, sharedNativeBuild } from './support/packaged-seller';
 
 const run = promisify(execFile);
@@ -163,5 +165,89 @@ void test(
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  },
+);
+
+void test('the CLI runtime workspaces use an optional, lockfile-pinned Iroh SDK', async () => {
+  const { version } = await lockedPackage('iroh');
+  for (const folder of [
+    '.',
+    'packages/node',
+    'packages/buyer',
+    'packages/transport-iroh',
+  ]) {
+    const pkg = JSON.parse(
+      await readFile(join(REPOSITORY_ROOT, folder, 'package.json'), 'utf8'),
+    );
+    assert.equal(pkg.dependencies?.[NATIVE.irohPackage], undefined, folder);
+    assert.equal(
+      pkg.optionalDependencies?.[NATIVE.irohPackage],
+      version,
+      folder,
+    );
+  }
+});
+
+void test(
+  'a native --without-iroh archive starts with its own runtime and no SDK or binding',
+  { skip: hostTarget() === undefined },
+  async (t) => {
+    const target = hostTarget()!;
+    const folder = await mkdtemp(join(tmpdir(), 'gyblos-native-https-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const env = {
+      PATH: process.env.PATH,
+      HOME: folder,
+      SystemRoot: process.env.SystemRoot,
+      TEMP: folder,
+      TMP: folder,
+      GYBLOS_UPDATE_CHECK: '0',
+      GYBLOS_HOME: join(folder, 'home'),
+      GYBLOS_LAB_HOME: join(folder, 'lab'),
+    };
+    await run(
+      process.execPath,
+      [
+        '--import',
+        import.meta.resolve('tsx'),
+        join(REPOSITORY_ROOT, 'tooling/native-build-cli.ts'),
+        '--version',
+        VERSION,
+        '--target',
+        target,
+        '--node',
+        process.execPath,
+        '--without-iroh',
+      ],
+      { env, cwd: folder },
+    );
+    const filename = archiveName(VERSION, target);
+    await assert.rejects(readFile(join(folder, 'dist/native', filename)), {
+      code: 'ENOENT',
+    });
+    const packed = join(folder, 'dist/native-https', filename);
+    const { stdout } = await run(TAR, ['-tzf', packed]);
+    assert.doesNotMatch(stdout, /node_modules|\.node$/m);
+    const app = join(folder, 'app');
+    await mkdir(app);
+    await run(TAR, ['-xzf', packed, '-C', app, '--strip-components=1']);
+    const layout = nativeLayout(target);
+    const cli = join(app, layout.launcher);
+    const invoke = (arg: string) =>
+      process.platform === 'win32'
+        ? run(join(app, layout.runtime), [join(app, NATIVE.bundle), arg], {
+            cwd: folder,
+            env: {
+              ...env,
+              GYBLOS_PACKAGED: '1',
+              GYBLOS_VERSION: VERSION,
+              GYBLOS_LAUNCHER: cli,
+            },
+          })
+        : run(cli, [arg], { env, cwd: folder });
+    const version = await invoke('--version');
+    assert.equal(version.stdout, VERSION + '\n');
+    const help = await invoke('--help');
+    assert.match(help.stdout, /gyblos/);
   },
 );

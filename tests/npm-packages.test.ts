@@ -29,7 +29,7 @@ import {
   defaultServiceSystem,
   serviceCommand,
 } from '../apps/node/src/cli-service';
-import { hostTarget, NATIVE } from '../tooling/native-build';
+import { hostTarget, lockedPackage, NATIVE } from '../tooling/native-build';
 import {
   buildNpmPackages,
   NPM,
@@ -135,14 +135,17 @@ void test(
           'utf8',
         ),
       ) as {
-        dependencies: Record<string, string>;
+        dependencies?: Record<string, string>;
+        optionalDependencies: Record<string, string>;
         files: string[];
         homepage: string;
       };
       assert.equal(platform.homepage, 'https://gyblos.tech');
-      assert.deepEqual(Object.keys(platform.dependencies), [
-        NATIVE.irohPackage,
-      ]);
+      assert.equal(platform.dependencies?.[NATIVE.irohPackage], undefined);
+      assert.deepEqual(platform.optionalDependencies, {
+        [NATIVE.irohPackage]: (await lockedPackage('iroh')).version,
+      });
+      await offlineInstall(root, tarballs);
       assert.deepEqual(platform.files, ['bin', 'lib', 'runtime', 'LICENSE']);
       await assert.rejects(
         readFile(
@@ -218,6 +221,59 @@ void test(
     }
   },
 );
+
+async function offlineInstall(root: string, tarballs: string[]) {
+  const prefix = join(root, 'https');
+  const env = {
+    PATH: process.env.PATH,
+    SystemRoot: process.env.SystemRoot,
+    HOME: root,
+    USERPROFILE: root,
+    GYBLOS_UPDATE_CHECK: '0',
+    TEMP: root,
+    TMP: root,
+    GYBLOS_HOME: join(root, 'home'),
+    GYBLOS_LAB_HOME: join(root, 'lab'),
+  };
+  const install = npmInvocation(
+    process.platform,
+    [
+      'install',
+      '--global',
+      '--offline',
+      '--omit=optional',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      '--no-update-notifier',
+      '--prefix',
+      prefix,
+      '--cache',
+      join(root, 'cache'),
+      ...tarballs,
+    ],
+    process.execPath,
+  );
+  await run(install.file, install.args, { env, cwd: root });
+  const modules = join(
+    prefix,
+    process.platform === 'win32' ? '' : 'lib',
+    'node_modules',
+  );
+  const cli = join(modules, NPM.main, 'bin/gyblos.js');
+  const target = hostTarget()!;
+  const require = createRequire(
+    join(modules, platformPackage(target), NATIVE.bundle),
+  );
+  assert.throws(() => require.resolve(NATIVE.irohPackage), {
+    code: 'MODULE_NOT_FOUND',
+  });
+  const result = await run(process.execPath, [cli, '--help'], {
+    cwd: root,
+    env,
+  });
+  assert.match(result.stdout, /gyblos/);
+}
 
 void test('npm installs and Windows installs are both updated with npm, and a service never runs from the npx cache', async () => {
   const environment = {

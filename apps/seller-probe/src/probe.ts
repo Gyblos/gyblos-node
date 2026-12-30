@@ -23,7 +23,7 @@ import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { RECEIPT_UPLOADER } from '@gyblos/config/collector';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
-import { loadRole } from '@gyblos/node/roles';
+import { loadRole, peerIdentity } from '@gyblos/node/roles';
 import { createLocalTelemetry } from '@gyblos/node/telemetry-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -157,7 +157,9 @@ async function probeAll(question: string, signal: AbortSignal) {
     async () => {
       access = await probeAccess(role.nodeId);
       prepared.buyerAccessToken = access?.buyerAccessToken;
-      endpoint = await bindEndpoint(await buyerNodeSecret(), {
+      const secret = await buyerNodeSecret();
+      const identity = await peerIdentity(secret);
+      endpoint = await bindEndpoint(secret, {
         relayOnly,
         http: false,
       });
@@ -167,12 +169,21 @@ async function probeAll(question: string, signal: AbortSignal) {
         role: P2P_ROLES.BUYER,
         observers: [observations.sink],
       });
-      if (endpoint.id().toString() !== role.nodeId)
+      if (
+        identity.nodeId !== role.nodeId ||
+        endpoint.id().toString() !== role.nodeId
+      )
         throw new SellerProbeError(SELLER_PROBE_CODES.NODE_KEY);
-      receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, {
-        caip2: network,
-        observations,
-      });
+      receipts = buyerReceipts(
+        endpoint,
+        role.nodeId,
+        identity.signer,
+        relayOnly,
+        {
+          caip2: network,
+          observations,
+        },
+      );
       const options: FreeSelectionOptions = {
         receipts,
         telemetry: telemetry.sink,
