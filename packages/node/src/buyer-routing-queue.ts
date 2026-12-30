@@ -5,12 +5,23 @@ import { BUYER_LIMITS } from '@gyblos/config';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import {
+  OFFER_PRICING_KINDS,
+  type OfferPricingKind,
+} from '@gyblos/protocol/constants';
 
 export function routeCapacity(options: { windowSize?: () => number }) {
   return Math.max(BUYER_LIMITS.maxConcurrent, options.windowSize?.() ?? 1);
 }
+export interface QueueCaller {
+  owner: symbol;
+  kind?: OfferPricingKind;
+}
+export const mayShare = (caller: QueueCaller) =>
+  caller.kind !== OFFER_PRICING_KINDS.FREE;
 interface Waiter {
   owner: symbol;
+  mayShare: boolean;
   signal: AbortSignal;
   finish(error?: unknown): void;
 }
@@ -21,7 +32,9 @@ export interface BuyerWaitScope {
 export function createIdleWaiters(owners: Map<string, symbol>) {
   const checks = new Set<(shared?: string) => void>();
   return {
-    idle(nodeId: string, owner: symbol, signal: AbortSignal) {
+    idle(nodeId: string, caller: QueueCaller, signal: AbortSignal) {
+      const { owner } = caller;
+      const sharedAllowed = mayShare(caller);
       return new Promise<void>((resolve, reject) => {
         const done = () => {
           checks.delete(check);
@@ -30,7 +43,7 @@ export function createIdleWaiters(owners: Map<string, symbol>) {
         const check = (shared?: string) => {
           const current = owners.get(nodeId);
           if (current !== undefined && current !== owner) {
-            if (shared !== nodeId) return;
+            if (shared !== nodeId || !sharedAllowed) return;
           } else owners.set(nodeId, owner);
           done();
           resolve();
@@ -53,13 +66,14 @@ export function createIdleWaiters(owners: Map<string, symbol>) {
 function waitForOwner(
   waiters: Map<string, Waiter>,
   nodeId: string,
-  owner: symbol,
+  caller: QueueCaller,
   signal: AbortSignal,
 ) {
   return new Promise<void>((resolve, reject) => {
     const abort = () => waiting.finish(signal.reason);
     const waiting: Waiter = {
-      owner,
+      owner: caller.owner,
+      mayShare: mayShare(caller),
       signal,
       finish(error) {
         if (waiters.get(nodeId) !== waiting) return;
@@ -103,7 +117,8 @@ export function createBuyerQueue(
         dispose,
       };
     },
-    async acquire(nodeId: string, owner: symbol, signal: AbortSignal) {
+    async acquire(nodeId: string, caller: QueueCaller, signal: AbortSignal) {
+      const { owner } = caller;
       signal.throwIfAborted();
       if (!owners.has(nodeId) || owners.get(nodeId) === owner) {
         owners.set(nodeId, owner);
@@ -111,13 +126,13 @@ export function createBuyerQueue(
       }
       if (waiters.has(nodeId) || waiters.size >= BUYER_LIMITS.maxConcurrent)
         throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
-      return waitForOwner(waiters, nodeId, owner, signal);
+      return waitForOwner(waiters, nodeId, caller, signal);
     },
     claim: claims.claim,
     dispatched(nodeId: string) {
       if (!sharing?.(nodeId)) return;
       const waiting = waiters.get(nodeId);
-      if (waiting && !waiting.signal.aborted) waiting.finish();
+      if (waiting?.mayShare && !waiting.signal.aborted) waiting.finish();
       notify(nodeId);
     },
     release(nodeId: string, owner: symbol) {

@@ -200,6 +200,8 @@ every charge and show isolation under failures before any rollout decision.
 | H127 | 4     | Resolved | G04  | Managed Chat Completions rejected Pi text parts before admission. Pass ordered strict text arrays. Refuse mixed or malformed inputs before dispatch or reservation.                                                                  |
 | H128 | 4     | Resolved | G04  | A tiny test offer cannot admit large client instructions or output requests. Use a 32,768-token context and advertise 4,096 output tokens for the local coding check. Keep seller limits in force.                                   |
 | H129 | 1     | Resolved | C02  | Checklist enforcement missed the client harness, queue cancellation, model routes and the native protocol fixture. Require related evidence and test each path.                                                                      |
+| H130 | 1     | Resolved | C02  | A paid dispatch woke a free model on the same seller without the exclusive turn it needed. Requote after the active owners leave, honor cancellation and keep the original wait deadline.                                            |
+| H131 | 1     | Resolved | C02  | A free quote refreshed on a pinned reroute could lose its zero price ceiling. Keep the seller's authorized ceiling across the wait and refuse a paid replacement by default.                                                         |
 
 ## Concurrency and cancellation
 
@@ -277,8 +279,14 @@ every charge and show isolation under failures before any rollout decision.
       capture per call and zero outstanding account holds. Check both waiting
       policies in the [router](../tests/buyer-routing.test.ts). The first
       dispatch wakes eligible waiters. A cold channel with no negotiated width
-      remains exclusive. The checklist guard covers queue cancellation, model
-      routing, shared transport bindings and the client loopback harness.
+      remains exclusive. With
+      [free and paid models](../tests/buyer-routing-mixed.test.ts) on one
+      seller, let a second paid caller enter the confirmed window while a free
+      caller waits for release. Ignore unrelated paid dispatches during that
+      wait. Require one fresh quote, no implicit price increase and no leaked
+      waiter on cancellation. Test both pinned wait and reroute policies, plus
+      the original wait deadline. The checklist guard covers queue cancellation,
+      model routing, shared transport bindings and the client loopback harness.
 - [ ] **C03** Partial. [Seller bursts](../tests/lab/channel-capacity.ts) submit
       N+1 twice. Omission defaults to one for a single offer. At default, 1, 2,
       8 and 16, hold N llama.cpp adapter calls in flight, reject overflow

@@ -57,9 +57,14 @@ seller derives capacity from the offers. A global
 `[limits].max_concurrent_requests = 1` still caps the node at one generation.
 Opening a channel admits one buyer operation first. After the first verified
 dispatch the router rechecks queued requests against the actual window, each
-offer's capacity and the remaining budget. A second listener adds reachability
-without adding slots. A failed listener is withdrawn and closed independently
-while the other can continue serving.
+offer's capacity and the remaining budget. A free model selected on the same
+seller cannot use a paid window. When the buyer waits, refresh its quote after
+the active calls release the seller. Other eligible paid calls can proceed. The
+wait policy keeps its original deadline. Cancelling the free request leaves the
+paid operations intact. By default, a zero-price quote cannot turn into a charge
+on refresh. A second listener adds reachability without adding slots. A failed
+listener is withdrawn and closed independently while the other can continue
+serving.
 
 ## Terminate TLS at the node
 
