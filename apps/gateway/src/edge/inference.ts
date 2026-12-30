@@ -369,6 +369,8 @@ export async function chat(
     )
       return relay(context, response.body, delivery);
     const { body, tokens } = await buffered(response, delivery);
+    if (signal.aborted)
+      return fail(problem(ERRORS.UPSTREAM, STATUS.PROVIDER), true, tokens);
     if (body === null)
       return fail(failure(STATUS.PROVIDER, internal), true, tokens);
     await complete(RESULT.OK, STATUS.OK, tokens);
