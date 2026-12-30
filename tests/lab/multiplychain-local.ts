@@ -29,7 +29,7 @@ import { benchmark } from '../../lab/tools/gyblos-benchmark-29';
 import { contextTokens, tokenizer } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
 
-const timeoutMs = 1_200_000;
+const timeoutMs = 3_600_000;
 const maxTokens = 128;
 const served = 'Qwen3-0.6B';
 

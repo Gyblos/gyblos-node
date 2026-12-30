@@ -26,6 +26,7 @@ import { settlementShares } from '@gyblos/protocol/payment-binding';
 
 import { batchChannelState } from '../support/batch-channel-state';
 import { batchNativeFinancial } from '../support/batch-native';
+import { validatorStartup } from './channel-validator-ports';
 import { localHome, startLocal } from './offer-engines-local';
 
 export async function validatorChannel(
@@ -33,6 +34,7 @@ export async function validatorChannel(
   buyerNodeId: string,
   sellerNodeId: string,
 ) {
+  await using startup = await validatorStartup();
   const root = await localHome();
   const ledger = join(root, 'ledger');
   const f = await batchNativeFinancial(
@@ -59,7 +61,7 @@ export async function validatorChannel(
     UPTO_PROGRAM.treasuryOwners.mainnet,
   ])
     accounts.push(await token(owner));
-  const port = '18859';
+  const { port, url } = startup;
   const args = [
     '--ledger',
     ledger,
@@ -110,7 +112,6 @@ export async function validatorChannel(
   const child = await startLocal(t, root, port, 'solana-test-validator', args, {
     COPYFILE_DISABLE: '1',
   });
-  const url = 'http://127.0.0.1:' + port;
   const rpc = createSolanaRpc(url);
   for (let i = 0; i < 100; i++) {
     assert.equal(child.exitCode, null, 'validator exited during startup');

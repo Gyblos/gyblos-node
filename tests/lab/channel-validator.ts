@@ -30,6 +30,7 @@ import { settlementShares } from '@gyblos/protocol/payment-binding';
 
 import { batchChannelState } from '../support/batch-channel-state';
 import { batchNativeFinancial } from '../support/batch-native';
+import { validatorStartup } from './channel-validator-ports';
 
 const homes = new AsyncDisposableStack();
 after(() => homes.disposeAsync());
@@ -51,6 +52,7 @@ export async function validatorChannel(
   const { path: root } = homes.use(
     await mkdtempDisposable(join(tmpdir(), 'gyb-validator-')),
   );
+  await using startup = await validatorStartup();
   const ledger = join(root, 'ledger');
   const f = await batchNativeFinancial(
     () => Math.floor(Date.now() / 1000) * 1000,
@@ -85,7 +87,7 @@ export async function validatorChannel(
     '--bind-address',
     '127.0.0.1',
     '--rpc-port',
-    '18859',
+    startup.port,
     '--gossip-port',
     '18661',
     '--dynamic-port-range',
@@ -145,7 +147,7 @@ export async function validatorChannel(
     await rm(ledger, { recursive: true, force: true, maxRetries: 3 });
   });
   await once(child, 'spawn');
-  const url = 'http://127.0.0.1:18859';
+  const { url } = startup;
   const rpc = createSolanaRpc(url);
   for (let i = 0; i < 100; i++) {
     assert.equal(child.exitCode, null, 'validator exited during startup');
