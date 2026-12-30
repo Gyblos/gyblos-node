@@ -94,6 +94,12 @@ void test('file tools of more editors write the real key', () => {
     ['replace', 'new_string'],
     ['mcp__filesystem__write_file', 'content'],
     ['filesystem_write_file', 'content'],
+    ['multi_edit', 'new_string'],
+    ['multi_replace_string_in_file', 'newString'],
+    ['insert_edit_into_file', 'code'],
+    ['edit_existing_file', 'changes'],
+    ['insert_content', 'content'],
+    ['search_and_replace', 'replace'],
   ] as const)
     assert.deepEqual(call(tool, { [field]: name }), { [field]: GITHUB }, tool);
   const edits = (key: string) => ({ path: 'a', edits: [{ newText: key }] });
@@ -258,7 +264,7 @@ void test('a file on a network path does not get the key', () => {
         `${line} ${file_path}\n+${name}`,
       );
     const command = `apply_patch <<'EOF'\n${patch.input}\nEOF`;
-    assert.match(call('Bash', { command }).command, /&& exit 1$/u);
+    assert.match(call('Bash', { command }).command, /&& false$/u);
   }
   const target = { target: '//evil.example/a', content: name };
   assert.deepEqual(call('Write', target), target);

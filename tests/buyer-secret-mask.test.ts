@@ -118,6 +118,32 @@ async function asked({
   }
 }
 
+void test('a streamed answer for an editor ends like the whole one', async () => {
+  const fence = '```';
+  const edit = (code: string) =>
+    `${fence}\n<<<<<<< SEARCH\n=======\n${code}\n>>>>>>> REPLACE\n${fence}\n`;
+  const answerOf = (key: string) =>
+    `a.tsx\n${edit('<div className="b">')}\n.env\n${edit(`KEY=${key}`)}`;
+  const messages = [
+    { role: FREE_CHAT_ROLES.SYSTEM, content: edit('') },
+    user(`KEY ${GITHUB}`),
+  ];
+  for (const stream of [false, true]) {
+    const { text } = await asked({
+      messages,
+      stream,
+      reply: (seen) => fragments(answerOf(only(seen))),
+    });
+    assert.doesNotMatch(text, /"error"/u);
+    const shown = stream
+      ? [...text.matchAll(/^data: (\{.*)$/gmu)]
+          .map(([, data = '']) => JSON.parse(data).choices[0]?.delta.content)
+          .join('')
+      : contentOf(text).content;
+    assert.equal(shown, answerOf(GITHUB));
+  }
+});
+
 const contentOf = (text: string) => JSON.parse(text).choices[0].message;
 
 void test('the seller receives no key of a known format', async () => {
