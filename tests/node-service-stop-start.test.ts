@@ -130,10 +130,14 @@ void test('macOS stop waits until the agent is gone, and never says Stopped whil
     assert.equal(stopped.code, 0, stopped.output);
     assert.deepEqual(commands, [bootout]);
     assert.deepEqual(loaded, []);
+    const probes = [true];
     system.launchAgentLoaded = async () => {
+      if (probes.pop()) return true;
       throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
     };
+    commands.length = 0;
     const stuck = await service(run, ['stop'], system);
+    assert.deepEqual(commands, [bootout]);
     assert.equal(stuck.code, 1);
     assert.doesNotMatch(stuck.output, /^Stopped:/m);
   }));
