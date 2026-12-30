@@ -44,10 +44,32 @@ void test('D1 preflight distinguishes a current history from a new database', ()
   assert.equal(current.stdout, '');
 });
 
+void test('D1 preflight appends analytics after cache rates and BYOK operation IDs', () => {
+  for (const [app, last, next] of [
+    [
+      'gateway',
+      '0008_gateway_byok_operation.sql',
+      '0009_gateway_analytics.sql',
+    ],
+    ['free-credits', '0003_cache_input_rate.sql', '0004_credit_analytics.sql'],
+  ] as const) {
+    const all = history(app);
+    const count = all.indexOf(last) + 1;
+    assert.ok(count > 0);
+    const result = check(app, JSON.stringify(all.slice(0, count)));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim().split(/\r?\n/)[0], next);
+  }
+});
+
 void test('D1 preflight stops before suggesting SQL for divergent pilot or legacy histories', () => {
   const credits = history('free-credits').slice(0, 3);
   const discovery = history('discovery-index').slice(0, 15);
   for (const [app, applied] of [
+    [
+      'gateway',
+      [...history('gateway').slice(0, 5), '0005_inference_timings.sql'],
+    ],
     ['free-credits', [...credits, '0003_credit_usage_totals.sql']],
     [
       'free-credits',

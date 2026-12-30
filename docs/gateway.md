@@ -232,14 +232,16 @@ skips this host.
 3. Edit the local copy `gateway.private.json` created in step 2. Keep it
    private.
 
-   | Field                    | Meaning                                                                                                                                                                                            |
-   | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `name`, `databaseId`     | The new Worker and D1 name and the UUID from the create command                                                                                                                                    |
-   | `consoleHost`, `apiHost` | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                                                                                       |
-   | `accounts`               | Unique GitHub handles and verified numeric IDs as decimal strings. Set `managedOnly: true` for web invitations. Use `[]` for open signup alone.                                                    |
-   | `sharedBuyers`           | Optional slots for [open registration](#open-registration). Each needs a unique ID and an operator ID. When there are no free sellers, set [campaign fields](#shared-welcome-credit) on each slot. |
-   | `sellers`                | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only or a campaign-only pool.                                                              |
-   | `welcome`                | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                                                                                       |
+   | Field                            | Meaning                                                                                                                                                                                            |
+   | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `name`, `databaseId`             | The new Worker and D1 name and the UUID from the create command                                                                                                                                    |
+   | `consoleHost`, `apiHost`         | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                                                                                       |
+   | `accounts`                       | Unique GitHub handles and verified numeric IDs as decimal strings. Set `managedOnly: true` for web invitations. Use `[]` for open signup alone.                                                    |
+   | `sharedBuyers`                   | Optional slots for [open registration](#open-registration). Each needs a unique ID and an operator ID. When there are no free sellers, set [campaign fields](#shared-welcome-credit) on each slot. |
+   | `sellers`                        | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only or a campaign-only pool.                                                              |
+   | `welcome`                        | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                                                                                       |
+   | `analyticsService`               | Optional private Worker name for [consented analytics](#optional-product-analytics). Omit for a standalone Gateway.                                                                                |
+   | `analyticsQueue`, `grantService` | Optional queue and Free Credits Worker names for [private reporting](#private-reporting-options). Each requires `analyticsService`.                                                                |
 
    For web invitations without shared buyers, you can omit `sellers` and
    `welcome`. For example, the following `accounts` array generates the same
@@ -552,6 +554,183 @@ latency, matching messages or seller affinity. No count or cache key supplied by
 a public caller can set the measured usage. This does not change the funding
 route, authorize a discount, or establish physical GPU cache reuse.
 
+### Optional inference performance
+
+Apply the
+[Gateway schema](../apps/gateway/migrations/0009_gateway_analytics.sql) before
+upgrading the Worker, even when collection stays off. Core request records and
+scheduled cleanup use this schema independently. Keep `INFERENCE_METRICS` unset
+by default. Set it to `1` on the Worker to collect timing data and show the
+account report. Unset it to stop collection and hide the panel. Existing rows
+age out with the 30 UTC day request window. The scheduled cleanup also prunes
+daily access counters. Verify both tables after cleanup.
+
+The
+[measurement contract](gateway-analytics-plan.md#phase-2-measure-inference-consistently)
+describes version 1. Each admitted completion schedules one best-effort write.
+Authenticated model lists and pre-admission refusals increment separate daily
+counters. The console summary reads the account window and access totals in two
+additional statements. If the report fails, the console still shows core usage.
+Check coverage and D1 costs before expansion. The product analytics database and
+public receipts remain independent.
+
+Count each admitted request once by its Gateway request ID. A shared buyer can
+serve multiple accounts on one channel and a single request can have multiple
+signed approvals. The number of channel deposits, payment signatures or
+analytics deliveries cannot tell you how many requests completed. Check the
+terminal outcome even after HTTP 200. An interrupted stream can have a verified
+charge without a successful completion. Use the ledger for the charge.
+
+Keep zero-price network requests, welcome grants, managed credits and BYOK
+separate. An older network request with no recorded source stays unclassified.
+The timing record and [Activity](#buyer-cache-metrics) can describe the same
+cache reads. Compare their counts by request ID. Never add them together or add
+the cache count to the input total.
+
+### Optional product analytics
+
+The gateway starts with product analytics off (`PRODUCT_ANALYTICS=0`). Keep it
+independent of `INFERENCE_METRICS`, console usage, credit reconciliation and
+paid inference. The console can read or change a preference at
+`GET|POST /api/console/analytics/consent` and submit a validated intent batch at
+`POST /api/console/analytics/events`. These routes use the same site and console
+headers. Authenticated changes require the current workspace and browser
+session. A tab that opts in before sign-in receives an opaque `revision` for the
+displayed choice. To withdraw from that tab, send `enabled: false` with the same
+revision. It cannot replace the HTTP-only cookie. A missing or changed visit
+returns HTTP 409 with `consent_changed`. If a login has since linked the visit,
+the active session must also match the owner. Reload and verify the right
+account after a conflict. The signed-in Privacy page uses the authenticated
+workspace and can still withdraw without a visit cookie. A message from another
+tab stops local collection and invalidates the displayed setting until a reload.
+Signing out clears the analytics cookies even while collection is paused.
+Neither route accepts a developer API key or a caller-supplied owner.
+
+A browser with an active choice receives a visit revision. Each batch at
+`POST /api/console/analytics/events` must echo it in
+`X-Gyblos-Consent-Revision`. The gateway requires both the active visit and the
+matching revision. A missing or stale revision on an active visit returns
+HTTP 409. The console drops queued interactions and retires the active client
+timer when the revision changes. The receiver gets neither the revision nor the
+browser cookie.
+
+An anonymous opt-in sends `{"enabled":true}`. Only a sign-in form showing an
+active choice sends its revision in `X-Gyblos-Consent-Revision` to
+`POST /api/console/github` or `POST /api/console/device`. The gateway records an
+optional attempt for the matching live visit. Completion can enroll an account
+only while the original visit and uncompleted attempt still match. A missing,
+expired or replaced choice leaves sign-in available without new enrollment. An
+existing account preference still covers subsequent sessions. A successful start
+without a displayed opt-in expires that method's flow cookie even when the
+request arrived without one. A delayed response from an older console or gateway
+cannot complete a different attempt.
+
+The signed-in checkbox sends `{"enabled":true,"account":true}`. When an account
+already participates and the current browser does not, the preference response
+supplies an opaque revision of that membership. **Also share clicks on this
+browser** sends `{"enabled":true,"revision":"<displayed revision>"}`. This
+operation can only add a browser to that same membership. An ambiguous signed-in
+opt-in or a stale membership returns HTTP 409. Account withdrawal sends
+`{"enabled":false}` with the current workspace.
+
+Account withdrawal and deletion of linked choices commit together. The gateway
+retains the account reference and withdrawal time for the 30-day visit lifetime.
+During sign-in it discards an earlier or simultaneous anonymous choice before
+any membership or delivery can be created. The same cutoff rejects account
+opt-ins already in flight, even if validation finishes later. A fresh opt-in can
+start a new membership. The same scheduled cleanup expires the cutoff and old
+anonymous visits. Keep the erasure binding and cleanup schedule available during
+pauses.
+
+The Playground reader and the performance observer recognize plain strings and
+lists of text and thinking blocks in OpenAI-compatible answers. Display and time
+only the answer text in the browser. The Worker tracks the first reasoning
+observation separately and never stores the contents in timing records.
+
+With workspace consent, Playground can also submit `playground_response` through
+this route. It contains the streaming flag, outcome, first accepted text time
+and total duration in milliseconds. The private dashboard shows a separate
+client distribution for completed streams from at least ten linked accounts. The
+streaming delivery rate separately requires ten accounts with streams. A
+cancelled stream can end before the provider sends response headers. Only server
+records determine successful API activity and billing. Deploy the receiver and
+report readers before updating the console.
+
+When generating a fresh local configuration, set the optional `analyticsService`
+in `gateway.private.json` to the name of your private analytics Worker. The
+generator preserves independent login and event rate limits, adds two named
+bindings and leaves all collection flags off. Omit the field to run the gateway
+independently. For an existing private configuration, add the same bindings
+explicitly and preserve its other settings. Use `ANALYTICS_EVENTS` for the
+`BrowserEvents` entry point and `ANALYTICS_FACTS` for `ServerFacts`. The
+generated migrations, a nonempty `ANALYTICS_ACCOUNTS` JSON array of eligible
+numeric GitHub ID strings, an analytics rate limiter and explicit opt-in are
+required. Open registration does not enroll an account. Keep `PRODUCT_ANALYTICS`
+off until the receiver is ready and activation has been approved. Never put real
+IDs in a repository config. Exclude staff, testers and probes. Preserve the
+bindings and schedule during shutdown to finish erasures. See the
+[measurement plan](gateway-analytics-plan.md#consent-and-delivery) for
+configuration order, retries and limitations.
+
+The optional
+[landing integration](gateway-analytics-plan.md#landing-attribution-across-repositories)
+uses a one-use fragment that expires in five minutes. The console removes it
+immediately. With consent on both sites it can attribute an arrival to a coarse
+campaign and referrer. Its independent switches are off by default.
+
+### Private reporting options
+
+Follow the [D1 upgrade checks](#d1-upgrade-checks) on separate local databases
+for Gateway, Free Credits and Analytics before the private pilot rehearsal. See
+the [analytics runbook](gateway-analytics-plan.md#private-pilot-measurements)
+for sample requirements, units, retention, validation and rollout order. An
+operator read uses the named `GatewayReports` service binding, never a public
+API route.
+
+- `REPORTS_ENABLED=1` permits aggregate reads. Grant this read binding only to
+  the private operator Worker. Keep environments separate.
+- For optional faster catch-up configure `analyticsQueue` in the local generator
+  together with `analyticsService`. Provision a separate private queue per
+  environment only after deployment approval. Keep one consumer, one message per
+  batch and three retries. A wakeup carries no user data. Without the queue the
+  same outbox drains on cron. Keep the maintenance schedule enabled to process
+  withdrawals.
+- Apply Free Credits migrations through the
+  [snapshot](../apps/free-credits/migrations/0004_credit_analytics.sql) before
+  serving the reports. Balance totals may lag the source by five minutes. Each
+  source reports its calculation time.
+- `ANALYTICS_MODELS` is a JSON array of up to 128 approved public names
+  including their provider prefix, such as
+  `["managed/example","openai/example"]`. Include a desired but unavailable
+  managed alias to count its unmet demand. Never add user-supplied text
+  dynamically. Enable `INFERENCE_METRICS` for first-output and authenticated
+  refusal evidence.
+- `ANALYTICS_SUPPLY` is a private JSON array with one row per seller. Each row
+  has the configured `seller` identifier and operator labels `label`, `provider`
+  and `buyer`, for example `seller-01`, `provider-02` and `buyer-03`. Use two to
+  four digits. Keep assignments stable for the reporting period. Omit ambiguous
+  mappings. Capacity comes from the managed route. Never copy a bridge secret
+  into the report configuration.
+- `CHANNEL_SNAPSHOT` accepts an optional complete USDC statement in the
+  [documented format](gateway-analytics-plan.md#private-pilot-measurements). No
+  statement means unknown capital. The reporter never opens a wallet. Check
+  individual usage and transfers with the separate
+  [private reconciliation procedure](analytics-data-health.md#private-paid-pilot).
+- For an optional welcome comparison, a fresh local generator accepts
+  `grantService` alongside `analyticsService`. It binds `GRANT_ATTRIBUTION` to
+  the named `GrantAttribution` entry point of the Free Credits Worker. Leave
+  both `GRANT_ATTRIBUTION_FROM` on Gateway and `GRANT_ATTRIBUTION_ENABLED` on
+  Free Credits unset. The binding alone grants no results. A future approved
+  rollout requires an informed opt-in date in Unix milliseconds on Gateway, the
+  value `1` on Free Credits and reporting on both sources. The date must be no
+  earlier than the disclosure. Revoke the binding and unset the switches to end
+  matching.
+
+The optional settings are independent of payment admission, card processing and
+settlement. Leave payment switches off in the rehearsal. The dashboard pilot
+environment keeps access disabled. Changing a remote setting or adding a route
+needs separate approval.
+
 ## Operator reporting
 
 Apply the generated gateway migration before upgrading the scheduled Worker.
@@ -569,13 +748,14 @@ These aggregates are private to the operator. They add no public route.
   follow their own evidence.
 - Hourly cleanup writes `gateway_cohorts` and deletes expired request rows in
   one transaction. It groups external API attempts by account creation day and
-  request start day, each UTC midnight in milliseconds. It counts distinct
-  accounts with success and successful calls, excluding Playground. A group
-  containing only failed attempts has zero successes. Read days 0 through 29
-  from requests and days 30 through 89 from the archive, relative to the last
-  successful cleanup. Never sum daily distinct accounts as monthly users.
-  Previously deleted requests cannot be backfilled. Absence of a row alone
-  cannot distinguish inactivity from missing history.
+  request start day, each UTC midnight in milliseconds. This operational archive
+  is separate from opt-in retention, which uses terminal completion day. The
+  archive counts distinct accounts with success and successful calls, excluding
+  Playground. A group containing only failed attempts has zero successes. Read
+  days 0 through 29 from requests and days 30 through 89 from the archive,
+  relative to the last successful cleanup. Never sum daily distinct accounts as
+  monthly users. Previously deleted requests cannot be backfilled. Absence of a
+  row alone cannot distinguish inactivity from missing history.
 - A failed archive rolls back pruning. Investigate a failed schedule promptly to
   avoid retention overruns. The hourly order check runs independently. Keep
   these counts private, especially for small signup groups.
@@ -861,16 +1041,16 @@ evidence and can release a hold with verified non-dispatch.
 
 ## D1 upgrade checks
 
-The Gateway, credits service and discovery index have independent histories. Use
-the exact release checkout for these checks. Verify the intended account,
-environment and binding for each database. Keep a recoverable backup and a
-record of pending work before any change. Remote changes require separate
-approval.
+Gateway, Free Credits, Discovery and the optional Analytics Worker have
+independent D1 histories. Use the exact release checkout for these checks.
+Verify the intended account, environment and binding for each database. Keep a
+recoverable backup and a record of pending work before any change. Remote
+changes require separate approval.
 
 1. Run the local schema and populated upgrade tests from the repository root.
 
    ```sh
-   pnpm --filter @gyblos/gateway --filter @gyblos/free-credits --filter @gyblos/discovery-index db:check
+   pnpm --filter @gyblos/gateway --filter @gyblos/free-credits --filter @gyblos/discovery-index --filter @gyblos/analytics db:check
    node --import tsx --test tests/drizzle-migrations.test.ts tests/gateway-d1-upgrades.test.ts tooling/d1-preflight.test.ts
    ```
 
@@ -889,10 +1069,11 @@ approval.
      node --import tsx tooling/d1-migrations.ts preflight apps/free-credits
    ```
 
-   Use `apps/gateway` or `apps/discovery-index` with the corresponding
-   database's list. Exit code zero with empty output means every checked-in name
-   is present. The command runs locally and executes no SQL. It cannot establish
-   which database supplied the list or verify the applied schema.
+   Use `apps/gateway`, `apps/analytics` or `apps/discovery-index` with the
+   corresponding database's list. Exit code zero with empty output means every
+   checked-in name is present. The command runs locally and executes no SQL. It
+   cannot establish which database supplied the list or verify the applied
+   schema.
 
 3. Stop if the command fails, the local schema checks fail, the applied objects
    differ from the reviewed migrations, or the history is incomplete. Compare
@@ -903,11 +1084,16 @@ approval.
 
 Review each applicable path before upgrading its Worker.
 
-| Service                                                                               | Supported starting point                                                               | Expected change                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Gateway](../apps/gateway/migrations/)                                                | Fresh database or an exact prefix starting at `0000_gateway.sql`                       | Apply remaining files in order. From `0004_gateway_cohorts.sql`, `0005` adds campaign assignments, `0006` adds managed cache fields, `0007` adds request cache counts and `0008` adds the unique BYOK operation index.               |
-| [Welcome credits](free-credits.md#upgrade-an-existing-credit-service-for-cache-reads) | Fresh database or the complete history through `0002_welcome_expiry.sql` or later      | `0003_cache_input_rate.sql` preserves ordinary pending reservations. Private histories with a different `0003` need reconciliation even if the names share a number.                                                                 |
-| [Discovery](discovery-index.md#seller-policy-declarations)                            | Fresh database or the matching discovery history through `0015_open-registrations.sql` | `0016_seller_policy.sql` adds an optional declaration to the catalog. Earlier catalogs retain their signed bytes with unknown policy. A private `0016_cache_input_rate.sql` changes offer history instead and needs separate review. |
+| Service                                                                               | Supported starting point                                                               | Expected change                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Gateway](../apps/gateway/migrations/)                                                | Fresh database or an exact prefix starting at `0000_gateway.sql`                       | Apply remaining files in order. From `0004_gateway_cohorts.sql`, `0005` adds campaign assignments, `0006` adds managed cache fields, `0007` adds request cache counts and `0008` adds the unique BYOK operation index. Apply `0009_gateway_analytics.sql` for timing, consent, delivery and reporting. |
+| [Welcome credits](free-credits.md#upgrade-an-existing-credit-service-for-cache-reads) | Fresh database or the complete history through `0002_welcome_expiry.sql` or later      | `0003_cache_input_rate.sql` preserves ordinary pending reservations. `0004_credit_analytics.sql` adds grant reporting and the `credit_usage_totals` view.                                                                                                                                              |
+| [Analytics](../apps/analytics/migrations/)                                            | Fresh database or an exact prefix starting at `0000_analytics_events.sql`              | Apply the remaining migrations in order through `0008_prepared_reports.sql`. This database has its own event and reporting tables.                                                                                                                                                                     |
+| [Discovery](discovery-index.md#seller-policy-declarations)                            | Fresh database or the matching discovery history through `0015_open-registrations.sql` | `0016_seller_policy.sql` adds an optional policy declaration. Earlier catalogs retain their signed bytes with unknown policy. `0017_seller_https_routes.sql` adds route proof and sequence fields. Reconcile private `0016_cache_input_rate.sql` histories separately.                                 |
+
+A private Gateway history with `0005_inference_timings.sql` or a Free Credits
+history with `0003_credit_usage_totals.sql` does not match this release.
+Reconcile it before upgrading, even when the same tables or views already exist.
 
 An installation already at the matching release history needs no schema change.
 Before resuming traffic, compare key permissions, active holds, open managed

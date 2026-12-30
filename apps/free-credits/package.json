@@ -8,6 +8,7 @@
     "db:check": "drizzle-kit check"
   },
   "exports": {
+    "./operator": "./src/operator.ts",
     "./app": "./src/app.ts",
     "./config": "./src/config.ts",
     "./constants": "./src/constants.ts",

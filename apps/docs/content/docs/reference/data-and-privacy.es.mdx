@@ -74,6 +74,32 @@ El gateway cifra la clave del proveedor conectado en la base de datos. El operad
 
 El gateway registra identificadores de solicitud, referencias a claves, proveedor, modelo, tiempos, resultado, estado HTTP y tokens informados. El panel cubre 30 días en UTC. Una limpieza cada hora elimina los registros de uso antiguos y las sesiones caducadas. El operador conserva durante 90 días UTC desde la actividad los recuentos de cuentas y solicitudes exitosas de API externas al Playground, agrupados por día de registro y día de uso. Estos recuentos no incluyen identificadores de cuenta, de clave ni de solicitud. La base de uso excluye prompts, respuestas y contenido de herramientas. El vendedor puede publicar los [metadatos habituales del recibo](#recibos). Las copias de seguridad y la retención del proveedor se gestionan por separado.
 
+Si el operador activa las métricas de inferencia, el gateway conserva datos de tiempos y resultados durante 30 días UTC. Incluyen los tiempos hasta el primer texto, razonamiento y uso de herramientas, la velocidad estimada de texto, los recuentos informados de tokens en caché y de razonamiento y los totales diarios de consultas de modelos y rechazos autenticados por estado HTTP. El informe privado usa las solicitudes de tu cuenta. Si se conoce cómo se pagó una solicitud, distingue los modelos de precio cero, el bono de bienvenida, los créditos y tu propio proveedor (BYOK). No almacena fragmentos de texto, contenido de razonamiento ni argumentos de herramientas.
+
+### Analítica opcional de la consola [#console-analytics]
+
+La consola te permite elegir si compartes datos de uso cuando esta opción está disponible. Tu decisión no cambia tus métricas de cuenta, tu saldo ni tus cobros.
+
+Al aceptar, se guarda una cookie segura y HTTP-only durante 30 días. Al iniciar sesión, el formulario envía una referencia al permiso que viste al empezar. Otra referencia temporal identifica el intento de acceso mediante GitHub o código de dispositivo. El gateway solo vincula la visita a una cuenta habilitada si ambas referencias siguen coincidiendo al terminar. Si falta o cambia alguna, se mantiene la preferencia de tu cuenta. Esto también se aplica cuando coinciden dos inicios de sesión.
+
+Si tu navegador envía la señal Global Privacy Control, la consola bloquea los clics opcionales en ese navegador. Puedes retirar el consentimiento de tu cuenta en **Privacy**.
+
+Si otra pestaña inicia una visita nueva, el gateway descarta los clics de la visita anterior que llegan con la cookie nueva. Con tu permiso, el gateway puede registrar clics, el lenguaje del ejemplo, rangos de importes, creación y revocación de claves, solicitudes correctas del Playground y de la API, órdenes y acreditaciones. El servicio de analítica recibe referencias aleatorias y horas de los eventos. Nunca recibe la cookie, el identificador de GitHub, claves de API, mensajes ni respuestas.
+
+Si el sitio público muestra un enlace a la consola privada, pide permiso para contar vistas y clics con el idioma, una campaña aprobada y categorías generales de origen y referencia. El enlace incluye un código de un solo uso que vence en cinco minutos y se quita de la dirección al llegar. Vincular esa visita con tu cuenta requiere tu permiso por separado en la consola. Puedes abrir la consola sin compartir estas métricas.
+
+Con tu permiso, el gateway puede registrar cancelaciones o errores al iniciar sesión, si se pudo guardar o eliminar la clave de un proveedor, categorías de rechazo del bono de bienvenida y avisos de reembolso o disputa asociados a una recarga. Estos eventos excluyen credenciales, la URL original de referencia y el texto de los errores. Un aviso de reembolso no indica el monto devuelto.
+
+Si inicias sesión y aceptas compartir estos datos, Playground puede informar el tiempo en milisegundos hasta que la aplicación del navegador acepta el primer texto, la duración total, el modo de transmisión y el resultado de la solicitud. Excluye el contenido de los mensajes. El porcentaje de transmisiones que entregaron texto requiere al menos diez cuentas vinculadas que hayan solicitado ese modo. Los percentiles de latencia requieren transmisiones completas con texto de al menos diez cuentas vinculadas. Estas mediciones no acreditan lo que apareció en pantalla ni cuánto cobrar.
+
+Con tu permiso, el gateway también puede medir errores, qué modelos usas y con qué frecuencia vuelves, rutas alternativas, modelos no disponibles y fallos de pago confirmados. Conserva estos registros adicionales de rechazos, rutas y pagos hasta 30 días y los primeros usos durante el día UTC en curso y los 90 días UTC completos anteriores. Para los modelos que faltan usa una lista de nombres aprobados. Agrupa los demás sin guardar el texto enviado en estas métricas.
+
+Cuando está habilitado, el gateway y Free Credits pueden usar tu cuenta verificada de GitHub para medir si compras créditos tras gastar el bono de bienvenida. Comparan una referencia temporal que cambia con cada informe y las fechas de registro, primer uso exitoso de la API y primera recarga acreditada. Solo participan cuentas habilitadas que aceptaron la analítica desde el registro. Free Credits devuelve totales de grupos de al menos diez cuentas. Los servicios no guardan una nueva tabla de identidades vinculadas. El operador también recibe informes agregados de uso y facturación por separado.
+
+Los eventos originales se conservan 30 días desde su recepción. Una vez vencida la cookie, el gateway puede conservar la referencia de visita otros 30 días y cinco minutos para localizar y borrar clics recientes. La actividad diaria y las conversiones abarcan 90 días, sujetos al cierre de los agregados. En **Privacy** puedes dejar de compartir y solicitar el borrado. Al cerrar sesión, se eliminan las cookies de analítica y de acceso del navegador. Se mantiene la preferencia de tu cuenta. Si retiras el permiso durante el envío de un lote, la solicitud de borrado también cubre ese lote. Los agregados anónimos anteriores y los registros de seguridad, uso de cuenta y facturación se mantienen por separado.
+
+Cuando retiras el consentimiento de tu cuenta, el gateway conserva la referencia de la cuenta y la fecha de retirada durante los 30 días de vigencia de una elección del navegador. Así evita que una solicitud anterior para iniciar sesión o compartir clics en otro dispositivo reactive la medición. Ese registro permanece en el gateway y queda fuera de los informes. Puedes volver a dar tu consentimiento cuando quieras.
+
 ## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 
 - **Llaves privadas.** Las llaves de dueño, de nodo, de TLS y de pago de un vendedor, la llave del comprador y la
@@ -98,6 +124,12 @@ Al configurar costes por modelo, el vendedor conserva en `offer-earnings.json` l
 de rentabilidad de siete días UTC y la última muestra por modelo y día. El archivo no incluye
 mensajes ni identificadores de compradores. Las estimaciones, los costes y el margen objetivo se
 quedan en el equipo. Los compradores ven los precios resultantes.
+
+## Tiempos locales del chat [#local-timing]
+
+El chat de terminal y la app de escritorio ofrecen resúmenes opcionales independientes. Ambos vienen desactivados. Activa el que quieras con `GYBLOS_CLI_ANALYTICS=1` o `GYBLOS_DESKTOP_ANALYTICS=1`. El archivo contiene recuentos por resultado y percentiles de las transmisiones completas, incluido el tiempo hasta el primer texto que acepta la aplicación. Mide hasta 256 turnos del proceso actual. Excluye mensajes, respuestas, identificadores y credenciales. Gyblos no envía el archivo.
+
+Cada informe reemplaza el resumen anterior. Quita la variable y reinicia para dejar de registrar. Después de cerrar la aplicación puedes borrar solo `analytics/cli.json` de tu carpeta de Gyblos o `analytics/desktop.json` del perfil de escritorio. Los archivos anteriores se conservan hasta que se reemplacen o borren. Los recibos y la telemetría tienen controles independientes.
 
 ## Descarga del tokenizador en escritorio [#tokenizador-de-escritorio]
 
@@ -171,9 +203,12 @@ proveedor de su motor.
 
 Las mismas reglas de recibos se aplican a [Iroh y HTTPS](/es/sellers/transports).
 El vendedor puede firmar un recibo por solicitud y el comprador puede añadir su veredicto firmado.
-Un solo canal puede tener muchos recibos. Si entre dos aprobaciones de tu respuesta se cobra otra
-solicitud, el formato actual no puede representar los cobros separados. Ambas partes omiten ese
-recibo. Los cargos firmados se mantienen. El crédito de bienvenida usa un
+Un solo canal puede tener muchos recibos. Si entre dos cargos de tu respuesta se cobra otra
+solicitud, los nodos compatibles indican en el recibo los intervalos del importe acumulado
+que autorizaste para tu solicitud. Pueden verlos el comprador, el vendedor y el servicio de recopilación
+cuando recibe el comprobante. El servicio no los publica. El formato
+anterior omite el recibo en este caso. Los cargos firmados se mantienen.
+El crédito de bienvenida usa un
 [informe privado](#buyer-github). Las compras gestionadas por HTTPS usan
 [registros privados del gateway](#gateway).
 
@@ -184,8 +219,8 @@ Estos son los datos que pueden aparecer en un recibo.
 - el número de tokens, el tamaño de entrada y salida en bytes y caracteres, y los tiempos;
 - el resultado y el código de fin o de fallo, el nivel de razonamiento y el modo de medición, los precios
   de la oferta, y el monto y la comisión cobrados por esta solicitud;
-- en un recibo de pago, el canal de pago: su dirección, la billetera pagadora, la autorización acumulada
-  antes y después de esta solicitud, y la tasa de comisión del canal;
+- en un recibo de pago, la dirección del canal, la billetera pagadora, la autorización acumulada
+  antes y después de cada intervalo y la tasa de comisión del canal;
 - un digest (un hash) de la solicitud, nunca su texto.
 
 Los recibos gratuitos y de pago pueden incluir `cachedInputTokens` si ambas partes acuerdan usar

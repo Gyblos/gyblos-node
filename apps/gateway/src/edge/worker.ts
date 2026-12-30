@@ -1,14 +1,25 @@
 import type { ExecutionContext } from 'hono';
 
-import { BUS, ERRORS, PATHS, STATUS, UPGRADE } from '../constants';
+import {
+  BUS,
+  ERRORS,
+  LIMITS,
+  OBSERVATION,
+  PATHS,
+  PRODUCT,
+  STATUS,
+  UPGRADE,
+} from '../constants';
 import { record } from '../contract';
 import { RECEIPT_RECOVERY } from '../managed-constants';
 import { createGateway, type GatewayEnv } from './app';
 import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
 import { problem } from './http';
+import { prepareGateway } from './operator';
+import { resumeProduct, syncProduct } from './product-sync';
 import { recheckReceipts } from './recheck';
-import { expire } from './store';
+import { day, expire } from './store';
 
 export { BuyerBridge } from './durable';
 
@@ -38,6 +49,7 @@ async function serve(
   bindings: Bindings,
   context?: ExecutionContext,
 ) {
+  const metrics = hooks(bindings, context);
   const { origin, pathname } = new URL(request.url);
   if (pathname === PATHS.bridge && origin === bindings.ORIGIN) {
     const capacity = request.headers.get(BUS.CAPACITY);
@@ -85,10 +97,25 @@ async function serve(
       return problem(ERRORS.RATE, STATUS.BUSY);
   }
   const app = createGateway({
+    metrics,
+    waitUntil: context ? (task) => context.waitUntil(task) : undefined,
     bridge: bridgePort(bindings.HOSTS, bindings),
     upstream: (incoming) => fetch(incoming),
   });
   return app.fetch(request, bindings, context);
+}
+function hooks(bindings: Bindings, context?: ExecutionContext) {
+  if (bindings.INFERENCE_METRICS !== OBSERVATION.enabled || !context)
+    return undefined;
+  try {
+    return {
+      arrived: performance.now(),
+      now: () => performance.now(),
+      waitUntil: (task: Promise<unknown>) => context.waitUntil(task),
+    };
+  } catch {
+    return undefined;
+  }
 }
 export default {
   async fetch(
@@ -102,8 +129,22 @@ export default {
       return problem(ERRORS.FAILED, STATUS.SERVER);
     }
   },
+  async queue(
+    batch: { messages: readonly { body: unknown }[] },
+    bindings: GatewayEnv,
+  ) {
+    if (
+      bindings.ANALYTICS_QUEUE &&
+      batch.messages.some(({ body }) => body === PRODUCT.resume)
+    )
+      await resumeProduct(bindings, Date.now());
+  },
   async scheduled(event: unknown, bindings: Bindings) {
     const now = Date.now();
+    if (record(event) && event.cron === PRODUCT.cron) {
+      await syncProduct(bindings, now);
+      return prepareGateway(bindings, now);
+    }
     if (record(event) && event.cron === RECEIPT_RECOVERY.cron)
       return recheckReceipts(
         bindings,
@@ -112,6 +153,13 @@ export default {
       );
     const jobs = await Promise.allSettled([
       expire(bindings.DB, now),
+      Promise.resolve()
+        .then(() =>
+          bindings.DB.prepare('DELETE FROM inference_access WHERE day<?')
+            .bind(day(now) - (LIMITS.month - 1) * LIMITS.day)
+            .run(),
+        )
+        .catch(() => undefined),
       reconcileTopups(
         bindings,
         {

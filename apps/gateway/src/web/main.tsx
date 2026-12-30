@@ -25,6 +25,7 @@ import {
   type Summary,
   type Trial,
 } from './data';
+import { captureArrival } from './interactions';
 import { SignIn } from './SignIn';
 
 const Workspace = lazy(async () => {
@@ -199,6 +200,13 @@ function App() {
     </Suspense>
   );
 }
+captureArrival(window.location.hash, () =>
+  window.history.replaceState(
+    window.history.state,
+    '',
+    window.location.pathname + window.location.search,
+  ),
+);
 const container = document.getElementById('app');
 if (container)
   createRoot(container).render(

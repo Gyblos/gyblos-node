@@ -64,6 +64,13 @@
       "when": 1798527245219,
       "tag": "0008_gateway_byok_operation",
       "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798663487565,
+      "tag": "0009_gateway_analytics",
+      "breakpoints": false
     }
   ]
 }

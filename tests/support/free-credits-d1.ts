@@ -80,8 +80,10 @@ function migrationFiles(directory: URL): string[] {
     .map((file) => readFileSync(new URL(file, directory), 'utf8'));
 }
 
-export function createSqliteCreditsD1(directory = MIGRATIONS): SqliteCreditsD1 {
-  const raw = new DatabaseSync(':memory:');
+export function createSqliteCreditsD1(
+  directory = MIGRATIONS,
+  raw = new DatabaseSync(':memory:'),
+): SqliteCreditsD1 {
   for (const sql of migrationFiles(directory)) raw.exec(sql);
   const pending: InjectedFault[] = [];
   let hold: ReadHold | null = null;

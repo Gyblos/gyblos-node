@@ -12,6 +12,7 @@
     "./collector": "./src/collector.ts",
     "./discovery": "./src/discovery.ts",
     "./home": "./src/home.ts",
+    "./home-analytics": "./src/home-analytics.ts",
     "./home-desktop": "./src/home-desktop.ts",
     "./home-model-verifier": "./src/home-model-verifier.ts",
     "./home-seller-probe": "./src/home-seller-probe.ts",

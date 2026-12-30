@@ -382,3 +382,83 @@ void test('shared buyer setup rejects invalid slots, unsafe plans and oversized 
     assert.equal(existsSync(file('wrangler.private.jsonc')), false);
   }
 });
+
+void test('gateway pilot generation preserves login throttling and keeps optional analytics bindings separate and off', (t) => {
+  for (const analyticsService of [undefined, 'gyblos-analytics-sandbox']) {
+    const { file, run, read } = fixture({ ...setup, analyticsService });
+    t.after(() => rmSync(file(''), { recursive: true, force: true }));
+    const output = run();
+    assert.equal(output.status, 0);
+    const worker = JSON.parse(read('wrangler.private.jsonc'));
+    assert.deepEqual(
+      worker.ratelimits.map((r: { name: string }) => r.name).sort(),
+      ['ANALYTICS_LIMITER', 'LOGIN_LIMITER'],
+    );
+    assert.equal(
+      new Set(
+        worker.ratelimits.map((r: { namespace_id: string }) => r.namespace_id),
+      ).size,
+      2,
+    );
+    assert.equal(worker.vars.PRODUCT_ANALYTICS, '0');
+    assert.equal(worker.vars.ANALYTICS_ACCOUNTS, undefined);
+    assert.deepEqual(
+      worker.services,
+      analyticsService
+        ? [
+            {
+              binding: 'ANALYTICS_EVENTS',
+              entrypoint: 'BrowserEvents',
+              service: analyticsService,
+            },
+            {
+              binding: 'ANALYTICS_FACTS',
+              entrypoint: 'ServerFacts',
+              service: analyticsService,
+            },
+          ]
+        : undefined,
+    );
+  }
+});
+void test('credit attribution needs an explicit source and does not turn on with the service binding', (t) => {
+  const { file, read, run } = fixture({
+    ...setup,
+    analyticsService: 'analytics-private',
+    grantService: 'grants-private',
+  });
+  t.after(() => rmSync(file(''), { recursive: true, force: true }));
+  assert.equal(run().status, 0);
+  const worker = JSON.parse(read('wrangler.private.jsonc'));
+  assert.equal(worker.vars.GRANT_ATTRIBUTION_FROM, undefined);
+  assert.equal(worker.vars.PRODUCT_ANALYTICS, '0');
+  assert.deepEqual(worker.services.at(-1), {
+    binding: 'GRANT_ATTRIBUTION',
+    entrypoint: 'GrantAttribution',
+    service: 'grants-private',
+  });
+  const invalid = fixture({ ...setup, grantService: 'grants-private' });
+  t.after(() => rmSync(invalid.file(''), { recursive: true, force: true }));
+  assert.notEqual(invalid.run().status, 0);
+});
+
+void test('only a private analytics service can configure optional queue wakeups and collection remains disabled', (t) => {
+  const analyticsQueue = 'analytics-drain';
+  const f = fixture({
+    ...setup,
+    analyticsService: 'analytics-private',
+    analyticsQueue,
+  });
+  t.after(() => rmSync(f.file(''), { recursive: true, force: true }));
+  assert.equal(f.run().status, 0);
+  const settings = JSON.parse(f.read('wrangler.private.jsonc'));
+  assert.equal(settings.vars.PRODUCT_ANALYTICS, '0');
+  assert.deepEqual(settings.queues.producers, [
+    { binding: 'ANALYTICS_QUEUE', queue: analyticsQueue },
+  ]);
+  assert.equal(settings.queues.consumers[0].queue, analyticsQueue);
+  assert.equal(settings.queues.consumers[0].max_concurrency, 1);
+  const unset = fixture({ ...setup, analyticsQueue });
+  t.after(() => rmSync(unset.file(''), { recursive: true, force: true }));
+  assert.notEqual(unset.run().status, 0);
+});

@@ -52,6 +52,7 @@ export interface ChatTurnOptions {
   paid?: boolean;
   automatic?: boolean;
   write: (text: string) => void;
+  onText?: () => void;
   signal?: AbortSignal;
 }
 interface ChatAccounting extends ShortfallFields {
@@ -299,7 +300,7 @@ async function readStream(
   let bytes = 0;
   let done = false;
   let terminal: ChatTerminal | undefined;
-  const output = createChatOutput(options.write, progress);
+  const output = createChatOutput(options.write, progress, options.onText);
   let requestDigest: string | undefined;
   try {
     while (true) {

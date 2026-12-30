@@ -11,6 +11,10 @@
     "#hooks/*": "./src/web/hooks/*.ts"
   },
   "exports": {
+    "./interactions": "./src/web/interactions.ts",
+    "./privacy": "./src/web/Privacy.tsx",
+    "./operator": "./src/edge/operator.ts",
+    "./analytics": "./scripts/analytics.ts",
     "./merchant": "./src/merchant/service.ts",
     "./merchant-host": "./src/host/merchant-host.ts",
     "./merchant-runtime": "./src/merchant/runtime.ts",
@@ -27,7 +31,9 @@
     "./contract": "./src/contract.ts",
     "./messages": "./src/messages.ts",
     "./responses": "./src/responses.ts",
+    "./performance": "./src/performance.ts",
     "./usage": "./src/usage.ts",
+    "./reconciliation": "./src/reconciliation.ts",
     "./managed-pricing": "./src/managed-pricing.ts",
     "./merchant-batch": "./src/merchant/batch.ts",
     "./merchant-journal": "./src/merchant/journal.ts",
@@ -35,6 +41,7 @@
     "./providers": "./src/edge/providers.ts"
   },
   "scripts": {
+    "analytics": "node --import tsx scripts/analytics.ts",
     "init:pilot": "node --import tsx scripts/init.ts",
     "db:generate": "node --import tsx ../../tooling/d1-migrations.ts generate .",
     "db:check": "drizzle-kit check",
@@ -50,9 +57,11 @@
     "@gyblos/config": "workspace:*",
     "@gyblos/core": "workspace:*",
     "@gyblos/discovery-http": "workspace:*",
+    "@gyblos/engine-openai": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
+    "@gyblos/sdk-analytics": "workspace:*",
     "@gyblos/worker": "workspace:*",
     "@hugeicons/core-free-icons": "4.5.0",
     "@hugeicons/react": "1.1.11",

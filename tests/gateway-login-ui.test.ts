@@ -39,6 +39,17 @@ void test('web sign-in posts no username and accepts only a GitHub authorization
   assert.equal(options?.body, '{}');
   assert.equal(options?.redirect, 'manual');
   assert.equal(options?.credentials, 'same-origin');
+  assert.equal(
+    new Headers(options?.headers).has('x-gyblos-consent-revision'),
+    false,
+  );
+  assert.equal(await view.githubStart(signal, 'visible-choice'), target);
+  const marked = request.mock.calls[1]?.arguments[1];
+  assert.equal(
+    new Headers(marked?.headers).get('x-gyblos-consent-revision'),
+    'visible-choice',
+  );
+  assert.equal(marked?.body, '{}');
   for (const url of [
     'http://github.com/login/oauth/authorize?client_id=demo',
     'https://example.invalid/login/oauth/authorize?client_id=demo',
@@ -187,4 +198,31 @@ void test('key labels never imply buyer access in a gateway-only workspace', () 
   );
   assert.equal(view.keyAccess({ ...base, revoked: 2 }, false), 'Revoked');
   assert.equal(view.keyAccess(base), 'Gyblos only');
+});
+
+void test('open sign-in can offer analytics without allowing a device-only signup', () => {
+  const options = {
+    github: true,
+    open: true,
+    analytics: true,
+    multiple: false,
+  };
+  assert.deepEqual(view.loginOptions(options), { ...options, device: false });
+  assert.throws(() =>
+    view.loginOptions({
+      open: true,
+      analytics: true,
+      multiple: false,
+      device: true,
+    }),
+  );
+});
+
+void test('activity distinguishes promotional from paid usage and preserves unclassified requests', () => {
+  assert.equal(view.fundingLabel('free'), 'Free');
+  assert.equal(view.fundingLabel('welcome'), 'Welcome credit');
+  assert.equal(view.fundingLabel('credits'), 'Account credits');
+  assert.equal(view.fundingLabel('byok'), 'BYOK');
+  assert.equal(view.fundingLabel(null), 'Unknown');
+  assert.equal(view.fundingLabel(undefined), 'Unknown');
 });

@@ -38,6 +38,8 @@ const JOURNEY = [
   'buyers/claude-code',
   'buyers/codex',
   'buyers/pi',
+  'buyers/openclaw',
+  'buyers/hermes',
   'buyers/gateway',
   'buyers/command-line',
   'buyers/payment-channel-settings',

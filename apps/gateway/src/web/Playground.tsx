@@ -45,6 +45,7 @@ import {
   SelectValue,
 } from './components/ui/select';
 import { UI } from './constants';
+import { ACTION, useInteractions } from './interactions';
 import { FundingBadge, Rates, Review } from './ModelPrice';
 import { useChat, type Exchange, type Model } from './useChat';
 import type { Props } from './Workspace';
@@ -318,6 +319,7 @@ function Choose({
   );
 }
 export function Playground({ models, refresh, account, credit }: Props) {
+  const activity = useInteractions();
   const [choice, select] = useState<string>();
   const list = models?.data;
   const model =
@@ -328,10 +330,10 @@ export function Playground({ models, refresh, account, credit }: Props) {
     if (choice === undefined && model) select(model.id);
   }, [choice, model]);
   const chat = useChat(model, refresh);
-  const { canReset } = chat;
   const conversationModel =
     model?.id ?? (chat.state.messages.length ? choice : undefined);
   function selectModel(id: string) {
+    activity?.action(ACTION.SELECT);
     chat.reset();
     select(id);
   }
@@ -342,10 +344,10 @@ export function Playground({ models, refresh, account, credit }: Props) {
         title="Playground"
         description="Test a model here without creating an API key."
       >
-        {(model || canReset) && (
+        {(model || chat.canReset) && (
           <div className="flex flex-wrap items-center gap-2">
             {model && <CodeExample model={model} origin={account.apiOrigin} />}
-            {canReset && (
+            {chat.canReset && (
               <Button variant="outline" onClick={chat.reset}>
                 <Icon icon={PlusSignIcon} data-icon="inline-start" />
                 New chat

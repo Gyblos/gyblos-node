@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { AGENT_TOOLS, type AgentEndpoint } from '@gyblos/node/agent-setup';
+import { carriedContext } from '@gyblos/buyer/input-size';
+import {
+  AGENT_TOOLS,
+  piProvider,
+  type AgentEndpoint,
+} from '@gyblos/node/agent-setup';
 import { agentText } from '@gyblos/node/agent-setup-host';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -13,7 +18,7 @@ const SKILL = join(ROOT, 'apps/docs/public/skill.md');
 const SKILL_URL = 'https://docs.gyblos.com/skill.md';
 const PRIVATE_FILE_MODE = 0o600;
 const MODE_BITS = 0o777;
-const OPERATOR_TOKEN = /api-token|command-line(?:\.md)?#connect/;
+const OPERATOR_TOKEN = /api-token/;
 const KEY_LABELS = [
   'Where will you use it?',
   'Spending limit',
@@ -84,6 +89,22 @@ void test('docs: each coding agent guide shows the button, command and configura
   }
 });
 
+void test('docs: the command line guide connects tools with a limited key, never the operator token', async () => {
+  for (const name of ['command-line.mdx', 'command-line.es.mdx']) {
+    const text = await readFile(
+      join(ROOT, 'apps/docs/content/docs/buyers', name),
+      'utf8',
+    );
+    for (const block of [...blocks(text, 'sh'), ...blocks(text, 'powershell')])
+      assert.doesNotMatch(block, /api-token/, name);
+    const connect = /\[#connect\]\n([\s\S]*?)\n## /.exec(text)?.[1] ?? '';
+    assert.match(connect, /gyblos buyer keys create codex\n/, name);
+    assert.match(connect, /`gyblos buyer start`/, name);
+    assert.match(connect, /\(#max\)/, name);
+    assert.doesNotMatch(connect, /api-token/, name);
+  }
+});
+
 void test('docs: the setup skill names every connected tool and keeps the person in charge of secrets and spending', async () => {
   const text = await readFile(SKILL, 'utf8');
   assert.match(text, /^---\nname: gyblos-setup\ndescription: .+\n---\n/);
@@ -141,3 +162,79 @@ void test(
     }
   },
 );
+
+const MANUAL_GUIDES = [
+  ['openclaw', 'gyblos buyer keys create openclaw\n', '"maxRetries": 0'],
+  [
+    'hermes',
+    'gyblos buyer keys create hermes --limit 5\n',
+    'hermes config set agent.api_max_retries 1\n',
+  ],
+] as const;
+const HERMES_MINIMUM_CONTEXT = 64_000;
+
+void test('docs: the OpenClaw and Hermes guides use a limited key and the same commands in both languages', async () => {
+  const labels = await readFile(
+    join(ROOT, 'apps/desktop/src/ui/AgentTools.tsx'),
+    'utf8',
+  );
+  assert.ok(labels.includes("other: 'Other tools'"));
+  for (const [slug, createKey, noRetries] of MANUAL_GUIDES) {
+    const [english, spanish] = await Promise.all(
+      ['', '.es'].map((suffix) =>
+        readFile(
+          join(ROOT, `apps/docs/content/docs/buyers/${slug}${suffix}.mdx`),
+          'utf8',
+        ),
+      ),
+    );
+    assert.ok(english && spanish, slug);
+    for (const language of ['sh', 'yaml'])
+      assert.deepEqual(blocks(spanish, language), blocks(english, language));
+    for (const text of [english, spanish]) {
+      assert.ok(text.includes(createKey), `${slug}: key`);
+      assert.ok(text.includes(noRetries), `${slug}: retries`);
+      assert.doesNotMatch(text, /8192/, `${slug}: context fallback`);
+      assert.ok(text.includes('**Other tools**'), `${slug}: app label`);
+      assert.ok(text.includes(ENDPOINT.origin), `${slug}: address`);
+      assert.doesNotMatch(text, OPERATOR_TOKEN, `${slug}: operator token`);
+    }
+  }
+});
+
+void test('docs: the OpenClaw provider has the limits and options that Gyblos writes for Pi', async () => {
+  const text = await readFile(
+    join(ROOT, 'apps/docs/content/docs/buyers/openclaw.mdx'),
+    'utf8',
+  );
+  const shown = /--strict-json '([\s\S]+?)'/.exec(text)?.[1];
+  assert.ok(shown, 'no provider');
+  const [model] = piProvider(ENDPOINT).models;
+  const { thinkingLevelMap: _, ...expected } = model!;
+  assert.deepEqual(JSON.parse(shown), {
+    baseUrl: `${ENDPOINT.origin}/v1`,
+    api: 'openai-completions',
+    apiKey: '${GYBLOS_API_KEY}',
+    models: [expected],
+  });
+});
+
+void test('docs: a model that a free seller offers stays below the context Hermes needs, as its guide says', async () => {
+  const contextTokens = 1_000_000;
+  const free = carriedContext({ contextTokens, paidOnly: false });
+  assert.ok(free < HERMES_MINIMUM_CONTEXT);
+  assert.ok(
+    carriedContext({ contextTokens, paidOnly: true }) >= HERMES_MINIMUM_CONTEXT,
+  );
+  for (const [name, locale] of [
+    ['hermes.mdx', 'en'],
+    ['hermes.es.mdx', 'de'],
+  ] as const) {
+    const text = await readFile(
+      join(ROOT, 'apps/docs/content/docs/buyers', name),
+      'utf8',
+    );
+    for (const size of [free, HERMES_MINIMUM_CONTEXT])
+      assert.ok(text.includes(size.toLocaleString(locale)), name);
+  }
+});

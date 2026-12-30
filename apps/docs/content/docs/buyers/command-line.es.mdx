@@ -210,6 +210,10 @@ Cuando un vendedor rechaza una pregunta y el comprador comprobó que no se cobr�
 
 Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pregunta y el texto que recibiste, y el chat muestra `Stopped. You pay for the text you received.` con el importe; antes de cualquier texto, muestra `Stopped. Nothing was charged.` Detener puede tardar unos segundos mientras se firma el pago. Pulsa Ctrl+C otra vez para salir de inmediato: no se pierde nada, y tu siguiente chat usa el mismo canal.
 
+### Tiempos opcionales del chat [#local-timing]
+
+Define `GYBLOS_CLI_ANALYTICS=1` antes de iniciar `gyblos buyer chat` para guardar en tu equipo un resumen de los últimos 256 turnos del proceso. El archivo es `analytics/cli.json` en la carpeta de Gyblos, normalmente `~/.gyblos`. Incluye los resultados y los tiempos hasta el primer texto y hasta el final de las transmisiones completas. La salida JSON queda fuera de los percentiles del primer texto. La opción está desactivada de forma predeterminada. [Almacenamiento y borrado](/es/reference/data-and-privacy#local-timing).
+
 ## Salida legible por máquina [#json-output]
 
 `gyblos buyer init`, `max`, `balance`, `doctor`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`,
@@ -275,12 +279,14 @@ gyblos buyer start
 ```
 
 Déjalo en marcha mientras tus herramientas lo usan. Escucha en `http://127.0.0.1:4031`, solo en tu equipo. El
-primer inicio crea un token privado en `~/.gyblos/buyer/api-token`. Cada solicitud debe llevarlo, y el
-comprador nunca lo muestra.
+primer inicio crea un token privado en `~/.gyblos/buyer/api-token`, y el comprador nunca lo muestra.
+Cada solicitud debe llevar ese token o una [clave de API](#keys). El token no tiene un límite de gasto propio, así
+que dales a tus herramientas una clave de API en su lugar.
 
 Para aceptar solo ofertas gratuitas, ejecuta `gyblos buyer free`. Usa el mismo token del operador que
 `gyblos buyer start`, incluso para consultar los modelos. Si falta el token o es incorrecto, el comprador
-responde con HTTP 401 antes de contactar a un vendedor.
+responde con HTTP 401 antes de contactar a un vendedor. Este modo acepta solo ese token, no claves de API. Para
+conectar una herramienta solo con modelos gratis, usa `gyblos buyer start` y una clave sin `--limit`.
 
 Con `--seller <nodeId>`, `gyblos buyer start --prepare` también abre el canal de pago de ese vendedor una vez que
 el comprador arranca, para que la primera pregunta pagada no espere el depósito. `--prepare` necesita `--seller`.
@@ -294,18 +300,27 @@ nuevo.
 
 ## Conecta un agente de programación [#connect]
 
-En la terminal donde inicias tu agente, guarda el token en una variable y deja que `gyblos` escriba la
-configuración del agente:
+Con `gyblos buyer start` en marcha, crea una clave de API para el agente. Sin `--limit`, solo puede usar modelos gratis:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer keys create codex
+```
+
+Para que use modelos pagados, agrega `--limit <usdc>`, lo máximo que esta clave puede gastar en total. El comprador
+también necesita [un máximo por respuesta y límites de precio](#max).
+
+La clave se muestra una sola vez. En la terminal donde inicias tu agente, guárdala en una variable y deja que
+`gyblos` escriba la configuración del agente:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 En Windows, en PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -325,7 +340,7 @@ Usa un archivo normal en una carpeta en la que solo tú puedas escribir. Gyblos 
 configuración y perfiles enlazados. Si usas enlaces simbólicos, omite `--write` e integra manualmente
 los ajustes que muestra el comando. En Windows, usa una carpeta y archivos de configuración privados.
 
-Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y el mismo token:
+Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y la misma clave:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"

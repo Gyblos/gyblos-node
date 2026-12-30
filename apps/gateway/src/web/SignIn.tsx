@@ -18,12 +18,14 @@ import { BRAND, UI } from './constants';
 import {
   call,
   completed,
+  consoleClient,
   device,
   errorText,
   ok,
   ServiceError,
   type Device,
 } from './data';
+import { PrivacyChoice, usePrivacy, type Preferences } from './Privacy';
 
 function useApproval(
   ticket: Device | undefined,
@@ -165,18 +167,25 @@ function SignInIntro({ code, open }: { code: boolean; open?: boolean }) {
     </>
   );
 }
+function loginRevision({ status, busy, failed, blocked, client }: Preferences) {
+  if (!status?.enabled || !status.allowed || busy || failed || blocked)
+    return undefined;
+  client.login();
+  return status.revision;
+}
 function Form({
   start,
   busy,
   access,
 }: {
-  start: (web: boolean, login?: string) => void;
+  start: (web: boolean, login?: string, revision?: string) => void;
   busy: boolean;
   access: ReturnType<typeof useOptions>;
 }) {
   const [login, setLogin] = useState('');
   const [code, setCode] = useState(false);
   const { options, retry } = access;
+  const privacy = usePrivacy(options?.analytics);
   if (options === undefined)
     return <Loading label="Checking sign-in options" />;
   if (!options)
@@ -194,11 +203,12 @@ function Form({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        start(web, username ? login : undefined);
+        start(web, username ? login : undefined, loginRevision(privacy));
       }}
     >
       <SignInIntro open={options.open} code={code} />
       {username && <Username login={login} change={setLogin} />}
+      {options.analytics && <PrivacyChoice value={privacy} />}
       <Button
         variant="github"
         size="signIn"
@@ -281,17 +291,18 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
       setBusy(false);
     }
   }
-  async function start(web: boolean, login?: string) {
+  async function start(web: boolean, login?: string, revision?: string) {
     if (busy) return;
     setError('');
     setBusy(true);
     try {
       const signal = AbortSignal.timeout(UI.signInTimeout);
       if (web) {
-        window.location.assign(await githubStart(signal));
+        window.location.assign(await githubStart(signal, revision));
         return;
       }
-      setTicket(await call(PATHS.device, device, { login }, signal));
+      const client = consoleClient(undefined, revision);
+      setTicket(await client.call(PATHS.device, device, { login }, signal));
     } catch (problem) {
       setError(errorText(problem));
     } finally {
@@ -316,7 +327,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
             <Form
               access={access}
               busy={busy}
-              start={(web, login) => void start(web, login)}
+              start={(web, login, revision) => void start(web, login, revision)}
             />
           )}
           <Notice text={error} />

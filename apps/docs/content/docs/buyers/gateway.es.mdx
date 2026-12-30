@@ -18,6 +18,20 @@ El acceso privado sigue disponible por invitación. Sigue las instrucciones de t
 
 Si GitHub acepta el inicio de sesión pero la consola te deniega el acceso, comprueba si el registro está abierto o si tu invitación exige una cuenta o un método de acceso específicos.
 
+Si ves **Share optional product analytics**, puedes dejar la casilla sin marcar o aceptar. Ambas opciones te permiten entrar. En una cuenta habilitada, la elección también cubre la actividad posterior de la API. Abre **Privacy** para cambiarla o solicitar el borrado de la analítica vinculada.
+
+**Also share clicks on this browser** añade este navegador a una cuenta que ya comparte datos. El botón no puede reactivar la medición de la cuenta. Si cambias tu elección en otra pestaña mientras GitHub está abierto, podrás iniciar sesión. El inicio de sesión pendiente no puede activar la analítica de tu cuenta con ese nuevo permiso.
+
+Si cierras sesión o cambias de cuenta en otra pestaña, el gateway puede rechazar una elección anterior. Vuelve a cargar la página, comprueba qué cuenta está activa y confirma el ajuste en **Privacy**. Después de retirar tu permiso, ni un inicio de sesión pendiente ni una solicitud anterior para compartir clics pueden reactivar la medición. Tus [registros de facturación y operación](/es/reference/data-and-privacy#gateway) se gestionan por separado.
+
+Playground puede mostrar respuestas con texto simple o con una lista de bloques de texto y razonamiento compatibles con OpenAI. Muestra el texto de la respuesta y omite los bloques de razonamiento.
+
+Con tu permiso, Playground mide cuánto tarda el navegador en recibir el primer texto y si termina la respuesta. Estos tiempos no afectan la facturación.
+
+Si entraste desde el sitio público, compartir la procedencia requiere tu permiso en ambos sitios. El enlace puede incluir un código de un solo uso válido durante cinco minutos. Puedes iniciar sesión y crear claves con la analítica desactivada.
+
+Con tu permiso, Gyblos puede medir intentos fallidos, los modelos que usas y si vuelves. Puede relacionar temporalmente tu cuenta con el consumo del bono de bienvenida para ver si después haces una primera recarga. Puedes usar el gateway con esta opción desactivada.
+
 ## Haz tu primera solicitud [#first-request]
 
 Con el registro abierto compartes los compradores del operador con otros usuarios. El operador selecciona qué vendedores pueden servir cada modelo. Para el acceso gratuito, el comprador compartido solo acepta ofertas con precio cero tanto para los tokens de entrada como para los de salida. Las solicitudes gratuitas no consumen crédito de bienvenida ni saldo de prepago. Si una solicitud gratuita falla, el gateway nunca la desvía a un modelo de pago ni a un proveedor externo.
@@ -270,6 +284,8 @@ por si necesitas ayuda. Evita enviar otra solicitud mientras la primera siga pen
 ## Administra el consumo [#usage]
 
 **Overview** muestra la cuota de hoy y las solicitudes de los últimos 7 o 30 días en UTC. En **Activity**, alterna entre **Models** y **API keys** para ver el consumo de 30 días. Busca por modelo, nombre de clave o identificador entre las últimas 80 solicitudes, o filtra por estado. Solo se suman los tokens informados. Los promedios de tiempo incluyen solo las solicitudes exitosas con mediciones disponibles. Una transmisión puede comenzar con HTTP 200 y terminar interrumpida. Revisa el resultado en **Activity**. Consulta los cargos con tu proveedor.
+
+Cuando esté disponible, **Activity → Inference performance** muestra p50, p90, p95 y p99 de los últimos 30 días UTC. Selecciona un segmento para comparar modelos, proveedores o claves. El gateway mide desde la entrada HTTP. El razonamiento o una llamada a herramienta pueden llegar antes del texto de respuesta. La duración total incluye respuestas exitosas sin streaming. La velocidad estima la generación de texto entre el primer y el último fragmento en respuestas de solo texto. La tabla separa las interrupciones de las cancelaciones. Antes de comparar percentiles altos, revisa cuántas observaciones tienen datos y cuántos registros faltan. Los números de vendedor solo identifican al vendedor dentro del informe.
 
 La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Para cerrar la sesión, abre el menú de tu cuenta al pie de la barra lateral y elige **Sign out**. Tus claves de API seguirán activas.
 

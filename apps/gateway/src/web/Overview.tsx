@@ -41,6 +41,7 @@ import { Skeleton } from './components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
 import { UI } from './constants';
 import type { Day } from './data';
+import { useInteractions } from './interactions';
 import { UsageChart } from './UsageChart';
 import {
   calendar,
@@ -52,6 +53,7 @@ import {
 import type { Props } from './Workspace';
 
 function GettingStarted({ account, models, credit }: Props) {
+  const activity = useInteractions();
   const first = account.keys.every((key) => key.revoked);
   const gatewayOnly = account.buyer === false || models?.buyer === false;
   const scope =
@@ -114,6 +116,7 @@ function GettingStarted({ account, models, credit }: Props) {
       {list && (
         <CardContent className="min-w-0 lg:pl-0">
           <Snippet
+            onCopied={() => activity?.copy('cURL')}
             label="cURL"
             text={firstRequest(account.apiOrigin, models?.data)}
           />
