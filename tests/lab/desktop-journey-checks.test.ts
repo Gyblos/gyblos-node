@@ -11,6 +11,7 @@ import {
   rowsMatch,
 } from '../support/desktop-journey-billing';
 import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
+import { isBlankBar } from '../support/desktop-journey-screen';
 
 const table = (rows: string) =>
   `Seller\tModel\tAction\n${rows}Returned channels stay here for 24 hours.`;
@@ -63,4 +64,35 @@ void test('a refusal counts only when the text says that nothing was charged', (
     MONEY_COPY.cutUncharged,
   ])
     assert.doesNotMatch(text, refused);
+});
+
+void test('a gray place or an unknown amount in the bar is not a figure', () => {
+  const bar = (total: string, available: string, held: string) =>
+    `Total USDC\n${total}\nAvailable USDC\n${available}\nUSDC in open channels\n${held}`;
+  for (const whole of [
+    bar('0.99', '0.00', '0.99'),
+    bar('0.99', '0.00', '0.99 opening'),
+    bar('1.98', '0.00', '0.99 + 0.99 opening'),
+    '',
+  ])
+    assert.equal(isBlankBar(whole), false, whole);
+  for (const blank of [
+    bar('Unknown', '0.00', 'Unknown'),
+    bar('Checking…', '0.99', '0.00'),
+    bar('0.99', 'Checking balance…', '0.99'),
+    bar('0.99', '0.00', 'Checking…'),
+    'Available USDC\n0.00\nUSDC in open channels\n0.99',
+  ])
+    assert.equal(isBlankBar(blank), true, blank);
+});
+
+void test('a channel row that still waits for the chain is told from a settled one', () => {
+  const { pending } = JOURNEY_TEXT;
+  for (const text of [
+    '1.00 USDC in 23 h Opening Check status',
+    '0.988226 USDC Ended 1 h ago Returning 0.988221 USDC',
+  ])
+    assert.match(text, pending);
+  for (const text of [BACK, UNUSED])
+    assert.doesNotMatch(journeyRows(table(text)).line, pending);
 });

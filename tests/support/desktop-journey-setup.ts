@@ -127,7 +127,7 @@ export async function useOwnModel(journey: Journey, model: string) {
 export async function useAuto(journey: Journey, models: readonly string[]) {
   const { report } = journey;
   await reconfigure(journey, (home) => journeyAutoModels(home, models));
-  await journeyBilling(journey.screen, report).payWithAuto();
+  await journeyBilling(journey.screen, report, journey.network).payWithAuto();
   await journey.screen.open('Chat');
   await report.money(journey.screen, journey.address, 'after turning Auto on');
   report.watch(journey.screen, journey.address);

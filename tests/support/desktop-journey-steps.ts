@@ -35,7 +35,7 @@ export async function review(journey: Journey, name: string) {
   await screen.open('Chat');
   await report.money(screen, address, 'chat');
   await report.capture(screen, `${name}-chat`);
-  await journeyBilling(screen, report).check(
+  await journeyBilling(screen, report, network).check(
     name,
     await network.truth(address),
     network.spent(),
@@ -197,7 +197,7 @@ export async function interruptOpening(journey: Journey, model: string) {
 async function closeChannel(journey: Journey) {
   const { screen, report, network, address, ledger } = journey;
   const before = await network.truth(address);
-  await journeyBilling(screen, report).close(FIRST);
+  await journeyBilling(screen, report, network).close(FIRST);
   await screen.until(
     async () => (await network.truth(address)).available > before.available,
     JOURNEY_TIMES.settleMs,

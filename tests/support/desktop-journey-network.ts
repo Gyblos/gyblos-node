@@ -16,7 +16,7 @@ import {
   type CliE2ePrice,
 } from './cli-e2e-host';
 import { cliE2eSellerJournal } from './cli-e2e-seller-channel';
-import { cliE2eSlow } from './cli-e2e-slow';
+import { CLI_E2E_SLOW, cliE2eSlow } from './cli-e2e-slow';
 import { cliE2eUntil } from './cli-e2e-wait';
 import {
   buildJourneyApp,
@@ -263,6 +263,11 @@ async function journeyWorld(
       session += amount;
     },
     spent: () => session,
+    quietSince() {
+      if (host.chain.traveling()) return Infinity;
+      const landed = host.chain.landings().at(-1)?.landedAt ?? 0;
+      return landed + CLI_E2E_SLOW.finalMs;
+    },
     uncollected(amount: bigint) {
       uncollected += amount;
     },

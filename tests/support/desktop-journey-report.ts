@@ -54,7 +54,8 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
   const spans = new Map<string, Span>();
   const figures: { at: string; step: string; shown: string; chain: string }[] =
     [];
-  const { unknownMs } = JOURNEY_TIMES;
+  const { unknownMs, blankStepMs } = JOURNEY_TIMES;
+  const blank = { since: 0, last: 0, longest: 0, total: 0 };
   let step = 'start';
   let captures = 0;
   let sampling = false;
@@ -89,13 +90,39 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     const seconds = Math.round((open.to - open.from) / 1_000);
     add(`${kind} for ${seconds} s`, open.read, 'never', open.step);
   }
+  function countBlank(shown: boolean) {
+    const now = Date.now();
+    if (!shown) blank.since = 0;
+    else {
+      if (blank.since) blank.total += now - blank.last;
+      blank.since ||= now;
+      blank.last = now;
+      blank.longest = Math.max(blank.longest, now - blank.since);
+    }
+  }
+  function judgeBlank() {
+    const { longest, total } = blank;
+    const seconds = (ms: number) => (ms / 1_000).toFixed(1);
+    const line = `no figure for ${seconds(longest)} s at most and ${seconds(total)} s in all`;
+    process.stdout.write(`# bar: ${line}\n`);
+    steps.push({ step: `${step}: ${line}`, ms: 0, money: '', load: load() });
+    if (total > blankStepMs)
+      add(
+        'the bar without its figures during a step',
+        `${seconds(total)} s in all`,
+        `at most ${seconds(blankStepMs)} s`,
+      );
+    Object.assign(blank, { since: 0, longest: 0, total: 0 });
+  }
   async function sample(screen: JourneyScreen, address: string) {
-    const [shown, truth, model] = await Promise.all([
+    const [shown, blankBar, truth, model] = await Promise.all([
       screen.funding(),
+      screen.blankBar(),
       network.truth(address),
       screen.model(),
     ]);
-    const unknown = shown.shown.includes('Unknown');
+    const unknown = blankBar || shown.shown.includes('Unknown');
+    countBlank(unknown);
     const chain = shownTruth(truth);
     const last = figures.at(-1);
     if (last?.shown !== shown.shown || last.chain !== chain)
@@ -113,7 +140,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       shown.shown,
     );
     samples++;
-    mark('"Unknown" money', unknown, shown.shown, unknownMs);
+    mark('a gray place or "Unknown" money', unknown, shown.shown, unknownMs);
     mark(
       'chosen model without its price',
       PAID.has(model.trim()),
@@ -158,6 +185,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     watch(screen: JourneyScreen, address: string) {
       sampling = true;
       samples = 0;
+      blank.since = 0;
       sampler = (async () => {
         while (sampling) {
           const read = await sample(screen, address).then(
@@ -245,6 +273,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         );
         if (screen) await capture(screen(), 'stopped').catch(() => undefined);
       }
+      judgeBlank();
       steps.push({
         step: name,
         ms: Date.now() - began,

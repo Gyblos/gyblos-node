@@ -322,6 +322,8 @@ export async function cliE2eChain(now = Date.now) {
     calls: rpc.calls,
     sent: landing.sent,
     failures: landing.failures,
+    landings: landing.landings,
+    traveling: landing.traveling,
     errors: () => [...errors],
     async fund(owner: string, solLamports: bigint, tokens: bigint) {
       await vm.send([

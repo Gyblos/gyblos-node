@@ -2,8 +2,10 @@ import { usdcAmount } from './desktop-journey-amount';
 import {
   JOURNEY_DEPOSIT,
   JOURNEY_FIGURES,
+  JOURNEY_TEXT,
   JOURNEY_TIMES,
 } from './desktop-journey-constants';
+import type { JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 
@@ -94,7 +96,30 @@ export function rowsMatch(
 const value = (text: string, label: string) =>
   new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1] ?? 'absent';
 
-export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
+export function journeyBilling(
+  screen: JourneyScreen,
+  report: JourneyReport,
+  network: JourneyNetwork,
+) {
+  async function pendingRows() {
+    const opened = Date.now();
+    const texts = new Map<string, number>();
+    await screen.until(async () => {
+      const row = JOURNEY_TEXT.pending.exec(
+        journeyRows(await screen.text()).line,
+      )?.[0];
+      const quiet = Math.max(opened, network.quietSince());
+      if (row) texts.set(row, Math.max(0, Date.now() - quiet));
+      return !row || Date.now() - quiet > JOURNEY_TIMES.pendingMs;
+    }, JOURNEY_TIMES.answerMs);
+    for (const [text, ms] of texts)
+      report.expect(
+        `"${text}" in Channels after the chain ended`,
+        ms <= JOURNEY_TIMES.pendingMs,
+        `${Math.round(ms / 1_000)} s`,
+        `at most ${JOURNEY_TIMES.pendingMs / 1_000} s`,
+      );
+  }
   async function overview(truth: { available: bigint; held: bigint }) {
     await screen.open('Billing');
     const expected = [
@@ -161,6 +186,7 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
         'On',
       );
       await screen.channels();
+      await pendingRows();
       let shown = '';
       const met = await screen.until(async () => {
         const rows = journeyRows(await screen.text());

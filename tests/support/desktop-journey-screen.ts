@@ -15,6 +15,7 @@ const CLICKABLE =
 const MODEL_BUTTON = "button[aria-label^='Choose composer model']";
 const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
+const BAR = '.chat-root:not([hidden]) .pk-composer-tab';
 
 const position = (selector: string, label: string, exact: boolean) => `(() => {
   const names = (node) => [node.getAttribute('aria-label'), node.innerText, node.placeholder]
@@ -58,6 +59,11 @@ export function parseJourneyFunding(text: string): JourneyFunding {
       .map((value) => value ?? 'absent')
       .join(' | '),
   };
+}
+
+export function isBlankBar(bar: string) {
+  const { total, available, held } = parseJourneyFunding(bar);
+  return bar !== '' && [total, available, held].includes(null);
 }
 
 export function journeyScreen(app: JourneyApp) {
@@ -142,6 +148,10 @@ export function journeyScreen(app: JourneyApp) {
       app.send({ kind: JOURNEY_COMMANDS.HOLD_ENTER, ms: JOURNEY_TIMES.heldMs }),
     can,
     funding: async () => parseJourneyFunding(await text()),
+    blankBar: async () =>
+      isBlankBar(
+        await read(`document.querySelector('${BAR}')?.innerText ?? ''`),
+      ),
     has: async (label: string) => (await text()).includes(label),
     focused: () =>
       read(

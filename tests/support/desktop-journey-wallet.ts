@@ -20,8 +20,8 @@ const { AUTO, CHEAPEST } = JOURNEY_STRATEGIES;
 const AFTER_EXPIRY_MS = 25 * 60 * 60 * 1_000;
 const SECOND_DEPOSIT = 988_183n;
 const MONEY = /USDC/;
-const ASKED = /(?:need|Add) ([\d.]+)/;
-const LEAST = usdcAmount(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic));
+const ASKED = /\b(need|Add) ([\d.]+)/;
+const LEAST = BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
 const SELLER = /seller/i;
 
 export async function refundedJourney(
@@ -103,12 +103,15 @@ const refusedJourney =
         read || 'nothing',
         `a text that matches ${reason.source}${never ? ` and not ${never.source}` : ''}`,
       );
-      const [, asked = LEAST] = ASKED.exec(read) ?? [];
+      const { available } = await network.truth(address);
+      const missing = available < LEAST ? LEAST - available : 0n;
+      const [, verb, asked] = ASKED.exec(read) ?? [];
+      const wanted = usdcAmount(verb === 'Add' ? missing : LEAST);
       report.expect(
         `what ${strategy} asks for`,
-        Number(asked) <= Number(LEAST),
+        asked === undefined || asked === wanted,
         read,
-        `at most ${LEAST} USDC, the smallest deposit that opens a channel`,
+        `${wanted} USDC, what the smallest deposit still needs`,
       );
       report.expect(
         `${strategy} costs nothing`,

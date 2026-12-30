@@ -84,6 +84,7 @@ export const JOURNEY_DEPOSIT = 1_000_000n;
 
 export const JOURNEY_TEXT = {
   answer: 'Hello world.',
+  pending: /\b(Opening|Returning|Recharging|Ended \d+ \w+ ago|Check status)\b/,
   ready: 'Enter to send',
   unsure: /unknown|don't know/i,
   stopped: /stopped|interrupted/i,
@@ -108,6 +109,8 @@ export const JOURNEY_TIMES = {
   settleMs: 25_000,
   sampleMs: 300,
   unknownMs: 5_000,
+  blankStepMs: 10_000,
+  pendingMs: 15_000,
   unsureMs: 10_000,
 } as const;
 
