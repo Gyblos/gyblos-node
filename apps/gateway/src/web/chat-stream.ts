@@ -9,7 +9,11 @@ import { ServiceError } from './data';
 function interrupted(): never {
   throw new ServiceError(STATUS.PROVIDER, ERRORS.UPSTREAM);
 }
-function accept(frame: unknown, append: (delta: string) => void) {
+function accept(
+  frame: unknown,
+  append: (delta: string) => void,
+  previous?: Counts | null,
+) {
   if (!record(frame) || frame.error) return interrupted();
   const choice: unknown = Array.isArray(frame.choices)
     ? frame.choices[0]
@@ -22,7 +26,7 @@ function accept(frame: unknown, append: (delta: string) => void) {
       if (text) append(text);
     }
   }
-  return usage(frame);
+  return usage(frame, previous);
 }
 export async function readChat(
   response: Response,
@@ -52,7 +56,7 @@ export async function readChat(
           ended = true;
           continue;
         }
-        if (data) counts = accept(parseJson(data), append) ?? counts;
+        if (data) counts = accept(parseJson(data), append, counts) ?? counts;
       }
       if (chunk.done) break;
     }

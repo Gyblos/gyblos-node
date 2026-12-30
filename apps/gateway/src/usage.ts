@@ -9,7 +9,16 @@ export interface Counts {
   cachedInputTokens?: number;
   output: number;
 }
-export function usage(value: unknown): Counts | null {
+function matching<T extends Counts>(
+  previous: T | null | undefined,
+  input: number,
+  output: number,
+) {
+  return previous?.input === input && previous.output === output
+    ? previous
+    : undefined;
+}
+export function usage(value: unknown, previous?: Counts | null): Counts | null {
   if (!record(value) || !record(value.usage)) return null;
   const { prompt_tokens: input, completion_tokens: output } = value.usage;
   if (
@@ -22,15 +31,33 @@ export function usage(value: unknown): Counts | null {
   )
     return null;
   const details = value.usage.prompt_tokens_details;
-  const cached = record(details) ? details.cached_tokens : undefined;
-  if (
-    typeof cached === 'number' &&
-    Number.isSafeInteger(cached) &&
-    cached >= 0 &&
-    cached <= input
-  )
-    return { input, output, cachedInputTokens: cached };
-  return { input, output };
+  const cached =
+    details === undefined
+      ? matching(previous, input, output)?.cachedInputTokens
+      : record(details)
+        ? details.cached_tokens
+        : undefined;
+  const reads = subset(cached, input);
+  return { input, output, ...(reads !== null && { cachedInputTokens: reads }) };
+}
+interface DetailedCounts extends Counts {
+  reasoningTokens: number | null;
+}
+export function detailedUsage(
+  frame: Record<string, unknown>,
+  previous?: DetailedCounts | null,
+): DetailedCounts | null {
+  const counts = usage(frame, previous);
+  if (!counts || !record(frame.usage)) return null;
+  const completion = frame.usage.completion_tokens_details;
+  const reasoningTokens =
+    completion === undefined
+      ? (matching(previous, counts.input, counts.output)?.reasoningTokens ??
+        null)
+      : record(completion)
+        ? subset(completion.reasoning_tokens, counts.output)
+        : null;
+  return { ...counts, reasoningTokens };
 }
 export class StreamMeter {
   done = false;
@@ -73,22 +100,8 @@ export class StreamMeter {
         'data: ' + JSON.stringify(filter ? filter(frame) : frame) + '\n\n',
       );
       this.clock?.observe(frame);
-      const next = usage(frame);
-      if (next) {
-        const details = record(frame.usage)
-          ? frame.usage.prompt_tokens_details
-          : undefined;
-        const same =
-          this.tokens?.input === next.input &&
-          this.tokens.output === next.output;
-        if (
-          filter ||
-          !same ||
-          details !== undefined ||
-          this.tokens?.cachedInputTokens === undefined
-        )
-          this.tokens = next;
-      }
+      const next = usage(frame, filter ? undefined : this.tokens);
+      if (next) this.tokens = next;
       const first: unknown = Array.isArray(frame.choices)
         ? frame.choices[0]
         : undefined;
@@ -156,23 +169,21 @@ export class OutputClock {
   private last: number | null = null;
   private reasoning: number | null = null;
   private tool: number | null = null;
-  private reasoningTokens: number | null = null;
+  private measured?: DetailedCounts;
   private multiple = false;
   private mixedUsage = false;
   private unreliable = false;
   constructor(private readonly elapsed: () => number | null) {}
   observe(frame: Record<string, unknown>) {
-    const counts = usage(frame);
+    const counts = detailedUsage(frame, this.measured);
     if (counts && record(frame.usage)) {
+      this.measured = counts;
       const completion = frame.usage.completion_tokens_details;
-      this.reasoningTokens = record(completion)
-        ? subset(completion.reasoning_tokens, counts.output)
-        : null;
       this.mixedUsage ||=
         completion !== undefined &&
         (!record(completion) ||
           (completion.reasoning_tokens !== undefined &&
-            this.reasoningTokens !== 0));
+            counts.reasoningTokens !== 0));
     }
     if (!Array.isArray(frame.choices)) return;
     if (frame.choices.length > 1) this.multiple = true;
@@ -205,7 +216,8 @@ export class OutputClock {
     }
   }
   values(tokens: Counts | null) {
-    const { first, text, reasoning, tool, last, reasoningTokens } = this;
+    const { first, text, reasoning, tool, last } = this;
+    const reasoningTokens = this.measured?.reasoningTokens ?? null;
     const cached = tokens?.cachedInputTokens ?? null;
     const measurable =
       tokens &&

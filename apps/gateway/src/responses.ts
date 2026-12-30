@@ -14,7 +14,7 @@ import { compatSse } from './compat-sse';
 import { ERRORS, LIMITS, RESPONSE_STOP } from './constants';
 import { invalid, record } from './contract';
 import { responseTools } from './responses-input';
-import { usage } from './usage';
+import { detailedUsage } from './usage';
 
 export { responsesChat } from './responses-input';
 
@@ -40,28 +40,15 @@ function shell(request: Row) {
     incomplete_details: null,
   };
 }
-function responseUsage(row: Row) {
-  const counts = usage(row);
-  if (!counts || !record(row.usage)) return invalid();
-  const { input, output, cachedInputTokens } = counts;
-  const details = row.usage.completion_tokens_details;
-  const reasoning = record(details) ? details.reasoning_tokens : undefined;
-  const total = input + output;
-  if (!Number.isSafeInteger(total)) return invalid();
+function responseUsage(counts: ReturnType<typeof detailedUsage>) {
+  if (!counts) return null;
+  const { input, output, cachedInputTokens, reasoningTokens } = counts;
   return {
     input_tokens: input,
     input_tokens_details: { cached_tokens: cachedInputTokens ?? 0 },
     output_tokens: output,
-    output_tokens_details: {
-      reasoning_tokens:
-        typeof reasoning === 'number' &&
-        Number.isSafeInteger(reasoning) &&
-        reasoning >= 0 &&
-        reasoning <= output
-          ? reasoning
-          : 0,
-    },
-    total_tokens: total,
+    output_tokens_details: { reasoning_tokens: reasoningTokens ?? 0 },
+    total_tokens: input + output,
   };
 }
 function string(value: unknown) {
@@ -194,7 +181,7 @@ function emitCall(
 function answer(chat: Row, event?: Event) {
   const tools = calls(chat, event !== undefined);
   const parts = new Map<string, ReturnType<typeof content>>();
-  let counts: ReturnType<typeof responseUsage> | null = null;
+  let counts: ReturnType<typeof detailedUsage> = null;
   let ending: unknown;
   function append(kind: string, fragment: unknown) {
     const delta = string(fragment);
@@ -208,7 +195,11 @@ function answer(chat: Row, event?: Event) {
   }
   function accept(value: Row) {
     if (value.error) return invalid();
-    if (value.usage != null) counts = responseUsage(value);
+    if (value.usage != null) {
+      counts = detailedUsage(value, counts);
+      if (!counts || !Number.isSafeInteger(counts.input + counts.output))
+        return invalid();
+    }
     if (
       event &&
       value.usage != null &&
@@ -253,7 +244,7 @@ function answer(chat: Row, event?: Event) {
       status: cut ? incomplete : complete,
       incomplete_details: cut ? { reason: 'max_output_tokens' } : null,
       output,
-      usage: counts,
+      usage: responseUsage(counts),
     };
   }
   return { accept, result };

@@ -75,6 +75,10 @@ void test('a later usage frame without details never erases reasoning evidence f
     );
     assert.equal(meter.tokens?.cachedInputTokens, 3);
     assert.equal(clock.values(meter.tokens).cached, 3);
+    assert.equal(
+      clock.values(meter.tokens).reasoningTokens,
+      tokens === 2 ? 2 : null,
+    );
     assert.equal(clock.values(meter.tokens).tps, null);
   }
 });

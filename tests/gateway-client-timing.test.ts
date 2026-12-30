@@ -27,6 +27,25 @@ const metadata =
   chunk({ content: '' }) +
   chunk({ reasoning: 'thought-canary' }) +
   chunk({ tool_calls: [{ name: 'tool-canary' }] });
+void test('Playground reports the same cached subset as Activity after repeated usage', async () => {
+  const totals = { prompt_tokens: 9, completion_tokens: 3 };
+  const trailer = (usage: object) =>
+    'data: ' + JSON.stringify({ choices: [], usage }) + '\n\n';
+  const meter = new StreamMeter();
+  const stream = meter.add(
+    chunk({ content: 'hello' }) +
+      trailer({ ...totals, prompt_tokens_details: { cached_tokens: 4 } }) +
+      trailer(totals) +
+      complete,
+  );
+  const values = await observedChat(
+    async () => sse(stream),
+    () => {},
+    new AbortController().signal,
+  );
+  assert.equal(meter.tokens?.cachedInputTokens, 4);
+  assert.deepEqual(values, meter.tokens);
+});
 void test('Playground times only first text after the consumer accepted it and distinguishes a broken 200 response from a successful stream', async () => {
   let now = 0;
   const readings: ClientReading[] = [];
