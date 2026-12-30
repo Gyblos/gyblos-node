@@ -14,7 +14,8 @@ import {
 } from '@hugeicons/core-free-icons';
 import { useEffect, useState } from 'react';
 
-import { FUNDING, PATHS } from '../constants';
+import { PATHS } from '../constants';
+import { sharedStatus } from './access';
 import { Activity } from './Activity';
 import { Icon, IconAction, Logo, Notice } from './common';
 import { Avatar, AvatarFallback } from './components/ui/avatar';
@@ -187,7 +188,7 @@ function BrandHeader({ shared }: { shared?: boolean }) {
           variant="accent"
           className="group-data-[collapsible=icon]:hidden"
         >
-          {shared ? 'Free' : 'Pilot'}
+          {shared ? 'Shared' : 'Pilot'}
         </Badge>
       </div>
     </SidebarHeader>
@@ -287,24 +288,19 @@ function Panel({ page, ...props }: Props & { page: Page }) {
 }
 function GatewayStatus({
   models,
+  credit,
   gatewayOnly,
 }: {
   models?: Catalog;
+  credit?: Trial;
   gatewayOnly: boolean;
 }) {
-  const welcome =
-    models?.shared &&
-    models.data.some((row) => row.funding === FUNDING.WELCOME);
-  const free = models?.data.some((row) => row.funding === FUNDING.FREE);
-  const connected = models?.shared
-    ? free || welcome
+  const shared = models?.shared && sharedStatus(models.data, credit);
+  const connected = shared
+    ? shared.free || shared.welcome
     : gatewayOnly || models?.connected;
-  const status = models?.shared
-    ? free
-      ? 'Free models online'
-      : welcome
-        ? 'Welcome models online'
-        : 'Free models offline'
+  const status = shared
+    ? shared.label
     : gatewayOnly
       ? 'Gateway online'
       : !models
@@ -349,6 +345,7 @@ export function Workspace(props: Shell) {
     (!gatewayOnly && models?.loginRequired
       ? 'Your hosted buyer session expired. Sign out and sign in again to use Gyblos models.'
       : '');
+  const status = { models: available, gatewayOnly, credit: props.credit };
   return (
     <Interactions value={privacy.client}>
       <SidebarProvider>
@@ -374,7 +371,7 @@ export function Workspace(props: Shell) {
               </Breadcrumb>
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <GatewayStatus models={available} gatewayOnly={gatewayOnly} />
+              <GatewayStatus {...status} />
               <IconAction
                 icon={RefreshIcon}
                 label="Refresh data"

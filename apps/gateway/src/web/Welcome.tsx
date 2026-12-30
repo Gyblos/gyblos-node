@@ -16,8 +16,7 @@ import { creditAmount } from './view';
 import type { Props } from './Workspace';
 
 const reasons: Record<string, string> = {
-  [W.OTHER]:
-    'Your GitHub credit is already tied to a different buyer. Free models are still available.',
+  [W.OTHER]: 'Your GitHub credit is already tied to a different buyer.',
   [W.EXPIRED]: 'Your welcome credit has expired.',
   [W.FULL]: 'All welcome credits have been claimed.',
   [W.YOUNG]: 'Your GitHub account does not yet qualify for a credit.',

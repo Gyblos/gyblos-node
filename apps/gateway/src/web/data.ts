@@ -224,7 +224,7 @@ export class ServiceError extends Error {
   ) {
     const message =
       welcome && code === ERRORS.CREDIT
-        ? 'There is not enough welcome credit for this request. Check your balance in Providers or choose a free model.'
+        ? 'There is not enough welcome credit for this request. Check your balance and available models in Providers.'
         : playground && code === ERRORS.RATE
           ? 'The model is busy or you reached a request limit. Check your daily allowance before trying again.'
           : playground && code === ERRORS.UNAVAILABLE

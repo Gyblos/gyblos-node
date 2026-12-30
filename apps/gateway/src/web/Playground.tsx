@@ -230,15 +230,15 @@ function ModelState({
         <EmptyTitle>
           {list.length
             ? 'Choose another model'
-            : shared
-              ? 'No free models available'
+            : review
+              ? 'Welcome credit available'
               : 'No models available'}
         </EmptyTitle>
         <EmptyDescription>
           {list.length
             ? 'Your selected model is unavailable. Choosing a different model clears this conversation.'
             : review
-              ? 'You can claim welcome credit for eligible models or check again later for free models.'
+              ? 'Review the eligible models and claim welcome credit in Providers to start a chat.'
               : shared
                 ? 'Check again in a moment or connect your own provider to start a chat.'
                 : 'Refresh the catalog or connect your own provider to start a chat.'}
