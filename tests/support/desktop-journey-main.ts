@@ -32,7 +32,7 @@ import {
 import { journeyFetch, journeyRoutes } from './desktop-journey-fetch';
 
 const BUYER_SERVICE = 'buyer-service.cjs';
-const PREFIX = Buffer.from('v10');
+const PREFIX = Buffer.from(process.platform === 'linux' ? 'v11' : 'v10');
 const IV = Buffer.alloc(16, 32);
 const PATHS = [
   'home',

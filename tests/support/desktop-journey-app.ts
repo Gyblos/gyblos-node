@@ -198,10 +198,13 @@ function channel(child: ChildProcess) {
     });
 }
 
-async function windowReady(send: ReturnType<typeof channel>) {
+async function windowReady(
+  child: ChildProcess,
+  send: ReturnType<typeof channel>,
+) {
   const end = Date.now() + WINDOW_MS;
   let last = 'nothing was read';
-  while (Date.now() < end) {
+  while (Date.now() < end && child.connected) {
     const ready = await send({
       kind: JOURNEY_COMMANDS.EVALUATE,
       code: "document.readyState + ' ' + document.body.innerText.length",
@@ -231,6 +234,8 @@ export async function launchJourneyApp(options: JourneyLaunch) {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: {
         PATH: process.env.PATH,
+        DISPLAY: process.env.DISPLAY,
+        XAUTHORITY: process.env.XAUTHORITY,
         HOME: root,
         CFFIXED_USER_HOME: root,
         TMPDIR: temporary,
@@ -251,7 +256,7 @@ export async function launchJourneyApp(options: JourneyLaunch) {
     stream?.on('data', (part: Buffer) => (output += part.toString('utf8')));
   const exited = once(child, 'exit');
   const send = channel(child);
-  await windowReady(send).catch((error: unknown) => {
+  await windowReady(child, send).catch((error: unknown) => {
     child.kill('SIGKILL');
     throw new Error(
       `The app opened no window (${String(error)}): ${output.slice(-OUTPUT)}`,
