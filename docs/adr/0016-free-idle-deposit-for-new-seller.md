@@ -51,24 +51,32 @@ balance.
   the seller may settle it, and a later observation counts that settlement at
   zero.
 - A seller whose turns are all taken answers a close with busy. The buyer asks
-  again for up to 10 seconds (`idleCloseBusyMs`), inside the time limit of the
-  question, and only then treats the close as failed.
+  again for up to 30 seconds (`idleCloseBusyMs`), with a growing pause and
+  inside the time limit of the question, and only then treats the close as
+  failed. The seller is usually answering another buyer.
 - Once the balance is freed, the buyer asks the same seller for a new quote.
   That quote may not raise the prices or the maximum of the one before. The
   freed balance stays reserved for that question, also when it moves to another
   seller, until the question opens a channel, ends or is cancelled, and never
   for more than 15 seconds (`freedDepositMs`). Another question that needs that
   balance waits for it and then looks again.
+- A question looks again only while another question closes a channel or holds a
+  freed balance, or while a channel check runs, and at most 10 times
+  (`balanceLooks`). Then it is refused for its balance.
 - One question closes idle channels once. It closes more only when the balance
   it freed cannot reach the floor of its next seller. If the wallet shows the
   refund late, the question waits for it instead of closing another channel.
 - An API key reserves the maximum of the question before the first close, so a
   question that the key cannot pay closes nothing.
-- Questions without a chosen or fixed seller close at most 10 idle channels in
-  any 10 minutes for each wallet (`BUYER_IDLE_CLOSES`). This bounds the network
-  fees of the closes and openings. At the limit nothing is closed, and the
-  question is refused for the balance as before. The count is kept in memory by
-  the running buyer, so it starts again when the buyer restarts.
+- Questions that arrive with an API key close at most 10 idle channels in any 10
+  minutes for each wallet (`BUYER_IDLE_CLOSES`). This bounds the network fees of
+  the closes and openings that a program can cause. At the limit nothing is
+  closed, and the question is refused for the balance as before. The questions
+  of the person, in the app or the command line, are neither counted nor
+  limited, so a key at its limit does not stop them. A close that the seller
+  refused or that was never sent does not count; one that may still land does.
+  The count is kept in memory by the running buyer, so it starts again when the
+  buyer restarts.
 - A failed or unsettled close records a diagnostic with the code
   `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`, and a second
   one with the code of the refusal when there is one. It never records the error

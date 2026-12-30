@@ -637,7 +637,7 @@ then the buyer may close further idle channels. A refund recorded as unknown
 counts as zero, so a second idle channel can be closed although the money came
 back; the amounts stay exact. The question is refused if the floor is still not
 reached. A seller whose turns are all taken answers busy; the buyer asks it
-again for up to 10 seconds. If a close fails, the question is refused after
+again for up to 30 seconds. If a close fails, the question is refused after
 earlier closes ran, unless a free seller answers it. An idle channel has no
 request, reservation, uncertain payment or pending state and is not opening or
 closing; the seller being opened is never closed. The `max_channels` and
@@ -652,19 +652,21 @@ quote before it opens the channel, because a quote lasts at most 30 seconds and
 can expire while the refund returns. The freed balance stays reserved for that
 question, also when it moves to another seller, until it opens a channel, ends
 or is cancelled, and for 15 seconds at most. Another question that needs that
-balance waits and then looks again. One question closes idle channels once,
-unless the balance it freed cannot reach the opening floor of its next seller.
-An API key reserves the maximum of the question before the first close.
-Questions without a chosen or fixed seller close at most 10 idle channels in any
-10 minutes for each wallet; at that limit nothing is closed and the question is
-refused for its balance. The count starts again when the buyer restarts. A
-second question that also needs an idle deposit releases another idle channel.
-If there is none, or if both choose the same one, it waits until the first
-release ends and then looks again. A question that was already waiting when a
-close failed does not repeat that close: if the channel is still open, it is
-refused with the same code. An unpinned request that may not free idle channels
-does not wait for that release, and neither does a channel opened ahead of a
-question.
+balance waits and then looks again, at most 10 times. One question closes idle
+channels once, unless the balance it freed cannot reach the opening floor of its
+next seller. An API key reserves the maximum of the question before the first
+close. Questions that arrive with an API key close at most 10 idle channels in
+any 10 minutes for each wallet; at that limit nothing is closed and the question
+is refused for its balance. A close that the seller refused or that was never
+sent does not count. The questions of the person, in the app or the command
+line, are neither counted nor limited. The count starts again when the buyer
+restarts. A second question that also needs an idle deposit releases another
+idle channel. If there is none, or if both choose the same one, it waits until
+the first release ends and then looks again. A question that was already waiting
+when a close failed does not repeat that close: if the channel is still open, it
+is refused with the same code. An unpinned request that may not free idle
+channels does not wait for that release, and neither does a channel opened ahead
+of a question.
 
 An unpinned question that cannot fund a second channel while another question of
 the same buyer opens one, or uses the one that is open, waits its turn at that
