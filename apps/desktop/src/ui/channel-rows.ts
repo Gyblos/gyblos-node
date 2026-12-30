@@ -1,4 +1,3 @@
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
@@ -11,6 +10,7 @@ import type {
 import { usdcDigits } from '../funding/model';
 import { DESKTOP_RECOVERY } from '../recovery/constants';
 import { CHANNEL_COPY } from './channel-copy';
+import { readBeside, type ShownBalance } from './read-beside';
 import { TONE, type Tone } from './status-tone';
 import { continueLimitShown, WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
 
@@ -34,8 +34,6 @@ export const CHANNEL_ROWS = {
   firstListMs: 3000,
   openingChecks: 30,
   openingStories: 8,
-  unseenRefundMs:
-    BATCH_SESSION_DEFAULTS.idleMs + 2 * BATCH_SESSION_DEFAULTS.expiredCheckMs,
   hexRadix: 16,
   hexDigits: 2,
 } as const;
@@ -202,7 +200,7 @@ export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
       now - closedAt(row) <= CHANNEL_ROWS.returnedVisibleMs,
   );
 
-const liveChannels = (rows: readonly DesktopChannel[]) =>
+export const liveChannels = (rows: readonly DesktopChannel[]) =>
   rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
 
 const unspentAtomic = (rows: readonly DesktopChannel[]) =>
@@ -270,7 +268,11 @@ export function landedChannelsKey(rows: readonly DesktopChannel[]) {
 
 export const channelReturning = (
   row: Pick<DesktopChannel, 'state' | 'depositPending' | 'refundSettled'>,
-) => !row.depositPending && !row.refundSettled && !channelClosable(row);
+) =>
+  !row.depositPending &&
+  !row.refundSettled &&
+  row.state !== BUYER_CHANNEL_STATES.OPENING &&
+  !channelClosable(row);
 
 export function channelHoldings(
   rows: readonly DesktopChannel[],
@@ -331,7 +333,12 @@ export function channelsOverview(
 export function channelsOverviewView(
   list: DesktopChannelList | null,
   failed: boolean,
+  funding: ShownBalance | null = null,
 ) {
+  if (list?.waits || !readBeside(list, funding)) {
+    const text = CHANNEL_COPY.checking;
+    return { held: null, detail: text, row: text };
+  }
   if (!list?.elsewhere) {
     const text =
       list || failed ? CHANNEL_COPY.unavailable : CHANNEL_COPY.checking;

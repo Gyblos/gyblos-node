@@ -56,7 +56,15 @@ export function network(
     genesis = mainnet.genesis,
     atomic = '0',
     payer = PAYER,
-  }: { genesis?: string; atomic?: string; payer?: string } = {},
+    slot = 1,
+    unscanned = '',
+  }: {
+    genesis?: string;
+    atomic?: string;
+    payer?: string;
+    slot?: number;
+    unscanned?: string;
+  } = {},
 ) {
   const token = {
     owner: TOKEN_PROGRAM_ADDRESS,
@@ -88,19 +96,21 @@ export function network(
     const asked: unknown[] = Array.isArray(first) ? first.slice(1) : [];
     const results: Record<string, unknown> = {
       getGenesisHash: genesis,
-      getProgramAccounts: rows.map(({ pubkey, account }) => ({
-        pubkey,
-        account: {
-          data: [
-            Buffer.from(account.data[0], 'base64')
-              .subarray(3, 4)
-              .toString('base64'),
-            'base64',
-          ],
-        },
-      })),
+      getProgramAccounts: rows
+        .filter(({ pubkey }) => pubkey !== unscanned)
+        .map(({ pubkey, account }) => ({
+          pubkey,
+          account: {
+            data: [
+              Buffer.from(account.data[0], 'base64')
+                .subarray(3, 4)
+                .toString('base64'),
+              'base64',
+            ],
+          },
+        })),
       getMultipleAccounts: {
-        context: { slot: 1 },
+        context: { slot },
         value: [
           token,
           ...asked.map((id) => rows.find((row) => row.pubkey === id)?.account),

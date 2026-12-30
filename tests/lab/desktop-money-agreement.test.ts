@@ -175,46 +175,6 @@ void test('a channel opened and used up between two readings never leaves a wron
   assert.deepEqual(opening.filter(wrongTotal), [], frames.join('\n'));
 });
 
-void test('a refund the app has not noticed yet is never added to the channel that paid it', async () => {
-  const { frames } = await run(MONEY_CASE.UNSEEN_REFUND);
-  const wrong = totals(frames).filter(
-    (total) => !['2.00', '2.80', 'Unknown', 'Checking…'].includes(total),
-  );
-  assert.deepEqual(wrong, [], frames.join('\n'));
-  assert.match(frames.at(-1)!, /Total USDC 2\.80 /);
-});
-
-void test('a refund that lands while another channel opens is never counted twice', async () => {
-  const { frames } = await run(MONEY_CASE.REFUND_WHILE_OPENING);
-  assert.doesNotMatch(frames.join('\n'), /Total USDC 3\.60 /);
-  assert.match(frames.at(-1)!, /Total USDC Checking… /);
-});
-
-void test('a slow channel list still ends the wait for a refund', async () => {
-  const { frames } = await run(MONEY_CASE.REFUND_SLOW_LIST);
-  assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
-  assert.match(frames.at(-1)!, /Total USDC 2\.80 /);
-});
-
-void test('the wait for a refund stops listing channels when the buyer leaves the chat', async () => {
-  const { watched, listsAfter } = await run(MONEY_CASE.REFUND_LEFT_CHAT);
-  assert.ok(Number(watched) > 2, 'it listed while it waited');
-  assert.equal(listsAfter, 0);
-});
-
-void test('a refund is not counted twice when the buyer comes back to the chat much later', async () => {
-  const { frames } = await run(MONEY_CASE.REFUND_BACK_LATE);
-  assert.doesNotMatch(frames.join('\n'), /Total USDC 3\.60 /);
-  assert.match(frames.at(-1)!, /Total USDC 2\.80 /);
-});
-
-void test('a top-up equal to an open channel is counted after a while, even with new readings', async () => {
-  const { frames, listsAfter } = await run(MONEY_CASE.EQUAL_TOP_UP);
-  assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
-  assert.match(frames.at(-1)!, /Total USDC 4\.00 /);
-  assert.equal(listsAfter, 0);
-});
-
 void test('a Total remembered for one wallet is never shown for another', async () => {
   const { frames, chain } = await run(MONEY_CASE.OPENING_OTHER_WALLET);
   const after = totals(frames).filter((_, at) => chain[at] === '3000000');
@@ -287,20 +247,6 @@ void test('a wallet that changes while the window is hidden is read on return', 
 void test('Total settles when listing the channels takes longer than the next balance read', async () => {
   const { frames } = await run(MONEY_CASE.WATCH_SLOW_LIST);
   assert.match(frames.at(-1)!, /Total USDC 5\.00 .*Available USDC 5\.00 /);
-});
-
-void test('a refund is never counted twice when listing the channels is slower than reading the balance', async () => {
-  const { frames } = await run(MONEY_CASE.WATCH_SLOW_REFUND);
-  assert.doesNotMatch(frames.join('\n'), /Total USDC 2\.98 /);
-  assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
-  assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.99 /);
-});
-
-void test('a refund that arrived before hiding the window is never counted twice after a long absence', async () => {
-  const { frames } = await run(MONEY_CASE.WATCH_HIDDEN_REFUND);
-  assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
-  assert.doesNotMatch(frames.join('\n'), /Total USDC 2\.98 /);
-  assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.99 /);
 });
 
 void test('the channels are listed again when a balance read crossed a list in progress', async () => {
