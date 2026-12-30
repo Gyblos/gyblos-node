@@ -69,16 +69,10 @@ balance.
 - An API key reserves the maximum of the question before the first close, so a
   question that the key cannot pay closes nothing.
 - Questions that arrive with an API key and have no chosen or fixed seller close
-  at most 10 idle channels in any 10 minutes for each wallet
-  (`BUYER_IDLE_CLOSES`). This bounds the network fees of the closes and openings
-  that a program can cause. At the limit nothing is closed, and the question is
-  refused for the balance as before. Questions with a chosen or fixed seller,
-  and those of the person in the app or the command line, are neither counted
-  nor limited, so a key at its limit does not stop them. A close that the seller
-  refused, or that is known not to have been sent, does not count, also when the
-  question is cancelled while the seller is busy; one that may still land does.
-  The count is kept in memory by the running buyer, so it starts again when the
-  buyer restarts.
+  at most 10 idle channels in any 10 minutes (`BUYER_IDLE_CLOSES`), counted per
+  running buyer, so that a program does not move one deposit back and forth. A
+  pinned seller with `allow_pinned_fallback = true` is not fixed. At the limit
+  nothing is closed, and the question is refused for the balance as before.
 - A failed or unsettled close records a diagnostic with the code
   `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`, and a second
   one with the code of the refusal when there is one. It never records the error
@@ -141,8 +135,7 @@ balance.
   unpinned question with a reasoning level above `off`; any other question is
   refused as never sent.
 - Two models that take turns on one deposit close one channel for each switch,
-  up to the limit above. The person gets back the exact unspent amount, and the
-  sellers pay the network fees. A model that an open channel can serve closes
-  nothing.
+  up to the limit above. The person gets back the exact unspent amount. A model
+  that an open channel can serve closes nothing.
 - When the only channel has an answer in progress, a question for another model
   is refused for the balance, because that channel is never closed.
