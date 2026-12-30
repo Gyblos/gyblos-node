@@ -363,7 +363,7 @@ export function Overview(props: Props) {
           <Allowance today={today} {...props} />
         </div>
       </section>
-      {!empty && <History preview rows={account.recent.slice(0, UI.spark)} />}
+      {!empty && <History preview recent={account.recent} />}
     </>
   );
 }
