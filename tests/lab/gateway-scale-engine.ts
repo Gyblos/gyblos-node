@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 
 import { limitedText, parseJson, record } from '@gyblos/gateway/contract';
+import { StreamMeter } from '@gyblos/gateway/usage';
 import { AGENT_CHAT, ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
 import {
@@ -42,10 +43,11 @@ function tokens(usage: unknown) {
   return { input, output, cached };
 }
 
-type Observation = ReturnType<typeof tokens> & { first: string };
+type Observation = ReturnType<typeof tokens> & { first: string; text: string };
 
 class Completion {
   first = '';
+  private text = '';
   private finished = false;
   private done = false;
   private counts?: ReturnType<typeof tokens>;
@@ -88,7 +90,10 @@ class Completion {
         throw invalid();
       const { content } = choice.delta;
       if (content != null && typeof content !== 'string') throw invalid();
-      if (content) this.first ||= content;
+      if (content) {
+        this.first ||= content;
+        this.text += content;
+      }
       if (choice.finish_reason != null) {
         if (
           !this.first ||
@@ -106,7 +111,68 @@ class Completion {
   }
   observation(): Observation {
     if (!this.done || !this.counts) throw invalid();
-    return { ...this.counts, first: this.first };
+    return { ...this.counts, first: this.first, text: this.text };
+  }
+}
+
+export class ScaleDelivery {
+  private readonly decoder = new TextDecoder('utf-8', { fatal: true });
+  private readonly meter = new StreamMeter();
+  private finished = false;
+  private pending = '';
+  private text = '';
+  get prefix() {
+    if (this.finished || this.meter.done) throw invalid();
+    return this.text;
+  }
+  add(bytes: Uint8Array) {
+    const events = (
+      this.pending + this.decoder.decode(bytes, { stream: true })
+    ).split(/\r?\n\r?\n/);
+    this.pending = events.pop() ?? '';
+    for (const event of events) {
+      if (
+        this.meter.done ||
+        /gyblos_payment|batchId|cumulativeAtomic/.test(event)
+      )
+        throw invalid();
+      this.meter.add(event + '\n\n', (frame) => {
+        if (!Array.isArray(frame.choices) || frame.choices.length === 0)
+          return frame;
+        const choice: unknown = frame.choices[0];
+        if (
+          this.finished ||
+          frame.choices.length !== 1 ||
+          !record(choice) ||
+          !record(choice.delta)
+        )
+          throw invalid();
+        const { content } = choice.delta;
+        if (content != null && typeof content !== 'string') throw invalid();
+        if (content) this.text += content;
+        if (choice.finish_reason != null) {
+          if (
+            choice.finish_reason !== ENGINE_DONE_REASONS.STOP &&
+            choice.finish_reason !== ENGINE_DONE_REASONS.LENGTH
+          )
+            throw invalid();
+          this.finished = true;
+        }
+        return frame;
+      });
+      if (this.meter.failed) throw invalid();
+    }
+  }
+  verify(expected: string | undefined) {
+    this.decoder.decode();
+    if (
+      !this.finished ||
+      !this.meter.done ||
+      this.pending ||
+      !this.text ||
+      this.text !== expected
+    )
+      throw invalid();
   }
 }
 

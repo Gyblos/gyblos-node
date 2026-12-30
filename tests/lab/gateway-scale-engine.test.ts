@@ -8,7 +8,7 @@ import { AGENT_CHAT, ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { benchmarkMessages, modelId, qwenBase } from './channel-qwen-engine';
-import { scaleSource } from './gateway-scale-engine';
+import { ScaleDelivery, scaleSource } from './gateway-scale-engine';
 
 const endpoint = 'https://unused.invalid/v1/chat/completions';
 const chat = {
@@ -52,6 +52,32 @@ const headers = { 'content-type': 'text/event-stream; charset=utf-8' };
 function source(text: string) {
   return scaleSource(async () => new Response(text, { headers }), 2000);
 }
+
+void test('scale delivery compares all visible deltas, preserving UTF-8 and rejecting a truncated or substituted tail without logging it', () => {
+  const terminal = delta('', ENGINE_DONE_REASONS.LENGTH);
+  const tail = 'synthetic-content-canary';
+  const encoder = new TextEncoder();
+  function delivery(suffix: string, ending: string) {
+    const visible = new ScaleDelivery();
+    for (const byte of encoder.encode(first)) visible.add(Uint8Array.of(byte));
+    assert.ok(visible.prefix === 'á');
+    for (const byte of encoder.encode(suffix + ending))
+      visible.add(Uint8Array.of(byte));
+    visible.verify('á' + tail);
+  }
+  delivery(delta(tail), terminal + done);
+  for (const [suffix, ending] of [
+    ['', terminal + done],
+    [delta('wrong-content-canary'), terminal + done],
+    [delta(tail) + delta(tail), terminal + done],
+    [delta(tail), done],
+    [delta(tail), terminal],
+    [delta(tail), terminal + done + delta(tail)],
+  ] as const)
+    assert.throws(() => delivery(suffix, ending), {
+      message: 'Invalid scale engine stream',
+    });
+});
 
 void test('scale lab preserves raw SSE and waits after the first visible delta, even when events arrive together', async () => {
   const release = batchDeferred<void>();

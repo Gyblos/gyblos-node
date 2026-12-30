@@ -14,7 +14,7 @@ import { freshSecret, openGateway } from '../support/gateway-open';
 import { sweep } from '../support/gateway-recheck';
 import { within } from '../support/test-deadline';
 import { benchmarkMessages, modelId } from './channel-qwen-engine';
-import { scaleEngine } from './gateway-scale-engine';
+import { ScaleDelivery, scaleEngine } from './gateway-scale-engine';
 import { analyticsFor } from './gateway-scale-metrics';
 import {
   controlledStream,
@@ -106,35 +106,34 @@ async function begin(
   const id = response.headers.get('x-request-id');
   const reader = response.body?.getReader();
   assert.ok(reader && id);
-  for (;;) {
+  const delivery = new ScaleDelivery();
+  while (!delivery.prefix) {
     const { value, done } = await reader.read();
     assert.equal(done, false);
-    const first = new TextDecoder().decode(value);
-    assert.doesNotMatch(first, /gyblos_payment|\[DONE\]/);
-    const text = firstChunks ? firstChunks.get(id) : 'token-' + id;
-    if (text && first.includes(JSON.stringify(text))) break;
-    assert.ok(firstChunks && first.includes('"role":"assistant"'));
+    delivery.add(value);
   }
+  const first = firstChunks ? firstChunks.get(id) : 'token-' + id;
+  assert.ok(delivery.prefix === first, 'Unexpected initial delta');
   const stop = wave === interrupt && account.index < cancellations;
   account.ids.set(id, stop);
   if (stop) await reader.cancel();
-  return { reader, id, stop, index: account.index };
+  return { reader, id, stop, index: account.index, delivery };
 }
 
 type Stream = Awaited<ReturnType<typeof begin>>;
 
-async function finish({ reader, stop }: Stream) {
-  let body = '';
+async function finish(
+  { reader, stop, id, delivery }: Stream,
+  observations?: ReadonlyMap<string, { text: string }>,
+) {
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
-    body += new TextDecoder().decode(value);
+    assert.equal(stop, false);
+    delivery.add(value);
   }
-  if (stop) assert.equal(body, '');
-  else {
-    assert.ok(body.endsWith('data: [DONE]\n\n'));
-    assert.doesNotMatch(body, /gyblos_payment|batchId|cumulativeAtomic/);
-  }
+  if (!stop)
+    delivery.verify(observations ? observations.get(id)?.text : 'token-' + id);
 }
 
 async function verifyAccount(
@@ -319,7 +318,8 @@ void test(
           ready.resolve();
           terminal.resolve();
         });
-      await within(Promise.all(streams.map(finish)), timeout);
+      const finished = streams.map((s) => finish(s, live?.observations));
+      await within(Promise.all(finished), timeout);
       while (jobs.length) await Promise.all(jobs.splice(0));
       await channel.next();
       for (const { id, index, stop } of streams) {

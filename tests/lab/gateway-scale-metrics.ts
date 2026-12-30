@@ -14,6 +14,12 @@ type Totals = ReturnType<typeof scaleTotals>;
 
 type Gateway = Awaited<ReturnType<typeof openGateway>>;
 
+function through(row: Record<string, unknown>) {
+  const at = row.occurred;
+  assert.ok(typeof at === 'number' && Number.isSafeInteger(at));
+  return at - (at % day) + day;
+}
+
 function verifyLedger(f: Gateway, totals: Totals) {
   const ledger = f.db.raw
     .prepare(
@@ -95,29 +101,49 @@ export async function analyticsFor(
     assert.equal(new Set(facts.map((row) => row.owner)).size, 100);
     const sent = f.db.raw
       .prepare(
-        "SELECT d.operation, d.person owner FROM product_deliveries d JOIN product_members m ON m.person=d.person JOIN requests r ON r.owner=m.owner AND r.id=d.source WHERE r.status='ok' AND d.name=? AND d.sent IS NOT NULL",
+        "SELECT d.operation, d.person owner, r.started+r.latency occurred FROM product_deliveries d JOIN product_members m ON m.person=d.person JOIN requests r ON r.owner=m.owner AND r.id=d.source WHERE r.status='ok' AND d.name=? AND d.sent IS NOT NULL",
       )
       .all(EVENT.EXTERNAL);
-    const owners = new Map(sent.map((row) => [row.operation, row.owner]));
-    assert.equal(owners.size, 980);
-    for (const fact of facts)
-      assert.equal(owners.get(fact.operation), fact.owner);
+    const sources = new Map(sent.map((row) => [row.operation, row]));
+    const replayed = new Set(lost.map((row) => row.operation));
+    assert.equal(sources.size, 980);
+    for (const fact of facts) {
+      const source = sources.get(fact.operation);
+      assert.ok(source);
+      assert.equal(source.owner, fact.owner);
+      assert.equal(source.occurred, fact.occurred);
+      assert.equal(fact.replays, replayed.has(fact.operation) ? 1 : 0);
+      sources.delete(fact.operation);
+    }
+    assert.equal(sources.size, 0);
     t.mock.timers.tick(day);
     const gateway = await gatewayTotals(f.db, Date.now(), 7, env);
-    const analytics = await readDashboard(
-      { ...receiver.source, REPORTS_ENABLED: '1' },
-      'reader-42',
-      Date.now(),
-    );
-    assert.equal(gateway.health?.volume?.total, 980);
-    assert.equal(gateway.health.volume.staged, 980);
-    assert.equal(gateway.health.volume.acknowledged, 980);
-    assert.equal(analytics?.delivery?.total, 980);
-    assert.equal(analytics.delivery.duplicates, lost.length);
-    assert.equal(
-      analytics.delivery.fingerprint,
-      gateway.health.volume.fingerprint,
-    );
+    for (const end of new Set(sent.map(through))) {
+      const rows = sent.filter((row) => through(row) === end);
+      const people = new Set(rows.map((row) => row.owner)).size;
+      const { health } = await gatewayTotals(f.db, end, 7, env);
+      const analytics = await readDashboard(
+        { ...receiver.source, REPORTS_ENABLED: '1' },
+        'reader-42',
+        end,
+      );
+      assert.ok(analytics && health);
+      if (people < 10) {
+        assert.equal(health.volume, null);
+        assert.equal(analytics.delivery, null);
+        continue;
+      }
+      assert.equal(health.volume?.total, rows.length);
+      assert.equal(health.volume.people, people);
+      assert.equal(health.volume.staged, rows.length);
+      assert.equal(health.volume.acknowledged, rows.length);
+      assert.equal(analytics.delivery?.total, rows.length);
+      assert.equal(
+        analytics.delivery.duplicates,
+        lost.filter((row) => through(row) === end).length,
+      );
+      assert.equal(analytics.delivery.fingerprint, health.volume.fingerprint);
+    }
     assert.deepEqual(
       gateway.routes.map((row) => ({ ...row })),
       [
@@ -161,8 +187,8 @@ export async function analyticsFor(
     }
     t.diagnostic(
       [
-        analytics.delivery.total + ' completed deliveries',
-        analytics.delivery.duplicates + ' deduplicated on replay',
+        facts.length + ' completed deliveries',
+        lost.length + ' deduplicated on replay',
         gateway.money?.consumed + ' micro-USD captured',
         gateway.money?.held + ' held',
       ].join(', '),
