@@ -12,6 +12,21 @@ const expected = Object.entries(groups).flatMap(([group, size]) =>
 );
 const documentText = readFileSync(path, 'utf8');
 
+void test('the shared validator workload passes the pinned model store into the isolated llama.cpp process', () => {
+  const guide = readFileSync('docs/managed-channel-lab.md', 'utf8');
+  const command =
+    /shared_workload\(\) \{\s*env -i ([^}]+)tests\/lab\/gateway-scale\.ts/.exec(
+      guide,
+    );
+  assert.ok(command);
+  assert.ok(command[1]?.includes('OLLAMA_MODELS="$OLLAMA_MODELS"'));
+  assert.ok(
+    guide.includes(
+      'shared_workload GYBLOS_LAB_SCALE_ENGINE=llama.cpp GYBLOS_LAB_SCALE_VALIDATOR=1',
+    ),
+  );
+});
+
 function cases(text: string) {
   const rows = new Map<string, string>();
   for (const match of text.matchAll(

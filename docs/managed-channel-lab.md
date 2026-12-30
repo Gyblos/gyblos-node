@@ -243,11 +243,13 @@ establish simultaneous GPU execution or production throughput.
 
 [Gateway scale](../tests/lab/gateway-scale.ts) offers a controlled baseline, a
 [loopback engine](../tests/lab/gateway-scale-engine.ts) and an independent
-[validator switch](../tests/lab/gateway-scale-validator.ts). Use the pinned
-Qwen3 tokenizer, the matching `GYBLOS_LAB_GGUF` and `llama-server` on `PATH`.
-Keep both flags for the combined check. Omitting the engine selects synthetic
-streams. Omitting the validator selects a controlled settlement backend. Never
-infer an on-chain result from the latter.
+[validator switch](../tests/lab/gateway-scale-validator.ts). Put `llama-server`
+on `PATH` and set `OLLAMA_MODELS` to the absolute path to the Ollama model store
+containing `qwen3:0.6b`. The lab verifies the pinned manifest and stages the
+weights for llama.cpp in a disposable directory. Keep both flags for the
+combined check. Omitting the engine selects synthetic streams. Omitting the
+validator selects a controlled settlement backend. Never infer an on-chain
+result from the latter.
 
 ```sh
 (
@@ -258,8 +260,7 @@ infer an on-chain result from the latter.
     env -i PATH="$PATH" HOME="$root" TMPDIR="$root" \
       GYBLOS_HOME="$root/user" GYBLOS_LAB_HOME="$root/lab" \
       GYBLOS_LAB_TOKEN="$GYBLOS_LAB_TOKEN" \
-      GYBLOS_LAB_GGUF="$GYBLOS_LAB_GGUF" \
-      GYBLOS_LAB_QWEN3_TOKENIZER="$GYBLOS_LAB_QWEN3_TOKENIZER" "$@" \
+      OLLAMA_MODELS="$OLLAMA_MODELS" "$@" \
       node --import tsx --test --test-concurrency=1 tests/lab/gateway-scale.ts
   }
   shared_workload
@@ -276,12 +277,15 @@ infer an on-chain result from the latter.
 2. Issue ten waves of 100 streams. Reuse the same idempotency value across
    owners within a wave. Hold final usage behind a barrier until 100 separate
    reservations exist. The server has eight generation slots. A wave measures
-   100 admitted operations, not 100 simultaneous GPU generations.
+   100 admitted operations. It does not measure simultaneous GPU generations.
 3. After first text, stop 20 customer streams during the fifth wave. Let the
    upstreams complete and verify all lines. Restart both merchant peers. In
    validator mode wait the real 60-second minimum, run two concurrent receipt
    sweeps and run a third. Require exactly 20 lookups. Replay all 100 requests
    in that wave and require 409 with the original IDs and no extra execution.
+   For each completed request, compare the full visible text with the upstream
+   in memory and require a finish reason and the final stream marker. Keep
+   generated text out of diagnostics.
 4. Compare each key's Activity, held and available balances, charge and usage
    with the [independent calculation](../tests/lab/gateway-scale-usage.ts).
    Check exactly 1,000 upstream IDs, 1,000 captures, ten batch approvals, one
@@ -291,8 +295,10 @@ infer an on-chain result from the latter.
    recover additional observations from acknowledged receipts.
 5. [Compare deliveries and balances](../tests/lab/gateway-scale-metrics.ts).
    Keep 980 successes and 20 cancellations. Lose an acknowledgement and replay
-   the outbox. Count each completed delivery once, match both fingerprints and
-   attribute every event to its original account. The reference fixture
+   the outbox. Count each completed delivery once and match its account and
+   completion time. Compare counts, replays and fingerprints independently for
+   each UTC day, respecting the ten-account minimum. The controlled clock
+   crosses midnight after 400 successes, with 580 on the next day. The fixture
    deduplicates 64 events. Verify four separate groupings by seller, buyer,
    model and provider. Never sum these views together.
 

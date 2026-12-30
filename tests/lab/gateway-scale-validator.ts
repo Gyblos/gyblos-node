@@ -123,7 +123,7 @@ export async function scaleMerchant(t: TestContext, opts: MerchantFlowOptions) {
   );
   t.mock.timers.enable({
     apis: ['Date'],
-    now: Math.floor(Date.now() / day) * day + day / 2,
+    now: Math.floor(Date.now() / day) * day + day - 6000,
   });
   const flow = await merchantFlow(t, opts);
   t.after(() => assert.rejects(access(flow.rig.root), { code: 'ENOENT' }));
