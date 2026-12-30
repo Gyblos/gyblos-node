@@ -5,13 +5,14 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
+import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { listedPrices } from '@gyblos/node/seller-offer';
 import { sellerSettings } from '@gyblos/node/seller-settings';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
-import { BASE, offer } from './support/node-config-fixtures';
+import { BASE, FREE_SELLER_OFFER, offer } from './support/node-config-fixtures';
 
 const CONTENT = join(import.meta.dirname, '../apps/docs/content/docs');
 const JOURNEY = [
@@ -22,6 +23,7 @@ const JOURNEY = [
   'getting-started/glossary',
   'sellers/beta-guide',
   'sellers/vllm',
+  'sellers/transports',
   'sellers/manual-install',
   'sellers/register-publish',
   'sellers/models-offers',
@@ -206,6 +208,52 @@ void test('docs handbook: English and Spanish preserve identical executable exam
       blocks(await page(slug, 'en')),
       slug,
     );
+  }
+});
+
+void test('docs handbook: each transport guide separates the public origin and local listener, with a buyer check and privacy notice', async () => {
+  for (const locale of ['en', 'es']) {
+    const seller = await page('sellers/transports', locale);
+    const buyer = await page('buyers/command-line', locale);
+    const privacy = await page('reference/data-and-privacy', locale);
+    for (const mode of ['iroh', 'https', 'both'])
+      assert.ok(seller.includes('`' + mode + '`'), mode);
+    const block = /```toml\n(\[transport\][\s\S]*?)```/.exec(seller)?.[1];
+    assert.ok(block);
+    const parsed = parseNodeConfig(BASE + FREE_SELLER_OFFER + block);
+    assert.ok(parsed.ok, locale);
+    const settings = sellerSettings(parsed.config, {});
+    assert.equal(settings.transportMode, 'both');
+    assert.deepEqual(settings.https, {
+      origin: 'https://infer.example.com',
+      host: '127.0.0.1',
+      port: 8443,
+    });
+    assert.match(seller, /tls-cert\.pem/);
+    assert.match(seller, /tls-key\.pem/);
+    assert.match(seller, /max_concurrent_requests/);
+    const cli = await page('reference/cli', locale);
+    assert.match(cli, /data\.daemon\.configuredTransportMode/);
+    assert.match(cli, /data\.daemon\.degraded/);
+    assert.match(buyer, /GYBLOS_BUYER_TRANSPORT=https/);
+    assert.match(buyer, /GYBLOS_BUYER_RELAY_ONLY=1/);
+    assert.match(buyer, /--timing/);
+    assert.match(buyer, /connect-iroh/);
+    assert.match(buyer, /connect-https/);
+    assert.match(privacy, /https_origin/);
+    assert.match(privacy, /transport=auto/);
+    const text = privacy.replaceAll(',', '').replace(/\s+/g, ' ');
+    const records = String(BUYER_DISCOVERY.maxStateRows);
+    assert.ok(
+      text.includes(records + (locale === 'en' ? ' records' : ' registros')),
+    );
+    assert.match(
+      text,
+      locale === 'en'
+        ? /index sequence number and three hashes/
+        : /número de secuencia del índice y tres hashes/,
+    );
+    assert.match(privacy, /HTTPS.*`unknown`/);
   }
 });
 
