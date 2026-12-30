@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 import { MERCHANT_PATHS } from '@gyblos/gateway/merchant-transport';
+import { performanceReport } from '@gyblos/gateway/performance';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { asMap } from '../support/gateway';
@@ -203,9 +204,10 @@ function verifyLedger(f: Gateway) {
   );
 }
 
-async function verifyAccount(account: Account) {
-  const { input, output, cached, cost } = usage(account.index);
-  const { recent, byKey } = await account.summary();
+async function verifyAccount(f: Gateway, account: Account) {
+  const { input, output, cached, cost, approved } = usage(account.index);
+  const { recent, byKey, performance } = await account.summary();
+  const { overall } = performanceReport.parse(performance);
   const { availableMicros, heldMicros, frozen, entries } =
     await account.balance();
   assert.equal(frozen, false);
@@ -244,6 +246,18 @@ async function verifyAccount(account: Account) {
   const [metric] = byKey.filter(record);
   assert.ok(metric && byKey.length === 1);
   const successes = account.index < cancellations ? waves - 1 : waves;
+  const signed = f.db.raw
+    .prepare('SELECT SUM(approved) AS atomic FROM managed_calls WHERE key_id=?')
+    .get(account.key);
+  assert.equal(signed?.atomic, approved * waves);
+  assert.equal(overall.total, waves);
+  assert.equal(overall.success, successes);
+  assert.equal(overall.cancelled, waves - successes);
+  assert.equal(overall.cancelledFirst.samples, waves - successes);
+  assert.equal(overall.first.samples, successes);
+  assert.equal(overall.beforeOutput, 0);
+  assert.equal(overall.review + overall.missing + overall.incomplete, 0);
+  assert.equal(overall.cached, cached * successes);
   assert.equal(metric.keyId, account.key);
   assert.equal(metric.total, waves);
   assert.equal(metric.success, successes);
@@ -362,7 +376,7 @@ void test(
         }
       }
     }
-    for (const account of accounts) await verifyAccount(account);
+    for (const account of accounts) await verifyAccount(f, account);
     verifyLedger(f);
     assert.equal(channels.size, 1);
     assert.equal(flow.calls.length, 1000);
