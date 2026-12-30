@@ -15,3 +15,9 @@ export const CLAIM_ERRORS = {
 
 export const WELCOME_OFFER_DIGEST =
   '58829d97bdad449be7d49630ff04bd37a8afc7407aa31d0371689bb847be255d';
+
+export const CREDIT_CACHE_DOMAINS = {
+  use: 'gyblos/free-credit-use/v3\n',
+  reserve: 'gyblos/free-credit-reserve-cache/v1\n',
+  report: 'gyblos/free-credit-report/v3\n',
+} as const;

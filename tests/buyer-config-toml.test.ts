@@ -54,6 +54,49 @@ void test('fresh init writes a private TOML config.toml and no selection.json', 
   );
 });
 
+void test('buyer TOML distinguishes an omitted cache ceiling from zero and fractional USDC', () => {
+  const base = buildBuyerInit({
+    ...answers(),
+    maxUsdc: '0.01',
+    inputUsdcPerMtok: '0.02',
+  });
+  assert.doesNotMatch(
+    serializeBuyerConfigDocument(base),
+    /cached_input_usdc_per_mtok/,
+  );
+  for (const [atomic, usdc] of [
+    ['0', '0'],
+    ['12500', '0.0125'],
+  ] as const) {
+    const doc = {
+      ...base,
+      request: {
+        ...base.request,
+        priceCeilings: {
+          ...base.request.priceCeilings,
+          cachedInputAtomicPerMtok: atomic,
+        },
+      },
+    };
+    const text = serializeBuyerConfigDocument(doc);
+    const field = `cached_input_usdc_per_mtok = "${usdc}"`;
+    assert.ok(text.includes(field));
+    assert.deepEqual(parseBuyerConfigToml(text), doc);
+    assert.throws(() =>
+      parseBuyerConfigToml(
+        text.replace(field, 'cached_input_usdc_per_mtok = 0'),
+      ),
+    );
+    assert.throws(() =>
+      parseBuyerSelectionConfig(
+        parseBuyerConfigToml(
+          text.replace(field, 'cached_input_usdc_per_mtok = "0.020001"'),
+        ),
+      ),
+    );
+  }
+});
+
 void test('the serialize and parse boundary round-trips every stored field', async (t) => {
   const code = await promoCode();
   const base = buildBuyerInit(answers());

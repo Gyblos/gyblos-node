@@ -4,10 +4,12 @@ import test from 'node:test';
 
 import { executeBuyerFree } from '@gyblos/buyer/free-execution';
 import {
+  CACHE_USAGE_OPTION,
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
   FREE_EXECUTION_CODES,
 } from '@gyblos/protocol/constants';
+import { signOfferV2 } from '@gyblos/protocol/offer-v2';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { freeSellerFixture } from './support/free-seller';
@@ -107,4 +109,45 @@ void test('streaming receipt evidence contains known bytes and null independent 
     false,
   );
   assert.equal(JSON.stringify(received).includes('é😀'), false);
+});
+
+void test('a free buyer reports measured cache reads only for a negotiated offer, including zero', async () => {
+  const f = await freeSellerFixture();
+  const original = (await f.request()).quote;
+  const negotiated = await signOfferV2(
+    { ...original.offer, options: [CACHE_USAGE_OPTION] },
+    f.source.ownerSigner,
+  );
+  for (const quote of [original, negotiated]) {
+    const counts: (number | undefined)[] = [];
+    for (const cachedInputTokens of [undefined, 0, 3]) {
+      await executeBuyerFree(
+        {
+          messages: [{ role: FREE_CHAT_ROLES.USER, content: 'example' }],
+          maxTokens: 10,
+        },
+        {
+          select: async () => ({ nodeId: quote.offer.nodeId, quote }),
+          execute: async () => ({
+            text: 'output',
+            usage: {
+              inputTokens: 4,
+              outputTokens: 2,
+              ...(cachedInputTokens !== undefined && { cachedInputTokens }),
+            },
+            finishReason: ENGINE_DONE_REASONS.STOP,
+          }),
+          receipt: async (_winner, evidence) => {
+            counts.push(evidence.cachedInputTokens);
+          },
+        },
+      );
+    }
+    assert.deepEqual(
+      counts,
+      quote === negotiated
+        ? [undefined, 0, 3]
+        : [undefined, undefined, undefined],
+    );
+  }
 });

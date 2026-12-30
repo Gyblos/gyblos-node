@@ -12,6 +12,7 @@ import {
   channelDepositAtomic,
   channelOpensWith,
   depositShortfall,
+  openingShortfall,
   renewalShortfall,
   usdcDigits,
   type autoFundingAvailable,
@@ -73,7 +74,7 @@ export function paidPickShortfall(
   if (balance == null) return null;
   const missing =
     (funding && renewalShortfall(funding)) ??
-    depositShortfall(
+    openingShortfall(
       balance,
       depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
     );

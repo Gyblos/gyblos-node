@@ -114,6 +114,12 @@ received. A receipt contains:
   authorization before and after this request, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
 
+When both peers agree to count cache reads, a free or paid receipt can include `cachedInputTokens`, the number
+of input tokens the engine reports reading from its cache. A missing count means unknown. A measured zero
+remains `0`. An answer cut before the engine reports its reads, with a lower rate in the quote, shows the whole
+input as its count. A paid receipt can also include the quoted rate `cachedInputAtomicPerMtok`. The discovery index
+lists only the regular input and output prices. The receipt contains no cached text.
+
 Reasoning is answer content. Receipts can include the level and reasoning token count. Reasoning text stays out of receipts, diagnostics and telemetry.
 
 Each upload also names the uploader's role, client kind (`seller-node`, `buyer-cli` or
@@ -239,6 +245,15 @@ a withdrawal when it stops or you unpublish it. Anyone can read these records. T
 address. A release build also publishes its version; anyone can read it at `GET /v1/versions?node=<NodeId>` while the
 seller is active. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
 
+Each model in a signed v2 catalog can include `profiles`, an ordered list of the execution profiles
+it supports. The names include a version and are public. The list contains no request data, prices or
+credentials. The seller omits this field by default so older buyers and indexes can still read the catalog.
+
+A listed seller can also publish a signed declaration of its total and per-model limits for simultaneous
+requests and which models accept welcome credits. Anyone can request it with `policy=1` on `GET /v1/sellers`.
+It reports configured limits. Current availability, private daily budgets, their remaining amounts and
+engine credentials stay off the index. The seller keeps each model's daily total in its private storage.
+
 `gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
 address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
 store your IP address and registration collects no contact. Registering also writes a public entry in
@@ -284,7 +299,10 @@ checks it when it starts, when your session renews and before each answer. Only 
 your account to prevent duplicate grants and records your balance and expiry.
 The designated seller receives your signed credit grant and a one-use
 authorization tied to its quote. The grant includes your buyer node address,
-grant ID, initial amount and issue time. The seller reports input and output token counts. Usage records include the seller node,
+grant ID, initial amount and issue time. The seller reports input and output token counts. When both peers
+agree to count cache reads, the credit service also receives the cache rate and the read count.
+The seller sends `null` for an unknown count, `0` for a measured zero and the whole input for an answer cut before
+the engine reports its reads. Usage records include the seller node,
 model, rates, reservation and final cost. The
 credit service does not receive prompts or GitHub access tokens.
 

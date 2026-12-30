@@ -2,7 +2,10 @@
 import type { ServerResponse } from 'node:http';
 
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
-import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
@@ -55,6 +58,7 @@ import {
 import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat';
 import { AfterFreeDispatch } from './free-chat-error';
+import { FreeSelectionFailure } from './free-execution';
 import { QUESTION_LINE } from './question-line';
 import { FreeSellerAwayError } from './usable-channel-choice';
 
@@ -70,6 +74,7 @@ const CODES = [
   ...Object.values(PAID_EXECUTION_CODES),
   ...Object.values(BUYER_ROUTING_CODES),
   ...Object.values(BUYER_KEY_CODES),
+  SELLER_SELECTION_CODES.UNVERIFIED,
   ...BATCH_SDK_DIAGNOSTIC_CODES,
 ];
 function failureCode(error: unknown) {
@@ -78,6 +83,11 @@ function failureCode(error: unknown) {
     // failed; only catalog names are read, never the text.
     const sdk = batchSdkDiagnosticCode(error);
     if (sdk) return sdk;
+    if (
+      error instanceof FreeSelectionFailure &&
+      error.decision.code === SELLER_SELECTION_CODES.UNVERIFIED
+    )
+      return error.decision.code;
     if (
       error instanceof FreeBuyerError ||
       error instanceof FreeClientError ||

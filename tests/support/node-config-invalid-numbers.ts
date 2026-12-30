@@ -8,6 +8,29 @@ const price = (input: string, output: string) =>
 
 export const NUMBER_FIXTURES: readonly InvalidConfigFixture[] = [
   {
+    name: 'cache reads cost more than uncached input',
+    toml:
+      BASE +
+      offer({
+        pricing:
+          'price = { input_per_mtok = "0.1", cached_input_per_mtok = "0.100001", output_per_mtok = "1", currency = "USDC" }',
+      }),
+    code: 'PRICE_OUT_OF_RANGE',
+    path: 'offers[0].price.cached_input_per_mtok',
+    schemaAccepts: true,
+  },
+  {
+    name: 'cache price cannot be a TOML number',
+    toml:
+      BASE +
+      offer({
+        pricing:
+          'price = { input_per_mtok = "1", cached_input_per_mtok = 0, output_per_mtok = "2", currency = "USDC" }',
+      }),
+    code: 'WRONG_TYPE',
+    path: 'offers[0].price.cached_input_per_mtok',
+  },
+  {
     name: 'price with a leading zero',
     toml: BASE + offer({ pricing: price('"00.1"', '"0.4"') }),
     code: 'NON_CANONICAL_DECIMAL',

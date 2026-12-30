@@ -2,6 +2,7 @@ import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
+import { UNVERIFIED_SELLER_MESSAGE } from '@gyblos/node/buyer-channel-message';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -14,6 +15,7 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [SELLER_SELECTION_CODES.INVALID]: 'The seller selection input was invalid.',
   [SELLER_SELECTION_CODES.NO_CANDIDATES]: NO_SELLER,
   [SELLER_SELECTION_CODES.RATE_LIMITED]: NO_SELLER,
+  [SELLER_SELECTION_CODES.UNVERIFIED]: UNVERIFIED_SELLER_MESSAGE,
   [SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET]:
     'No seller fits the configured price limits.',
   [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED]:

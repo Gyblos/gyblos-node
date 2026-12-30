@@ -205,6 +205,7 @@ function promoClient(
   refusal?: string,
 ) {
   const requests: OfferQuery[] = [];
+  const notices: boolean[] = [];
   const client = createBuyerControlClient(
     {
       remoteNodeId: seller.context.nodeId,
@@ -229,9 +230,14 @@ function promoClient(
         };
       },
     },
-    { ...seller.trust(), now: seller.context.now, promoCode },
+    {
+      ...seller.trust(),
+      now: seller.context.now,
+      promoCode,
+      onPromo: (accepted) => notices.push(accepted),
+    },
   );
-  return { client, requests };
+  return { client, requests, notices };
 }
 
 void test('the buyer sends a stored code only when it verifies for the seller at the current time', async () => {
@@ -317,5 +323,47 @@ void test('a promo code passed in the quote terms is never sent', async () => {
       requests.map((query) => query.params.promoCode),
       sent,
     );
+  }
+});
+
+void test('a declined promo keeps an explicit cache ceiling and is dropped only after the retry without that field', async () => {
+  const seller = await controlFixture();
+  const code = await codeFor(seller, 5000);
+  const priceCeilings = {
+    ...seller.request.params.priceCeilings,
+    cachedInputAtomicPerMtok: '2',
+  };
+  const { outputAtomicPerMtok } = priceCeilings;
+  const ordinary = { inputAtomicPerMtok: '2', outputAtomicPerMtok };
+  for (const [refusal, sent] of [
+    [
+      CONTROL_CODES.POLICY,
+      [
+        [code, priceCeilings],
+        [undefined, priceCeilings],
+      ],
+    ],
+    [
+      CONTROL_CODES.INVALID,
+      [
+        [code, priceCeilings],
+        [code, ordinary],
+        [undefined, ordinary],
+      ],
+    ],
+  ] as const) {
+    seller.setNow(NOW);
+    const { client, requests, notices } = promoClient(seller, code, refusal);
+    await client.useCatalog(seller.context.catalog);
+    const signed = await client.requestOffer({
+      ...seller.request.params,
+      priceCeilings,
+    });
+    assert.equal(signed.offer.prices.inputAtomicPerMtok, '1');
+    assert.deepEqual(
+      requests.map(({ params }) => [params.promoCode, params.priceCeilings]),
+      sent,
+    );
+    assert.deepEqual(notices, [false]);
   }
 });

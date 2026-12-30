@@ -41,6 +41,7 @@ import { quoteModel, type ControlOffers } from './control-offers';
 import type { SellerPublicRecords } from './public-records';
 
 export interface SellerControlOptions {
+  protocolFeeBps?: number;
   context: Omit<QuoteContext, 'remoteNodeId' | 'signal' | 'buyerAccessExpiry'>;
   verifyBuyerAccess?: (
     token: string,
@@ -162,7 +163,13 @@ function queryContext(options: SellerControlOptions, query: ControlQuery) {
   return {
     ...options.context,
     catalog: options.records?.current() ?? options.context.catalog,
-    ...(listed ? { models: listed.map(quoteModel) } : {}),
+    ...(listed
+      ? {
+          models: listed.map((offer) =>
+            quoteModel(offer, options.protocolFeeBps),
+          ),
+        }
+      : {}),
     ...(own ? { readiness: own.readiness } : {}),
   };
 }

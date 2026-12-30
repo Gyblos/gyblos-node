@@ -1,5 +1,5 @@
 // Preflight and verified-use approval for one chosen seller; no selection, UI, retries or chain construction.
-import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { chargeUsageV2 } from '@gyblos/core/pricing-v2';
 import { verifyInferenceUsage } from '@gyblos/inference/conversation';
 import {
   BATCH_METHODS,
@@ -126,18 +126,11 @@ function verifiedCharge<Remote extends BatchDestination>(
       reportOverbilled(context, OVERBILLED_KINDS.IMPOSSIBLE);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
-  const { inputTokens, outputTokens } = usage;
+  const { outputTokens } = usage;
   const overbilled = declared && overbilledKind(input, usage, result);
   if (overbilled) reportOverbilled(context, overbilled);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
-  return outputTokens
-    ? String(
-        chargeV2(
-          { input: inputTokens, output: outputTokens },
-          quote.offer.prices,
-        ),
-      )
-    : '0';
+  return outputTokens ? String(chargeUsageV2(usage, quote.offer.prices)) : '0';
 }
 export async function openBuyerChannel<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,

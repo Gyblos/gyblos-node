@@ -19,6 +19,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 import { sellerWaitMs } from '@gyblos/transport-iroh/control-refusal';
 
 import type { KeyReviewState } from './api-key-follow-up';
@@ -75,6 +76,7 @@ export function referencePrices(
   if (!wanted || catalog.expiresAt <= now) return undefined;
   const listing = catalog.models.find(
     (model) =>
+      supportsBaseProfile(model) &&
       model.modelId === wanted.selection.modelId &&
       model.variant === wanted.selection.variant &&
       model.quantization === wanted.selection.quantization &&

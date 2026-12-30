@@ -2,9 +2,11 @@
 import {
   CONTROL_CODES,
   CONTROL_LIMITS,
+  EXECUTION_PROFILES,
   PUBLIC_RECORD_LIMITS,
   REASONING_LEVELS,
   type ControlCode,
+  type ExecutionProfile,
   type ReasoningLevel,
 } from './constants';
 import {
@@ -69,6 +71,12 @@ export function controlAtomic(value: unknown): string {
     return controlFail();
   return value;
 }
+export function controlProfile(value: unknown): ExecutionProfile {
+  if (value !== EXECUTION_PROFILES.BASE)
+    return controlFail(CONTROL_CODES.VERSION);
+  return value;
+}
+
 export function controlReasoning(value: unknown): ReasoningLevel {
   for (const level of Object.values(REASONING_LEVELS))
     if (value === level) return level;

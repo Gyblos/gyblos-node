@@ -61,6 +61,7 @@ export interface EngineUsage {
   inputTokens: number;
   outputTokens: number;
   reasoningTokens?: number;
+  cachedInputTokens?: number;
   totalDurationNs: number;
   loadDurationNs: number;
   inputDurationNs: number;
@@ -81,6 +82,7 @@ export interface RunningUsage {
   inputTokens?: number;
   outputTokens?: number;
   firstCallTokens?: number;
+  cachedInputTokens?: number;
 }
 
 export type EngineInput = (

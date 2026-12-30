@@ -17,6 +17,7 @@ export interface ExecutionPermit<State> {
 // What the seller actually delivered, measured by its own meter, including after a cut or timeout.
 export interface ExecutionOutcome {
   readonly inputTokens: number;
+  readonly cachedInputTokens?: number;
   readonly outputTokens: number;
   // Whether the engine finished normally. A policy may charge partial output regardless (paid charges
   // delivered tokens); free refunds unused reservations only for a completed sale.

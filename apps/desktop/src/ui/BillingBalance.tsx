@@ -114,7 +114,11 @@ function BalanceCards({
 }) {
   const { funding, unsure } = useCountedOnce(observation.funding);
   const available = statusBalanceDigits(funding);
-  const held = channelsOverviewView(channels.list, channels.failed);
+  const held = channelsOverviewView(
+    channels.list,
+    channels.failed,
+    observation.funding,
+  );
   return (
     <StatGrid>
       <StatCard
@@ -141,9 +145,11 @@ function BalanceCards({
 
 export function ChannelsSummary({
   channels,
+  observation: { funding },
   onTab,
 }: {
   channels: Channels;
+  observation: Observation;
   onTab(tab: Tab): void;
 }) {
   return (
@@ -153,7 +159,10 @@ export function ChannelsSummary({
           <span>
             Open channels
             <small className="ui-help-text">
-              {channelsOverviewView(channels.list, channels.failed).row}
+              {
+                channelsOverviewView(channels.list, channels.failed, funding)
+                  .row
+              }
             </small>
           </span>
           <Button onClick={() => onTab('channels')}>View channels</Button>

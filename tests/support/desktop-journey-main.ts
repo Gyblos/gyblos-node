@@ -20,6 +20,7 @@ import {
   utilityProcess,
 } from 'electron';
 
+import { cliE2eNow } from './cli-e2e-clock';
 import {
   JOURNEY_COMMANDS as C,
   JOURNEY_ENV,
@@ -31,7 +32,7 @@ import {
 import { journeyFetch, journeyRoutes } from './desktop-journey-fetch';
 
 const BUYER_SERVICE = 'buyer-service.cjs';
-const PREFIX = Buffer.from('v10');
+const PREFIX = Buffer.from(process.platform === 'linux' ? 'v11' : 'v10');
 const IV = Buffer.alloc(16, 32);
 const PATHS = [
   'home',
@@ -65,9 +66,18 @@ const seen: JourneyState = {
   unexpected: [],
   opened: [],
   relaunched: false,
+  copied: '',
   paths: {},
 };
 const answers: JourneyDialogAnswer[] = [];
+const realNow = Date.now();
+Date.now = cliE2eNow(required(JOURNEY_ENV.clock));
+const CLOCK_OFFSET = Math.round((Date.now() - realNow) / 1_000) * 1_000;
+const RENDERER_CLOCK = `if (!Date.journey) {
+  const real = Date.now.bind(Date);
+  Date.now = () => real() + ${CLOCK_OFFSET};
+  Date.journey = true;
+}`;
 
 function isolatePaths() {
   for (const name of PATHS) {
@@ -98,6 +108,15 @@ function stayHidden() {
     void contents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
       enabled: true,
     });
+    void contents.debugger
+      .sendCommand('Page.addScriptToEvaluateOnNewDocument', {
+        source: RENDERER_CLOCK,
+      })
+      .then(() =>
+        contents.debugger.sendCommand('Runtime.evaluate', {
+          expression: RENDERER_CLOCK,
+        }),
+      );
   });
 }
 
@@ -135,14 +154,13 @@ function isolateStorage() {
 }
 
 function isolateDesktop() {
-  let text = '';
   Object.assign(clipboard, {
     writeText: (value: string) => {
-      text = value;
+      seen.copied = value;
     },
-    readText: () => text,
+    readText: () => seen.copied,
     clear: () => {
-      text = '';
+      seen.copied = '';
     },
   });
   shell.openExternal = async (url) => {
@@ -249,6 +267,7 @@ async function perform(command: JourneyCommand): Promise<unknown> {
         visible: window.isVisible(),
         focused: window.isFocused(),
         url: window.webContents.getURL(),
+        loading: window.webContents.isLoading(),
       })),
     };
   const { webContents } = mainWindow();

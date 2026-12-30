@@ -4,6 +4,8 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { sellerDoctor } from '@gyblos/node/seller-doctor';
+
 import {
   doctor,
   freeToml,
@@ -88,6 +90,28 @@ void test('doctor: warns when the engine runs fewer requests at once than the se
       );
       const enough = await check(run, routes, 4);
       assert.match(line(enough.output, 'capacity[1]'), /^\s*OK\s/);
+    }
+  }));
+
+void test('doctor checks the effective limit of the individual offer', () =>
+  scenario({}, async (run) => {
+    for (const global of [undefined, 2, 6]) {
+      const text = toml(global).replace(
+        '[[offers]]',
+        '[[offers]]\nmax_concurrent_requests = 4',
+      );
+      await writeFile(join(run.root, 'config.toml'), text);
+      const engine = server({ '/props': { total_slots: 2 } });
+      const result = await doctor(run, [], KEY, { fetch: engine.fetch });
+      assert.equal(result.code, 0, result.output);
+      assert.equal(result.output.includes('ENGINE_LIMIT_LOWER'), global !== 2);
+      assert.match(
+        result.output,
+        new RegExp(
+          'offer\\[1\\].*up to ' + (global === 2 ? 2 : 4) + ' answers',
+        ),
+      );
+      assert.doesNotMatch(result.output, /1 answer per offer/);
     }
   }));
 
@@ -180,4 +204,32 @@ void test('doctor: shows how many requests the seller answers at once, and that 
     );
     const one = await doctor(run);
     assert.match(one.output, /at once\s+1 answer in total$/m);
+  }));
+
+void test('doctor JSON omits the private promotion budget and engine key', () =>
+  scenario({}, async (run) => {
+    const text = toml(4).replace(
+      'free = { daily_token_cap = 20000, per_buyer_cap = 2000 }',
+      'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }\n' +
+        '[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
+    );
+    await writeFile(join(run.root, 'config.toml'), text);
+    const result = await doctor(run, ['--json'], KEY, {
+      fetch: server({}).fetch,
+    });
+    assert.match(result.output, /acme\/chat-small/);
+    const report = await sellerDoctor({
+      cwd: run.root,
+      environment: {
+        GYBLOS_HOME: run.home,
+        GYBLOS_RELAY_TOKEN: 'synthetic',
+        ...KEY,
+      },
+      probes: { fetch: server({}).fetch },
+    });
+    assert.equal(report.offers?.[0]?.modelId, 'acme/chat-small');
+    assert.doesNotMatch(
+      result.output + JSON.stringify(report),
+      /17111111|promotionBudgetUsdMicros|FAKE0SECRET/,
+    );
   }));

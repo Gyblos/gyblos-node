@@ -45,6 +45,7 @@ export interface BuyerReceiptEvidence {
   context: ReceiptExecutionContext;
   observed: BuyerReceiptV1['observed'];
   payment?: PaidReceiptPayment;
+  cachedInputTokens?: number;
   // The paid quote's metering, bound into the buyer's half.
   metering?: ControlMeteringMode;
 }

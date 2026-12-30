@@ -185,7 +185,7 @@ async function covers(
   const left = await openAtomic?.(nodeId).catch(() => undefined);
   return left === undefined || BigInt(left) >= BigInt(quote.offer.maxAtomic);
 }
-const askingOnly = (route: Route, nodeId: string) => ({
+export const askingOnly = (route: Route, nodeId: string) => ({
   ...route,
   pinnedNodeId: nodeId,
   waitingFor: nodeId,

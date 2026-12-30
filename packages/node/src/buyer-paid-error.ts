@@ -55,6 +55,16 @@ export function connectionLost(error: unknown): error is BatchClientError {
     error.code === PAID_EXECUTION_CODES.INTERNAL
   );
 }
+const CLOSE_MAY_LAND = new Set<string>([
+  SESSION_CODES.UNAVAILABLE,
+  SESSION_CODES.UNVERIFIED,
+  PAID_EXECUTION_CODES.CANCELLED,
+  PAID_EXECUTION_CODES.INTERNAL,
+  PAID_EXECUTION_CODES.TIMEOUT,
+]);
+export const closeMayLand = (error: unknown) =>
+  !(error instanceof BatchClientError) ||
+  (error.sent && !(error.remote && !CLOSE_MAY_LAND.has(error.code)));
 export const sellerUnreached = (error: unknown) =>
   connectionLost(error) && error.unreached;
 export class PaidUndeliveredError extends BatchClientError {

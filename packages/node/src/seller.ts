@@ -72,7 +72,7 @@ import { loadSellerSettings, type SellerSettings } from './seller-settings';
 import { openSellerStatus, type SellerStatusFile } from './seller-status';
 import { serveSellerTransport } from './seller-transport';
 import { createLocalTelemetry } from './telemetry-startup';
-import { configuredWelcome } from './welcome-seller';
+import { configuredWelcome } from './welcome-promotion';
 
 // Refresh refusals that a later observation can clear.
 const TRANSIENT = new Set<string>([
@@ -112,6 +112,7 @@ function offerStatus(settings: SellerSettings, offers: SellerOfferSet) {
     index: engine.index,
     modelId: offer.modelId,
     engine: engine.engine.kind,
+    maxConcurrentRequests: offer.maxConcurrentRequests,
     listed: listed.has(engine.index),
   }));
 }
@@ -191,7 +192,10 @@ async function warmOffers(
   status: SellerStatusFile,
   cachedInput: CachedInputRecorder,
 ) {
-  const capacity = sellerCapacity(settings.limits, settings.offers.length);
+  const capacity = sellerCapacity(
+    settings.limits,
+    settings.offers.map(({ offer }) => offer),
+  );
   const dependencies = {
     capacity,
     create: options.createEngine,
@@ -284,7 +288,13 @@ async function bindSellerEndpoint(start: SellerStart, sellsSessions: boolean) {
         .sign([...bytes])
         .toBytes(),
     );
-  return { endpoint, address, info, nodeSigner, serving };
+  const welcome = configuredWelcome(
+    settings.chain.caip2,
+    config.nodeId,
+    nodeSigner,
+    start.diagnostics.write,
+  );
+  return { endpoint, address, info, nodeSigner, serving, welcome };
 }
 
 function openReceipts(start: SellerStart, signer: Signer) {
@@ -325,7 +335,7 @@ function canPublish(offers: SellerOfferSet) {
   );
 }
 
-function publishRecords(baseUrl: string, nodeSigner: Signer) {
+function publishRecords(baseUrl: string, network: Network, start: SellerStart) {
   return async (record: SignedPublicV2, signal: AbortSignal) => {
     await publishSellerRecord(
       {
@@ -336,7 +346,13 @@ function publishRecords(baseUrl: string, nodeSigner: Signer) {
         timeoutMs: SELLER_DISCOVERY.requestMs,
       },
       process.env,
-      nodeSigner,
+      network.nodeSigner,
+      {
+        requests: start.capacity.requests,
+        perOffer: start.capacity.perOffer,
+        offers: start.settings.offers.map(({ offer }) => offer),
+        welcome: network.welcome,
+      },
     );
   };
 }
@@ -446,12 +462,7 @@ function serveOffers(
       control: control.service,
       receipts: receipts.service,
       free: createSellerFreeOffers(() => offers.all(), {
-        welcome: configuredWelcome(
-          settings.chain.caip2,
-          nodeId,
-          network.nodeSigner,
-          start.diagnostics.write,
-        ),
+        welcome: network.welcome,
         requireBuyerAccess: options.buyerAuthKeys !== undefined,
         telemetry,
         receipts: { publisher: receipts.publisher, engineKind },
@@ -491,10 +502,7 @@ async function publishOffers(
         },
         records: control.records,
         canPublish: () => canPublish(offers),
-        publish: publishRecords(
-          settings.publication.baseUrl,
-          network.nodeSigner,
-        ),
+        publish: publishRecords(settings.publication.baseUrl, network, start),
       })
     : undefined;
   if (publication) {

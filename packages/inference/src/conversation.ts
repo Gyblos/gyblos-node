@@ -1,5 +1,6 @@
 // One conversation pipeline for every economic policy: capability checks, generation and independently
 // verifiable usage. Financial admission, delivered-prefix tracking and wire errors stay with callers.
+import { cachedInput } from '@gyblos/core/engine-provider';
 import { isConversation, type ChatMessage } from '@gyblos/protocol/chat';
 import {
   CONTROL_METERING_MODES,
@@ -78,6 +79,7 @@ export function prepareInference(
 }
 interface GenerationOptions {
   engine: Engine;
+  cacheUsage?: boolean;
   input: InferenceBuildInput;
   meter: InferenceMeter;
   contextTokens: number;
@@ -93,6 +95,10 @@ interface GenerationOptions {
   answerMs?: number;
   onBegan?: () => void;
   onRunningUsage?: EngineInput['onRunningUsage'];
+  onCachedInput?: EngineInput['onCachedInput'];
+  cutReads?: (
+    inputTokens: number,
+  ) => Pick<InferenceResult['usage'], 'cachedInputTokens'>;
   uncountedUsage?: (
     result: Omit<InferenceResult, 'usage'>,
   ) => InferenceResult['usage'] | undefined;
@@ -103,7 +109,14 @@ export async function generateInference(
   options.signal.throwIfAborted();
   options.check?.();
   const level = options.reasoning ?? REASONING_LEVELS.OFF;
+  let reportedCache: number | undefined;
   const output = await options.engine.generate({
+    ...(options.cacheUsage && {
+      onCachedInput(tokens: number) {
+        reportedCache = tokens;
+        options.onCachedInput?.(tokens);
+      },
+    }),
     messages: options.input.messages,
     maxTokens: options.input.maxTokens,
     reasoning: level,
@@ -126,7 +139,10 @@ export async function generateInference(
             reported,
             options.inputTokens,
           );
-          if (validUsage(options, usage)) options.onFinalUsage?.(usage);
+          if (validUsage(options, usage))
+            options.onFinalUsage?.(
+              withCache(options, usage, reported, reportedCache),
+            );
         },
       }),
     ...(options.onText ? { onText: options.onText } : {}),
@@ -139,13 +155,29 @@ export async function generateInference(
   } catch {
     /* Observation never changes execution or charging. */
   }
-  return checkedResult(options, output, level);
+  return checkedResult(options, output, level, reportedCache);
+}
+
+function withCache(
+  options: GenerationOptions,
+  usage: InferenceResult['usage'],
+  reported: EngineUsage,
+  reads = reported.cachedInputTokens,
+): InferenceResult['usage'] {
+  const { cachedInputTokens: _unverified, ...measured } = usage;
+  const valid = options.cacheUsage
+    ? cachedInput(reads, reported.inputTokens)
+    : undefined;
+  return valid === undefined
+    ? measured
+    : { ...measured, cachedInputTokens: Math.min(valid, usage.inputTokens) };
 }
 
 function checkedResult(
   options: GenerationOptions,
   output: EngineResult,
   level: ReasoningLevel,
+  reportedCache: number | undefined,
 ): InferenceResult {
   let result: InferenceResult;
   try {
@@ -185,7 +217,13 @@ function checkedResult(
     if (!declared) throw new InferenceError(INFERENCE_CODES.LIMIT);
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
-  return { ...result, usage };
+  return {
+    ...result,
+    usage:
+      output.uncounted && options.cutReads
+        ? { ...usage, ...options.cutReads(usage.inputTokens) }
+        : withCache(options, usage, output.usage, reportedCache),
+  };
 }
 function validUsage(
   options: GenerationOptions,
@@ -200,6 +238,15 @@ function validUsage(
     usage.outputTokens <= options.input.maxTokens &&
     usage.inputTokens + usage.outputTokens <= options.contextTokens
   );
+}
+function checkedReads({
+  inputTokens,
+  cachedInputTokens,
+}: InferenceResult['usage']) {
+  if (cachedInputTokens === undefined) return {};
+  if (cachedInput(cachedInputTokens, inputTokens) === undefined)
+    throw new InferenceError(INFERENCE_CODES.INVALID);
+  return { cachedInputTokens };
 }
 export function verifyInferenceUsage(
   input: InferenceBuildInput,
@@ -227,7 +274,7 @@ export function verifyInferenceUsage(
     outputTokens !== result.usage.outputTokens
   )
     throw new InferenceError(INFERENCE_CODES.INVALID);
-  return { inputTokens, outputTokens };
+  return { inputTokens, outputTokens, ...checkedReads(result.usage) };
 }
 
 export function verifyInferenceClaim(
@@ -246,7 +293,11 @@ export function verifyInferenceClaim(
     usage.outputTokens > input.maxTokens
   )
     throw new InferenceError(INFERENCE_CODES.INVALID);
-  return { inputTokens, outputTokens: usage.outputTokens };
+  return {
+    inputTokens,
+    outputTokens: usage.outputTokens,
+    ...checkedReads(usage),
+  };
 }
 
 // A nonterminal checkpoint includes the space proving the preceding prefix is stable, but does not

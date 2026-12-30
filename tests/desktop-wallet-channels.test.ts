@@ -20,7 +20,7 @@ import {
   parseDesktopChannels,
 } from '@gyblos/desktop/channels-model';
 import { composerFigures } from '@gyblos/desktop/composer-funding';
-import { listOtherWalletChannels } from '@gyblos/node/buyer-channels';
+import { readWalletChannels } from '@gyblos/node/buyer-channels';
 import { setupRole } from '@gyblos/node/roles';
 import { buyerWalletChannels } from '@gyblos/payments-upto/buyer-funding';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -64,9 +64,15 @@ void test('one read finds every channel of the wallet that still holds a deposit
     fetcher,
   );
   assert.deepEqual(found, {
+    returned: [],
     wallet: { payer: PAYER, balanceAtomic: '42' },
-    channels: [999_702, 980_000, 500].map((held, index) => ({
+    channels: [
+      [999_702, 999_702],
+      [988_226, 980_000],
+      [500, 500],
+    ].map(([deposit, held], index) => ({
       channelId: rows[index]!.pubkey,
+      depositAtomic: String(deposit),
       heldAtomic: String(held),
     })),
   });
@@ -98,6 +104,7 @@ void test('a refused, failed or foreign network read is unknown, never an empty 
   );
   const empty = {
     wallet: { payer: PAYER, balanceAtomic: '0' },
+    returned: [],
     channels: [],
   };
   assert.deepEqual(await read(network([]).fetcher), empty);
@@ -129,16 +136,23 @@ async function buyerHome(t: TestContext) {
 void test('a profile with an empty journal lists the channels its wallet opened from another one', async (t) => {
   const { environment, payer } = await buyerHome(t);
   const opened = await chainChannel({ payer, salt: 9n, deposit: 988_226n });
-  const found = await listOtherWalletChannels(
+  const found = await readWalletChannels(
     environment,
     network([opened], { payer }).fetcher,
   );
   assert.deepEqual(found, {
     wallet: { payer, balanceAtomic: '0' },
-    channels: [{ channelId: opened.pubkey, heldAtomic: '988226' }],
+    channels: [
+      {
+        channelId: opened.pubkey,
+        depositAtomic: '988226',
+        heldAtomic: '988226',
+      },
+    ],
+    returned: [],
   });
   assert.equal(
-    await listOtherWalletChannels(
+    await readWalletChannels(
       environment,
       async () => new Response('', { status: 403 }),
     ),
@@ -165,7 +179,7 @@ void test('finished channels never use up the places of the open ones', async ()
     network([...finished, open]).fetcher,
   );
   assert.deepEqual(found?.channels, [
-    { channelId: open.pubkey, heldAtomic: '5' },
+    { channelId: open.pubkey, depositAtomic: '5', heldAtomic: '5' },
   ]);
 });
 
@@ -185,10 +199,10 @@ void test('a home without a buyer wallet has no channels elsewhere and asks the 
   const home = await mkdtemp(join(tmpdir(), 'gyb-wallet-channels-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   assert.deepEqual(
-    await listOtherWalletChannels({ GYBLOS_HOME: home }, () =>
+    await readWalletChannels({ GYBLOS_HOME: home }, () =>
       assert.fail('no wallet, no read'),
     ),
-    { wallet: null, channels: [] },
+    { wallet: null, channels: [], returned: [] },
   );
 });
 
@@ -233,6 +247,11 @@ void test('channels that were not read leave Total and the open channels unknown
   );
   assert.equal(view.held, null);
   assert.equal(view.detail, 'Not available yet');
+  const waits = channelsOverviewView(
+    { channels: [own], solLamports: null, waits: true },
+    false,
+  );
+  assert.equal(waits.detail, 'Checking channels…');
 });
 
 void test('Billing counts and adds every channel of the wallet', () => {
@@ -268,24 +287,30 @@ void test('the channel list leaves out what the network did not answer', async (
     requested: async () => new Set<string>(),
   };
   const wallet = { payer: PAYER, balanceAtomic: '7' };
-  const found = { wallet, channels: [elsewhere(other)] };
+  const { depositAtomic } = other;
+  const found = {
+    wallet,
+    channels: [{ ...elsewhere(other), depositAtomic }],
+    returned: [],
+  };
   assert.deepEqual(
-    await desktopChannelList({ ...options, elsewhere: async () => found }),
+    await desktopChannelList({
+      ...options,
+      reading: async () => ({ found, reused: false }),
+    }),
     {
       channels: [],
       solLamports: null,
-      elsewhere: found.channels,
+      elsewhere: [elsewhere(other)],
       wallet,
     },
   );
-  for (const unread of [
-    async () => null,
-    () => Promise.reject(new Error('synthetic canary')),
-  ])
-    assert.deepEqual(
-      await desktopChannelList({ ...options, elsewhere: unread }),
-      { channels: [], solLamports: null },
-    );
+  const unread = async () => ({ found: null, reused: true });
+  assert.deepEqual(await desktopChannelList({ ...options, reading: unread }), {
+    channels: [],
+    solLamports: null,
+    reused: true,
+  });
 });
 
 void test('the journal is read after the network answers, so one list never mixes two journals', async (t) => {
@@ -297,13 +322,13 @@ void test('the journal is read after the network answers, so one list never mixe
     now: () => order.push('journal'),
     solLamports: async () => null,
     requested: async () => new Set<string>(),
-    elsewhere: async () => {
+    reading: async () => {
       await setImmediate();
       order.push('network');
-      return null;
+      return { found: null, reused: false };
     },
   });
-  assert.deepEqual(order, ['network', 'journal']);
+  assert.deepEqual(order, ['journal', 'network', 'journal']);
 });
 
 void test('a search that keeps failing is repeated less and less often', () => {

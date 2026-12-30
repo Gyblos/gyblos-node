@@ -4,6 +4,7 @@ import type {
   BuyerRoutePorts,
   QuestionBound,
 } from '@gyblos/node/buyer-routing';
+import type { PoolQuestion } from '@gyblos/node/idle-deposit-release';
 import {
   BATCH_CHANNEL,
   withBatchOutputLimit,
@@ -45,6 +46,7 @@ import {
   automaticRequest,
   delegatedFreeResends,
 } from './quote-selection';
+import { routedLimits } from './requote-terms';
 import {
   fittingSelect,
   freeSessionExecution,
@@ -61,7 +63,6 @@ import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
   choiceLimits,
-  lowerCeilings,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
@@ -84,6 +85,7 @@ interface SessionPortDependencies {
   retries: ReturnType<typeof delegatedFreeResends>;
   long: ReturnType<typeof retiring.refusals>;
   question?: QuestionBound;
+  asked?: PoolQuestion;
   select: BuyerRoutePorts<ChatResult>['select'];
   listingGuard?: Parameters<typeof settleAnswer>[0];
   renewal?: ListingRenewal;
@@ -304,6 +306,7 @@ function paidRun(
         model?.replacementConfirmed === true && !requoted,
         retiring.paysFromOpenChannel(attempt, requoted, model),
         listingGuard,
+        dependencies.asked,
       ).then(settleAnswer(listingGuard, attempt));
     };
     return paidOptions(
@@ -358,10 +361,13 @@ function paidRoute(
             manager.unresolved,
             context.diagnostics,
             select,
-            listingGuard?.marginNodeId === winner.nodeId
-              ? lowerCeilings(routeCeilings, request.priceCeilings)
-              : listingGuard?.autoCeilings &&
-                  lowerCeilings(routeCeilings, listingGuard.autoCeilings),
+            routedLimits(
+              winner,
+              routeCeilings,
+              request.priceCeilings,
+              listingGuard,
+              Boolean(model?.sellerChoice),
+            ),
           ),
         );
       const quoted = requote(winner.quote.offer.maxTokens);

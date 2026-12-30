@@ -351,8 +351,17 @@ export function DesktopApp() {
     return () => clearTimeout(timer);
   }, [toast]);
   const autoAttempt = useRef(0);
+  const [autoCheck, setAutoCheck] = useState('');
+  function nextAttempt() {
+    setAutoCheck('');
+    return ++autoAttempt.current;
+  }
+  function checkingAuto(step: string) {
+    setToast(step);
+    setAutoCheck(step);
+  }
   useEffect(() => {
-    autoAttempt.current++;
+    nextAttempt();
   }, [x402.state.policy?.policyId, view]);
   async function refuseAuto(
     name: string,
@@ -378,10 +387,10 @@ export function DesktopApp() {
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
-    let offers = networkModels.filter((item) => item.name === name);
+    const offers = networkModels.filter((item) => item.name === name);
     const listing = offers[0];
     if (!listing) return;
-    const attempt = ++autoAttempt.current;
+    const attempt = nextAttempt();
     const paid = policy.paidAuto && policy.maxAtomic !== '0';
     const payableOnly = !paid && offers.some((item) => !item.free);
     if (!automaticOffersAvailable(name, offers, !!paid)) {
@@ -393,9 +402,26 @@ export function DesktopApp() {
       if (payableOnly) navigate(UI_VIEW.PAYMENTS);
       return;
     }
+    try {
+      await checkAuto({ policy, name, listing, offers, paid: !!paid, attempt });
+    } finally {
+      if (attempt === autoAttempt.current) setAutoCheck('');
+    }
+  }
+  type AutoPick = {
+    policy: NonNullable<typeof x402.state.policy>;
+    name: string;
+    listing: Model;
+    offers: typeof networkModels;
+    paid: boolean;
+    attempt: number;
+  };
+  async function checkAuto({ policy, name, listing, paid, ...pick }: AutoPick) {
+    const { attempt } = pick;
+    let { offers } = pick;
     let partial = false;
     if (paid && !offers.some((item) => item.free)) {
-      setToast('Checking seller listings…');
+      checkingAuto('Checking seller listings…');
       const current = await announcements.autoListings(name, offers);
       if (attempt !== autoAttempt.current) return;
       offers = current.offers;
@@ -415,7 +441,7 @@ export function DesktopApp() {
         );
         return;
       }
-      setToast('Checking channel funds…');
+      checkingAuto('Checking channel funds…');
       const funding = await readAutoFunding(
         eligible,
         async (id) => (await observeBuyerFunding(undefined, id)).funding,
@@ -453,7 +479,7 @@ export function DesktopApp() {
     setToast(name + ', Auto selected');
   }
   function choose(next: Model) {
-    autoAttempt.current++;
+    nextAttempt();
     if (next.free) preparation.select(undefined);
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
@@ -611,6 +637,7 @@ export function DesktopApp() {
               onDefaultModel={() => setModel(MODELS[0])}
               autoModels={autoModels}
               onAutoModel={(name) => void chooseAuto(name)}
+              checking={autoCheck}
               onSelectModel={(id) => {
                 const next = chatModels.find((item) => item.id === id);
                 if (next) choose(next);

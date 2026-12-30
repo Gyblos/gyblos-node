@@ -72,14 +72,28 @@ function receiptPricing(value: unknown): SellerReceiptV1['pricing'] {
     asset: controlAddress(input.asset),
   };
 }
-function parseReceiptUsage(value: unknown) {
+function parseReceiptUsage(value: unknown, supportsCache: boolean) {
+  const cached =
+    supportsCache &&
+    !!value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'cachedInputTokens');
   const usage = controlObject(value, [
     'inputTokens',
     'outputTokens',
     'reasoningTokens',
+    ...(cached ? ['cachedInputTokens'] : []),
   ]);
+  const inputTokens = controlInteger(usage.inputTokens);
   return {
-    inputTokens: controlInteger(usage.inputTokens),
+    inputTokens,
+    ...(cached && {
+      cachedInputTokens: controlInteger(
+        usage.cachedInputTokens,
+        0,
+        inputTokens,
+      ),
+    }),
     outputTokens: controlInteger(usage.outputTokens),
     reasoningTokens: receiptNullable(usage.reasoningTokens, controlInteger),
   };
@@ -119,8 +133,8 @@ function outcomeInvariant(record: SellerReceiptV1) {
   )
     return controlFail();
 }
-export function parseSellerReceipt(value: unknown): SellerReceiptV1 {
-  const input = controlObject(value, [
+function sellerRecordFields(value: unknown) {
+  return controlObject(value, [
     'version',
     'requestId',
     'requestDigest',
@@ -143,6 +157,15 @@ export function parseSellerReceipt(value: unknown): SellerReceiptV1 {
     'reason',
     'finishReason',
   ]);
+}
+export function parseSellerReceipt(value: unknown): SellerReceiptV1 {
+  return parseSellerReceiptFields(value, false);
+}
+export function parseSellerReceiptFields(
+  value: unknown,
+  paidChannel: boolean,
+): SellerReceiptV1 {
+  const input = sellerRecordFields(value);
   if (input.version !== RECEIPT.version)
     return controlFail(CONTROL_CODES.VERSION);
   if (typeof input.streaming !== 'boolean') return controlFail();
@@ -151,6 +174,11 @@ export function parseSellerReceipt(value: unknown): SellerReceiptV1 {
     'firstTokenMs',
     'totalMs',
   ]);
+  const pricing = receiptPricing(input.pricing);
+  const cachePricing =
+    pricing.kind === OFFER_PRICING_KINDS.PAID &&
+    pricing.prices.cachedInputAtomicPerMtok !== undefined;
+  if (cachePricing && !paidChannel) return controlFail();
   const record: SellerReceiptV1 = {
     version: RECEIPT.version,
     requestId: controlHex(input.requestId, CONTROL_LIMITS.requestIdBytes),
@@ -163,10 +191,13 @@ export function parseSellerReceipt(value: unknown): SellerReceiptV1 {
     engineKind: receiptMember(input.engineKind, ENGINE_KINDS),
     metering: receiptMember(input.metering, CONTROL_METERING_MODES),
     streaming: input.streaming,
-    pricing: receiptPricing(input.pricing),
+    pricing,
     amountAtomic: controlAtomic(input.amountAtomic),
     feeAtomic: controlAtomic(input.feeAtomic),
-    usage: parseReceiptUsage(input.usage),
+    usage: parseReceiptUsage(
+      input.usage,
+      paidChannel || pricing.kind === OFFER_PRICING_KINDS.FREE,
+    ),
     sizes: parseReceiptSizes(input.sizes),
     timing: {
       receivedAt: controlInteger(timing.receivedAt),

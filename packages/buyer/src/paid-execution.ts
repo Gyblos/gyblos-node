@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import type { PoolQuestion } from '@gyblos/node/idle-deposit-release';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
@@ -37,6 +38,7 @@ export async function executePaidSession(
   replacementConfirmed = false,
   requoted = false,
   guard?: ListingGuard,
+  question?: PoolQuestion,
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
@@ -65,6 +67,7 @@ export async function executePaidSession(
     permission,
     progress,
     dispatch,
+    question,
     ...(confirmed === true && !permission && { replacementConfirmed: true }),
   });
   attemptRouteStarted(dispatch, true);

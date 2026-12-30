@@ -198,7 +198,11 @@ class SellerReadiness {
   }
   readonly reserve = (): GenerationHold | undefined => {
     if (this.stopped || this.taken >= this.capacity.perOffer) return undefined;
-    const place = this.capacity.slots.take();
+    const required =
+      this.reserved + this.active + 1 === this.capacity.perOffer
+        ? this.place
+        : undefined;
+    const place = this.capacity.slots.take(required);
     if (!place) return undefined;
     this.reserved++;
     let waiting = true;

@@ -53,6 +53,11 @@ Antes de cada solicitud el vendedor envía una **cotización** firmada. Una coti
 ejecuta sin ningún pago. Una cotización con precio pasa por un canal de pago, como se explica abajo. La
 configuración del comprador fija un **tope** (ceiling): nunca autoriza más que esa cantidad.
 
+El vendedor puede [cobrar menos por las lecturas de caché](/es/sellers/get-paid#cache-reads). El comprador
+presupuesta toda la entrada a la tarifa normal. Si la cotización firmada ofrece un descuento, este solo se
+aplica a las lecturas que informa el motor. El comprador comprueba el conteo frente al total de entrada y
+verifica el cobro. No puede inspeccionar la caché del motor.
+
 ## Una solicitud, paso a paso [#una-solicitud]
 
 1. El comprador busca en el índice de descubrimiento los vendedores que ofrecen el modelo.
