@@ -111,6 +111,8 @@ export function journeyScreen(app: JourneyApp) {
     }, JOURNEY_TIMES.findMs);
     if (!reached) throw new Error(`${selector} did not open.`);
   }
+  const can = async (selector: string, label: string) =>
+    typeof (await app.evaluate(position(selector, label, false))) === 'string';
   const menu = () =>
     clickUntil('The model list', '[data-model-row]', () =>
       click('Choose composer model', {
@@ -138,9 +140,7 @@ export function journeyScreen(app: JourneyApp) {
       app.send({ kind: JOURNEY_COMMANDS.KEY, key, command: true }),
     holdEnter: () =>
       app.send({ kind: JOURNEY_COMMANDS.HOLD_ENTER, ms: JOURNEY_TIMES.heldMs }),
-    can: async (selector: string, label: string) =>
-      typeof (await app.evaluate(position(selector, label, false))) ===
-      'string',
+    can,
     funding: async () => parseJourneyFunding(await text()),
     has: async (label: string) => (await text()).includes(label),
     focused: () =>
@@ -183,18 +183,19 @@ export function journeyScreen(app: JourneyApp) {
     menu,
     chooseRow: async (model: string, strategy: JourneyStrategy) => {
       const row = `[data-model-row=${JSON.stringify(model)}] .model-mark`;
+      const shown = () => can(row, '');
       const chosen = await until(async () => {
-        if (await point(row, '', false)) return true;
-        await menu();
-        return point(row, '', false);
+        if (!(await shown())) await menu();
+        if (!(await point(row, '', false))) return false;
+        const press = () => point('[data-strategy]', strategy, false);
+        if (strategy === JOURNEY_STRATEGIES.CHEAPEST) await press();
+        else if (!(await until(press, JOURNEY_TIMES.ignoredMs))) return false;
+        return until(async () => !(await shown()), JOURNEY_TIMES.ignoredMs);
       }, JOURNEY_TIMES.findMs);
       if (!chosen)
         throw new Error(
-          `The row of ${model} did not stay on screen:\n${(await text()).slice(-600)}`,
+          `${strategy} for ${model} could not be chosen:\n${(await text()).slice(-600)}`,
         );
-      if (strategy === JOURNEY_STRATEGIES.CHEAPEST)
-        await point('[data-strategy]', strategy, false);
-      else await click(strategy, { selector: '[data-strategy]', exact: false });
     },
     focusComposer: () =>
       point(COMPOSER, 'Your message', true).then(() =>

@@ -69,7 +69,9 @@ export async function killedOpeningJourney(
 
 async function newKey({ app, screen, report }: Journey) {
   if ((await screen.dialog()) !== '') await screen.press('Escape');
-  await screen.click('API keys');
+  await screen.clickUntil('API keys', '.key-maker', () =>
+    screen.click('API keys'),
+  );
   await screen.clickUntil('The new API key', '.key-ready', () =>
     screen.click('Create API key', { selector: 'form button' }),
   );
@@ -142,7 +144,9 @@ export async function apiKeyJourney(
   await step('read what the key spent', async () => {
     const { screen } = journey;
     const spent = usdcAmount(network.spent());
-    await screen.click('API keys');
+    await screen.clickUntil('API keys', '.key-page-table', () =>
+      screen.click('API keys'),
+    );
     const met = await screen.until(
       async () => (await keyRow(journey)).includes(spent),
       JOURNEY_TIMES.settleMs,
