@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import type { TestContext } from 'node:test';
+
+import { record } from '@gyblos/gateway/contract';
+
+import { within } from '../support/test-deadline';
+
+interface Observation {
+  input: number;
+  output: number;
+  cached: number | null;
+}
+export function pricedUsage(
+  { input, output, cached }: Observation,
+  stopped: boolean,
+) {
+  assert.ok(Number.isSafeInteger(input) && input >= 0 && input <= 4096);
+  assert.ok(Number.isSafeInteger(output) && output >= 1 && output <= 1024);
+  assert.ok(
+    cached === null ||
+      (Number.isSafeInteger(cached) && cached >= 0 && cached <= input),
+  );
+  const cost = Math.ceil((input * 60_000 + output * 600_000) / 945_000);
+  const approved = Math.ceil((input * 62_400 + output * 624_000) / 1_000_000);
+  return { input, output, cached: stopped ? null : cached, cost, approved };
+}
+export type Priced = ReturnType<typeof pricedUsage>;
+export function scaleTotals(entries: Iterable<Priced>) {
+  const total = {
+    input: 0,
+    output: 0,
+    cached: 0,
+    measured: 0,
+    spending: 0,
+    approved: 0,
+  };
+  for (const row of entries) {
+    total.input += row.input;
+    total.output += row.output;
+    total.cached += row.cached ?? 0;
+    if (row.cached !== null) total.measured++;
+    total.spending += row.cost;
+    total.approved += row.approved;
+  }
+  return total;
+}
+
+export function sampleUsage(index: number) {
+  const input = 25;
+  const output = 100 + index;
+  const cached = index % input;
+  return { input, output, cached };
+}
+
+export async function controlledStream(
+  req: Request,
+  release: Promise<void>,
+  timeout: number,
+) {
+  const id = req.headers.get('x-request-id');
+  const body: unknown = await req.json();
+  assert.ok(id && record(body) && body.stream && Array.isArray(body.messages));
+  const row: unknown = body.messages[0];
+  assert.ok(record(row));
+  const { input, output, cached } = sampleUsage(Number(row.content));
+  const encoder = new TextEncoder();
+  const event = (value: unknown) => 'data: ' + JSON.stringify(value) + '\n\n';
+  const delta = { content: 'token-' + id };
+  const tail = {
+    choices: [{ delta: {}, finish_reason: 'stop' }],
+    usage: {
+      prompt_tokens: input,
+      completion_tokens: output,
+      total_tokens: input + output,
+      prompt_tokens_details: { cached_tokens: cached },
+    },
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    start(out) {
+      out.enqueue(encoder.encode(event({ choices: [{ delta }] })));
+    },
+    async pull(out) {
+      await within(release, timeout);
+      out.enqueue(encoder.encode(event(tail) + 'data: [DONE]\n\n'));
+      out.close();
+    },
+  });
+  return new Response(stream, {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+}
+
+export function reportUsage(
+  t: TestContext,
+  profile: string | undefined,
+  charges: Map<string, Priced>,
+) {
+  const totals = scaleTotals(charges.values());
+  if (profile === undefined)
+    assert.deepEqual(totals, {
+      input: 25_000,
+      output: 149_500,
+      cached: 11_810,
+      measured: 980,
+      spending: 97_000,
+      approved: 95_350,
+    });
+  t.diagnostic(JSON.stringify({ profile: profile ?? 'controlled', ...totals }));
+  return totals;
+}

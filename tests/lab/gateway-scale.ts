@@ -13,9 +13,22 @@ import { connections } from '../support/gateway-merchant-checkout';
 import { freshSecret, openGateway } from '../support/gateway-open';
 import { sweep } from '../support/gateway-recheck';
 import { within } from '../support/test-deadline';
+import { benchmarkMessages, modelId } from './channel-qwen-engine';
+import { scaleEngine } from './gateway-scale-engine';
 import { analyticsFor } from './gateway-scale-metrics';
+import {
+  controlledStream,
+  pricedUsage,
+  reportUsage,
+  sampleUsage,
+  scaleTotals,
+  type Priced,
+} from './gateway-scale-usage';
 import { scaleMerchant } from './gateway-scale-validator';
 
+const profile = process.env.GYBLOS_LAB_SCALE_ENGINE;
+const real = profile === 'llama.cpp';
+const maxTokens = real ? 8 : 1024;
 const width = 100;
 const waves = 10;
 const interrupt = 4;
@@ -24,49 +37,6 @@ const timeout = 60_000;
 
 type Gateway = Awaited<ReturnType<typeof openGateway>>;
 type Send = (request: Request) => Promise<Response>;
-
-function usage(index: number) {
-  const input = 25;
-  const output = 100 + index;
-  const cached = index % input;
-  const cost = Math.ceil((input * 60_000 + output * 600_000) / 945_000);
-  const approved = Math.ceil((input * 62_400 + output * 624_000) / 1_000_000);
-  return { input, output, cached, cost, approved };
-}
-
-async function engine(req: Request, release: Promise<void>) {
-  const id = req.headers.get('x-request-id');
-  const body: unknown = await req.json();
-  assert.ok(id && record(body) && body.stream && Array.isArray(body.messages));
-  const row: unknown = body.messages[0];
-  assert.ok(record(row));
-  const { input, output, cached } = usage(Number(row.content));
-  const encoder = new TextEncoder();
-  const event = (value: unknown) => 'data: ' + JSON.stringify(value) + '\n\n';
-  const delta = { content: 'token-' + id };
-  const tail = {
-    choices: [{ delta: {}, finish_reason: 'stop' }],
-    usage: {
-      prompt_tokens: input,
-      completion_tokens: output,
-      total_tokens: input + output,
-      prompt_tokens_details: { cached_tokens: cached },
-    },
-  };
-  const stream = new ReadableStream<Uint8Array>({
-    start(out) {
-      out.enqueue(encoder.encode(event({ choices: [{ delta }] })));
-    },
-    async pull(out) {
-      await within(release, timeout);
-      out.enqueue(encoder.encode(event(tail) + 'data: [DONE]\n\n'));
-      out.close();
-    },
-  });
-  return new Response(stream, {
-    headers: { 'content-type': 'text/event-stream' },
-  });
-}
 
 async function register(f: Gateway, index: number, send: Send) {
   const account = await f.join(index + 1, waves, true);
@@ -103,8 +73,10 @@ async function register(f: Gateway, index: number, send: Send) {
         body: JSON.stringify({
           ...paidInput,
           stream: true,
-          max_tokens: 1024,
-          messages: [{ role: 'user', content: String(index) }],
+          max_tokens: maxTokens,
+          messages: real
+            ? benchmarkMessages
+            : [{ role: 'user', content: String(index) }],
         }),
       }),
     );
@@ -124,21 +96,29 @@ async function register(f: Gateway, index: number, send: Send) {
 
 type Account = Awaited<ReturnType<typeof register>>;
 
-async function begin(account: Account, wave: number) {
+async function begin(
+  account: Account,
+  wave: number,
+  firstChunks?: Map<string, string>,
+) {
   const response = await account.ask(wave);
   assert.equal(response.status, 200);
   const id = response.headers.get('x-request-id');
   const reader = response.body?.getReader();
   assert.ok(reader && id);
-  const { value, done } = await reader.read();
-  assert.equal(done, false);
-  const first = new TextDecoder().decode(value);
-  assert.ok(first.includes('token-' + id));
-  assert.doesNotMatch(first, /gyblos_payment|\[DONE\]/);
+  for (;;) {
+    const { value, done } = await reader.read();
+    assert.equal(done, false);
+    const first = new TextDecoder().decode(value);
+    assert.doesNotMatch(first, /gyblos_payment|\[DONE\]/);
+    const text = firstChunks ? firstChunks.get(id) : 'token-' + id;
+    if (text && first.includes(JSON.stringify(text))) break;
+    assert.ok(firstChunks && first.includes('"role":"assistant"'));
+  }
   const stop = wave === interrupt && account.index < cancellations;
   account.ids.set(id, stop);
   if (stop) await reader.cancel();
-  return { reader, id, stop };
+  return { reader, id, stop, index: account.index };
 }
 
 type Stream = Awaited<ReturnType<typeof begin>>;
@@ -157,15 +137,21 @@ async function finish({ reader, stop }: Stream) {
   }
 }
 
-async function verifyAccount(f: Gateway, account: Account) {
-  const { input, output, cached, cost, approved } = usage(account.index);
+async function verifyAccount(
+  f: Gateway,
+  account: Account,
+  charges: Map<string, Priced>,
+) {
+  const totals = scaleTotals(
+    [...account.ids.keys()].map((id) => charges.get(id)!),
+  );
   const { recent, byKey, performance } = await account.summary();
   const { overall } = performanceReport.parse(performance);
   const { availableMicros, heldMicros, frozen, entries } =
     await account.balance();
   assert.equal(frozen, false);
   assert.equal(heldMicros, 0);
-  assert.equal(availableMicros, account.initial - waves * cost);
+  assert.equal(availableMicros, account.initial - totals.spending);
   assert.ok(
     Array.isArray(recent) && Array.isArray(byKey) && Array.isArray(entries),
   );
@@ -178,13 +164,14 @@ async function verifyAccount(f: Gateway, account: Account) {
   for (const row of recent.filter(record)) {
     assert.ok(typeof row.id === 'string');
     const stop = account.ids.get(row.id);
+    const { input, output, cached, cost } = charges.get(row.id)!;
     assert.equal(row.keyId, account.key);
     assert.equal(row.status, stop ? 'cancelled' : 'ok');
     assert.equal(row.costMicros, cost);
     assert.equal(row.heldMicros, 0);
     assert.equal(row.input, input);
     assert.equal(row.output, output);
-    assert.equal(row.cachedInputTokens, stop ? null : cached);
+    assert.equal(row.cachedInputTokens, cached);
     assert.deepEqual(
       entries
         .filter(record)
@@ -192,7 +179,7 @@ async function verifyAccount(f: Gateway, account: Account) {
         .map((entry) => [entry.kind, entry.amountMicros]),
       [
         ['capture', cost],
-        ['hold', 911],
+        ['hold', Math.ceil((4096 * 60_000 + maxTokens * 600_000) / 945_000)],
       ],
     );
   }
@@ -202,7 +189,7 @@ async function verifyAccount(f: Gateway, account: Account) {
   const signed = f.db.raw
     .prepare('SELECT SUM(approved) AS atomic FROM managed_calls WHERE key_id=?')
     .get(account.key);
-  assert.equal(signed?.atomic, approved * waves);
+  assert.equal(signed?.atomic, totals.approved);
   assert.equal(overall.total, waves);
   assert.equal(overall.success, successes);
   assert.equal(overall.cancelled, waves - successes);
@@ -210,28 +197,37 @@ async function verifyAccount(f: Gateway, account: Account) {
   assert.equal(overall.first.samples, successes);
   assert.equal(overall.beforeOutput, 0);
   assert.equal(overall.review + overall.missing + overall.incomplete, 0);
-  assert.equal(overall.cached, cached * successes);
+  assert.equal(overall.cached, totals.cached);
   assert.equal(metric.keyId, account.key);
   assert.equal(metric.total, waves);
   assert.equal(metric.success, successes);
   assert.equal(metric.metered, waves);
-  assert.equal(metric.input, input * waves);
-  assert.equal(metric.output, output * waves);
-  assert.equal(metric.cacheReportedRequests, successes);
-  assert.equal(metric.cachedInputTokens, cached * successes);
+  assert.equal(metric.input, totals.input);
+  assert.equal(metric.output, totals.output);
+  assert.equal(metric.cacheReportedRequests, totals.measured);
+  assert.equal(metric.cachedInputTokens, totals.cached);
 }
 
 void test(
   'one signed merchant channel reconciles 1,000 requests, 100 GitHub accounts and 20 mid-stream cancellations',
   { timeout: 360_000 },
   async (t) => {
+    assert.ok(
+      profile === undefined || real,
+      'GYBLOS_LAB_SCALE_ENGINE must be llama.cpp when configured',
+    );
+    const live = real ? await scaleEngine(t, 360_000) : undefined;
     let ready = batchDeferred<void>();
     let terminal = batchDeferred<void>();
     let admitted = 0;
     const channel = await scaleMerchant(t, {
       actualHttp: true,
       capacity: width,
-      send: (request) => engine(request, terminal.promise),
+      ...(live && { upstreamModel: modelId }),
+      send: (request) =>
+        live
+          ? live.send(request, terminal.promise)
+          : controlledStream(request, terminal.promise, timeout),
     });
     const { flow } = channel;
     const seller = flow.settings.sellerNodeId;
@@ -292,17 +288,15 @@ void test(
     for (const account of accounts) await account.consent();
     await analytics.prime();
     await channel.next();
-    const charge = accounts.reduce(
-      (sum, a) => sum + usage(a.index).approved,
-      0,
-    );
+    const charges = new Map<string, Priced>();
+    let charge = 0;
     const channels = new Set<string>();
     for (let wave = 0; wave < waves; wave++) {
       ready = batchDeferred<void>();
       terminal = batchDeferred<void>();
       admitted = 0;
       const streams: Stream[] = await within(
-        Promise.all(accounts.map((a) => begin(a, wave))),
+        Promise.all(accounts.map((a) => begin(a, wave, live?.first))),
         timeout,
       )
         .then((pending) => {
@@ -328,6 +322,13 @@ void test(
       await within(Promise.all(streams.map(finish)), timeout);
       while (jobs.length) await Promise.all(jobs.splice(0));
       await channel.next();
+      for (const { id, index, stop } of streams) {
+        const observed = live ? live.observations.get(id) : sampleUsage(index);
+        assert.ok(observed && observed.output <= maxTokens && !charges.has(id));
+        const row = pricedUsage(observed, stop);
+        charges.set(id, row);
+        charge += row.approved;
+      }
       const { buyer, seller: remote } = flow.service().runtime;
       for (const state of [
         buyer.buyer.snapshot(),
@@ -335,7 +336,7 @@ void test(
       ]) {
         assert.ok(state.channelId);
         channels.add(state.channelId);
-        assert.equal(state.cumulativeAtomic, String((wave + 1) * charge));
+        assert.equal(state.cumulativeAtomic, String(charge));
         assert.equal(state.reservedAtomic, '0');
       }
       if (wave === interrupt) {
@@ -363,7 +364,9 @@ void test(
         }
       }
     }
-    for (const account of accounts) await verifyAccount(f, account);
+    assert.equal(charges.size, width * waves);
+    if (live) assert.equal(live.observations.size, charges.size);
+    for (const account of accounts) await verifyAccount(f, account, charges);
     assert.equal(commands.filter((command) => command === 'chat').length, 1000);
     assert.equal(channels.size, 1);
     assert.equal(flow.calls.length, 1000);
@@ -382,16 +385,14 @@ void test(
     const final = await flow.service().operator.closeChannel();
     assert.equal(final.channelId, channelId);
     assert.ok(final.transaction && !final.unproven && !final.refundLost);
-    assert.equal(final.chargedAtomic, String(charge * waves));
-    assert.equal(
-      final.refundedAtomic,
-      String(Number(maxBatchAtomic) - charge * waves),
-    );
+    assert.equal(final.chargedAtomic, String(charge));
+    assert.equal(final.refundedAtomic, String(Number(maxBatchAtomic) - charge));
     await channel.verifyClose(
       channelId,
       BigInt(final.chargedAtomic),
       BigInt(final.refundedAtomic),
     );
-    await channel.report(analytics.verify);
+    const totals = reportUsage(t, profile, charges);
+    await channel.report(() => analytics.verify(totals));
   },
 );

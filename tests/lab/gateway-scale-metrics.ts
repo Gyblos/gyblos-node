@@ -8,10 +8,13 @@ import { EVENT } from '@gyblos/sdk-analytics';
 import { day } from '../support/analytics-market';
 import { journey } from '../support/gateway-journey';
 import type { openGateway } from '../support/gateway-open';
+import type { scaleTotals } from './gateway-scale-usage';
+
+type Totals = ReturnType<typeof scaleTotals>;
 
 type Gateway = Awaited<ReturnType<typeof openGateway>>;
 
-function verifyLedger(f: Gateway) {
+function verifyLedger(f: Gateway, totals: Totals) {
   const ledger = f.db.raw
     .prepare(
       "SELECT COUNT(DISTINCT m.seller) AS sellers, COUNT(DISTINCT m.batch_id) AS batches, COUNT(*) AS lines, SUM(m.approved) AS approved, SUM(m.cost) AS spending, SUM(m.input) AS input, SUM(m.output) AS output, SUM(m.cached_input) AS cached, COUNT(m.cached_input) AS measured FROM managed_calls m JOIN credit_ledger l ON l.ref=m.id AND l.owner=m.owner AND l.kind='capture' AND l.amount=m.cost WHERE m.resolved IS NOT NULL",
@@ -23,12 +26,8 @@ function verifyLedger(f: Gateway) {
       sellers: 1,
       batches: 10,
       lines: 1000,
-      approved: 95_350,
-      spending: 97_000,
-      input: 25_000,
-      output: 149_500,
-      cached: 11_810,
-      measured: 980,
+      ...totals,
+      cached: totals.measured ? totals.cached : null,
     },
   );
 
@@ -43,7 +42,7 @@ function verifyLedger(f: Gateway) {
   );
 }
 
-function timings(f: Gateway) {
+function timings(f: Gateway, totals: Totals) {
   const counts = f.db.raw
     .prepare(
       "SELECT count(*) AS rows, sum(t.outcome='ok') AS ok, sum(t.outcome='cancelled') AS stopped, count(t.first_output) AS begun, count(t.cached) AS cacheReports, sum(t.cached) AS cached FROM inference_timings t JOIN requests r ON r.id=t.id AND r.status=t.outcome JOIN managed_calls m ON m.id=t.id AND m.cached_input IS t.cached WHERE t.finalized=1 AND t.streamed=1",
@@ -56,8 +55,8 @@ function timings(f: Gateway) {
       ok: 980,
       stopped: 20,
       begun: 1000,
-      cacheReports: 980,
-      cached: 11_810,
+      cacheReports: totals.measured,
+      cached: totals.measured ? totals.cached : null,
     },
   );
 }
@@ -82,9 +81,9 @@ export async function analyticsFor(
       },
     ]),
   });
-  async function verify() {
-    verifyLedger(f);
-    timings(f);
+  async function verify(totals: Totals) {
+    verifyLedger(f, totals);
+    timings(f, totals);
     receiver.lose(true);
     await receiver.cron(f.env);
     const lost = receiver.facts().filter((row) => row.name === EVENT.EXTERNAL);
@@ -142,8 +141,8 @@ export async function analyticsFor(
         payers: 100,
         orders: 100,
         credited: 149_500_000,
-        consumed: 97_000,
-        available: 149_403_000,
+        consumed: totals.spending,
+        available: 149_500_000 - totals.spending,
         held: 0,
       },
     );
@@ -157,9 +156,9 @@ export async function analyticsFor(
     for (const row of gateway.economics.groups) {
       assert.equal(row.accounts, 100);
       assert.equal(row.calls, 1000);
-      assert.equal(row.revenue, 97_000);
-      assert.equal(row.approved, 95_350);
-      assert.equal(row.spread, 1650);
+      assert.equal(row.revenue, totals.spending);
+      assert.equal(row.approved, totals.approved);
+      assert.equal(row.spread, totals.spending - totals.approved);
     }
     t.diagnostic(
       [
