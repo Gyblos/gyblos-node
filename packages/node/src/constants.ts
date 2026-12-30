@@ -479,6 +479,7 @@ export const RECEIPT_UPLOAD = {
   maxPendingEntries: 16_384,
   maxPendingBytes: 67_108_864,
   reservedEntryBytes: 4096,
+  reservedSplitEntryBytes: 8192,
   maxLogBytes: 134_217_728,
   compactAfterBytes: 65_536,
   compactionRatio: 2,

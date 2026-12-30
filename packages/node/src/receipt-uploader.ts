@@ -25,6 +25,7 @@ import {
 import type { ObservationBuffer } from './observation-buffer';
 import type { LocalReceiptStore } from './receipt-store';
 import type { ReceiptUploadCursor } from './receipt-upload-types';
+import { receiptUploadWindow } from './receipt-upload-window';
 
 export interface ReceiptUploaderOptions {
   store: Pick<LocalReceiptStore, 'listPending' | 'markUploaded'>;
@@ -93,6 +94,7 @@ interface UploadContext {
   signal: AbortSignal;
   // Collector time minus this clock, learned from a STALE_UPLOAD reply.
   offsetMs: number;
+  pageSize: number;
   // Receipts the collector refused as invalid, skipped for this process so one cannot block the rest.
   refused: Set<string>;
 }
@@ -228,14 +230,8 @@ async function attempt(
 
 async function uploadReceipts(context: UploadContext): Promise<UploadResult> {
   try {
-    const pending = (
-      await context.options.store.listPending(
-        RECEIPT_UPLOAD.maxItems + context.refused.size,
-        context.signal,
-      )
-    )
-      .filter((cursor) => !context.refused.has(cursor.fingerprint))
-      .slice(0, RECEIPT_UPLOAD.maxItems);
+    const { pending, limit } = await receiptUploadWindow(context);
+    context.pageSize = limit;
     if (!pending.length)
       return { outcome: RECEIPT_UPLOADER_OUTCOMES.IDLE, uploaded: 0 };
     return await attempt(context, pending);
@@ -331,6 +327,7 @@ export function createReceiptUploader(
     baseUrl: options.url,
     signal: stop.signal,
     offsetMs: 0,
+    pageSize: RECEIPT_UPLOAD.maxItems,
     refused: new Set(),
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -348,7 +345,7 @@ export function createReceiptUploader(
     } else {
       retryMs = RECEIPT_UPLOADER.retryMs;
       // A full page means more are waiting: continue right away.
-      if (result.uploaded >= RECEIPT_UPLOAD.maxItems) delay = 0;
+      if (result.uploaded >= context.pageSize) delay = 0;
     }
     timer = setTimeout(tick, delay);
     timer.unref?.();
