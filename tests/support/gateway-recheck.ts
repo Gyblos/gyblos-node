@@ -10,7 +10,7 @@ export type Gateway = Awaited<ReturnType<typeof managedGateway>>;
 export const sweep = '*/2 * * * *';
 export type Reply = { status: number; data: unknown };
 export function connect(
-  f: Gateway,
+  f: Pick<Gateway, 'env'>,
   reply: (lineId: string, seller: string) => Reply | null,
 ) {
   const calls: { account: string; command: unknown; body: unknown }[] = [];

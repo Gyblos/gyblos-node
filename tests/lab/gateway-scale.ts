@@ -181,6 +181,28 @@ async function recover(
   }
 }
 
+function verifyLedger(f: Gateway) {
+  const row = f.db.raw
+    .prepare(
+      "SELECT COUNT(DISTINCT m.seller) AS sellers, COUNT(DISTINCT m.batch_id) AS batches, COUNT(*) AS lines, SUM(m.approved) AS approved, SUM(m.cost) AS spending, SUM(m.input) AS input, SUM(m.output) AS output, SUM(m.cached_input) AS cached, COUNT(m.cached_input) AS measured FROM managed_calls m JOIN credit_ledger l ON l.ref=m.id AND l.owner=m.owner AND l.kind='capture' AND l.amount=m.cost WHERE m.resolved IS NOT NULL",
+    )
+    .get();
+  assert.deepEqual(
+    { ...row },
+    {
+      sellers: 1,
+      batches: 10,
+      lines: 1000,
+      approved: 95_350,
+      spending: 97_000,
+      input: 25_000,
+      output: 149_500,
+      cached: 11_810,
+      measured: 980,
+    },
+  );
+}
+
 async function verifyAccount(account: Account) {
   const { input, output, cached, cost } = usage(account.index);
   const { recent, byKey } = await account.summary();
@@ -290,10 +312,27 @@ void test(
       const streams = await within(
         Promise.all(accounts.map((a) => begin(a, wave))),
         timeout,
-      ).finally(() => {
-        ready.resolve();
-        terminal.resolve();
-      });
+      )
+        .then((pending) => {
+          const held = f.db.raw
+            .prepare(
+              "SELECT COUNT(*) AS calls, COUNT(DISTINCT m.owner) AS owners, SUM(r.status='cancelled') AS stopped FROM managed_calls m JOIN requests r ON r.id=m.id JOIN credit_ledger l ON l.ref=m.id AND l.owner=m.owner AND l.kind='hold' AND l.amount=m.ceiling WHERE m.resolved IS NULL AND m.approved IS NULL",
+            )
+            .get();
+          assert.deepEqual(
+            { ...held },
+            {
+              calls: width,
+              owners: width,
+              stopped: wave === interrupt ? cancellations : 0,
+            },
+          );
+          return pending;
+        })
+        .finally(() => {
+          ready.resolve();
+          terminal.resolve();
+        });
       await within(Promise.all(streams.map(finish)), timeout);
       const { buyer, seller: remote } = flow.service().runtime;
       for (const state of [
@@ -324,9 +363,14 @@ void test(
       }
     }
     for (const account of accounts) await verifyAccount(account);
+    verifyLedger(f);
     assert.equal(channels.size, 1);
     assert.equal(flow.calls.length, 1000);
     assert.equal(new Set(flow.calls).size, 1000);
+    assert.deepEqual(
+      new Set(flow.calls),
+      new Set(accounts.flatMap((a) => [...a.ids.keys()])),
+    );
     assert.deepEqual(flow.rig.calls, ['deposit']);
     assert.equal(
       flow.paths.filter((path) => path === MERCHANT_PATHS.APPROVE).length,
