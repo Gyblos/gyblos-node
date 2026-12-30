@@ -161,6 +161,25 @@ void test('online buyer doctor fails a wrong network, a short balance and an unr
   assert.ok(usdc?.message.includes(owner));
 });
 
+void test('buyer doctor checks the active transport without reporting endpoint addresses', async (t) => {
+  const { environment } = await initializedHome(t);
+  const paths: string[] = [];
+  const probe = probes({
+    fetch: async (input) => {
+      paths.push(input);
+      return Response.json({ sellers: [], next: null, generatedAt: 1 });
+    },
+  });
+  const report = await buyerDoctorReport(
+    { ...environment, GYBLOS_BUYER_TRANSPORT: 'https' },
+    { online: true },
+    probe.value,
+  );
+  assert.equal(paths.length, 1);
+  assert.equal(new URL(paths[0]!).searchParams.get('transport'), 'https');
+  assert.ok(!JSON.stringify(report).includes(new URL(paths[0]!).origin));
+});
+
 void test('a home that cannot be checked is a failed home check, not a crash', async (t) => {
   if (process.platform === 'win32') return t.skip('POSIX file modes');
   const fixture = await initializedHome(t);
