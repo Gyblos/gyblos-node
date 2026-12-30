@@ -131,6 +131,18 @@ function prepareSeller<T>(
     }),
   );
 }
+function createOwners(
+  leases: ReadonlyMap<string, PoolLease>,
+  preparing: ReadonlyMap<string, SellerPreparation>,
+) {
+  return {
+    ownsRequest: (id: string | null, seller: string) =>
+      ownsRequest(leases.get(seller), id) ||
+      (id !== null && preparing.get(seller)?.requestId === id),
+    opensSeller: (seller: string) =>
+      preparing.has(seller) || leases.get(seller)?.running === true,
+  };
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const preparing = new Map<string, SellerPreparation>();
@@ -147,12 +159,12 @@ export function createPoolAdmissions() {
     () => closing,
     preparing,
   );
+  const owners = createOwners(leases, preparing);
   return {
     leases,
     ...gate,
-    ownsRequest: (id: string | null, seller: string) =>
-      ownsRequest(leases.get(seller), id) ||
-      (id !== null && preparing.get(seller)?.requestId === id),
+    owners,
+    ...owners,
     prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {

@@ -8,6 +8,7 @@ export interface PoolRequestSelection {
   nodeId: string;
   requestId?: string;
   activeRequest?(id: string, sellerNodeId: string): boolean;
+  opensSeller?(sellerNodeId: string): boolean;
 }
 export function opensHere(
   row: BatchPoolEntry | undefined,
@@ -30,6 +31,8 @@ export function blocksPoolRequest(
   selection: PoolRequestSelection,
 ) {
   if (row.terms.sellerNodeId !== selection.nodeId || !poolFundingPending(row))
+    return false;
+  if (!row.ready && selection.opensSeller?.(row.terms.sellerNodeId))
     return false;
   return (
     !row.requestId ||

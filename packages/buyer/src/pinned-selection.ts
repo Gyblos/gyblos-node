@@ -44,6 +44,7 @@ interface PinnedState extends retiring.RetirementState {
   unsentOpenings?: UnsentOpeningFlights;
   keysBlocked?: CredentialGate;
   activeRequest?(id: string, sellerNodeId: string): boolean;
+  opensSeller?(sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
   signal: AbortSignal,
@@ -79,6 +80,7 @@ function sellerReader(
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
+        opensSeller: state.opensSeller,
         retiredSellerIds: retired,
         retiredChannel: retiring.retiredChannel(state, seller.nodeId),
         nodeId: seller.nodeId,

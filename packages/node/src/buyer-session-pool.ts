@@ -373,7 +373,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
         signal,
         state.admission.ownsRequest,
       ),
-    ownsRequest: state.admission.ownsRequest,
+    ...state.admission.owners,
     unresolved: (id: string) => settleDoubt(state, id),
     followDoubts: doubts.start,
     doubtful: () => doubtfulSellers(state),
