@@ -335,6 +335,16 @@ For seller fees and channel closure, see
   cannot report both, the buyer sends the conversation unchanged instead of
   rewriting text it cannot restore.
 
+- The buyer also replaces the keys it recognizes with `GYBLOS_SECRET_` names
+  ([ADR 0101](adr/0101-hide-recognized-keys.md)). It misses a password in
+  ordinary prose, a labelled value shorter than 12 characters or without two
+  digits, a recovery phrase, an AWS secret key without a label, split or encoded
+  keys, and anything in a tool definition. It can also hide a public value that
+  carries a secret's label, such as an address after `token:`.
+- A hidden key is not put back in a shell command or in a link of an answer, so
+  a command that needs it fails. A seller can still ask a coding tool to read a
+  key from a file and send it: only the tool's own permissions stop that.
+
 ## Admission limits and abuse
 
 The seller limits work per Iroh identity, and identities are free to create. The

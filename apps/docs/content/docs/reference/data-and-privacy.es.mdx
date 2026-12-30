@@ -73,7 +73,8 @@ pides, una estimación del tamaño de la entrada y tu código promocional, si gu
 - **Ni los relays ni los servicios de Gyblos.** Los relays solo transportan tráfico cifrado, y el índice y
   el recolector nunca reciben texto de mensajes.
 
-No envíes contraseñas, llaves ni otros secretos a ningún modelo.
+No envíes contraseñas, llaves ni otros secretos a ningún modelo. El comprador oculta [las llaves que reconoce](#llaves-reconocidas),
+pero no puede reconocerlas todas.
 
 La app de escritorio guarda tus conversaciones y borradores en su propia carpeta de tu equipo. No se
 sincronizan con ningún lugar y la app no las cifra por separado: protégelas como cualquier otro archivo
@@ -99,9 +100,37 @@ El nombre de usuario se reemplaza solo dentro de una ruta, y solo como un segmen
 palabras normales de tu pedido quedan intactas y un nombre dentro de un nombre de archivo más largo se
 conserva; el nombre del equipo se reemplaza solo cuando tiene al menos seis caracteres y lleva un punto,
 un guion o un dígito. Restaurar también reescribe un `/home/user` o un `/user` literal de una respuesta,
-porque el comprador no puede distinguirlo de su propio marcador. Nada de lo demás que escribas se
-reescribe: un nombre, una dirección o un secreto que escribas los siguen leyendo el vendedor y el
-proveedor de su motor.
+porque el comprador no puede distinguirlo de su propio marcador. Lo único más que reescribe es
+[una llave que reconoce](#llaves-reconocidas): un nombre, una dirección o cualquier otro secreto que escribas los
+siguen leyendo el vendedor y el proveedor de su motor.
+
+## Llaves y contraseñas que el comprador reconoce [#llaves-reconocidas]
+
+Antes de que un pedido salga de tu equipo, el comprador busca llaves en la conversación, incluidos los archivos y las salidas
+de comandos que agrega una herramienta de código. Reemplaza cada una por un nombre como `GYBLOS_SECRET_3f9a1c07be52`. Reconoce:
+
+- llaves con un formato conocido: identificadores de llave de acceso de AWS, llaves de GitHub, GitLab, OpenAI, Anthropic, Stripe,
+  Google, Slack, npm y Hugging Face, JSON Web Tokens, llaves privadas PEM y llaves privadas de Solana;
+- un valor de al menos 12 caracteres, con letras y dígitos, junto a una etiqueta como `password`, `token`,
+  `secret` o `api_key`, o después de `Bearer`;
+- el usuario y la contraseña dentro de una URL, como la dirección de una base de datos.
+
+**No encuentra todas las llaves.** Una contraseña en una frase normal, una frase de recuperación, una contraseña corta, una llave
+partida o codificada y una llave en la definición de una herramienta siguen llegando al vendedor y al proveedor de su motor.
+
+El comprador devuelve la llave real en la respuesta que lees y cuando una herramienta llamada `write`, `edit`,
+`apply_patch` o similar escribe un archivo. Deja el nombre `GYBLOS_SECRET_` en dos lugares, porque un vendedor
+deshonesto podría usarlos para obtener la llave:
+
+- en un enlace dentro de una respuesta;
+- en cualquier otra llamada a herramientas, como un comando de terminal. Un comando que necesita la llave falla con ese nombre en su
+  lugar: lee la llave desde un archivo o una variable de entorno.
+
+Ocultar llaves no impide que un vendedor le pida a tu herramienta de código leer un archivo y enviarlo a otro lugar. Revisa los
+comandos que tu herramienta pide ejecutar.
+
+Esto se aplica a los mismos pedidos que el reemplazo de carpetas de arriba y no tiene ajuste. Las llaves reales quedan en la memoria
+del comprador mientras responde. Nunca llegan a un recibo, una observación, un journal ni un registro de diagnóstico.
 
 ## Recibos [#recibos]
 

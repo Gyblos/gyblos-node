@@ -1,0 +1,51 @@
+export const SECRET_PLACEHOLDER = {
+  prefix: 'GYBLOS_SECRET_',
+  hexCharacters: 12,
+} as const;
+
+export const SECRET_LIMITS = {
+  keyBytes: 32,
+  minDigits: 2,
+  minEntropyBits: 3,
+  repeatedValues: 256,
+  keypairChecks: 512,
+} as const;
+
+export const SECRET_FILE_TOOLS: ReadonlySet<string> = new Set([
+  'apply_patch',
+  'edit',
+  'edit_file',
+  'multiedit',
+  'notebookedit',
+  'patch',
+  'write',
+  'write_file',
+]);
+
+export const SECRET_FORMATS: readonly RegExp[] = [
+  /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+/=\s\\:,.()]{20,16384}(?:-----END [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----)?/gu,
+  /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z2-7]{16}(?![A-Za-z0-9])/gu,
+  /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{60,255})/gu,
+  /(?<![A-Za-z0-9])glpat-[A-Za-z0-9_-]{20,255}/gu,
+  /(?<![A-Za-z0-9_-])sk-(?=[A-Za-z_-]{0,255}\d)[A-Za-z0-9_-]{32,255}/gu,
+  /(?<![A-Za-z0-9])[rs]k_(?:live|test)_[A-Za-z0-9]{20,255}/gu,
+  /(?<![A-Za-z0-9])whsec_[A-Za-z0-9+/=]{24,255}/gu,
+  /(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{35}/gu,
+  /(?<![A-Za-z0-9])xox[abeprs]-[A-Za-z0-9-]{20,255}/gu,
+  /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}/gu,
+  /(?<![A-Za-z0-9])hf_[A-Za-z0-9]{30,255}/gu,
+  /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,4096}\.eyJ[A-Za-z0-9_-]{10,8192}\.[A-Za-z0-9_-]{10,4096}/gu,
+];
+
+export const SECRET_LOGIN =
+  /([a-z][a-z0-9+.-]{1,20}:\/\/)([^\s:@/'"`<>\\]{0,80}:(?=[^\s@/]{0,255}[^A-Za-z\s@/])[^\s@/'"`<>\\]{8,256})(?=@)/giu;
+
+export const SECRET_NAMED: readonly RegExp[] = [
+  /((?:api|access|secret|private|signing|encryption)[_-]?key["']?\s{0,4}[:=]\s{0,4}["'`]?|(?:secret|token|password|passwd|credential)["']?\s{0,4}[:=]\s{0,4}["'`]?)([^\s"'`\\,;<>(){}[\]]{12,512})(?=[\s"'`\\,;)}\]]|$)/giu,
+  /((?:bearer|basic)\s{1,4})([A-Za-z0-9._~+/=-]{16,4096})/giu,
+];
+
+export const SECRET_KEYPAIR = {
+  base58: /(?<![A-Za-z0-9])[1-9A-HJ-NP-Za-km-z]{86,88}(?![A-Za-z0-9])/gu,
+  bytes: /\[\s{0,8}(?:\d{1,3}\s{0,8},\s{0,8}){63}\d{1,3}\s{0,8}\]/gu,
+} as const;

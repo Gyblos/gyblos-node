@@ -1,0 +1,280 @@
+import { createHmac, randomBytes } from 'node:crypto';
+
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import type { ToolCall, ToolChatMessage } from '@gyblos/protocol/tools';
+
+import {
+  personalMask,
+  type PersonalIdentity,
+  type PersonalMask,
+  type PersonalStream,
+} from './personal-data';
+import {
+  SECRET_FILE_TOOLS,
+  SECRET_FORMATS,
+  SECRET_KEYPAIR,
+  SECRET_LIMITS,
+  SECRET_LOGIN,
+  SECRET_NAMED,
+  SECRET_PLACEHOLDER,
+} from './secret-constants';
+import { isSolanaKeypair } from './solana-keypair';
+
+type Rewrite = (text: string) => string;
+
+const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
+const PLACEHOLDER = new RegExp(`${PREFIX}[0-9a-f]{${HEX}}`, 'gu');
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/gu;
+const PATTERN_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
+const DOTTED_NAME = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/u;
+const PATH_START = /^(?:[/~$@]|\.{1,2}\/)/u;
+const LINK_START =
+  /(?:https?|wss?|ftp):|www\.|(?<=[\s("'<=\]])\/\/(?=[^\s/])/iu;
+const LINK_OVERLAP = 8;
+
+function entropyBits(text: string): number {
+  const counts = new Map<string, number>();
+  for (const character of text)
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  let bits = 0;
+  for (const count of counts.values())
+    bits -= (count / text.length) * Math.log2(count / text.length);
+  return bits;
+}
+
+function looksSecret(value: string): boolean {
+  return (
+    !value.includes(PREFIX) &&
+    !PATH_START.test(value) &&
+    !value.includes('://') &&
+    !DOTTED_NAME.test(value) &&
+    /[A-Za-z]/u.test(value) &&
+    (value.match(/\d/gu)?.length ?? 0) >= SECRET_LIMITS.minDigits &&
+    entropyBits(value) >= SECRET_LIMITS.minEntropyBits
+  );
+}
+
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function inStrings(json: string, rewrite: Rewrite): string {
+  if (!isJson(json)) return rewrite(json);
+  return json.replace(JSON_STRING, (literal) => {
+    const value: unknown = JSON.parse(literal);
+    if (typeof value !== 'string') return literal;
+    const changed = rewrite(value);
+    return changed === value ? literal : JSON.stringify(changed);
+  });
+}
+
+function rewritten(
+  message: ToolChatMessage,
+  text: Rewrite,
+  json: Rewrite,
+): ToolChatMessage {
+  const content = text(message.content);
+  if (!('toolCalls' in message) || !message.toolCalls)
+    return { ...message, content };
+  return {
+    ...message,
+    content,
+    toolCalls: message.toolCalls.map((call) => ({
+      ...call,
+      arguments: json(call.arguments),
+    })),
+  };
+}
+
+function linkTracker() {
+  let recent = '\n';
+  let wordLinks = false;
+  let lineLinks = false;
+  let bracketOpen = false;
+  const passLine = (part: string) => {
+    const linked = LINK_START.test(recent + part);
+    const space = part.search(/\s\S*$/u);
+    if (space < 0) wordLinks ||= linked;
+    else {
+      lineLinks ||= wordLinks || linked;
+      wordLinks = LINK_START.test(part.slice(space));
+    }
+    const opened = part.lastIndexOf('<');
+    const closed = part.lastIndexOf('>');
+    if (opened !== closed) bracketOpen = opened > closed;
+    recent = (recent + part).slice(-LINK_OVERLAP);
+  };
+  return {
+    pass(text: string) {
+      const end = text.lastIndexOf('\n');
+      if (end >= 0) {
+        recent = '\n';
+        wordLinks = false;
+        lineLinks = false;
+        bracketOpen = false;
+      }
+      passLine(text.slice(end + 1));
+    },
+    inside: () => wordLinks || (lineLinks && bracketOpen),
+  };
+}
+
+function heldLength(text: string): number {
+  const longest = Math.min(text.length, PREFIX.length + HEX - 1);
+  for (let length = longest; length > 0; length -= 1) {
+    const tail = text.slice(-length);
+    if (
+      PREFIX.startsWith(tail) ||
+      (tail.startsWith(PREFIX) &&
+        /^[0-9a-f]*$/u.test(tail.slice(PREFIX.length)))
+    )
+      return length;
+  }
+  return 0;
+}
+
+function secretFinder(key: Buffer, known: Map<string, string>) {
+  const labelled = new Set<string>();
+  const checked = new Map<string, boolean>();
+  const hide = (secret: string) => {
+    const digest = createHmac('sha256', key).update(secret).digest('hex');
+    const placeholder = `${PREFIX}${digest.slice(0, HEX)}`;
+    known.set(placeholder, secret);
+    return placeholder;
+  };
+  const hideLabelled = (secret: string) => {
+    if (labelled.size < SECRET_LIMITS.repeatedValues) labelled.add(secret);
+    return hide(secret);
+  };
+  const keypair = (text: string) => {
+    const seen = checked.get(text);
+    if (seen !== undefined) return seen;
+    if (checked.size >= SECRET_LIMITS.keypairChecks) return true;
+    const result = isSolanaKeypair(text);
+    checked.set(text, result);
+    return result;
+  };
+  const named = (text: string) =>
+    SECRET_NAMED.reduce(
+      (result, rule) =>
+        result.replace(rule, (match, head: string, value: string) =>
+          looksSecret(value) ? `${head}${hideLabelled(value)}` : match,
+        ),
+      text,
+    );
+  const found = (text: string) => {
+    let result = text;
+    for (const format of SECRET_FORMATS)
+      result = result.replace(format, (secret) => hide(secret));
+    for (const rule of Object.values(SECRET_KEYPAIR))
+      result = result.replace(rule, (secret) =>
+        keypair(secret) ? hide(secret) : secret,
+      );
+    result = result.replace(
+      SECRET_LOGIN,
+      (match, head: string, login: string) =>
+        login.includes(PREFIX) ? match : `${head}${hideLabelled(login)}`,
+    );
+    return named(result);
+  };
+  const repeated = (): Rewrite => {
+    if (!labelled.size) return (text) => text;
+    const values = [...labelled]
+      .sort((left, right) => right.length - left.length)
+      .map((value) => value.replace(PATTERN_SPECIALS, '\\$&'));
+    const pattern = new RegExp(values.join('|'), 'gu');
+    return (text) => text.replace(pattern, (secret) => hide(secret));
+  };
+  return {
+    found,
+    foundJson: (json: string) => named(inStrings(json, found)),
+    repeated,
+  };
+}
+
+function secretMask(key: Buffer, personal: PersonalMask): PersonalMask {
+  const known = new Map<string, string>();
+  const restored = (text: string) =>
+    text.replace(PLACEHOLDER, (name) => known.get(name) ?? name);
+  const stream = (): PersonalStream => {
+    let pending = '';
+    const links = linkTracker();
+    const settle = (text: string) => {
+      let shown = '';
+      let at = 0;
+      for (const { 0: name, index } of text.matchAll(PLACEHOLDER)) {
+        const before = text.slice(at, index);
+        links.pass(before);
+        shown += before + (links.inside() ? name : restored(name));
+        links.pass(name);
+        at = index + name.length;
+      }
+      links.pass(text.slice(at));
+      return shown + text.slice(at);
+    };
+    return {
+      next(fragment) {
+        if (!known.size) return fragment;
+        pending += fragment;
+        const ready = pending.length - heldLength(pending);
+        const shown = settle(pending.slice(0, ready));
+        pending = pending.slice(ready);
+        return shown;
+      },
+      flush() {
+        const shown = settle(pending);
+        pending = '';
+        return shown;
+      },
+    };
+  };
+  const shown = (text: string) => {
+    const whole = stream();
+    return whole.next(text) + whole.flush();
+  };
+  return {
+    sent(input: FreeExecutionBuildInput) {
+      const finder = secretFinder(key, known);
+      const messages = input.messages.map((message) =>
+        rewritten(message, finder.found, finder.foundJson),
+      );
+      const repeated = finder.repeated();
+      return personal.sent({
+        ...input,
+        messages: messages.map((message) =>
+          rewritten(message, repeated, repeated),
+        ),
+      });
+    },
+    shown: (text) => shown(personal.shown(text)),
+    shownCalls: (calls: readonly ToolCall[]) =>
+      personal
+        .shownCalls(calls)
+        .map((call) =>
+          SECRET_FILE_TOOLS.has(call.name.toLowerCase())
+            ? { ...call, arguments: inStrings(call.arguments, restored) }
+            : call,
+        ),
+    stream() {
+      const paths = personal.stream();
+      const secrets = stream();
+      return {
+        next: (fragment) => secrets.next(paths.next(fragment)),
+        flush: () => secrets.next(paths.flush()) + secrets.flush(),
+      };
+    },
+  };
+}
+
+export function secretMasks(
+  identity: PersonalIdentity | undefined,
+): () => PersonalMask {
+  const personal = personalMask(identity);
+  const key = randomBytes(SECRET_LIMITS.keyBytes);
+  return () => secretMask(key, personal);
+}

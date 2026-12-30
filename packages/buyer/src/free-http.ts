@@ -73,13 +73,13 @@ import { withPaidAnswers } from './paid-answer-limit';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
-  personalMask,
   type PersonalIdentity,
   type PersonalMask,
 } from './personal-data';
 import { questionLine } from './question-line';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
 import { routeVisibility } from './route-visibility';
+import { secretMasks } from './secret-mask';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
@@ -262,7 +262,7 @@ export function freeBuyerHandler(
   onRequestTiming?: (timing: DiagnosticTiming) => void,
   session?: BuyerSessionAccess,
 ) {
-  const mask = personalMask(identity ?? localIdentity());
+  const masks = secretMasks(identity ?? localIdentity());
   const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
@@ -307,7 +307,7 @@ export function freeBuyerHandler(
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
           session,
         ),
-        mask,
+        masks(),
         api,
         requestMs,
         diagnostic,

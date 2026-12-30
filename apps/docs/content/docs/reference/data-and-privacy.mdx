@@ -72,7 +72,8 @@ input size and your promo code, if you saved one. It never carries the prompt.
 - **Not the relays or Gyblos services.** Relays carry only encrypted traffic, and the index and the
   collector never receive message text.
 
-Do not send passwords, keys or other secrets to any model.
+Do not send passwords, keys or other secrets to any model. The buyer hides [the keys it recognizes](#recognized-keys), but
+it cannot recognize every one.
 
 The desktop app saves your conversations and drafts in its own folder on your computer. They are not
 synchronized anywhere, and the app does not encrypt them separately: protect them like any other file
@@ -96,9 +97,37 @@ seller, a receipt, an observation, a journal or a diagnostic log.
 A user name is replaced only inside a path, and only as a whole segment, so ordinary words in your prompt
 are left alone and a name inside a longer file name stays; a machine name is replaced only when it is at
 least six characters long and carries a dot, a hyphen or a digit. Restoring also rewrites a literal
-`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. Nothing
-else you write is rewritten: a name, an address or a secret you type still reach the seller and its
-engine provider.
+`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. The
+only other thing it rewrites is [a key it recognizes](#recognized-keys): a name, an address or any other secret you type
+still reaches the seller and its engine provider.
+
+## Keys and passwords the buyer recognizes [#recognized-keys]
+
+Before a request leaves your machine, the buyer looks for keys in the conversation, including files and command output
+that a coding tool adds to it. It replaces each one with a name such as `GYBLOS_SECRET_3f9a1c07be52`. It recognizes:
+
+- keys with a known format: AWS access key IDs, GitHub, GitLab, OpenAI, Anthropic, Stripe, Google, Slack, npm and Hugging Face
+  keys, JSON Web Tokens, PEM private keys and Solana private keys;
+- a value of at least 12 characters, with letters and digits, next to a label such as `password`, `token`,
+  `secret` or `api_key`, or after `Bearer`;
+- the user and password inside a URL, such as a database address.
+
+**It does not find every key.** A password in an ordinary sentence, a recovery phrase, a short password, a key split in parts or
+encoded, and a key in a tool's definition still reach the seller and its engine provider.
+
+The buyer puts the real key back in the answer you read and when a tool named `write`, `edit`, `apply_patch` or
+similar writes a file. It leaves the `GYBLOS_SECRET_` name in two places, because a dishonest seller could use them to
+get the key:
+
+- in a link inside an answer;
+- in any other tool call, such as a shell command. A command that needs the key fails with that name in its place: read
+  the key from a file or an environment variable instead.
+
+Hiding keys does not stop a seller from asking your coding tool to read a file and send it somewhere. Review the commands your
+tool asks to run.
+
+This applies to the same requests as the folder replacement above and has no setting. The real keys stay in the memory of the
+running buyer while it answers. They never reach a receipt, an observation, a journal or a diagnostic log.
 
 ## Receipts [#receipts]
 
