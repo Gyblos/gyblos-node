@@ -121,7 +121,7 @@ export function DesktopApp() {
   const [billingTab, setBillingTab] = useState<Tab>();
   const [keyRequest, setKeyRequest] = useState<KeyRequest>();
   const [connectTarget, setConnectTarget] = useState<ConnectTarget>();
-  const credit = useWelcomeCredit();
+  const credit = useWelcomeCredit(view === UI_VIEW.KEYS);
   function navigate(next: View, tab?: Tab) {
     if (next === view) return;
     setKeyRequest(undefined);
@@ -670,6 +670,7 @@ export function DesktopApp() {
               onRequestDone={() => setKeyRequest(undefined)}
               credit={credit}
               onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+              onCreated={(id, tool) => setConnectTarget({ id, tool })}
               onConnect={(id, tool) => {
                 setConnectTarget({ id, tool });
                 navigate(UI_VIEW.CONNECT);
