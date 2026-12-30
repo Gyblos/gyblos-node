@@ -247,6 +247,7 @@ export async function bindSellerEndpoint(
     }
     return {
       endpoints,
+      cleanupFailed: report.cleanupFailed,
       routes: sellerRoutes(settings, listener, iroh, report),
       nodeSigner: identity.signer,
       welcome: configuredWelcome(

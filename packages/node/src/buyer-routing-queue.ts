@@ -19,7 +19,7 @@ export interface BuyerWaitScope {
   dispose(): void;
 }
 export function createIdleWaiters(owners: Map<string, symbol>) {
-  const checks = new Set<() => void>();
+  const checks = new Set<(shared?: string) => void>();
   return {
     idle(nodeId: string, owner: symbol, signal: AbortSignal) {
       return new Promise<void>((resolve, reject) => {
@@ -27,11 +27,12 @@ export function createIdleWaiters(owners: Map<string, symbol>) {
           checks.delete(check);
           signal.removeEventListener('abort', abort);
         };
-        const check = () => {
+        const check = (shared?: string) => {
           const current = owners.get(nodeId);
-          if (current !== undefined && current !== owner) return;
+          if (current !== undefined && current !== owner) {
+            if (shared !== nodeId) return;
+          } else owners.set(nodeId, owner);
           done();
-          owners.set(nodeId, owner);
           resolve();
         };
         const abort = () => {
@@ -44,14 +45,40 @@ export function createIdleWaiters(owners: Map<string, symbol>) {
         check();
       });
     },
-    notify() {
-      for (const check of [...checks]) check();
+    notify(shared?: string) {
+      for (const check of [...checks]) check(shared);
     },
   };
 }
+function waitForOwner(
+  waiters: Map<string, Waiter>,
+  nodeId: string,
+  owner: symbol,
+  signal: AbortSignal,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => waiting.finish(signal.reason);
+    const waiting: Waiter = {
+      owner,
+      signal,
+      finish(error) {
+        if (waiters.get(nodeId) !== waiting) return;
+        waiters.delete(nodeId);
+        signal.removeEventListener('abort', abort);
+        if (error !== undefined) reject(error);
+        else resolve();
+      },
+    };
+    waiters.set(nodeId, waiting);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+  });
+}
+
 export function createBuyerQueue(
   owners: Map<string, symbol>,
-  released: () => void = () => {},
+  notify: (shared?: string) => void,
+  sharing?: (nodeId: string) => boolean,
 ) {
   const claims = routeClaims(owners);
   const waiters = new Map<string, Waiter>();
@@ -84,25 +111,15 @@ export function createBuyerQueue(
       }
       if (waiters.has(nodeId) || waiters.size >= BUYER_LIMITS.maxConcurrent)
         throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
-      return new Promise<void>((resolve, reject) => {
-        const abort = () => waiting.finish(signal.reason);
-        const waiting: Waiter = {
-          owner,
-          signal,
-          finish(error) {
-            if (waiters.get(nodeId) !== waiting) return;
-            waiters.delete(nodeId);
-            signal.removeEventListener('abort', abort);
-            if (error !== undefined) reject(error);
-            else resolve();
-          },
-        };
-        waiters.set(nodeId, waiting);
-        signal.addEventListener('abort', abort, { once: true });
-        if (signal.aborted) abort();
-      });
+      return waitForOwner(waiters, nodeId, owner, signal);
     },
     claim: claims.claim,
+    dispatched(nodeId: string) {
+      if (!sharing?.(nodeId)) return;
+      const waiting = waiters.get(nodeId);
+      if (waiting && !waiting.signal.aborted) waiting.finish();
+      notify(nodeId);
+    },
     release(nodeId: string, owner: symbol) {
       if (claims.retained(nodeId, owner)) return;
       if (owners.get(nodeId) !== owner) return;
@@ -115,7 +132,7 @@ export function createBuyerQueue(
           waiting.finish();
         }
       }
-      released();
+      notify();
     },
     cancelSeller(nodeId: string, reason: unknown) {
       waiters.get(nodeId)?.finish(reason);

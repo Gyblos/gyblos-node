@@ -95,21 +95,35 @@ export function servePeerListeners(
 ) {
   const endpoints = 'acceptNext' in listeners ? [listeners] : listeners;
   let stopping: Promise<void> | undefined;
+  const closing = new Map<SellerEndpoint, Promise<void>>();
+  function closeOnce(endpoint: SellerEndpoint) {
+    const pending = closing.get(endpoint);
+    if (pending) return pending;
+    const closed = Promise.resolve().then(() => endpoint.close());
+    closing.set(endpoint, closed);
+    return closed;
+  }
   async function listen(endpoint: SellerEndpoint) {
     try {
       await accept(endpoint);
     } catch (error) {
       if (!onListenerEnd) throw error;
     }
-    if (!stopping) onListenerEnd?.(endpoint);
+    if (!stopping && onListenerEnd) {
+      onListenerEnd(endpoint);
+      await closeOnce(endpoint).catch(() => {});
+    }
   }
   const running = Promise.all(endpoints.map(listen)).then(() => undefined);
   const stop = () => {
     if (!stopping) {
       onClosing();
-      stopping = Promise.all(
-        endpoints.map((endpoint) => endpoint.close()),
-      ).then(() => undefined);
+      stopping = Promise.allSettled(endpoints.map(closeOnce)).then(
+        (results) => {
+          const failed = results.find((result) => result.status === 'rejected');
+          if (failed) throw failed.reason;
+        },
+      );
     }
     return stopping;
   };

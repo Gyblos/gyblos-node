@@ -29,6 +29,11 @@ the only slot. Both routes count toward the same per-model limits and produce on
 To run several paid requests on one channel, both peers must negotiate `session_window` when opening it.
 Enabling HTTPS leaves that setting unchanged.
 
+For one model that can handle two simultaneous requests, set `max_concurrent_requests = 2` in that
+`[[offers]]` entry and `session_window = 2` in `[limits]`. You can omit the global request limit.
+If you set it to one, the seller still serves one generation at a time across both routes.
+When one listener fails, the seller withdraws and closes that route. The other can keep serving.
+
 ## 2. Keep the engine private [#engine]
 
 Check that your seller can reach its model before you configure HTTPS. Leave vLLM on its private

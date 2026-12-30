@@ -455,9 +455,13 @@ function serveOffers(
       }),
       batchSessions: sessions?.service,
     },
-    { relayOnly, limits, onListenerEnd: network.routes.retire },
+    {
+      relayOnly,
+      limits: { ...limits, maxConcurrentRequests: capacity.paidStreams },
+      onListenerEnd: network.routes.retire,
+    },
   );
-  network.serving.close = () => bridge.close();
+  network.serving.close = () => bridge.close().catch(network.cleanupFailed);
 }
 
 function watchSellerRoutes(

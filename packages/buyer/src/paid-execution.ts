@@ -74,7 +74,7 @@ export async function executePaidSession(
   });
   attemptRouteStarted(dispatch, true);
   state.sending.set(id, () => {
-    questionSent(dispatch);
+    questionSent(dispatch, quote.offer.blockWindow);
     sending?.();
     turn.dispatched();
   });

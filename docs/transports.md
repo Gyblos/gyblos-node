@@ -51,6 +51,16 @@ share the per-model limits. Concurrent paid requests on one channel require a
 separately negotiated `session_window` when opening the channel. See
 [seller limits](configuration.md#seller-limits).
 
+For a single model, put `max_concurrent_requests = 2` on its `[[offers]]` entry
+and `session_window = 2` under `[limits]`. With no explicit node limit, the
+seller derives capacity from the offers. A global
+`[limits].max_concurrent_requests = 1` still caps the node at one generation.
+Opening a channel admits one buyer operation first. After the first verified
+dispatch the router rechecks queued requests against the actual window, each
+offer's capacity and the remaining budget. A second listener adds reachability
+without adding slots. A failed listener is withdrawn and closed independently
+while the other can continue serving.
+
 ## Terminate TLS at the node
 
 1. Replace the example origin with a public lowercase DNS hostname you control.

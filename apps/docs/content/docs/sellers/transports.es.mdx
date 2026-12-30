@@ -30,6 +30,11 @@ de las rutas ocupa el único cupo. Ambas rutas comparten los límites por modelo
 Para procesar varias solicitudes de pago en un mismo canal, ambos extremos deben negociar `session_window`
 al abrirlo. Activar HTTPS deja ese ajuste intacto.
 
+Si un modelo puede procesar dos solicitudes a la vez, configura `max_concurrent_requests = 2` en su
+entrada `[[offers]]` y `session_window = 2` en `[limits]`. Puedes omitir el límite global de solicitudes.
+Si lo fijas en uno, el vendedor atiende una sola generación a la vez entre ambas rutas.
+Cuando una ruta falla, el vendedor la retira y la cierra. La otra puede seguir atendiendo solicitudes.
+
 ## 2. Mantén privado el motor [#engine]
 
 Antes de configurar HTTPS, comprueba que el vendedor puede usar tu modelo. Mantén vLLM en su dirección

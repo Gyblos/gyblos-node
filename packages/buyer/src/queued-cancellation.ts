@@ -86,7 +86,7 @@ type WaitClock = Required<Pick<ChatRequestDispatch, 'hold' | 'allowance'>>;
 type Executors = ReturnType<typeof buyerApiKeyExecutors>;
 
 export function scheduledExecutors(
-  schedule: QuestionPlace['schedule'],
+  { schedule, refresh }: QuestionPlace,
   { execute, stream }: Executors,
   sessionAccess?: BuyerSessionAccess,
 ) {
@@ -95,6 +95,7 @@ export function scheduledExecutors(
     paid: false,
     dispatched: false,
     askedAt: performance.now(),
+    windowReady: refresh,
   };
   const enter = async <T>(
     signal: AbortSignal,

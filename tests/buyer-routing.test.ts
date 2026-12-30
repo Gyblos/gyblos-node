@@ -316,3 +316,66 @@ void test('C02 negotiated routing keeps four paid owners and fences overflow', a
   }
   assert.ok((await all).every((r) => r.status === 'fulfilled'));
 });
+
+for (const onBusy of [BUYER_BUSY_POLICIES.WAIT, BUYER_BUSY_POLICIES.REROUTE]) {
+  void test(
+    'C02 a paid opening releases an already waiting call at verified dispatch for ' +
+      onBusy,
+    async (t) => {
+      const f = await fixture();
+      t.after(f.close);
+      const first = f.quotes[0]!.offer;
+      let shared = false;
+      const router = createBuyerRouter({
+        now: f.source.a.now,
+        policy: parseBuyerRoutingPolicy({ onBusy }),
+        pinnedNodeId: first.nodeId,
+        priceCeilings: first.prices,
+        sharing: (id) => id === first.nodeId && shared,
+        windowSize: () => (shared ? 2 : 1),
+        unresolved: async () => false,
+        noCandidates: () => true,
+        reference: async () => first.prices,
+      });
+      const open = batchDeferred<void>();
+      const ready = batchDeferred<void>();
+      const release = batchDeferred<void>();
+      const entered: number[] = [];
+      const ask = (n: number) =>
+        router.execute(
+          {
+            ...f.ports,
+            paid: async (winner, _, sending) => {
+              entered.push(n);
+              if (n === 1) {
+                ready.resolve();
+                await open.promise;
+                shared = true;
+              }
+              sending?.();
+              await release.promise;
+              return winner.nodeId;
+            },
+          },
+          AbortSignal.timeout(5000),
+        );
+      const pending = [ask(1)];
+      try {
+        await ready.promise;
+        pending.push(ask(2));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.deepEqual(entered, [1]);
+        open.resolve();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.deepEqual([...entered], [1, 2]);
+        assert.equal(router.activeRequests(), 2);
+      } finally {
+        open.resolve();
+        release.resolve();
+        await Promise.allSettled(pending);
+        await router.close();
+      }
+      assert.equal((await Promise.all(pending)).length, 2);
+    },
+  );
+}

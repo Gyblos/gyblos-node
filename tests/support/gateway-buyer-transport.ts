@@ -16,11 +16,11 @@ import { writeBuyerConfig } from './buyer-config';
 import { listing, managedGateway, merchantModel } from './gateway-managed';
 import {
   sellerTransport,
+  type ConcurrentOffer,
   type Engine,
   type LocalEngine,
   type Mode,
 } from './gateway-seller-transport';
-import { paidAcceptanceMeter } from './paid-acceptance-engine';
 import { buyerClient } from './session-product-client';
 
 export async function managedTransport(
@@ -28,9 +28,26 @@ export async function managedTransport(
   mode: Mode,
   engine: Engine,
   local?: LocalEngine,
+  concurrent?: ConcurrentOffer,
 ) {
-  const { model, target, clean, bind, generationCount, sent, verifyTransport } =
-    await sellerTransport(t, mode, engine, 'paid', undefined, local);
+  const {
+    model,
+    meter,
+    target,
+    clean,
+    bind,
+    generationCount,
+    sent,
+    verifyTransport,
+  } = await sellerTransport(
+    t,
+    mode,
+    engine,
+    'paid',
+    undefined,
+    local,
+    concurrent,
+  );
   const selector: BuyerSelectionConfig = {
     sellers: [target],
     pinnedNodeId: target.nodeId,
@@ -67,7 +84,7 @@ export async function managedTransport(
     port: 0,
     bind,
     ...((engine === 'ollama' || local) && {
-      meter: async () => local?.buyerMeter ?? paidAcceptanceMeter,
+      meter: async () => meter,
     }),
   });
   clean.defer(() => buyer.close());
@@ -78,6 +95,7 @@ export async function managedTransport(
     GATEWAY_ACCOUNT: id,
     GATEWAY_TOKEN: route.secret,
     GATEWAY_MANAGED_BUYER_KEY: key.delegated,
+    ...(concurrent && { GATEWAY_MANAGED_CAPACITY: String(concurrent.width) }),
     GATEWAY_MANAGED_BUYER_PORT: new URL(buyer.url).port,
     GATEWAY_MANAGED_MODELS: JSON.stringify([model.modelId]),
   });
@@ -89,6 +107,10 @@ export async function managedTransport(
   gateway.configure([
     {
       ...route,
+      ...(concurrent && {
+        transport: 'native',
+        capacity: connector.nativeCapacity,
+      }),
       models: [
         {
           ...merchantModel,
@@ -104,6 +126,7 @@ export async function managedTransport(
   await gateway.fund();
   return {
     gateway,
+    ask: key.ask,
     generationCount,
     sent,
     verifyTransport,

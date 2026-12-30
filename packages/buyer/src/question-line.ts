@@ -51,7 +51,11 @@ function fairTurns(parallel: () => number) {
     while (waiting.size && running < limit) next();
     return limit;
   };
-  return async <T>(key: Key, signal: AbortSignal, run: () => Promise<T>) => {
+  const schedule = async <T>(
+    key: Key,
+    signal: AbortSignal,
+    run: () => Promise<T>,
+  ) => {
     signal.throwIfAborted();
     const limit = drain();
     if (running >= limit) await join(key, signal);
@@ -64,6 +68,7 @@ function fairTurns(parallel: () => number) {
       drain();
     }
   };
+  return { schedule, refresh: drain };
 }
 
 export function questionLine(
@@ -91,6 +96,7 @@ export function questionLine(
           ? declared
           : BATCH_CHANNEL.requestBytes;
       return {
+        refresh: turns.refresh,
         full: () => {
           const current = held.get(key);
           const perKey = Math.max(QUESTION_LINE.maxHeldPerKey, width());
@@ -119,7 +125,7 @@ export function questionLine(
           };
         },
         schedule: <T>(signal: AbortSignal, run: () => Promise<T>) =>
-          turns(key, signal, run),
+          turns.schedule(key, signal, run),
       };
     },
   };

@@ -59,6 +59,7 @@ export type RoutedModel = Pick<
 
 export interface ChatRequestDispatch {
   ownerQueueId?: string;
+  windowReady?: () => void;
   paid: boolean;
   dispatched: boolean;
   askedAt?: number;
@@ -90,9 +91,13 @@ export function dispatchSent(dispatch: ChatRequestDispatch | undefined) {
   if (dispatch) dispatch.dispatched = true;
 }
 
-export function questionSent(dispatch: ChatRequestDispatch | undefined) {
+export function questionSent(
+  dispatch: ChatRequestDispatch | undefined,
+  blockWindow?: number,
+) {
   dispatchSent(dispatch);
   if (dispatch) dispatch.questionSent = true;
+  if (blockWindow) dispatch?.windowReady?.();
   dispatch?.notice?.asking();
 }
 

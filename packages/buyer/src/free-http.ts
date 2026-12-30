@@ -289,7 +289,7 @@ export function freeBuyerHandler(
     const leave = place.hold();
     try {
       const scoped = scheduledExecutors(
-        place.schedule,
+        place,
         buyerApiKeyExecutors(apiKeys, keyId, execute, stream, managed),
         session,
       );

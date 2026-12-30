@@ -30,6 +30,7 @@ import {
 } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 
+import { blockTestMeter } from './batch-block-product';
 import { cliE2eChain } from './cli-e2e-chain';
 import { CLI_E2E } from './cli-e2e-constants';
 import { freePort } from './coding-agents/loopback';
@@ -44,6 +45,11 @@ import { installQwenTokenizer } from './qwen36-fixture';
 
 export type { Mode };
 export type Engine = 'openai' | 'ollama';
+
+export interface ConcurrentOffer {
+  width: number;
+  enter(): Promise<void>;
+}
 
 export interface LocalEngine {
   base: string;
@@ -176,6 +182,7 @@ export async function sellerTransport(
   pricing: 'free' | 'paid' = 'paid',
   pause?: Promise<void>,
   local?: LocalEngine,
+  concurrent?: ConcurrentOffer,
 ) {
   const clean = new AsyncDisposableStack();
   t.after(() => clean.disposeAsync());
@@ -266,8 +273,10 @@ export async function sellerTransport(
       free
         ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
         : 'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }',
+      ...(concurrent ? ['max_concurrent_requests = ' + concurrent.width] : []),
       '[limits]',
-      'max_concurrent_requests = 1',
+      ...(concurrent ? ['session_window = ' + concurrent.width] : []),
+      ...(concurrent ? [] : ['max_concurrent_requests = 1']),
       ...peer.settings,
       '',
     ].join('\n'),
@@ -282,6 +291,8 @@ export async function sellerTransport(
   if (binding) clean.defer(binding.close);
   const bind =
     binding?.bind ?? (async () => assert.fail('Unexpected Iroh binding'));
+  const meter = concurrent ? blockTestMeter : paidAcceptanceMeter;
+  let serving = false;
   const node = createNode({
     bind,
     engineWaiting: (code) => assert.fail('Local engine refused: ' + code),
@@ -293,12 +304,12 @@ export async function sellerTransport(
         model.modelId === MODEL_IDS.QWEN3_0_6B &&
         engine.metering.mode === CONTROL_METERING_MODES.RECOUNTED
       )
-        engine.metering.tokenizer = async () =>
-          local?.sellerMeter ?? paidAcceptanceMeter;
-      if (local) {
+        engine.metering.tokenizer = async () => local?.sellerMeter ?? meter;
+      if (local || concurrent) {
         const generate = engine.engine.generate.bind(engine.engine);
-        engine.engine.generate = (request) => {
+        engine.engine.generate = async (request) => {
           calls++;
+          if (serving && concurrent) await concurrent.enter();
           return generate(request);
         };
       }
@@ -307,6 +318,7 @@ export async function sellerTransport(
   });
   clean.defer(() => node.stop());
   await node.start();
+  serving = true;
   const initial = model.generations();
   const setupTransactions = chain?.sent().length ?? 0;
   if (index) {
@@ -326,6 +338,7 @@ export async function sellerTransport(
   return {
     clean,
     model,
+    meter: local?.buyerMeter ?? meter,
     node,
     bind,
     closeIroh: binding?.close,

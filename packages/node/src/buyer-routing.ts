@@ -275,6 +275,7 @@ async function attempt<T>(
       request.wait?.dispose();
       request.wait = undefined;
       stopWaiting(state, request);
+      if (paid) state.queue.dispatched(winner.nodeId);
       request.progress?.();
     };
     const result = await run(
@@ -377,7 +378,7 @@ export function createBuyerRouter<S extends BuyerRouteScope = BuyerRouteScope>(
     options: options as BuyerRouteOptions,
     references: createRoutingReferences(options.now),
     owners,
-    queue: createBuyerQueue(owners, idlers.notify),
+    queue: createBuyerQueue(owners, idlers.notify, options.sharing),
     idlers,
     requests: new Set(),
     pending: new Set(),
