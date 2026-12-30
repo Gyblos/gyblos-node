@@ -222,11 +222,6 @@ async function busyWinner<T>(
   if (!deferLocal(state, request, winner.nodeId, fallbackReference(winner)))
     return undefined;
   if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
-  if (
-    !state.options.policy.allowHigherPriceFallback &&
-    request.kind === OFFER_PRICING_KINDS.FREE
-  )
-    request.quoted = { nodeId: winner.nodeId, prices: limitPrices(winner) };
   return retrySeller(state, request, winner, signal);
 }
 function passOver<T>(
@@ -254,6 +249,11 @@ async function attempt<T>(
   request.resumed = undefined;
   request.kind = buyerQuoteKind(winner.quote);
   if (exceedsRoute(state, request, winner)) return busy();
+  if (
+    !state.options.policy.allowHigherPriceFallback &&
+    request.kind === OFFER_PRICING_KINDS.FREE
+  )
+    request.freeCeilings ??= { ...winner.quote.offer.prices };
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
   const waiting = request.wait?.signal ?? signal;

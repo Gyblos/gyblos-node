@@ -72,8 +72,8 @@ export interface RouteRequest
   doubted?: Set<string>;
 }
 
-const maximumCeilings = ({ options }: RouteCore, { scope }: RouteRequest) =>
-  scope?.priceCeilings ?? options.priceCeilings;
+const maximumCeilings = ({ options }: RouteCore, request: RouteRequest) =>
+  request.freeCeilings ?? request.scope?.priceCeilings ?? options.priceCeilings;
 export const exceedsRoute = (
   state: RouteCore,
   request: RouteRequest,

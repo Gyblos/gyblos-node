@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 
-import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import {
+  BuyerRoutingError,
+  parseBuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
 import {
   BUYER_BUSY_POLICIES,
   BUYER_ROUTING_CODES,
 } from '@gyblos/core/constants';
 import {
   createBuyerRouter,
+  UnsentSellerBusyError,
   type BuyerRoutePorts,
+  type BuyerRouteSelection,
 } from '@gyblos/node/buyer-routing';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
@@ -18,7 +23,12 @@ import { multisellerSession } from './support/multiseller-session';
 
 type Policy = (typeof BUYER_BUSY_POLICIES)[keyof typeof BUYER_BUSY_POLICIES];
 
-async function mixed(t: TestContext, onBusy: Policy, queueWaitMs = 5000) {
+async function mixed(
+  t: TestContext,
+  onBusy: Policy,
+  queueWaitMs = 5000,
+  { pinned = true, allowHigherPriceFallback = false } = {},
+) {
   const source = await multisellerSession();
   t.after(source.close);
   const seller = source.offers[0]!;
@@ -42,19 +52,26 @@ async function mixed(t: TestContext, onBusy: Policy, queueWaitMs = 5000) {
     ),
   );
   let shared = false;
+  const noCandidates = new Error('no alternative');
   const router = createBuyerRouter({
     now: source.a.now,
-    policy: parseBuyerRoutingPolicy({ onBusy, queueWaitMs }),
-    pinnedNodeId: nodeId,
+    policy: parseBuyerRoutingPolicy({
+      onBusy,
+      queueWaitMs,
+      allowHigherPriceFallback,
+    }),
+    ...(pinned && { pinnedNodeId: nodeId }),
     priceCeilings: prices,
     sharing: (id) => id === nodeId && shared,
     windowSize: () => (shared ? 4 : 1),
     unresolved: async () => false,
-    noCandidates: () => true,
+    noCandidates: (error) => error === noCandidates,
     reference: async () => prices,
   });
   const ready = batchDeferred<void>();
   const dispatch = batchDeferred<void>();
+  const dispatched = batchDeferred<void>();
+  const searched = batchDeferred<void>();
   const release = batchDeferred<void>();
   const results: string[] = [];
   const signal = AbortSignal.timeout(8000);
@@ -65,6 +82,7 @@ async function mixed(t: TestContext, onBusy: Policy, queueWaitMs = 5000) {
       await dispatch.promise;
       shared = true;
       sending?.();
+      dispatched.resolve();
       await release.promise;
       return 'paid';
     },
@@ -79,18 +97,41 @@ async function mixed(t: TestContext, onBusy: Policy, queueWaitMs = 5000) {
   });
   await ready.promise;
   let selected = 0;
-  const askFree = (stop = signal, changed = false) =>
+  let paidAttempts = 0;
+  let alternatives = 0;
+  const policies: BuyerRouteSelection[] = [];
+  const askFree = ({
+    stop = signal,
+    changed = false,
+    remote = false,
+    raised = false,
+  } = {}) =>
     router.execute(
       {
-        select: async () => {
+        select: async (excluded, _, policy) => {
+          if (excluded.has(nodeId)) {
+            alternatives++;
+            searched.resolve();
+            throw noCandidates;
+          }
+          policies.push(policy);
           const quote =
             selected++ === 0 ? free[0] : changed ? repriced : free[1];
           assert.ok(quote);
-          return { nodeId, quote };
+          return {
+            nodeId,
+            quote,
+            ...(raised &&
+              quote === repriced && { raisedFrom: free[0]!.offer.prices }),
+          };
         },
-        paid: async () =>
-          assert.fail('a free selection must not incur a charge'),
+        paid: async () => {
+          paidAttempts++;
+          return 'repriced';
+        },
         free: async (winner, _, sending) => {
+          if (remote && selected === 1)
+            throw new UnsentSellerBusyError(nodeId, true);
           sending?.();
           results.push(winner.quote.offer.requestId);
           return 'free';
@@ -116,11 +157,86 @@ async function mixed(t: TestContext, onBusy: Policy, queueWaitMs = 5000) {
     askFree,
     results,
     dispatch,
+    dispatched: dispatched.promise,
+    searched: searched.promise,
     release,
     another,
     selected: () => selected,
+    paidAttempts: () => paidAttempts,
+    alternatives: () => alternatives,
+    policies,
     fresh: free[1]!.offer.requestId,
   };
+}
+
+async function deferred(
+  t: TestContext,
+  changed: boolean,
+  allowHigherPriceFallback = false,
+) {
+  const f = await mixed(t, BUYER_BUSY_POLICIES.REROUTE, 5000, {
+    pinned: false,
+    allowHigherPriceFallback,
+  });
+  f.dispatch.resolve();
+  await f.dispatched;
+  const pending = Promise.allSettled([f.askFree({ changed })]);
+  await f.searched;
+  assert.equal(f.selected(), 1);
+  assert.equal(f.alternatives(), 1);
+  f.release.resolve();
+  assert.equal((await f.first).result, 'paid');
+  const [result] = await pending;
+  assert.equal(f.selected(), 2);
+  return { f, result };
+}
+
+void test('C02 unpinned rerouting keeps a free quote at zero after exhausting alternatives', async (t) => {
+  const { f, result } = await deferred(t, true);
+  assert.equal(f.paidAttempts(), 0);
+  assert.equal(result.status, 'rejected');
+  assert.ok(result.reason instanceof BuyerRoutingError);
+  assert.equal(result.reason.code, BUYER_ROUTING_CODES.BUSY);
+  assert.equal(f.policies[1]?.priceCeilings.inputAtomicPerMtok, '0');
+  assert.equal(f.policies[1]?.maximumCeilings?.outputAtomicPerMtok, '0');
+  assert.equal(f.router.activeRequests(), 0);
+});
+
+void test('C02 unpinned rerouting can still accept a fresh free quote', async (t) => {
+  const { f, result } = await deferred(t, false);
+  assert.equal(f.paidAttempts(), 0);
+  assert.equal(result.status, 'fulfilled');
+  assert.equal(result.value.result, 'free');
+  assert.deepEqual(f.results, [f.fresh]);
+});
+
+void test('C02 a buyer may explicitly allow a higher price within configured limits', async (t) => {
+  const { f, result } = await deferred(t, true, true);
+  assert.equal(f.paidAttempts(), 1);
+  assert.equal(result.status, 'fulfilled');
+  assert.equal(result.value.result, 'repriced');
+});
+
+for (const raised of [false, true]) {
+  void test(
+    'C02 unsent remote busy keeps a free retry at zero with raised ceiling ' +
+      raised,
+    async (t) => {
+      const f = await mixed(t, BUYER_BUSY_POLICIES.REROUTE);
+      f.dispatch.resolve();
+      f.release.resolve();
+      await f.first;
+      const [result] = await Promise.allSettled([
+        f.askFree({ changed: true, remote: true, raised }),
+      ]);
+      assert.equal(f.paidAttempts(), 0);
+      assert.equal(f.selected(), 2);
+      assert.equal(result.status, 'rejected');
+      assert.ok(result.reason instanceof BuyerRoutingError);
+      assert.equal(result.reason.code, BUYER_ROUTING_CODES.BUSY);
+      assert.equal(f.router.activeRequests(), 0);
+    },
+  );
 }
 
 for (const onBusy of [BUYER_BUSY_POLICIES.WAIT, BUYER_BUSY_POLICIES.REROUTE]) {
@@ -129,7 +245,7 @@ for (const onBusy of [BUYER_BUSY_POLICIES.WAIT, BUYER_BUSY_POLICIES.REROUTE]) {
       onBusy,
     async (t) => {
       const f = await mixed(t, onBusy);
-      const pending = assert.rejects(f.askFree(undefined, true), {
+      const pending = assert.rejects(f.askFree({ changed: true }), {
         code: BUYER_ROUTING_CODES.BUSY,
       });
       await setImmediate();
@@ -139,6 +255,7 @@ for (const onBusy of [BUYER_BUSY_POLICIES.WAIT, BUYER_BUSY_POLICIES.REROUTE]) {
       await f.first;
       await pending;
       assert.equal(f.selected(), 2);
+      assert.equal(f.paidAttempts(), 0);
       assert.deepEqual(f.results, []);
     },
   );
@@ -148,7 +265,7 @@ for (const onBusy of [BUYER_BUSY_POLICIES.WAIT, BUYER_BUSY_POLICIES.REROUTE]) {
     async (t) => {
       const f = await mixed(t, onBusy);
       const controller = new AbortController();
-      const stopped = assert.rejects(f.askFree(controller.signal), {
+      const stopped = assert.rejects(f.askFree({ stop: controller.signal }), {
         name: 'AbortError',
       });
       await setImmediate();

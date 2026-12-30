@@ -204,6 +204,7 @@ every charge and show isolation under failures before any rollout decision.
 | H131 | 1     | Resolved | C02  | A free quote refreshed on a pinned reroute could lose its zero price ceiling. Keep the seller's authorized ceiling across the wait and refuse a paid replacement by default.                                                         |
 | H132 | 3     | Resolved | T02  | A dual seller could report a startup cleanup failure before the other listener finished closing. Await both and preserve the failure.                                                                                                |
 | H133 | 3     | Resolved | T03  | A custom llama.cpp offer could remain pending with Qwen3 and a short startup prompt. Configure the template switch in the local fixture and check it with Qwen2.5 and Qwen3.                                                         |
+| H134 | 1     | Resolved | C02  | An unpinned reroute or a remote busy retry could restore a paid ceiling after a free quote. Keep the zero limit for the request across all retries unless the buyer permits a higher price.                                          |
 
 ## Concurrency and cancellation
 
@@ -287,8 +288,13 @@ every charge and show isolation under failures before any rollout decision.
       caller waits for release. Ignore unrelated paid dispatches during that
       wait. Require one fresh quote, no implicit price increase and no leaked
       waiter on cancellation. Test both pinned wait and reroute policies, plus
-      the original wait deadline. The checklist guard covers queue cancellation,
-      model routing, shared transport bindings and the client loopback harness.
+      the original wait deadline. In automatic selection, exhaust the other
+      sellers and resume the same offer. Repeat after a remote refusal before
+      sending, including a raised ceiling. Require zero paid attempts by
+      default. Accept a new free quote or an explicitly permitted higher price
+      within the configured limits. The checklist guard covers queue
+      cancellation, model routing, shared transport bindings and the client
+      loopback harness.
 - [ ] **C03** Partial. [Seller bursts](../tests/lab/channel-capacity.ts) submit
       N+1 twice. Omission defaults to one for a single offer. At default, 1, 2,
       8 and 16, hold N llama.cpp adapter calls in flight, reject overflow
