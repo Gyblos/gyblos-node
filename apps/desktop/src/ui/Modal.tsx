@@ -1,11 +1,58 @@
 // Shared compact dialog: focus stays inside an open window and exits are retained by MotionPresence.
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react';
 
 import { MODAL_ORIGIN, type ModalOrigin } from './constants';
 import { X } from './Icons';
 import { createModalDismissal } from './modal-model';
 import { useExiting } from './Motion';
 import { IconButton } from './UI';
+
+const openers = new Map<HTMLDialogElement, Element | null>();
+
+function currentOpener() {
+  const active = document.activeElement;
+  if (active !== document.body && !active?.closest('dialog[inert]'))
+    return active;
+  const leaving = [...openers.keys()]
+    .reverse()
+    .find((dialog) => dialog.inert || !dialog.isConnected);
+  return (leaving && openers.get(leaving)) ?? active;
+}
+
+function useReturnedFocus(ref: RefObject<HTMLDialogElement | null>) {
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const opener = currentOpener();
+    openers.set(dialog, opener);
+    return () => {
+      requestAnimationFrame(() => {
+        openers.delete(dialog);
+        if (
+          document.activeElement === document.body &&
+          opener instanceof HTMLElement
+        )
+          opener.focus();
+      });
+    };
+  }, [ref]);
+}
+
+function fromInnerDialog({
+  target,
+  currentTarget,
+}: SyntheticEvent<HTMLDialogElement>) {
+  return (
+    target instanceof Element && target.closest('dialog') !== currentTarget
+  );
+}
 
 function openDialog(
   dialog: HTMLDialogElement | null,
@@ -47,15 +94,7 @@ export function Modal({
   const heading = useRef<HTMLHeadingElement>(null);
   const exiting = useExiting();
   const dismissal = useRef(createModalDismissal());
-  useEffect(() => {
-    const opener = document.activeElement;
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected)
-        requestAnimationFrame(() => {
-          if (document.activeElement === document.body) opener.focus();
-        });
-    };
-  }, []);
+  useReturnedFocus(ref);
   useEffect(() => openDialog(ref.current, heading.current, compact), [compact]);
   return (
     <dialog
@@ -66,10 +105,12 @@ export function Modal({
       aria-labelledby={titleId}
       inert={exiting}
       onCancel={(event) => {
+        if (fromInnerDialog(event)) return;
         event.preventDefault();
         close();
       }}
       onPointerDown={(event) => {
+        if (fromInnerDialog(event)) return;
         dismissal.current.start(
           event,
           event.currentTarget.getBoundingClientRect(),
@@ -77,6 +118,7 @@ export function Modal({
       }}
       onPointerUp={(event) => {
         if (
+          !fromInnerDialog(event) &&
           dismissal.current.end(
             event,
             event.currentTarget.getBoundingClientRect(),
