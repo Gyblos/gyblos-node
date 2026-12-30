@@ -64,7 +64,7 @@ export function journeyChat(
   async function reply(question: string, onText?: (shown: string) => void) {
     let shown = '';
     await screen.until(async () => {
-      const next = replyTo(await screen.text(), question);
+      const next = replyTo(await screen.conversation(), question);
       onText?.(next);
       const settled = next !== '' && next === shown;
       shown = next;
@@ -75,7 +75,8 @@ export function journeyChat(
   async function stop(model: string, question: string, partial: string) {
     const sent = await send(question);
     const started = await screen.until(
-      async () => replyTo(await screen.text(), question).includes(partial),
+      async () =>
+        replyTo(await screen.conversation(), question).includes(partial),
       JOURNEY_TIMES.answerMs,
     );
     report.timing(question, sent, network.arrived(model, sent), Date.now());
@@ -85,7 +86,7 @@ export function journeyChat(
     const began = Date.now();
     let first = '';
     await screen.until(async () => {
-      const shown = replyTo(await screen.text(), question);
+      const shown = replyTo(await screen.conversation(), question);
       if (JOURNEY_TEXT.unsure.test(shown)) first ||= shown;
       return (
         JOURNEY_TEXT.stopped.test(shown) && !JOURNEY_TEXT.unsure.test(shown)
@@ -161,7 +162,7 @@ export function journeyChat(
       const cost = usdcAmount(network.cost(model));
       if (result.shown === ANSWER)
         await screen.until(async () => {
-          result.shown = replyTo(await screen.text(), question);
+          result.shown = replyTo(await screen.conversation(), question);
           return result.shown.endsWith(' USDC');
         }, JOURNEY_TIMES.settleMs);
       const shown = result.shown.replace(/ \d+ tokens /, ' ');

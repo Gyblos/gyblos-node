@@ -123,6 +123,10 @@ export function journeyScreen(app: JourneyApp) {
   const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
   return {
     text,
+    conversation: () =>
+      read(
+        "document.querySelector('.chat-root:not([hidden])')?.innerText ?? ''",
+      ),
     dialog,
     until,
     exists,
@@ -208,7 +212,9 @@ export function journeyScreen(app: JourneyApp) {
         );
       }, JOURNEY_TIMES.findMs);
       if (!typed)
-        throw new Error(`Password field ${index} did not take the text.`);
+        throw new Error(
+          `Password field ${index} did not take the text:\n${(await text()).slice(-600)}`,
+        );
     },
     capture: (path: string) =>
       app.send({ kind: JOURNEY_COMMANDS.CAPTURE, path }),
