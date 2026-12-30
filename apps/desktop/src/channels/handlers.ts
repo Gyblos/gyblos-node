@@ -1,11 +1,14 @@
 import {
   controlAtomic,
   controlFail,
+  controlObject,
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   CHANNEL_CLOSE_OUTCOME,
+  CHANNEL_SCAN,
+  type ChannelRead,
   type DesktopChannelClose,
   type DesktopChannelList,
 } from '../channels-model';
@@ -23,20 +26,26 @@ interface Sender {
 }
 interface ChannelListPorts {
   accepts(event: Sender): boolean;
-  list(shown?: string | null): Promise<DesktopChannelList>;
+  list(read: ChannelRead): Promise<DesktopChannelList>;
   failed(phase: ChannelListPhase): void;
 }
-function shownBalance(args: readonly unknown[]) {
-  const [shown] = args;
+function channelRead(args: readonly unknown[]): ChannelRead {
   if (args.length > 1) return controlFail();
-  return shown === undefined || shown === null ? shown : controlAtomic(shown);
+  if (args[0] === undefined) return { scan: CHANNEL_SCAN.REUSE, shown: null };
+  const read = controlObject(args[0], ['scan', 'shown']);
+  const scan = Object.values(CHANNEL_SCAN).find((item) => item === read.scan);
+  if (!scan) return controlFail();
+  return {
+    scan,
+    shown: read.shown === null ? null : controlAtomic(read.shown),
+  };
 }
 export function channelListHandlers(ports: ChannelListPorts) {
   return {
     async list(event: Sender, args: readonly unknown[]) {
       if (!ports.accepts(event)) return null;
       try {
-        return await ports.list(shownBalance(args));
+        return await ports.list(channelRead(args));
       } catch {
         ports.failed(CHANNEL_LIST_PHASES.LIST);
         return null;

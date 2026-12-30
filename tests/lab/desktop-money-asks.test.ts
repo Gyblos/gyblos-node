@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { MONEY_CASE, type MoneyCase } from '../support/desktop-money-case';
+import { moneyRuns } from '../support/desktop-money-run';
+
+const run = moneyRuns();
+const LISTS_OF_AN_OPENING = 13;
+
+async function framesOf(name: MoneyCase) {
+  const { frames, listed } = await run(name);
+  assert.ok(typeof listed === 'number');
+  const seen = frames.map((frame) => {
+    const [second, scans, sols, , ...shown] = frame.split(' | ');
+    return {
+      second: Number(second),
+      scans: Number(scans),
+      sols: Number(sols),
+      text: shown.join(' '),
+      total: /Total USDC ([\d.]+)/.exec(shown.join(' '))?.[1],
+    };
+  });
+  const at = (second: number) =>
+    seen.filter((frame) => frame.second <= second).at(-1)!;
+  const known = (after: number, total: string) =>
+    seen.find((frame) => frame.second >= after && frame.total === total)
+      ?.second ?? Infinity;
+  return { seen, at, known, listed, last: seen.at(-1)! };
+}
+
+void test('a question sent after an idle minute scans nothing until it ends', async () => {
+  const { at, last } = await framesOf(MONEY_CASE.ASK_IDLE);
+  assert.equal(at(139).scans, 0);
+  assert.equal(at(139).sols, 0);
+  assert.equal(last.scans, 1);
+  assert.equal(last.total, '2.98');
+});
+
+void test('a question refused by its check releases the scan it held back', async () => {
+  const { last } = await framesOf(MONEY_CASE.ASK_REFUSED);
+  assert.equal(last.scans, 1);
+  assert.equal(last.total, '3.00');
+});
+
+void test('a balance that changes during an answer is scanned once and Total comes back at once', async () => {
+  const { at, known, last } = await framesOf(MONEY_CASE.ASK_BALANCE);
+  assert.ok(known(20, '3.70') < 40, String(known(20, '3.70')));
+  assert.equal(at(329).scans, 1);
+  assert.equal(last.scans, 2);
+  assert.equal(last.total, '3.68');
+});
+
+void test('a balance that changes before the first text waits for that text to be scanned', async () => {
+  const { at, known } = await framesOf(MONEY_CASE.ASK_EARLY_BALANCE);
+  assert.equal(at(39).scans, 0);
+  assert.ok(known(40, '3.70') < 60, String(known(40, '3.70')));
+  assert.equal(at(329).scans, 1);
+});
+
+void test('a channel that a question opens stops opening when the journal says it is open', async () => {
+  const { seen, at, listed, last } = await framesOf(MONEY_CASE.ASK_OPENS);
+  assert.match(at(29).text, /1\.00 opening/);
+  assert.match(
+    at(60).text,
+    /Available USDC 1\.00 USDC in open channels 1\.00$/,
+  );
+  for (const { total, second } of seen)
+    assert.ok(total === '2.00' || second >= 330, String(second));
+  assert.deepEqual([at(329).scans, at(329).sols], [0, 0]);
+  assert.ok(listed <= LISTS_OF_AN_OPENING, String(listed));
+  assert.equal(last.total, '1.98');
+});
+
+void test('Refresh recovers at once from a refused scan', async () => {
+  const { known } = await framesOf(MONEY_CASE.ASK_REFRESH);
+  assert.ok(known(90, '3.70') < 105, String(known(90, '3.70')));
+});
+
+void test('a refused scan read again is not one more failure', async () => {
+  const { known } = await framesOf(MONEY_CASE.ASK_FAILED_SCANS);
+  assert.ok(known(95, '3.00') < 200, String(known(95, '3.00')));
+});
+
+void test('a top-up equal to an open channel shows its Total at once', async () => {
+  const { known } = await framesOf(MONEY_CASE.ASK_EQUAL_TOP_UP);
+  assert.ok(known(5, '4.00') < 25, String(known(5, '4.00')));
+});

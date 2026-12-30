@@ -8,6 +8,7 @@ import { CHANNEL_LIST_PHASES } from '@gyblos/desktop/channels-constants';
 import { channelListHandlers } from '@gyblos/desktop/channels-handlers';
 import { desktopChannelList } from '@gyblos/desktop/channels-list';
 import {
+  CHANNEL_SCAN,
   DESKTOP_CHANNELS,
   parseDesktopChannels,
 } from '@gyblos/desktop/channels-model';
@@ -31,6 +32,12 @@ const ROW = {
   closedAt: null,
 };
 const LIST = { channels: [ROW], solLamports: '5000' };
+
+void test('a list says whether its reading is an earlier one', () => {
+  const list = { ...LIST, reused: true };
+  assert.deepEqual(parseDesktopChannels(list), list);
+  assert.equal(parseDesktopChannels({ ...LIST, reused: false }), null);
+});
 
 void test('the channel list parses every listed state and refuses anything malformed', () => {
   assert.deepEqual(parseDesktopChannels(LIST), LIST);
@@ -100,8 +107,8 @@ void test('only the main frame lists channels with the balance it shows, and a f
   const asked: unknown[] = [];
   const handlers = channelListHandlers({
     accepts: () => accepted,
-    async list(shown) {
-      asked.push(shown);
+    async list(read) {
+      asked.push(read);
       if (fail) throw new Error('synthetic canary');
       return LIST;
     },
@@ -109,13 +116,25 @@ void test('only the main frame lists channels with the balance it shows, and a f
   });
   const event = { sender: {}, senderFrame: {} };
   assert.deepEqual(await handlers.list(event, []), LIST);
-  for (const shown of [undefined, null, '25'])
-    assert.deepEqual(await handlers.list(event, [shown]), LIST);
-  assert.deepEqual(asked, [undefined, undefined, null, '25']);
-  for (const args of [['extra'], [25], ['25', 'extra']])
-    assert.equal(await handlers.list(event, args), null);
-  assert.equal(asked.length, 4);
-  assert.equal(failed.splice(0).length, 3);
+  const reads = Object.values(CHANNEL_SCAN).flatMap((scan) => [
+    { scan, shown: null },
+    { scan, shown: '25' },
+  ]);
+  for (const read of reads)
+    assert.deepEqual(await handlers.list(event, [read]), LIST);
+  const lastReading = { scan: CHANNEL_SCAN.REUSE, shown: null };
+  assert.deepEqual(asked, [lastReading, ...reads]);
+  const bad = [
+    ['25'],
+    [null],
+    [{ scan: 'extra', shown: null }],
+    [{ scan: CHANNEL_SCAN.USUAL }],
+    [{ scan: CHANNEL_SCAN.USUAL, shown: 25 }],
+    [lastReading, 'extra'],
+  ];
+  for (const args of bad) assert.equal(await handlers.list(event, args), null);
+  assert.equal(asked.length, 1 + reads.length);
+  assert.equal(failed.splice(0).length, bad.length);
   fail = true;
   assert.equal(await handlers.list(event, []), null);
   assert.deepEqual(failed, [CHANNEL_LIST_PHASES.LIST]);
@@ -134,7 +153,10 @@ void test('the channel list reads the buyer pool of the selected network home', 
       now: () => 0,
       solLamports: async () => '7000',
       requested: async () => new Set(),
-      reading: async () => ({ wallet: null, channels: [], returned: [] }),
+      reading: async () => ({
+        found: { wallet: null, channels: [], returned: [] },
+        reused: false,
+      }),
     }),
     { channels: [], solLamports: '7000', elsewhere: [], wallet: null },
   );
@@ -144,7 +166,10 @@ void test('the channel list reads the buyer pool of the selected network home', 
       now: () => 0,
       solLamports: () => Promise.reject(new Error('synthetic canary')),
       requested: async () => new Set(),
-      reading: async () => ({ wallet: null, channels: [], returned: [] }),
+      reading: async () => ({
+        found: { wallet: null, channels: [], returned: [] },
+        reused: false,
+      }),
     }),
     { channels: [], solLamports: null, elsewhere: [], wallet: null },
   );

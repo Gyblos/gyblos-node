@@ -1,13 +1,22 @@
 import type { WalletChannels } from '@gyblos/node/buyer-channels';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
-import type { DesktopChannel } from '../channels-model';
+import {
+  CHANNEL_SCAN,
+  type ChannelRead,
+  type ChannelScan,
+  type DesktopChannel,
+} from '../channels-model';
 import { WALLET_SCAN } from './constants';
 
 export type JournalRow = Pick<
   DesktopChannel,
   'channelId' | 'state' | 'depositAtomic' | 'depositPending' | 'refundSettled'
 >;
+export interface WalletReading {
+  found: WalletChannels | null;
+  reused: boolean;
+}
 interface Scan {
   found: WalletChannels | null;
   journal: string;
@@ -54,6 +63,24 @@ function current(
   return age >= 0 && age < limit;
 }
 
+const isNewBalance = ({ found, shown: last }: Scan, shown: string | null) =>
+  shown !== null && shown !== last && !beside(found, shown);
+
+export function solReads(options: {
+  read(): Promise<string | null>;
+  wallet(): string;
+}) {
+  let last: { wallet: string; lamports: string | null } | undefined;
+  return async (scan: ChannelScan) => {
+    const wallet = options.wallet();
+    if (scan === CHANNEL_SCAN.REUSE || scan === CHANNEL_SCAN.CHANGED)
+      return last?.wallet === wallet ? last.lamports : null;
+    const lamports = await options.read();
+    last = { wallet, lamports };
+    return lamports;
+  };
+}
+
 export function walletScans(options: {
   scan(): Promise<WalletChannels | null>;
   now(): number;
@@ -69,20 +96,36 @@ export function walletScans(options: {
     const misses = missed && last ? last.misses + 1 : 0;
     last = { found, journal, shown, at, misses };
   }
-  return async (rows: readonly JournalRow[], shown?: string | null) => {
+  function wanted(
+    ask: ChannelScan,
+    now: Parameters<typeof current>[1],
+    fresh: boolean,
+  ) {
+    if (!last) return true;
+    if (ask === CHANNEL_SCAN.CHANGED) return isNewBalance(last, now.shown);
+    return due || fresh || !current(last, now);
+  }
+  return async (
+    rows: readonly JournalRow[],
+    { scan: ask, shown }: ChannelRead,
+  ): Promise<WalletReading> => {
     const journal = journalKey(options.wallet(), rows);
-    if (shown === undefined) {
+    const lastFound = () => (last?.journal === journal ? last.found : null);
+    if (ask === CHANNEL_SCAN.REUSE) {
       due = true;
-      return last?.journal === journal ? last.found : null;
+      return { found: lastFound(), reused: true };
     }
+    const fresh = ask === CHANNEL_SCAN.FRESH && !running;
     while (running) await running;
     const opening = rows.some(isOpening);
     const now = { journal, shown, opening, at: options.now() };
-    if (due || !last || !current(last, now)) {
-      due = false;
+    const scans = wanted(ask, now, fresh);
+    if (ask === CHANNEL_SCAN.CHANGED) due = true;
+    else if (scans) due = false;
+    if (scans) {
       running = scan(journal, shown).finally(() => (running = undefined));
       await running;
     }
-    return last?.found ?? null;
+    return { found: lastFound(), reused: !scans };
   };
 }

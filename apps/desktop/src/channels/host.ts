@@ -27,7 +27,7 @@ import {
 } from './constants';
 import { channelCloseHandlers, channelListHandlers } from './handlers';
 import { desktopChannelList } from './list';
-import { walletScans } from './scans';
+import { solReads, walletScans } from './scans';
 
 async function solLamports(
   environment: HomeEnvironment,
@@ -71,13 +71,14 @@ export function registerDesktopChannels(options: {
     unread = !found;
     return found;
   };
-  const scans = walletScans({
-    scan,
-    now: Date.now,
-    wallet: () => {
-      const policy = options.policy();
-      return policy ? policy.network + policy.payer : '';
-    },
+  const wallet = () => {
+    const policy = options.policy();
+    return policy ? policy.network + policy.payer : '';
+  };
+  const scans = walletScans({ scan, now: Date.now, wallet });
+  const sol = solReads({
+    read: () => solLamports(environment, options.policy()),
+    wallet,
   });
   const handlers = channelListHandlers({
     accepts: (event) =>
@@ -85,13 +86,13 @@ export function registerDesktopChannels(options: {
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
-    list: (shown) =>
+    list: (read) =>
       desktopChannelList({
         environment,
         now: Date.now,
-        solLamports: () => solLamports(environment, options.policy()),
+        solLamports: () => sol(read.scan),
         requested: () => options.requested().catch(() => new Set<string>()),
-        reading: (rows) => scans(rows, shown),
+        reading: (rows) => scans(rows, read),
       }),
     failed: (phase) =>
       diagnostics(

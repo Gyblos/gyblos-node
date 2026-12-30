@@ -37,7 +37,7 @@ import {
 } from './desktop-money-opening';
 import { refundCases } from './desktop-money-refund';
 import { returnedCases, returnedStart } from './desktop-money-returned';
-import { watchCases, WatchedWallet } from './desktop-money-watch';
+import { asksWith, watchCases, WatchedWallet } from './desktop-money-watch';
 
 type ReactPorts = {
   createElement(
@@ -56,7 +56,7 @@ let setActive: (active: boolean) => void = () => {};
 let setPreparedAt: (at: number) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
-  setBusy = change;
+  setBusy = asksWith(change);
   const [payer, changePayer] = useState(wallet.payer);
   setPayer = changePayer;
   const [active, changeActive] = useState(true);

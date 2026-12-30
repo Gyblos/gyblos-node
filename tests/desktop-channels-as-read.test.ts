@@ -6,7 +6,7 @@ import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 import { MAINNET_RPC_URL } from '@gyblos/config';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
 import type { DesktopChannel } from '@gyblos/desktop/channels-model';
-import { channelsAsBefore } from '@gyblos/desktop/last-read';
+import { channelsSince } from '@gyblos/desktop/last-read';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { buyerWalletChannels } from '@gyblos/payments-upto/buyer-funding';
 
@@ -94,15 +94,42 @@ void test('a reading corrects what the journal has not recorded yet', () => {
   );
 });
 
+const opening = moneyChannel(true);
+const landed = { ...moneyChannel(false, '20000'), depositAtomic: '1000000' };
+const lastRead = (channels: DesktopChannel[]) => ({
+  channels,
+  elsewhere: [],
+  wallet: { payer: PAYER, balanceAtomic: '3000000' },
+});
+
+void test('a deposit that lands after the last reading is a channel at once, in the wallet until the balance falls by it', () => {
+  for (const before of [[opening], []]) {
+    assert.deepEqual(channelsSince([landed], lastRead(before), '3000000'), {
+      channels: [landed],
+      counted: [{ ...landed, depositPending: true }],
+    });
+    assert.deepEqual(channelsSince([landed], lastRead(before), '2000000'), {
+      channels: [landed],
+      counted: [landed],
+    });
+    for (const shown of ['2500000', '4000000'])
+      assert.equal(channelsSince([landed], lastRead(before), shown), null);
+  }
+  const elsewhere = [{ channelId: landed.channelId, heldAtomic: '1000000' }];
+  const found = { ...lastRead([]), elsewhere };
+  assert.equal(channelsSince([landed], found, '3000000'), null);
+});
+
 void test('the last channels are kept only while the money they describe has not moved', () => {
-  const opening = moneyChannel(true);
-  const landed = { ...moneyChannel(false, '0'), depositAtomic: '1000000' };
-  assert.deepEqual(channelsAsBefore([landed], [opening]), [
-    { ...landed, depositPending: true },
-  ]);
-  const spent = { ...landed, usedAtomic: '1' };
-  assert.equal(channelsAsBefore([spent], [opening]), null);
-  const closed = { ...spent, state: BUYER_CHANNEL_STATES.CLOSED };
-  assert.equal(channelsAsBefore([closed], []), null);
-  assert.deepEqual(channelsAsBefore([closed], [closed]), [closed]);
+  const recharged = { ...landed, depositAtomic: '1500000' };
+  const kept = (rows: DesktopChannel[], before: DesktopChannel[], at: string) =>
+    channelsSince(rows, lastRead(before), at)?.channels ?? null;
+  assert.deepEqual(kept([recharged], [landed], '3000000'), [landed]);
+  assert.deepEqual(kept([recharged], [landed], '2500000'), [recharged]);
+  const spent = { ...recharged, usedAtomic: '1000001' };
+  assert.equal(kept([spent], [landed], '3000000'), null);
+  const closed = { ...landed, state: BUYER_CHANNEL_STATES.CLOSED };
+  assert.equal(kept([closed], [], '3000000'), null);
+  assert.equal(kept([closed], [landed], '3000000'), null);
+  assert.deepEqual(kept([closed], [closed], '3000000'), [closed]);
 });

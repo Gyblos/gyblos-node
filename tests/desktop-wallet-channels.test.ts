@@ -292,7 +292,10 @@ void test('the channel list leaves out what the network did not answer', async (
     returned: [],
   };
   assert.deepEqual(
-    await desktopChannelList({ ...options, reading: async () => found }),
+    await desktopChannelList({
+      ...options,
+      reading: async () => ({ found, reused: false }),
+    }),
     {
       channels: [],
       solLamports: null,
@@ -300,14 +303,12 @@ void test('the channel list leaves out what the network did not answer', async (
       wallet,
     },
   );
-  for (const unread of [
-    async () => null,
-    () => Promise.reject(new Error('synthetic canary')),
-  ])
-    assert.deepEqual(
-      await desktopChannelList({ ...options, reading: unread }),
-      { channels: [], solLamports: null },
-    );
+  const unread = async () => ({ found: null, reused: true });
+  assert.deepEqual(await desktopChannelList({ ...options, reading: unread }), {
+    channels: [],
+    solLamports: null,
+    reused: true,
+  });
 });
 
 void test('the journal is read after the network answers, so one list never mixes two journals', async (t) => {
@@ -322,7 +323,7 @@ void test('the journal is read after the network answers, so one list never mixe
     reading: async () => {
       await setImmediate();
       order.push('network');
-      return null;
+      return { found: null, reused: false };
     },
   });
   assert.deepEqual(order, ['journal', 'network', 'journal']);

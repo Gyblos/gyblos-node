@@ -172,9 +172,9 @@ contextBridge.exposeInMainWorld('desktopLinks', {
     (await ipcRenderer.invoke(DESKTOP_LINKS.REPORT_BUG_CHANNEL)) === true,
 });
 contextBridge.exposeInMainWorld('desktopChannels', {
-  list: async (shown: unknown) =>
+  list: async (read: unknown) =>
     parseDesktopChannels(
-      await ipcRenderer.invoke(DESKTOP_CHANNELS.LIST_CHANNEL, shown),
+      await ipcRenderer.invoke(DESKTOP_CHANNELS.LIST_CHANNEL, read),
     ),
   close: async (nodeId: unknown) =>
     parseDesktopChannelClose(

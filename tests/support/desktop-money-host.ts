@@ -1,8 +1,10 @@
 import { MAINNET } from '@gyblos/config/network';
 import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
-import { walletScans } from '@gyblos/desktop/channels-scans';
+import type { ChannelRead } from '@gyblos/desktop/channels-model';
+import { solReads, walletScans } from '@gyblos/desktop/channels-scans';
 import type { BuyerFunding } from '@gyblos/desktop/funding-model';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
 
@@ -13,6 +15,7 @@ const WAIT_LIMIT_MS = 10_000;
 export const seen = {
   lists: 0,
   scans: 0,
+  sols: 0,
   reads: 0,
   watched: 0,
   quiet: 0,
@@ -29,7 +32,11 @@ const UNLIMITED = [
   MONEY_CASE.ELSEWHERE_BALANCE_BEHIND,
 ] as const;
 
+export const SPEED = CHANNEL_ROWS.pollMs / SHORT_TIMER_MS;
+const asks = () => location.hash.slice(1).startsWith(MONEY_PAGE.ASK);
+
 function shortened(ms: number) {
+  if (asks()) return ms / SPEED;
   const limit = MONEY_PAGE.OPENING_LIMIT_MS;
   if (ms === CHANNEL_ROWS.unseenRefundMs) return limit;
   const early = CHANNEL_ROWS.openingTotalMs - ms;
@@ -63,7 +70,7 @@ export async function until(done: () => boolean) {
 }
 
 const scans = walletScans({
-  now: () => performance.now() * (CHANNEL_ROWS.pollMs / SHORT_TIMER_MS),
+  now: () => performance.now() * SPEED,
   wallet: () => wallet.payer,
   scan: async () => {
     seen.scans++;
@@ -77,18 +84,29 @@ const scans = walletScans({
       )
       .map((row) => row.channelId);
     await sleep(wallet.listMs);
+    if (wallet.scanFails) return null;
     return { wallet: { payer, balanceAtomic }, channels: onChain, returned };
   },
 });
 
-async function listOnChain(shown?: string | null) {
-  const found = await scans(wallet.channels, shown);
+const sol = solReads({
+  wallet: () => wallet.payer,
+  read: async () => {
+    seen.sols++;
+    return null;
+  },
+});
+
+async function listOnChain(asked: ChannelRead) {
+  const solLamports = await sol(asked.scan);
+  const { found, reused } = await scans(wallet.channels, asked);
   const channels = [...wallet.channels];
   const read = found && channelsAsRead(channels, found);
   return {
     channels,
-    solLamports: null,
+    solLamports,
     ...(read && { ...read, wallet: found.wallet }),
+    ...(reused && { reused }),
   };
 }
 
@@ -103,7 +121,10 @@ export function installHost() {
       }, shortened(ms));
     },
     setInterval: (run: () => void, ms = 0) =>
-      nativeInterval(run, ms < LONG_TIMER_MS ? ms : SHORT_TIMER_MS),
+      nativeInterval(
+        run,
+        ms < LONG_TIMER_MS ? ms : asks() ? ms / SPEED : SHORT_TIMER_MS,
+      ),
     desktopFunding: {
       balance: async (offerId?: string): Promise<BuyerFunding | null> => {
         const silent =
@@ -120,14 +141,15 @@ export function installHost() {
           balanceAtomic: atomic,
           faucetAvailable: false,
           channelRemainingAtomic: null,
+          ...(wallet.sellerBlocked && { channelBlocker: SESSION_CODES.CLOSED }),
           ...(atomic === null && { lastBalanceAtomic: '2000000' }),
         };
       },
     },
     desktopChannels: {
-      list: async (shown?: string | null) => {
+      list: async (asked: ChannelRead) => {
         seen.lists++;
-        if (wallet.onChain) return listOnChain(shown);
+        if (wallet.onChain) return listOnChain(asked);
         const channels = [...wallet.channels];
         const { elsewhere } = wallet;
         const searched =

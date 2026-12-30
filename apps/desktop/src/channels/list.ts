@@ -1,25 +1,22 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
-import {
-  listBuyerChannels,
-  type WalletChannels,
-} from '@gyblos/node/buyer-channels';
+import { listBuyerChannels } from '@gyblos/node/buyer-channels';
 
 import type { DesktopChannelList } from '../channels-model';
 import { channelsAsRead } from './as-read';
-import type { JournalRow } from './scans';
+import type { JournalRow, WalletReading } from './scans';
 
 export async function desktopChannelList(options: {
   environment: HomeEnvironment;
   now(): number;
   solLamports(): Promise<string | null>;
   requested(): Promise<ReadonlySet<string>>;
-  reading(rows: readonly JournalRow[]): Promise<WalletChannels | null>;
+  reading(rows: readonly JournalRow[]): Promise<WalletReading>;
 }): Promise<DesktopChannelList> {
   const before = await listBuyerChannels(options.environment, options.now());
-  const [solLamports, requested, found] = await Promise.all([
+  const [solLamports, requested, { found, reused }] = await Promise.all([
     options.solLamports().catch(() => null),
     options.requested(),
-    options.reading(before).catch(() => null),
+    options.reading(before),
   ]);
   const rows = await listBuyerChannels(options.environment, options.now());
   const channels = rows.map((row) => ({
@@ -31,5 +28,6 @@ export async function desktopChannelList(options: {
     channels,
     solLamports,
     ...(read && { ...read, wallet: found.wallet }),
+    ...(reused && { reused }),
   };
 }

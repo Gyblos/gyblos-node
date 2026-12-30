@@ -71,6 +71,14 @@ export const MONEY_CASE = {
   RETURNED_BEFORE_START: 'returned-before-start',
   RETURNED_LATE: 'returned-late',
   RECHARGE_LANDED: 'recharge-landed',
+  ASK_IDLE: 'ask-idle',
+  ASK_REFUSED: 'ask-refused',
+  ASK_BALANCE: 'ask-balance',
+  ASK_EARLY_BALANCE: 'ask-early-balance',
+  ASK_OPENS: 'ask-opens',
+  ASK_REFRESH: 'ask-refresh',
+  ASK_FAILED_SCANS: 'ask-failed-scans',
+  ASK_EQUAL_TOP_UP: 'ask-equal-top-up',
   SCANS_QUESTION: 'scans-question',
   SCANS_OPENING: 'scans-opening',
   SCANS_OPENING_MINUTE: 'scans-opening-minute',
@@ -81,6 +89,7 @@ export const MONEY_PAGE = {
   SEPARATOR: ' | ',
   RESULT_ID: 'money-result',
   OPENING_LIMIT_MS: 4000,
+  ASK: 'ask-',
 } as const;
 export const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
 export const OTHER_PAYER = 'So11111111111111111111111111111111111111112';
@@ -119,6 +128,8 @@ export const wallet: {
   channels: DesktopChannel[];
   elsewhere: ElsewhereChannel[] | undefined;
   onChain: OnChain[] | undefined;
+  scanFails: boolean;
+  sellerBlocked: boolean;
   searchedAtomic: string | undefined;
   readMs: number;
   misses: number;
@@ -133,6 +144,8 @@ export const wallet: {
   channels: [],
   elsewhere: [],
   onChain: undefined,
+  scanFails: false,
+  sellerBlocked: false,
   searchedAtomic: undefined,
   readMs: READ_MS,
   misses: 0,

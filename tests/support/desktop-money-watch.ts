@@ -1,3 +1,7 @@
+import {
+  QUESTION_PHASE,
+  setQuestionPhase,
+} from '@gyblos/desktop/question-phase';
 import { useBalanceWatch } from '@gyblos/desktop/use-balance-watch';
 import { useChannels } from '@gyblos/desktop/use-channels';
 
@@ -27,6 +31,12 @@ export function WatchedWallet({ payer }: { payer: string }) {
   useChannels(() => {}, name === MONEY_CASE.WATCH_BILLING);
   return null;
 }
+
+export const asksWith =
+  (change: (busy: boolean) => void) => (busy: boolean) => {
+    setQuestionPhase(busy ? QUESTION_PHASE.SENDING : QUESTION_PHASE.NONE);
+    change(busy);
+  };
 
 function show(visible: boolean) {
   Object.defineProperty(document, 'hidden', {

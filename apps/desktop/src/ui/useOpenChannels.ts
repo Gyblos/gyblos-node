@@ -18,6 +18,7 @@ import {
   unreadPollMs,
   walletChannelsAtomic,
 } from './channel-rows';
+import { useQuestionPhase } from './question-phase';
 import { readBeside } from './read-beside';
 import { balanceReadsStarted } from './useBuyerFunding';
 import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
@@ -87,8 +88,22 @@ const isUnread = (
   (!list.elsewhere ||
     !readBeside(list, balanceAtomic === null ? null : { balanceAtomic }));
 
-function useListPoll(waiting: boolean, misses: number, poll: () => void) {
-  const unreadMs = misses > 0 ? unreadPollMs(misses) : 0;
+function missesAfter(
+  misses: number,
+  list: DesktopChannelList | null,
+  balanceAtomic: string | null,
+) {
+  if (!isUnread(list, balanceAtomic)) return 0;
+  return list?.reused ? Math.max(misses, 1) : misses + 1;
+}
+
+function useListPoll(
+  money: ReturnType<typeof channelMoney> | null,
+  misses: number,
+  poll: () => void,
+) {
+  const waiting = money?.opening || BigInt(money?.openingAtomic ?? '0') > 0n;
+  const unreadMs = money && misses > 0 ? unreadPollMs(misses) : 0;
   const everyMs = waiting ? CHANNEL_ROWS.pollMs : unreadMs;
   useEffect(() => {
     if (everyMs === 0) return;
@@ -112,6 +127,7 @@ export function useOpenChannels(
   } = {},
 ) {
   useListsChannels(enabled);
+  const phase = useQuestionPhase();
   const [read, setRead] = useState(NONE_READ);
   const [readFor, setReadFor] = useState(payer);
   if (readFor !== payer) {
@@ -140,7 +156,7 @@ export function useOpenChannels(
       ...(same ? newest : listedWith),
       startedSince: listedWith.balanceSince,
       moneyKey: key ?? moneyKey,
-      misses: isUnread(list, newest.balanceAtomic) ? misses + 1 : 0,
+      misses: missesAfter(misses, list, newest.balanceAtomic),
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
     return true;
@@ -156,16 +172,14 @@ export function useOpenChannels(
   );
   useEffect(() => {
     if (enabled) return whenVisible(() => void refresh());
-  }, [enabled, busy, payer, preparedAt, balanceAtomic, refresh]);
+  }, [enabled, busy, phase, payer, preparedAt, balanceAtomic, refresh]);
   useEffect(() => {
     if (enabled && read.startedSince !== balanceSince) return whenVisible(poll);
   }, [enabled, read, balanceSince, poll]);
   usePreparedWatch(enabled, preparedAt, poll);
   const money = channelMoney(read.list);
-  const { opening, openingAtomic } = money;
-  if (!enabled && opening) setRead({ ...read, list: null });
-  const waiting = opening || BigInt(openingAtomic ?? '0') > 0n;
-  useListPoll(enabled && waiting, enabled ? read.misses : 0, poll);
+  if (!enabled && money.opening) setRead({ ...read, list: null });
+  useListPoll(enabled ? money : null, read.misses, poll);
   return {
     ...money,
     list: read.list,

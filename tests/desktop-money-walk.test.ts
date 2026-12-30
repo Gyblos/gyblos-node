@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { MAINNET } from '@gyblos/config/network';
+import { requestBuyerFundingRefresh } from '@gyblos/desktop/buyer-funding-refresh';
 import {
   channelsOverviewView,
   openingChannelsAtomic,
@@ -9,12 +10,17 @@ import {
 } from '@gyblos/desktop/channel-rows';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
 import type {
+  ChannelRead,
   DesktopChannel,
   DesktopChannelList,
 } from '@gyblos/desktop/channels-model';
 import { walletScans } from '@gyblos/desktop/channels-scans';
 import { composerFigures } from '@gyblos/desktop/composer-funding';
 import { countedOnce } from '@gyblos/desktop/opening-money';
+import {
+  QUESTION_PHASE,
+  setQuestionPhase,
+} from '@gyblos/desktop/question-phase';
 import { readBeside } from '@gyblos/desktop/read-beside';
 import {
   observeBuyerFunding,
@@ -30,6 +36,12 @@ const STEPS = 30;
 const FREE = 1_000_000_000n;
 const UNITS = 1_000_000;
 const LONGEST_WAIT_MS = 40_000;
+const PHASES = [
+  QUESTION_PHASE.NONE,
+  QUESTION_PHASE.NONE,
+  QUESTION_PHASE.SENDING,
+  QUESTION_PHASE.ANSWERING,
+];
 
 type Channel = {
   id: string;
@@ -240,7 +252,7 @@ function figures(
 }
 
 const bridge: {
-  desktopChannels: { list(shown?: string | null): Promise<DesktopChannelList> };
+  desktopChannels: { list(read: ChannelRead): Promise<DesktopChannelList> };
   desktopFunding: { balance(): Promise<unknown> };
 } = {
   desktopChannels: { list: () => assert.fail('no walk') },
@@ -288,15 +300,16 @@ async function walk(seed: number, random: Random) {
       });
     },
   });
-  bridge.desktopChannels.list = async (shown) => {
+  bridge.desktopChannels.list = async (asked) => {
     const channels = world.channels.filter((row) => row.own).map(journalRow);
-    const found = await scans(channels, random(3) === 0 ? undefined : shown);
+    const { found, reused } = await scans(channels, asked);
     const reading = found && channelsAsRead(channels, found);
     truth = total(world);
     return {
       channels,
       solLamports: null,
       ...(reading && { ...reading, wallet: found.wallet }),
+      ...(reused && { reused }),
     };
   };
   const path: string[] = [];
@@ -307,6 +320,8 @@ async function walk(seed: number, random: Random) {
       transition(world, random);
       past.push(structuredClone(world));
     } else if (chosen % 2 === 0) {
+      setQuestionPhase(PHASES[random(PHASES.length)]!);
+      if (random(4) === 0) requestBuyerFundingRefresh();
       const read = await listDesktopChannels();
       read.count();
       list = read.list;

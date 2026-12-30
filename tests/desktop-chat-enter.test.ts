@@ -11,6 +11,7 @@ import {
   pendingPayment,
   type PendingPayment,
 } from '@gyblos/desktop/pending-payment';
+import type { QuestionPhase } from '@gyblos/desktop/question-phase';
 import { createRunQueue } from '@gyblos/desktop/run-queue';
 import { emptyX402, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -229,6 +230,33 @@ void test('an action that ends during a channel check does not leave the app bus
   checked.resolve(false);
   assert.equal(await asked, false);
   assert.equal(busy.at(-1), false);
+});
+
+void test('the question phase starts with the check of a question and lasts until no question is left', async () => {
+  const phases: QuestionPhase[] = [];
+  const queue = createRunQueue(undefined, (phase) => phases.push(phase));
+  const checked = batchDeferred<boolean>();
+  const live = { live: () => true, stopped: new Promise<void>(() => {}) };
+  const refused = queue.next({ ...live, check: () => checked.promise });
+  assert.deepEqual(phases.splice(0), ['sending']);
+  checked.resolve(false);
+  assert.equal(await refused, false);
+  assert.deepEqual(phases.splice(0), ['none']);
+  assert.equal(await queue.next(live), true);
+  const stop = batchDeferred<void>();
+  let stopped = false;
+  const second = queue.next(live);
+  const third = queue.next({ live: () => !stopped, stopped: stop.promise });
+  queue.answering();
+  stopped = true;
+  stop.resolve();
+  assert.equal(await third, false);
+  assert.deepEqual(phases.splice(0), ['sending', 'answering']);
+  queue.leave();
+  assert.equal(await second, true);
+  assert.ok(phases.splice(0).every((phase) => phase === 'sending'));
+  queue.leave();
+  assert.deepEqual(phases, ['none']);
 });
 
 void test('questions that wait for the buyer leave one at a time, and a stopped one never leaves', async () => {
