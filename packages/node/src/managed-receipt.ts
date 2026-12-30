@@ -16,6 +16,10 @@ import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import type { BuyerKeyState, KeyExecutionRelease } from './buyer-api-key-state';
 import { BUYER_API_KEY_STORAGE } from './constants';
+import {
+  takeDeliveredApproval,
+  type ManagedDeliveryFailure,
+} from './managed-delivery';
 import { sessionApproval, type SessionApproval } from './session-accounting';
 
 export interface ManagedEvidence extends Pick<
@@ -36,8 +40,9 @@ export interface ManagedRelease {
   bindingDigest: string;
   executionDigest: string;
 }
-export type ManagedOutcome = ManagedEvidence | Omit<ManagedRelease, 'keyId'>;
-export type KeyCharge<Evidence extends ManagedOutcome = ManagedEvidence> = [
+type ManagedCompletion = ManagedEvidence | ManagedDeliveryFailure;
+export type ManagedOutcome = ManagedCompletion | Omit<ManagedRelease, 'keyId'>;
+export type KeyCharge<Evidence extends ManagedOutcome = ManagedCompletion> = [
   charge: string,
   kind: BuyerKeyCharge,
   evidence?: Evidence,
@@ -189,6 +194,8 @@ export function withManagedReceipt(
   evidence?: ManagedOutcome,
 ) {
   if (!evidence) return {};
+  if ('failure' in evidence)
+    evidence = takeDeliveredApproval(pending, evidence);
   if ('requestId' in evidence) {
     if (
       charge !== '0' ||

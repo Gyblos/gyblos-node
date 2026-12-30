@@ -7,7 +7,9 @@ import {
   executeApiKeySession,
   reserveApiKey,
 } from '@gyblos/buyer/api-key-execution';
+import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config/network';
+import { managedBuyer } from '@gyblos/gateway/host';
 import {
   createBuyerApiKeys,
   type BuyerApiKeyOperation,
@@ -18,18 +20,23 @@ import {
   CACHE_USAGE_OPTION,
   ENGINE_DONE_REASONS,
 } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   BLOCK_TEXT,
   blockProduct,
   blockTestMeter,
+  trailingBlockByte,
 } from './support/batch-block-product';
+import { OPERATOR_TOKEN } from './support/buyer-http-auth';
+import { asMap } from './support/gateway';
+import { options as connectorOptions } from './support/gateway-managed-buyer';
 
 interface Options {
   cut?: boolean;
   cached?: number;
   mismatch?: 'execution' | 'key' | 'quote' | 'request' | 'maximum';
-  failure?: 'storage' | 'unrevealed' | 'recount' | 'prefix';
+  failure?: 'storage' | 'unrevealed' | 'recount' | 'prefix' | 'trailing';
 }
 
 async function fixture(t: TestContext, options: Options) {
@@ -165,6 +172,7 @@ async function interrupted(t: TestContext, options: Options = {}) {
     });
   }
   let final = false;
+  if (options.failure === 'trailing') trailingBlockByte(t, f.wire, () => final);
   let original: unknown;
   const run = executeApiKey(
     keys,
@@ -183,6 +191,7 @@ async function interrupted(t: TestContext, options: Options = {}) {
               if (options.failure === 'prefix') throw Error('prefix');
               if (!text.includes('c')) return;
               final = true;
+              if (options.failure === 'trailing') return;
               if (options.failure === 'storage') Object.freeze(writes);
               if (options.cut) f.wire.reset();
               else throw Error('synthetic consumer canary');
@@ -208,8 +217,54 @@ async function interrupted(t: TestContext, options: Options = {}) {
   if (options.failure !== 'prefix') {
     assert.ok(original instanceof PaidUndeliveredError);
     assert.equal(original.revealed, final);
+    if (options.failure === 'trailing')
+      assert.equal(original.code, SESSION_CODES.INVALID);
   }
   return { ...h, original };
+}
+
+async function recover(
+  t: TestContext,
+  apiKeys: Awaited<ReturnType<typeof createBuyerApiKeys>>,
+  secret: string,
+  managed: Awaited<ReturnType<typeof fixture>>['managed'],
+) {
+  const { seller, model, requestId, prices, requestedMaximum } = managed;
+  const server = await startFreeBuyerHttp(
+    async () => assert.fail('receipt lookup attempted inference'),
+    {
+      selection: { modelId: model, variant: null, quantization: null },
+      maxTokens: 10,
+      paidAnswers: true,
+      pinnedNodeId: seller,
+    },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      apiKeys,
+      desktopPolicy: {
+        ...(await apiKeys.snapshot()).scope,
+        maxAtomic: managed.maximum,
+        depositAtomic: '1000',
+        lifetimeMs: 600000,
+      },
+    },
+  );
+  t.after(() => server.close());
+  const connector = managedBuyer({
+    ...connectorOptions(),
+    GATEWAY_ACCOUNT: 'managed-' + seller,
+    GATEWAY_MANAGED_MODELS: JSON.stringify([model]),
+    GATEWAY_MANAGED_BUYER_PORT: new URL(server.url).port,
+    GATEWAY_MANAGED_BUYER_KEY: secret,
+  });
+  const reply = await connector.run(
+    'receipt',
+    { seller, model, requestId, prices, maxAtomic: requestedMaximum },
+    t.signal,
+  );
+  assert.equal(reply.status, 200);
+  return asMap(reply);
 }
 
 for (const [cached, cut, approved] of [
@@ -246,20 +301,32 @@ for (const [cached, cut, approved] of [
       cached === undefined ? 'stop' : 'length',
     );
     assert.equal(reopened.managedRelease(key.id, managed.requestId), undefined);
+    const recovered = await recover(t, reopened, key.secret, managed);
+    assert.equal(recovered.lineId, managed.requestId);
+    assert.deepEqual(recovered.usage, {
+      prompt_tokens: 2,
+      completion_tokens: 8,
+      total_tokens: 10,
+      ...(cached !== undefined && {
+        prompt_tokens_details: { cached_tokens: cached },
+      }),
+    });
+    assert.deepEqual(recovered.choices, [
+      { finish_reason: receipt.finishReason },
+    ]);
+    assert.equal(f.offers.generations(), 1);
     assert.doesNotMatch(
       writes.at(-1)!,
       /aa bb cc|synthetic input|consumer canary|toolCalls|gyb_/,
     );
     await assert.rejects(
-      reopened
-        .operation(key.id)
-        .reserve({
-          requestId: 'retry',
-          managedRequestId: managed.requestId,
-          requestDigest: 'e'.repeat(64),
-          sellerNodeId: managed.seller,
-          maxAtomic: managed.maximum,
-        }),
+      reopened.operation(key.id).reserve({
+        requestId: 'retry',
+        managedRequestId: managed.requestId,
+        requestDigest: 'e'.repeat(64),
+        sellerNodeId: managed.seller,
+        maxAtomic: managed.maximum,
+      }),
     );
   });
 }
@@ -282,7 +349,13 @@ for (const mismatch of [
   });
 }
 
-for (const failure of ['storage', 'unrevealed', 'recount', 'prefix'] as const) {
+for (const failure of [
+  'storage',
+  'unrevealed',
+  'recount',
+  'prefix',
+  'trailing',
+] as const) {
   void test(`managed ${failure} failure preserves the delivery failure and yields no terminal evidence`, async (t) => {
     const { open, key, managed } = await interrupted(t, { failure });
     const reopened = await open();

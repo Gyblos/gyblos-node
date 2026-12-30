@@ -45,6 +45,7 @@ import {
 } from './batch-receipts';
 import { verifyDecline } from './buyer-declined-request';
 import { PaidUndeliveredError } from './buyer-paid-error';
+import { trackDelivery } from './managed-delivery';
 import { bounded } from './operation';
 import { firstByteAt, markRequestLastByte } from './request-timing';
 import { channelDeposit, sessionApproval } from './session-accounting';
@@ -88,7 +89,7 @@ function failedBlocks<Remote extends BatchDestination>(
       const { cumulativeAtomic, chargedAtomic } = final.bill;
       const revealed = callbacks.revealedFinal();
       if (!revealed) options.onUndelivered?.(terms.sellerNodeId);
-      throw new PaidUndeliveredError(
+      const failure = new PaidUndeliveredError(
         error,
         terms.sellerNodeId,
         sessionApproval({
@@ -98,6 +99,8 @@ function failedBlocks<Remote extends BatchDestination>(
         }),
         revealed,
       );
+      callbacks.delivery.failed(failure, final.bill);
+      throw failure;
     }
     const prefix = callbacks.prefix();
     if (prefix && buyer.stopAtPrefix) {
@@ -184,6 +187,7 @@ function recordBill(
 
 interface BlockCallbacks extends BatchBlockClient {
   readonly bills: AcceptedBills;
+  readonly delivery: ReturnType<typeof trackDelivery>;
   release(): void;
   prefix(): SessionBlockIntent | undefined;
   paidFinal(): SessionBlockIntent | undefined;
@@ -203,11 +207,10 @@ function blockCallbacks<Remote extends BatchDestination>(
   buyer: SessionBlockBuyer,
   baseAtomic: string,
   check: () => void,
-  recounted: RecountedInput,
+  { input, inputTokens, meter: source }: RecountedInput,
+  delivery: BlockCallbacks['delivery'],
 ): BlockCallbacks {
-  const { options } = context;
-  const { input, inputTokens } = recounted;
-  const meter = verificationMeter(input, inputTokens, recounted.meter);
+  const meter = verificationMeter(input, inputTokens, source);
   let partial: SessionBlockIntent | undefined;
   let paid: SessionBlockIntent | undefined;
   const bills: AcceptedBills = {};
@@ -218,6 +221,7 @@ function blockCallbacks<Remote extends BatchDestination>(
     prefix: () => partial,
     paidFinal: () => paid,
     bills,
+    delivery,
     revealedFinal: () => revealed,
     verification: {
       binding: blockBinding(request, pending),
@@ -226,7 +230,7 @@ function blockCallbacks<Remote extends BatchDestination>(
       ...(buyer.blockWindow && {
         channelTotal: () => buyer.snapshot().cumulativeAtomic,
       }),
-      depositAtomic: channelDeposit(options.terms, buyer),
+      depositAtomic: channelDeposit(context.options.terms, buyer),
       maxTokens: request.input.maxTokens,
       blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
       async verify(text, terminal) {
@@ -236,6 +240,7 @@ function blockCallbacks<Remote extends BatchDestination>(
           usage = terminal
             ? verifyInferenceUsage(input, terminal, meter)
             : verifyInferencePrefix(input, text, meter);
+          if (terminal) delivery.verified(terminal.finishReason, usage);
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
@@ -330,8 +335,8 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     baseAtomic,
     check,
     recounted,
+    trackDelivery(keyId, request.quote.offer.requestDigest, pending),
   );
-  const shown = () => first !== null;
   const failed = failedBlocks(
     context,
     block,
@@ -339,9 +344,10 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     baseAtomic,
     pending,
     signal,
-    shown,
+    () => first !== null,
   );
   const emit = async (text: string) => {
+    if (block.revealedFinal()) block.delivery.start();
     if (text) first ??= firstByteAt(started);
     await onDelta?.(text);
   };

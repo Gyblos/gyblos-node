@@ -1,4 +1,6 @@
 // Product buyer/seller fixture uses a deterministic synthetic engine and actual SDK/private journals over TCP.
+import type { TestContext } from 'node:test';
+
 import {
   createBuyerBatchSession,
   type BuyerStopping,
@@ -26,6 +28,30 @@ import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
 export const BLOCK_TEXT = 'aa bb cc';
+export function trailingBlockByte(
+  t: TestContext,
+  { endpoint }: Awaited<ReturnType<typeof batchLoopback>>,
+  revealed: () => boolean,
+) {
+  const dial = endpoint.connect.bind(endpoint);
+  t.mock.method(
+    endpoint,
+    'connect',
+    async (...args: Parameters<typeof dial>) => {
+      const link = await dial(...args);
+      const open = link.openBi.bind(link);
+      t.mock.method(link, 'openBi', async () => {
+        const pair = await open();
+        const read = pair.recv.read.bind(pair.recv);
+        t.mock.method(pair.recv, 'read', async (size: number) =>
+          revealed() ? [1] : read(size),
+        );
+        return pair;
+      });
+      return link;
+    },
+  );
+}
 export const blockTestMeter: ChatTokenizer = {
   input: () => 2,
   chat: () => 2,
