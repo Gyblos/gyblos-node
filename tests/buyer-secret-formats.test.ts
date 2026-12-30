@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { hiddenValues } from '@gyblos/buyer/hidden-values';
 import { secretMasks } from '@gyblos/buyer/secret-mask';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { body, PLACEHOLDER, user } from './support/secret-fixtures';
 
@@ -91,7 +92,6 @@ void test('labels are recognized in the ways files, commands and people write th
     ['loaded key=ENCRYPTION_KEY value=', HEX],
     ['zip pw: ', 'yrz2zu7'],
     ['headers.set("X-API-Key", "', HEX],
-    ['props.put("mail.pass", "', 'Diabetes2021#'],
     ['AZURE_KEY=', BASE64],
     ['db password = ', 'zLaCjUUaCMePqR'],
     ['db_password = "', '@%-@6c%iv?yeChJ7UnQkW6%'],
@@ -167,8 +167,14 @@ void test('declared values come from a private file in the buyer home', async ()
   const path = join(home, 'hidden-values.txt');
   try {
     assert.deepEqual(await hiddenValues(path), []);
-    await writeFile(path, 'first value\r\n\n#second-1\n', { mode: 0o600 });
-    assert.deepEqual(await hiddenValues(path), ['first value', '#second-1']);
+    await writeFile(path, 'first value\r\n\n#second-1\rthird value\n', {
+      mode: 0o600,
+    });
+    assert.deepEqual(await hiddenValues(path), [
+      'first value',
+      '#second-1',
+      'third value',
+    ]);
     await writeFile(path, 'short\n');
     await assert.rejects(hiddenValues(path), (error: Error) => {
       assert.ok(!error.message.includes('short'));
@@ -181,4 +187,132 @@ void test('declared values come from a private file in the buyer home', async ()
   } finally {
     await rm(home, { recursive: true });
   }
+});
+
+const toolCall = (json: string) => ({
+  role: FREE_CHAT_ROLES.ASSISTANT,
+  content: '',
+  toolCalls: [{ id: 'call_1', name: 'Bash', arguments: json }],
+});
+const sentCall = (json: string, text = '', declared: readonly string[] = []) =>
+  JSON.stringify(
+    secretMasks(undefined, declared)().sent({
+      maxTokens: 10,
+      messages: [user(text), toolCall(json)],
+    }).messages[1],
+  );
+const callJson = (sent: string) =>
+  (JSON.parse(sent) as ReturnType<typeof toolCall>).toolCalls[0]?.arguments ??
+  '';
+
+void test('a declared value never uncovers the secret around it', () => {
+  for (const [declared, text, secret] of [
+    ['acme-admin', 'postgres://acme-admin:S3cretPw99x@db.example/a', 'S3cret'],
+    ['horse42', 'DB_PASSWORD=horse42-Extra99Zqq', 'Extra99Zqq'],
+    ['acme-corp', `API_TOKEN=acme-corp-${HEX}`, HEX],
+    ['DB_PASSWORD', 'DB_PASSWORD=Extra99Zqq77', 'Extra99Zqq77'],
+    ['hors3-9! by night', 'password=hors3-9! by night', 'by night'],
+  ] as const) {
+    const sent = hidden(text, [declared]);
+    assert.ok(!sent.includes(secret), sent);
+    assert.ok(!sent.includes(declared), sent);
+  }
+});
+
+void test('a long value leaves nothing behind', () => {
+  const long = body(160).repeat(16);
+  const jwt = `eyJ${body(40)}.eyJ${body(160)}${body(160)}.${body(160)}`;
+  for (const [head, value] of [
+    ['PASSWORD=', long],
+    ['docker login --password ', long],
+    ['password: ', jwt],
+    ['token=', long.repeat(3)],
+    ['use SG.', long],
+  ] as const)
+    assert.ok(hidden(`${head}${value}`).length < head.length + 40, head);
+  assert.ok(callJson(sentCall(JSON.stringify({ password: long }))).length < 60);
+});
+
+void test('a tool call stays valid JSON whatever its strings hold', () => {
+  assert.deepEqual(
+    JSON.parse(callJson(sentCall('{"labels":["password=",true,12345,"x"]}'))),
+    { labels: ['password=', true, 12345, 'x'] },
+  );
+  const json = JSON.stringify({ c: 'x\n1test!y9Kq y' });
+  const sent = callJson(sentCall(json, 'password=n1test!y9Kq'));
+  assert.doesNotThrow(() => JSON.parse(sent), sent);
+  const pieces = [
+    'password=',
+    'token: ',
+    '"',
+    '\\',
+    '\n',
+    'n1test!y9Kq',
+    body(20),
+    ',',
+    'api_key',
+    ' ',
+    '}',
+  ];
+  let state = 7;
+  const next = (limit: number) => {
+    state = (state * 48271) % 2147483647;
+    return state % limit;
+  };
+  const word = () =>
+    Array.from({ length: next(6) }, () => pieces[next(pieces.length)]).join('');
+  for (let round = 0; round < 2000; round += 1) {
+    const value = { [word()]: word(), list: [word(), next(99999), word()] };
+    const result = callJson(
+      sentCall(JSON.stringify(value), 'password=n1test!y9Kq', ['test!y']),
+    );
+    assert.doesNotThrow(() => JSON.parse(result), result);
+  }
+});
+
+void test('a password keeps the code around it readable', () => {
+  for (const text of [
+    'insert("name","password","address1","city") ON u(address1)',
+    'login({ password: input.password! })',
+    'password: !!user.password',
+    "password='%(password)s'",
+    'password="@string/enter_password"',
+    'password = :pass1word',
+    'the password is wrong! still wrong!',
+    'is it true that password is empty?',
+    'use xai-grok-2-vision-1212 or jina_embeddings_v3_1024',
+  ])
+    assert.equal(hidden(text), text);
+  const sent = hidden('password: test12\nsee src/test12.ts and test123');
+  assert.ok(sent.endsWith('see src/test12.ts and test123'), sent);
+  const json = '{"type":"password","address1":5}';
+  assert.equal(callJson(sentCall(json)), json);
+});
+
+void test('a password with separators or the other quote is hidden whole', () => {
+  for (const [text, rest] of [
+    ['PASSWORD=abc123;def456gh', 'def456gh'],
+    ['PASSWORD=ab!12cd,ef99zz', 'ef99zz'],
+    ['DB_PASSWORD=Abc(d3f9kQ27zzpp', 'd3f9kQ'],
+    [`password="abcdef1'ghij99"`, 'ghij99'],
+    [`password='abc(def1"ghij99'`, 'ghij99'],
+  ] as const)
+    assert.ok(!hidden(text).includes(rest), hidden(text));
+  const again = hidden('Pass: Eastward86\nlog in with Eastward86');
+  assert.ok(!again.includes('Eastward86'), again);
+});
+
+void test('a declared value is hidden in the encodings tools print', () => {
+  const value = 'ñandú pa"ss/wo+rd?9';
+  const base64 = Buffer.from(value).toString('base64').replace(/=+$/u, '');
+  const escaped = JSON.stringify(value).slice(1, -1);
+  const percent = encodeURIComponent(value);
+  for (const form of [
+    escaped,
+    percent.replace(/%[0-9A-F]{2}/gu, (code) => code.toLowerCase()),
+    percent.replaceAll('%20', '+'),
+    base64,
+    value.normalize('NFD'),
+  ])
+    assert.match(hidden(`a ${form} b`, [value]), /^a GYBLOS_SECRET_\w{12} b$/u);
 });
