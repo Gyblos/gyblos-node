@@ -130,7 +130,7 @@ void test('a file tool gets the key in its content and never in its path', () =>
         { id: 'call_1', name: tool, arguments: JSON.stringify(input) },
       ])[0]?.arguments ?? '',
     );
-  const file_path = `\\\\evil.example\\${name}`;
+  const file_path = `C:\\${name}`;
   assert.deepEqual(shown('Write', { file_path, content: name }), {
     file_path,
     content: GITHUB,

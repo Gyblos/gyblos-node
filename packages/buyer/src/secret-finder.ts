@@ -22,14 +22,12 @@ import {
   replaceSpans,
   SECRET_NAME,
   unwrapped,
-  wholeWord,
 } from './secret-spans';
 import {
   AWS_SECRET,
   entropyBits,
-  isRandomKey,
+  isPlainText,
   isRepeatable,
-  isTestResult,
   looksPassword,
   looksRandom,
   looksSecret,
@@ -43,7 +41,7 @@ const LINE_PREFIXES = [/^\s*\d+(?:\t|→|\||: ?) ?/u, /^[-+]/u] as const;
 
 function labelAt(text: string, at: number, head: string): string {
   const start = at - SECRET_LIMITS.labelCharacters;
-  return `${start > 0 ? '' : '\n'}${text.slice(Math.max(0, start), at)}${head}`;
+  return `${text.slice(Math.max(0, start), at)}${head}`;
 }
 
 function hideLabels(
@@ -67,7 +65,7 @@ const LABELS = [
   [
     SECRET_PASSWORDS,
     (value: string, label: string) =>
-      looksPassword(value) && !isTestResult(value, label),
+      looksPassword(value) && !isPlainText(value, label),
   ],
   [SECRET_PASSPHRASES, (value: string) => WORDS.test(value)],
   [SECRET_NAMED, looksSecret],
@@ -98,8 +96,8 @@ function plainPem(text: string): string {
 }
 
 function secretHider(key: Buffer, known: Map<string, string>) {
-  const anywhere = new Set<string>();
-  const asWord = new Set<string>();
+  const labelled = new Set<string>();
+  const logins = new Set<string>();
   const hide = (text: string) => {
     const secret = unwrapped(text, known);
     const digest = createHmac('sha256', key).update(secret).digest('hex');
@@ -107,24 +105,20 @@ function secretHider(key: Buffer, known: Map<string, string>) {
     known.set(placeholder, secret);
     return placeholder;
   };
-  const hideLabelled = (secret: string, always = isRandomKey(secret)) => {
-    const values = always ? anywhere : asWord;
-    if (
-      (always || isRepeatable(secret)) &&
-      values.size < SECRET_LIMITS.repeatedValues
-    )
-      values.add(secret);
+  const hideLabelled = (secret: string, login = false) => {
+    if (labelled.size < SECRET_LIMITS.repeatedValues) {
+      labelled.add(secret);
+      if (login) logins.add(secret);
+    }
     return hide(secret);
   };
-  const repeated = (): Rewrite => {
-    const long = [...anywhere, ...asWord].filter(
+  const rewrite = (values: readonly string[]): Rewrite => {
+    const long = values.filter(
       (value) => value.length > SECRET_LIMITS.patternCharacters,
     );
-    const short = (values: ReadonlySet<string>) =>
-      patternGroups([...values].filter((value) => !long.includes(value)));
-    const rules = [...short(anywhere), ...short(asWord).map(wholeWord)].map(
-      (rule) => new RegExp(`(${SECRET_NAME})|${rule}`, 'gu'),
-    );
+    const rules = patternGroups(
+      values.filter((value) => value.length <= SECRET_LIMITS.patternCharacters),
+    ).map((group) => new RegExp(`(${SECRET_NAME})|${group}`, 'gu'));
     return (text) =>
       rules.reduce(
         (result, rule) =>
@@ -135,6 +129,12 @@ function secretHider(key: Buffer, known: Map<string, string>) {
         ),
       );
   };
+  const repeated = () => ({
+    inAnswers: rewrite([...labelled]),
+    elsewhere: rewrite(
+      [...labelled].filter((value) => logins.has(value) || isRepeatable(value)),
+    ),
+  });
   return { hide, hideLabelled, repeated };
 }
 
@@ -222,11 +222,15 @@ export function secretFinder(key: Buffer, known: Map<string, string>) {
       };
     },
     repeated: () => {
-      const text = repeated();
-      return {
+      const { inAnswers, elsewhere } = repeated();
+      const rewrites = (text: Rewrite) => ({
         text,
         json: (json: string) =>
           inJson(json, { text, field: (_name, value) => text(value) }),
+      });
+      return {
+        inAnswers: rewrites(inAnswers),
+        elsewhere: rewrites(elsewhere),
       };
     },
   };

@@ -21,7 +21,7 @@ const WRITES_FILE = new RegExp(
 );
 const PATCHES = /\bapply_patch <<[^<]+$/u;
 const MARK = /<< ?["'](\w+)/u;
-const OUTSIDE_FILES = /(?:^|[\s'">])\/(?:\/|dev\/|proc\/)/u;
+const OUTSIDE_FILES = /\/\/|(?:^|[\s'"/>])(?:dev|proc)(?:$|[\s'"/])/iu;
 const SHELL = /(?:^|[\\/])(?:ba|z)?sh(?:\.exe)?$/iu;
 const RUNS_SCRIPT = /^-l?c$/u;
 const REFUSED = ['sh', '-c', SECRET_COMMAND_REFUSAL] as const;
@@ -41,8 +41,9 @@ function shownScript(
     lines.pop() !== mark
   )
     return SECRET_COMMAND_REFUSAL;
-  const written = (PATCHES.test(head) ? patch : content)(lines.join('\n'));
-  return written.split('\n').some((line) => line === mark)
+  const body = lines.join('\n');
+  const written = (PATCHES.test(head) ? patch : content)(body);
+  return written === body || written.split('\n').some((line) => line === mark)
     ? SECRET_COMMAND_REFUSAL
     : [head, written, mark].join('\n') + script.slice(script.trimEnd().length);
 }
@@ -68,18 +69,19 @@ export function shownCommand(
   call: ToolCall,
   rewrites: CommandRewrites,
 ): ToolCall {
-  if (!rewrites.holdsKey(call.arguments) || !isJson(call.arguments))
-    return call;
+  if (!isJson(call.arguments)) return call;
   const input: unknown = JSON.parse(call.arguments);
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     return call;
   const shown = Object.entries(input).map(
-    ([name, value]: [string, unknown]) => {
+    ([name, value]: [string, unknown]): [string, unknown] => {
       if (!SECRET_COMMAND_FIELDS.has(name)) return [name, value];
       if (typeof value === 'string')
         return [name, shownScript(value, rewrites)];
       return [name, Array.isArray(value) ? shownWords(value, rewrites) : value];
     },
   );
-  return { ...call, arguments: JSON.stringify(Object.fromEntries(shown)) };
+  return shown.every(([name, value]) => value === Reflect.get(input, name))
+    ? call
+    : { ...call, arguments: JSON.stringify(Object.fromEntries(shown)) };
 }

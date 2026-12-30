@@ -9,6 +9,7 @@ export async function hiddenValues(path: string): Promise<readonly string[]> {
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   if (
+    text?.includes('\0') ||
     values.length > HIDDEN_VALUES.maxValues ||
     values.some(
       (value) =>

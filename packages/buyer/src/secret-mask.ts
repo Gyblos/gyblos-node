@@ -2,60 +2,29 @@ import { randomBytes } from 'node:crypto';
 
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import type { ToolCall, ToolChatMessage } from '@gyblos/protocol/tools';
+import {
+  TOOL_LIMITS,
+  type ToolCall,
+  type ToolChatMessage,
+} from '@gyblos/protocol/tools';
 
+import { editsFromText } from './file-text';
+import { OversizedRequest } from './free-chat-error';
 import {
   personalMask,
   type PersonalIdentity,
   type PersonalMask,
 } from './personal-data';
 import { shownCommand } from './secret-commands';
-import {
-  SECRET_CONTENT_FIELDS,
-  SECRET_FILE_TOOLS,
-  SECRET_LIMITS,
-  SECRET_PATCH_FIELDS,
-  SECRET_PATCH_TOOLS,
-} from './secret-constants';
+import { SECRET_LIMITS } from './secret-constants';
+import { inContentFields, inPatch, writesFile } from './secret-files';
 import { secretFinder } from './secret-finder';
-import { inStrings, isJson, type Rewrite } from './secret-json';
+import type { Rewrite } from './secret-json';
 import { secretMemory, type SecretMemory } from './secret-memory';
 import { declaredPatterns, SECRET_NAME } from './secret-spans';
 import { secretStream } from './secret-stream';
 
 const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
-const JSON_FIELD = /("(?:[^"\\]|\\.)*")(?:(\s*:\s*)("(?:[^"\\]|\\.)*")?)?/gu;
-const PATCH_PATH =
-  /^(?:\s*(?:\*\*\* |--- |\+\+\+ |Index: )|diff |rename |copy )/u;
-
-function inContentFields(call: ToolCall, rewrite: Rewrite): string {
-  const json = call.arguments;
-  if (!isJson(json)) return json;
-  const patches = SECRET_PATCH_TOOLS.has(call.name.toLowerCase());
-  return json.replace(
-    JSON_FIELD,
-    (whole, name: string, colon?: string, literal?: string) => {
-      if (!colon || !literal || !SECRET_CONTENT_FIELDS.has(name.slice(1, -1)))
-        return whole;
-      const inField =
-        patches || SECRET_PATCH_FIELDS.has(name.slice(1, -1))
-          ? (text: string) => inPatch(text, rewrite)
-          : rewrite;
-      return `${name}${colon}${inStrings(literal, inField)}`;
-    },
-  );
-}
-
-function inPatch(text: string, rewrite: Rewrite): string {
-  return text
-    .split('\n')
-    .map((line) => {
-      if (PATCH_PATH.test(line)) return line;
-      const mark = /^[-+ ]/u.exec(line)?.[0] ?? '';
-      return rewrite(line).replaceAll('\n', `\n${mark}`);
-    })
-    .join('\n');
-}
 
 function rewritten(
   message: ToolChatMessage,
@@ -75,6 +44,27 @@ function rewritten(
   };
 }
 
+const callSizes = ({ messages }: FreeExecutionBuildInput) =>
+  messages.flatMap((message) =>
+    'toolCalls' in message
+      ? message.toolCalls.map((call) => Buffer.byteLength(call.arguments))
+      : [],
+  );
+
+function withinLimits(
+  input: FreeExecutionBuildInput,
+  sent: FreeExecutionBuildInput,
+) {
+  const sizes = callSizes(input);
+  const outgrown = callSizes(sent).some(
+    (size, index) =>
+      size > TOOL_LIMITS.jsonBytes &&
+      (sizes[index] ?? 0) <= TOOL_LIMITS.jsonBytes,
+  );
+  if (outgrown) throw new OversizedRequest();
+  return sent;
+}
+
 function secretMask(
   key: Buffer,
   personal: PersonalMask,
@@ -82,19 +72,21 @@ function secretMask(
   memory: SecretMemory,
 ): PersonalMask {
   const known = new Map<string, string>();
-  const restored = (text: string) =>
-    text.replace(PLACEHOLDER, (name) => {
-      const secret = known.get(name);
-      if (secret !== undefined) memory.add(secret);
-      return secret ?? name;
-    });
-  const commands = {
-    holdsKey: (text: string) =>
-      (text.match(PLACEHOLDER) ?? []).some((name) => known.has(name)),
-    content: restored,
-    patch: (text: string) => inPatch(text, restored),
+  let editor = false;
+  const restorer = (): Rewrite => {
+    let left: number = SECRET_LIMITS.restoredCharacters;
+    return (text) =>
+      text.replace(PLACEHOLDER, (name) => {
+        const secret = known.get(name);
+        if (secret === undefined || secret.length > left) return name;
+        left -= secret.length;
+        memory.add(secret);
+        return secret;
+      });
   };
-  const stream = () => secretStream(restored, () => known.size > 0);
+  const holdsKey = (text: string) =>
+    (text.match(PLACEHOLDER) ?? []).some((name) => known.has(name));
+  const stream = () => secretStream(restorer(), () => known.size > 0, editor);
   const shown = (text: string) => {
     const whole = stream();
     return whole.next(text) + whole.flush();
@@ -110,24 +102,37 @@ function secretMask(
           message.role === FREE_CHAT_ROLES.ASSISTANT ? inAnswers : elsewhere;
         return rewritten(message, text, json);
       });
+      editor = messages.some(
+        ({ role, content }) =>
+          role === FREE_CHAT_ROLES.SYSTEM && editsFromText(content),
+      );
       const repeated = finder.repeated();
-      return personal.sent({
-        ...input,
-        messages: messages.map((message) =>
-          rewritten(message, repeated.text, repeated.json),
-        ),
-      });
+      return withinLimits(
+        input,
+        personal.sent({
+          ...input,
+          messages: messages.map((message) => {
+            const { text, json } =
+              message.role === FREE_CHAT_ROLES.ASSISTANT
+                ? repeated.inAnswers
+                : repeated.elsewhere;
+            return rewritten(message, text, json);
+          }),
+        }),
+      );
     },
     shown: (text) => shown(personal.shown(text)),
     shownCalls: (calls: readonly ToolCall[]) =>
-      personal.shownCalls(calls).map((call) =>
-        SECRET_FILE_TOOLS.has(call.name.toLowerCase())
-          ? {
-              ...call,
-              arguments: inContentFields(call, restored),
-            }
-          : shownCommand(call, commands),
-      ),
+      personal.shownCalls(calls).map((call) => {
+        const content = restorer();
+        return writesFile(call)
+          ? { ...call, arguments: inContentFields(call, content) }
+          : shownCommand(call, {
+              holdsKey,
+              content,
+              patch: (text) => inPatch(text, content),
+            });
+      }),
     stream() {
       const paths = personal.stream();
       const secrets = stream();

@@ -63,10 +63,6 @@ export function declaredPatterns(values: readonly string[]): readonly RegExp[] {
   return patternGroups(forms).map((source) => new RegExp(source, 'gu'));
 }
 
-const WORD_START = '(?<![A-Za-z0-9](?<!\\\\[nrt]))';
-export const wholeWord = (group: string) =>
-  `${WORD_START}(?:${group})(?![A-Za-z0-9])`;
-
 interface Span {
   readonly start: number;
   readonly end: number;

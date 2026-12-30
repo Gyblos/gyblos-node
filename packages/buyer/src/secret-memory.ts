@@ -1,6 +1,6 @@
 import { SECRET_LIMITS } from './secret-constants';
-import { patternGroups, wholeWord } from './secret-spans';
-import { isRandomKey, isRepeatable } from './secret-values';
+import { patternGroups } from './secret-spans';
+import { isRepeatable } from './secret-values';
 
 interface GivenPatterns {
   readonly inAnswers: readonly RegExp[];
@@ -31,14 +31,7 @@ export function secretMemory(): SecretMemory {
       const values = [...given];
       current ??= {
         inAnswers: patterns(patternGroups(values)),
-        elsewhere: patterns([
-          ...patternGroups(values.filter(isRandomKey)),
-          ...patternGroups(
-            values.filter(
-              (value) => !isRandomKey(value) && isRepeatable(value),
-            ),
-          ).map(wholeWord),
-        ]),
+        elsewhere: patterns(patternGroups(values.filter(isRepeatable))),
       };
       return current;
     },

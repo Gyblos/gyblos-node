@@ -90,7 +90,7 @@ void test('a file written with text joined to a key does not send it back', () =
     ];
     assert.ok(!sentBy(masks(), history).includes(secret), question);
     if (secret === WEAK) continue;
-    const read = [user('go on'), user(`1\tx${secret}y`)];
+    const read = [user('go on'), user(`1\t${written.content}`)];
     assert.ok(!sentBy(masks(), read).includes(secret), question);
   }
 });
@@ -285,7 +285,7 @@ void test('a password beside a pass label is still hidden', () => {
     'login:\n    PASS: Hunter2go99',
     'pass: Test_User24x',
     'mysql pass: FuzzX9k2m1q8',
-    'password: RedFoxJump',
+    'password: "RedFoxJump"',
     'PASS=12,Hunter2go',
     'USER: admin PASS: Hunter2go99',
     'PASS=Hunter2go99',

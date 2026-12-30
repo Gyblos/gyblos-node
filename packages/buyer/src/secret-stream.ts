@@ -7,6 +7,8 @@ import { SECRET_NAME } from './secret-spans';
 const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
 const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
 const JOINS = /^\w$/u;
+const JSON_START = /^\s*(?:```json\s*)?(?:\{\s*"|\[\s*["{[])/u;
+const START_CHARACTERS = 200;
 
 function heldLength(text: string): number {
   const longest = Math.min(text.length, PREFIX.length + HEX);
@@ -25,26 +27,36 @@ function heldLength(text: string): number {
 export function secretStream(
   restored: Rewrite,
   active: () => boolean,
+  editor: boolean,
 ): PersonalStream {
   let pending = '';
   let last = '';
-  const links = linkTracker();
+  let start = '';
+  const links = linkTracker(editor);
+  const pass = (text: string) => {
+    links.pass(text);
+    start += text.slice(0, START_CHARACTERS - start.length);
+    last = text.at(-1) ?? last;
+  };
+  const returned = (name: string, next: string) => {
+    if (links.inFile()) return restored(name);
+    if (JOINS.test(last) || JOINS.test(next) || links.inside()) return name;
+    const secret = restored(name);
+    return JSON_START.test(start)
+      ? JSON.stringify(secret).slice(1, -1)
+      : secret;
+  };
   const settle = (text: string, next = '') => {
     let shown = '';
     let at = 0;
     for (const { 0: name, index } of text.matchAll(PLACEHOLDER)) {
       const before = text.slice(at, index);
-      links.pass(before);
-      const end = index + name.length;
-      const joined =
-        JOINS.test(text.charAt(index - 1) || last) ||
-        JOINS.test(text.charAt(end) || next);
-      shown += before + (joined || links.inside() ? name : restored(name));
-      links.pass(name);
-      at = end;
+      pass(before);
+      at = index + name.length;
+      shown += before + returned(name, text.charAt(at) || next);
+      pass(name);
     }
-    links.pass(text.slice(at));
-    last = text.at(-1) ?? last;
+    pass(text.slice(at));
     return shown + text.slice(at);
   };
   return {

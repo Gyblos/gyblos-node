@@ -7,9 +7,14 @@ export const WORDS = /^[a-z]{3,16}(?:[-_.][a-z]{3,16}){2,9}$/u;
 const EDGE_MARKS = /^[!?.,:]+|[!?.,:]+$/gu;
 const IDENTIFIER = /^[a-z][A-Za-z_-]*\d{0,3}$/u;
 const CAPITALIZED = /^[a-z]*(?:[A-Z][a-z]+)+$/u;
-const TEST_RESULT = /(?<![\w.-](?<!\\[nrt]))pass(?:: ?|=)$/iu;
-const TEST_RESULT_LINE = /(?:\n[^\S\n]*|[-=]{2,4} )PASS: ?$/u;
-const TEST_NAME = /^(?:(?:Test|Benchmark|Example|Fuzz)[A-Z_]|test_[a-z])/u;
+const TEST_RESULT = /(?<![\w.-](?<!\\[nrt]))X?PASS ?(?:: ?|=)$/u;
+const TEST_COUNT = /^\d+[,;](?:FAIL|SKIP|ERROR|XFAIL|XPASS|WARN)/iu;
+const TEST_NAME =
+  /^(?:Test|Benchmark|Example|Fuzz|test(?=[A-Z_]))(?:_?[A-Z]+[a-z]*\d*|\d+|_[a-z]+\d*)+(?:$|[/#])/u;
+const TEST_FILE =
+  /^[\w./-]+\.(?:c|cc|cpp|exp|go|js|jsx|php|pl|py|rb|rs|sh|t|test|ts|tsx)$/u;
+const TEST_WORDS = /^[a-z]+\d{0,2}(?:_(?:[a-z]+\d{0,2}|\d{1,4})){2,}$/u;
+const CODE_VALUE = /^(?:={1,2}[A-Za-z_$][A-Za-z_$.]*|[*&?]+[A-Za-z_]+)$/u;
 const FILE_START = /^(?:~?\/|\.{1,2}\/)/u;
 const VARIABLE =
   /\$\{|\{\{|^\$|^%\w+%?$|<[^<>]*>|[*•]{3}|^process\.|^:|%\(|^@\w+\/|\($/u;
@@ -50,13 +55,18 @@ export function looksSecret(value: string): boolean {
 
 function mixesCase(value: string): boolean {
   const changes = value.match(/[a-z](?=[A-Z])|[A-Z](?=[a-z])/gu)?.length ?? 0;
-  const words = CAPITALIZED.test(value)
-    ? (value.match(/[A-Z]/gu)?.length ?? 0)
-    : 0;
   return (
-    (!words || value.length < words * SECRET_LIMITS.minWordCharacters) &&
     value.length >= SECRET_LIMITS.minMixedCharacters &&
     changes * SECRET_LIMITS.charactersPerCaseChange >= value.length
+  );
+}
+
+function isCodeName(value: string): boolean {
+  const words = value.match(/[A-Z]/gu)?.length ?? 0;
+  return (
+    CODE_VALUE.test(value) ||
+    (CAPITALIZED.test(value) &&
+      value.length >= words * SECRET_LIMITS.minWordCharacters)
   );
 }
 
@@ -72,24 +82,20 @@ export function looksPassword(value: string): boolean {
   );
 }
 
-export function isTestResult(value: string, label: string): boolean {
+export function isPlainText(value: string, label: string): boolean {
+  if (!/["'`]$/u.test(label) && isCodeName(value)) return true;
   return (
     TEST_RESULT.test(label) &&
-    (TEST_NAME.test(value) ||
-      /^\d+[,;]/u.test(value) ||
-      (TEST_RESULT_LINE.test(label) && !/[!@$%^&*?+=~]/u.test(value)))
-  );
-}
-
-export function isRandomKey(value: string): boolean {
-  return (
-    value.length >= SECRET_LIMITS.minRandomCharacters && looksRandom(value)
+    [TEST_COUNT, TEST_NAME, TEST_FILE, TEST_WORDS].some((rule) =>
+      rule.test(value),
+    )
   );
 }
 
 export function isRepeatable(value: string): boolean {
   return (
-    value.length >= SECRET_LIMITS.minRepeatedCharacters &&
-    !IDENTIFIER.test(value)
+    (value.length >= SECRET_LIMITS.minRandomCharacters && looksRandom(value)) ||
+    (value.length >= SECRET_LIMITS.minRepeatedCharacters &&
+      !IDENTIFIER.test(value))
   );
 }

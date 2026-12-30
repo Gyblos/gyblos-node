@@ -11,14 +11,15 @@ export const SECRET_LIMITS = {
   minMixedCharacters: 10,
   charactersPerCaseChange: 3,
   minWordCharacters: 3,
-  labelCharacters: 40,
+  labelCharacters: 4,
   repeatedValues: 256,
   minRepeatedCharacters: 8,
   minRandomCharacters: 12,
   patternCharacters: 8192,
   keypairChecks: 512,
   givenValues: 64,
-  givenCharacters: 4096,
+  givenCharacters: 8192,
+  restoredCharacters: 1_000_000,
 } as const;
 
 export const HIDDEN_VALUES = {
@@ -29,21 +30,28 @@ export const HIDDEN_VALUES = {
 } as const;
 
 export const SECRET_FILE_TOOLS: ReadonlySet<string> = new Set([
+  'apply_diff',
   'apply_patch',
   'create_file',
+  'create_new_file',
   'edit',
   'edit_file',
   'multiedit',
   'notebookedit',
   'patch',
+  'replace',
   'replace_in_file',
+  'replace_string_in_file',
   'search_replace',
+  'single_find_and_replace',
   'str_replace_based_edit_tool',
   'str_replace_editor',
   'write',
   'write_file',
   'write_to_file',
 ]);
+
+export const SECRET_FILE_TOOL = /(?:^|[_-])(?:write_file|edit_file)$/u;
 
 export const SECRET_CONTENT_FIELDS: ReadonlySet<string> = new Set([
   'content',
@@ -81,13 +89,17 @@ export const SECRET_PATCH_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 export const SECRET_COMMAND_FIELDS: ReadonlySet<string> = new Set([
+  'CommandLine',
   'cmd',
+  'cmdline',
   'command',
+  'commandLine',
+  'command_line',
   'script',
 ]);
 
 export const SECRET_COMMAND_REFUSAL =
-  "echo 'Gyblos did not run this command because it holds a hidden key. To write the key to a file, use a file tool, apply_patch or cat with a quoted heredoc as the whole command. For any other use, read the key from a file or an environment variable.'; exit 1";
+  "echo 'Gyblos did not run this command because it holds a hidden key. To write the key to a file, use a file tool, apply_patch or cat with a quoted heredoc as the whole command. For any other use, read the key from a file or an environment variable.' && exit 1";
 
 export const SECRET_PEM: readonly RegExp[] = [
   /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:(?!-----(?:BEGIN|END))[\s\S]){20,16384}-----END [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/gu,
