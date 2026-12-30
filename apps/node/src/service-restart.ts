@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 
 import { SERVICE, SERVICE_ERRORS } from './constants';
 import { ServiceError } from './service';
+import { launchdRunning } from './status-system';
 
 const execFileAsync = promisify(execFile);
 
@@ -53,16 +54,25 @@ export const waitForAgentUnload = (
     clock,
   );
 
+const printAgent = (target: string) =>
+  execFileAsync('launchctl', ['print', target], {
+    encoding: 'utf8',
+    timeout: SERVICE.agentProbeMs,
+  });
+
 // Whether launchd still has the agent loaded; quiet, unlike the commands restart shows. A probe that hangs
 // is cut off and counts as still loaded, so the wait keeps its own deadline instead of bootstrapping early.
 export async function launchAgentLoaded(target: string) {
   try {
-    await execFileAsync('launchctl', ['print', target], {
-      encoding: 'utf8',
-      timeout: SERVICE.agentProbeMs,
-    });
+    await printAgent(target);
     return true;
   } catch (error) {
     return (error as { killed?: boolean }).killed === true;
   }
 }
+
+export const launchAgentRunning = (target: string) =>
+  printAgent(target).then(
+    ({ stdout }) => launchdRunning(stdout),
+    () => false,
+  );
