@@ -1,9 +1,11 @@
-import { OBSERVATION, type Outcome } from '../constants';
+import type { D1Database } from '@gyblos/worker/d1';
+
+import { OBSERVATION, RESULT, type Outcome } from '../constants';
 import { OutputClock, type Counts } from '../usage';
 import { clientFailure } from './clients';
 import { responseError } from './http';
 import { refusalSignal } from './signals';
-import { day as utcDay } from './store';
+import { finish, day as utcDay, type Entry } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
 type Hooks = NonNullable<GatewayPorts['metrics']>;
@@ -121,4 +123,36 @@ export async function observed(
       response.status,
     );
   return response;
+}
+
+export function completion(
+  db: D1Database,
+  entry: Entry,
+  observation: Observation,
+  requestedStream: boolean,
+) {
+  return async (
+    status: Outcome,
+    code: number,
+    tokens: Counts | null,
+    firstToken?: number | null,
+  ) => {
+    const finalized = await finish(
+      db,
+      entry,
+      status,
+      code,
+      tokens,
+      firstToken,
+    ).catch(() => false);
+    if (observation?.admitted)
+      observation.finish(
+        entry.id,
+        status,
+        tokens,
+        firstToken !== undefined ||
+          (status === RESULT.CANCELLED && requestedStream),
+        finalized,
+      );
+  };
 }

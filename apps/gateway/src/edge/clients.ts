@@ -1,7 +1,15 @@
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
-import { ERRORS, LIMITS, PATHS, RESPONSE_STOP, STATUS } from '../constants';
+import {
+  ERRORS,
+  LIMITS,
+  PATHS,
+  RESPONSE_STOP,
+  RESULT,
+  STATUS,
+  type Outcome,
+} from '../constants';
 import { invalid, limitedText, parseJson, record, safeChat } from '../contract';
 import {
   messagesChat,
@@ -128,4 +136,37 @@ export async function clientFailure(
       { status: STATUS.BAD, headers },
     );
   return Response.json(messagesError(status, code), { status, headers });
+}
+
+export function streamCancellation(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  settle: (status: Outcome) => Promise<void>,
+  caller: Scope,
+) {
+  const signal = caller.req.raw.signal;
+  let output: ReadableStreamDefaultController<Uint8Array>;
+  async function cancel() {
+    await Promise.all([
+      settle(RESULT.CANCELLED),
+      reader.cancel().catch(() => {}),
+    ]);
+  }
+  function disconnect() {
+    output.error(Error(ERRORS.UPSTREAM));
+    const task = cancel();
+    try {
+      caller.executionCtx.waitUntil(task);
+    } catch {
+      return task;
+    }
+  }
+  return {
+    start(out: ReadableStreamDefaultController<Uint8Array>) {
+      output = out;
+      if (signal.aborted) void disconnect();
+      else signal.addEventListener('abort', disconnect, { once: true });
+    },
+    detach: () => signal.removeEventListener('abort', disconnect),
+    cancel,
+  };
 }

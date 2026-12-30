@@ -35,6 +35,41 @@ import * as schema from './schema';
 import { accountName, currentMember } from './shared';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
+function buyerSession(verified?: Member, source?: Scope) {
+  return createAuthEndpoint('/device', { method: 'POST' }, async (ctx) => {
+    if (!verified) return reject(ERRORS.AUTH, STATUS.AUTH);
+    const name = accountName(verified);
+    const email = 'github-' + name + '@accounts.invalid';
+    const adapter = ctx.context.internalAdapter;
+    const existing = await adapter.findUserByEmail(email);
+    const user =
+      existing?.user ??
+      (await adapter
+        .createUser(
+          { name, email, emailVerified: false },
+          {
+            method: 'secret' in verified ? 'github-device' : 'github-web',
+          },
+        )
+        .catch(async (error: unknown) => {
+          const concurrent = await adapter.findUserByEmail(email);
+          if (!concurrent) throw error;
+          return concurrent.user;
+        }));
+    if (user.name !== name) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+    const session = await adapter.createSession(user.id);
+    await setSessionCookie(ctx, { session, user });
+    if (session.createdAt instanceof Date)
+      source?.set('login', {
+        owner: user.id,
+        account: verified.id,
+        session: session.id,
+        created: session.createdAt.getTime(),
+        registered: !existing,
+      });
+    return ctx.json({ ok: true });
+  });
+}
 export function auth(
   bindings: GatewayEnv,
   verified?: Member,
@@ -77,45 +112,7 @@ export function auth(
             ports,
             source && ((state) => bindAttempt(source, state)),
           ),
-          buyerSession: createAuthEndpoint(
-            '/device',
-            { method: 'POST' },
-            async (ctx) => {
-              if (!verified) return reject(ERRORS.AUTH, STATUS.AUTH);
-              const name = accountName(verified);
-              const email = 'github-' + name + '@accounts.invalid';
-              const adapter = ctx.context.internalAdapter;
-              const existing = await adapter.findUserByEmail(email);
-              const user =
-                existing?.user ??
-                (await adapter
-                  .createUser(
-                    { name, email, emailVerified: false },
-                    {
-                      method:
-                        'secret' in verified ? 'github-device' : 'github-web',
-                    },
-                  )
-                  .catch(async (error: unknown) => {
-                    const concurrent = await adapter.findUserByEmail(email);
-                    if (!concurrent) throw error;
-                    return concurrent.user;
-                  }));
-              if (user.name !== name)
-                return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
-              const session = await adapter.createSession(user.id);
-              await setSessionCookie(ctx, { session, user });
-              if (session.createdAt instanceof Date)
-                source?.set('login', {
-                  owner: user.id,
-                  account: verified.id,
-                  session: session.id,
-                  created: session.createdAt.getTime(),
-                  registered: !existing,
-                });
-              return ctx.json({ ok: true });
-            },
-          ),
+          buyerSession: buyerSession(verified, source),
         },
       },
     ],

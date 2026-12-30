@@ -28,16 +28,17 @@ import {
   bufferedStream,
   clientFailure,
   clientInput,
+  streamCancellation,
   type ClientOutput,
 } from './clients';
 import { duplicateRequest, operationId } from './holds';
 import { problem, reject } from './http';
 import { managedPlan, type ManagedPayment } from './managed';
-import type { Observation } from './observation';
+import { completion, type Observation } from './observation';
 import { promotionChat } from './promotions';
 import { openSecret, providerRequest } from './providers';
 import { sharedChat } from './shared';
-import { byokRequest, finish, requestSlot, type Entry } from './store';
+import { byokRequest, requestSlot, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
 
 function failure(status: number, internal: boolean) {
@@ -149,38 +150,6 @@ function metadata(entry: Entry, stream = false) {
     'cache-control': 'no-store',
   };
 }
-function streamCancellation(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  settle: (status: Outcome) => Promise<void>,
-  caller: Scope,
-) {
-  const signal = caller.req.raw.signal;
-  let output: ReadableStreamDefaultController<Uint8Array>;
-  async function cancel() {
-    await Promise.all([
-      settle(RESULT.CANCELLED),
-      reader.cancel().catch(() => {}),
-    ]);
-  }
-  function disconnect() {
-    output.error(Error(ERRORS.UPSTREAM));
-    const task = cancel();
-    try {
-      caller.executionCtx.waitUntil(task);
-    } catch {
-      return task;
-    }
-  }
-  return {
-    start(out: ReadableStreamDefaultController<Uint8Array>) {
-      output = out;
-      if (signal.aborted) void disconnect();
-      else signal.addEventListener('abort', disconnect, { once: true });
-    },
-    detach: () => signal.removeEventListener('abort', disconnect),
-    cancel,
-  };
-}
 function streamDecoder(meter: StreamMeter, payment?: ManagedPayment) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const encoder = new TextEncoder();
@@ -199,46 +168,19 @@ function streamDecoder(meter: StreamMeter, payment?: ManagedPayment) {
     return bytes;
   };
 }
-function completion(
-  db: D1Database,
-  entry: Entry,
-  observation: Observation,
-  requestedStream: boolean,
-) {
-  return async (
-    status: Outcome,
-    code: number,
-    tokens: Counts | null,
-    firstToken?: number | null,
-  ) => {
-    const finalized = await finish(
-      db,
-      entry,
-      status,
-      code,
-      tokens,
-      firstToken,
-    ).catch(() => false);
-    if (observation?.admitted)
-      observation.finish(
-        entry.id,
-        status,
-        tokens,
-        firstToken !== undefined ||
-          (status === RESULT.CANCELLED && requestedStream),
-        finalized,
-      );
-  };
+interface Delivery {
+  entry: Entry;
+  payment?: ManagedPayment;
+  observation: Observation;
+  client?: ClientOutput;
+  complete: ReturnType<typeof completion>;
 }
 function relay(
   caller: Scope,
-  entry: Entry,
   body: ReadableStream<Uint8Array>,
-  payment: ManagedPayment | undefined,
-  observation: Observation,
-  adapter?: ClientOutput['stream'],
+  { entry, payment, observation, client, complete }: Delivery,
 ) {
-  const complete = completion(caller.env.DB, entry, observation, true);
+  const adapter = client?.stream;
   const reader = body.getReader();
   const meter = new StreamMeter(observation?.clock);
   const decode = streamDecoder(meter, payment);
@@ -311,9 +253,7 @@ function streamError() {
 }
 async function buffered(
   response: Response,
-  observation: Observation,
-  payment?: ManagedPayment,
-  client?: ClientOutput,
+  { payment, observation, client }: Delivery,
 ) {
   const text = await limitedText(
     response,
@@ -417,6 +357,7 @@ export async function chat(
       ? clientFailure(context.req.path, denied)
       : fail(denied, false);
   if (observation) observation.admitted = true;
+  const delivery = { entry, payment, observation, client, complete };
   try {
     const response = await destination.send();
     if (!response.ok)
@@ -426,20 +367,8 @@ export async function chat(
       response.body &&
       input.stream
     )
-      return relay(
-        context,
-        entry,
-        response.body,
-        payment,
-        observation,
-        client?.stream,
-      );
-    const { body, tokens } = await buffered(
-      response,
-      observation,
-      payment,
-      client,
-    );
+      return relay(context, response.body, delivery);
+    const { body, tokens } = await buffered(response, delivery);
     if (body === null)
       return fail(failure(STATUS.PROVIDER, internal), true, tokens);
     await complete(RESULT.OK, STATUS.OK, tokens);
