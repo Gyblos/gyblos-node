@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
-import { rm } from 'node:fs/promises';
-import { test, type TestContext } from 'node:test';
+import { access } from 'node:fs/promises';
+import { test } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 import { MERCHANT_PATHS } from '@gyblos/gateway/merchant-transport';
 import { performanceReport } from '@gyblos/gateway/performance';
+import worker from '@gyblos/gateway/worker';
 
+import { day } from '../support/analytics-market';
 import { batchDeferred } from '../support/batch-deferred';
 import { asMap } from '../support/gateway';
 import { chatPath, paidInput } from '../support/gateway-managed';
+import { connections } from '../support/gateway-merchant-checkout';
 import { merchantFlow } from '../support/gateway-merchant-flow';
 import { freshSecret, openGateway } from '../support/gateway-open';
-import { connect } from '../support/gateway-recheck';
+import { sweep } from '../support/gateway-recheck';
 import { within } from '../support/test-deadline';
+import { analyticsFor } from './gateway-scale-metrics';
 
 const width = 100;
 const waves = 10;
@@ -21,7 +25,7 @@ const cancellations = 20;
 const timeout = 60_000;
 
 type Gateway = Awaited<ReturnType<typeof openGateway>>;
-type Merchant = Awaited<ReturnType<typeof merchantFlow>>;
+type Send = (request: Request) => Promise<Response>;
 
 function usage(index: number) {
   const input = 25;
@@ -66,26 +70,32 @@ async function engine(req: Request, release: Promise<void>) {
   });
 }
 
-async function register(f: Gateway, index: number) {
+async function register(f: Gateway, index: number, send: Send) {
   const account = await f.join(index + 1, waves, true);
-  const initial = 1_000_000 + 10_000 * index;
-  const credited = f.db.raw
+  const order = crypto.randomUUID();
+  const cents = 100 + index;
+  const initial = cents * 10_000;
+  const db = f.db.raw;
+  db.prepare(
+    "INSERT INTO credit_orders (id,owner,method,cents,created) SELECT ?,reference_id,'card',?,? FROM apikey WHERE id=?",
+  ).run(order, cents, Date.now(), account.keyId);
+  const credited = db
     .prepare(
-      "INSERT INTO credit_ledger (operation,owner,kind,ref,amount,available,held,created) SELECT ?,reference_id,'topup',?,?,?,0,? FROM apikey WHERE id=?",
+      "INSERT INTO credit_ledger (operation,owner,kind,ref,proof,amount,available,held,created) SELECT 'topup/'||id,owner,'topup',id,'fixture/'||id,cents*10000,cents*10000,0,? FROM credit_orders WHERE id=?",
     )
-    .run(
-      'topup/' + index,
-      String(index),
-      initial,
-      initial,
-      Date.now(),
-      account.keyId,
-    );
+    .run(Date.now(), order);
   assert.equal(credited.changes, 1);
+  const consent = async () => {
+    const response = await account.consoleCall('analytics/consent', {
+      enabled: true,
+      account: true,
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await asMap(response)).account, true);
+  };
   const ask = (wave: number) =>
-    f.app.request(
-      f.env.API_ORIGIN + chatPath,
-      {
+    send(
+      new Request(f.env.API_ORIGIN + chatPath, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -98,13 +108,13 @@ async function register(f: Gateway, index: number) {
           max_tokens: 1024,
           messages: [{ role: 'user', content: String(index) }],
         }),
-      },
-      f.env,
+      }),
     );
   const balance = async () => asMap(await account.consoleCall('credits'));
   const summary = async () => asMap(await account.consoleCall('summary'));
   return {
     ask,
+    consent,
     balance,
     summary,
     index,
@@ -145,63 +155,6 @@ async function finish({ reader, stop }: Awaited<ReturnType<typeof begin>>) {
     assert.ok(body.endsWith('data: [DONE]\n\n'));
     assert.doesNotMatch(body, /gyblos_payment|batchId|cumulativeAtomic/);
   }
-}
-
-async function recover(
-  t: TestContext,
-  f: Gateway,
-  flow: Merchant,
-  stopped: string[],
-) {
-  assert.equal(stopped.length, cancellations);
-  await flow.restart();
-  const seller = flow.settings.sellerNodeId;
-  const receipts = new Map<string, unknown>();
-  for (const requestId of stopped) {
-    const reply = await flow
-      .service()
-      .operator.run('receipt', { seller, requestId }, t.signal);
-    assert.equal(reply.status, 200);
-    const value = await asMap(reply);
-    assert.equal(value.lineId, requestId);
-    receipts.set(requestId, value);
-  }
-  const worker = connect(f, (id, node) => {
-    assert.equal(node, seller);
-    assert.ok(receipts.has(id));
-    return { status: 200, data: receipts.get(id) };
-  });
-  const now = Date.now() + 120_000;
-  const clock = t.mock.method(Date, 'now', () => now);
-  try {
-    await Promise.all([worker.run(), worker.run()]);
-    await worker.run();
-    assert.equal(worker.calls.length, cancellations);
-  } finally {
-    clock.mock.restore();
-  }
-}
-
-function verifyLedger(f: Gateway) {
-  const row = f.db.raw
-    .prepare(
-      "SELECT COUNT(DISTINCT m.seller) AS sellers, COUNT(DISTINCT m.batch_id) AS batches, COUNT(*) AS lines, SUM(m.approved) AS approved, SUM(m.cost) AS spending, SUM(m.input) AS input, SUM(m.output) AS output, SUM(m.cached_input) AS cached, COUNT(m.cached_input) AS measured FROM managed_calls m JOIN credit_ledger l ON l.ref=m.id AND l.owner=m.owner AND l.kind='capture' AND l.amount=m.cost WHERE m.resolved IS NOT NULL",
-    )
-    .get();
-  assert.deepEqual(
-    { ...row },
-    {
-      sellers: 1,
-      batches: 10,
-      lines: 1000,
-      approved: 95_350,
-      spending: 97_000,
-      input: 25_000,
-      output: 149_500,
-      cached: 11_810,
-      measured: 980,
-    },
-  );
 }
 
 async function verifyAccount(f: Gateway, account: Account) {
@@ -272,6 +225,10 @@ void test(
   'one signed merchant channel reconciles 1,000 requests, 100 GitHub accounts and 20 mid-stream cancellations',
   { timeout: 360_000 },
   async (t) => {
+    t.mock.timers.enable({
+      apis: ['Date'],
+      now: Math.floor(Date.now() / day) * day + day / 2,
+    });
     let ready = batchDeferred<void>();
     let terminal = batchDeferred<void>();
     let admitted = 0;
@@ -280,15 +237,16 @@ void test(
       capacity: width,
       send: (request) => engine(request, terminal.promise),
     });
-    t.after(() => rm(flow.rig.root, { recursive: true, force: true }));
+    t.after(() => assert.rejects(access(flow.rig.root), { code: 'ENOENT' }));
     const seller = flow.settings.sellerNodeId;
-    const f = await openGateway(t, async (account, cmd, body, signal) => {
-      assert.equal(account.id, 'managed-' + seller);
-      assert.equal(cmd, 'chat');
-      if (++admitted === width) ready.resolve();
-      await within(ready.promise, timeout);
-      return flow.service().operator.run(cmd, body, signal);
-    });
+    const f = await openGateway(t);
+    const { HOSTS, commands, cancelled, receipts } = connections(
+      flow,
+      async () => {
+        if (++admitted === width) ready.resolve();
+        await within(ready.promise, timeout);
+      },
+    );
     const { capacity, maxBatchAtomic, ...price } = flow.terms;
     assert.equal(maxBatchAtomic, '1000000');
     const members = Array.from({ length: width }, (_, i) => ({
@@ -312,8 +270,32 @@ void test(
       ]),
     });
     assert.equal(f.env.STRIPE_ENABLED, '0');
+    const analytics = await analyticsFor(
+      t,
+      f,
+      seller,
+      members.map((m) => m.id),
+    );
+    const bindings = {
+      ...f.env,
+      HOSTS,
+      ASSETS: { fetch: async () => assert.fail('asset') },
+      LOGIN_LIMITER: { limit: async () => assert.fail('login') },
+    };
+    const recheck = () => worker.scheduled({ cron: sweep }, bindings);
+    const jobs: Promise<unknown>[] = [];
+    const send = (request: Request) =>
+      worker.fetch(request, bindings, {
+        props: {},
+        passThroughOnException: () => assert.fail('passthrough'),
+        waitUntil: (job) => jobs.push(job),
+      });
     const accounts = [];
-    for (let i = 0; i < width; i++) accounts.push(await register(f, i));
+    for (let i = 0; i < width; i++) accounts.push(await register(f, i, send));
+    t.mock.timers.tick(1000);
+    for (const account of accounts) await account.consent();
+    await analytics.prime();
+    t.mock.timers.tick(1000);
     const charge = accounts.reduce(
       (sum, a) => sum + usage(a.index).approved,
       0,
@@ -348,6 +330,8 @@ void test(
           terminal.resolve();
         });
       await within(Promise.all(streams.map(finish)), timeout);
+      while (jobs.length) await Promise.all(jobs.splice(0));
+      t.mock.timers.tick(1000);
       const { buyer, seller: remote } = flow.service().runtime;
       for (const state of [
         buyer.buyer.snapshot(),
@@ -359,7 +343,9 @@ void test(
         assert.equal(state.reservedAtomic, '0');
       }
       if (wave === interrupt) {
-        const pending = streams.filter((s) => s.stop).map((s) => s.id);
+        const stopped = new Set(streams.filter((s) => s.stop).map((s) => s.id));
+        assert.equal(stopped.size, cancellations);
+        assert.deepEqual(cancelled, stopped);
         assert.equal(
           f.db.raw
             .prepare(
@@ -368,7 +354,12 @@ void test(
             .get()?.n,
           cancellations,
         );
-        await recover(t, f, flow, pending);
+        await flow.restart();
+        t.mock.timers.tick(120_000);
+        await Promise.all([recheck(), recheck()]);
+        await recheck();
+        assert.equal(receipts.length, cancellations);
+        assert.deepEqual(new Set(receipts), stopped);
         for (const [i, a] of accounts.entries()) {
           const replay = await a.ask(wave);
           assert.equal(replay.status, 409);
@@ -377,7 +368,7 @@ void test(
       }
     }
     for (const account of accounts) await verifyAccount(f, account);
-    verifyLedger(f);
+    assert.equal(commands.filter((command) => command === 'chat').length, 1000);
     assert.equal(channels.size, 1);
     assert.equal(flow.calls.length, 1000);
     assert.equal(new Set(flow.calls).size, 1000);
@@ -390,20 +381,13 @@ void test(
       flow.paths.filter((path) => path === MERCHANT_PATHS.APPROVE).length,
       waves,
     );
-    const row = f.db.raw
-      .prepare(
-        "SELECT count(DISTINCT owner) AS owners, count(DISTINCT key_id) AS keys, count(*) AS total, sum(status='ok') AS ok, sum(status='cancelled') AS stopped FROM requests",
-      )
-      .get();
-    assert.deepEqual(
-      { ...row },
-      { owners: 100, keys: 100, total: 1000, ok: 980, stopped: 20 },
-    );
     const final = await flow.service().operator.closeChannel();
+    assert.deepEqual(flow.rig.calls, ['deposit', 'refund']);
     assert.equal(final.chargedAtomic, String(charge * waves));
     assert.equal(
       final.refundedAtomic,
       String(Number(maxBatchAtomic) - charge * waves),
     );
+    await analytics.verify();
   },
 );

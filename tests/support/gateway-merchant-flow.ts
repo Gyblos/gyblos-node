@@ -79,9 +79,13 @@ export async function merchantFlow(
     maxBatchAtomic?: string;
   } = {},
 ) {
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
   const rig = await managedRig();
+  cleanup.defer(() => rm(rig.root, { recursive: true, force: true }));
   await rig.dispose();
   const root = await mkdtemp(join(tmpdir(), 'gyb-flow-'));
+  cleanup.defer(() => rm(root, { recursive: true, force: true }));
   const settings = {
     buyerNodeId: rig.terms.buyerNodeId,
     sellerNodeId: rig.terms.sellerNodeId,
@@ -121,26 +125,32 @@ export async function merchantFlow(
     },
   );
   async function start() {
+    await using setup = new AsyncDisposableStack();
     const runtime = await pair(rig);
+    setup.defer(() => runtime.dispose());
     const buyer = openMerchantJournal({
       ...settings,
       path: join(root, 'buyer.sqlite'),
       role: P2P_ROLES.BUYER,
     });
+    setup.defer(() => buyer.close());
     const seller = openMerchantJournal({
       ...settings,
       path: join(root, 'seller.sqlite'),
       role: P2P_ROLES.SELLER,
     });
+    setup.defer(() => seller.close());
     const handler = merchantHandler({
       runtime: runtime.seller,
       journal: seller,
       offer: terms,
       engine,
     });
+    setup.defer(() => handler.drain());
     const server = opts.actualHttp
       ? await merchantServer({ port: 0, token }, handler)
       : undefined;
+    if (server) setup.defer(() => server.close());
     const client = merchantClient(
       { origin: 'https://seller.example.test', token },
       async (resource, init) => {
@@ -175,27 +185,19 @@ export async function merchantFlow(
       offer: terms,
       client,
     });
+    setup.defer(() => operator.drain());
+    const service = setup.move();
     return {
       operator,
       buyer,
       seller,
       runtime,
       client,
-      async stop() {
-        await operator.drain();
-        await server?.close();
-        await handler.drain();
-        buyer.close();
-        seller.close();
-        await runtime.dispose();
-      },
+      stop: () => service.disposeAsync(),
     };
   }
   let current = await start();
-  t.after(async () => {
-    await current.stop();
-    await rm(root, { recursive: true, force: true });
-  });
+  cleanup.defer(() => current.stop());
   return {
     calls,
     paths,
