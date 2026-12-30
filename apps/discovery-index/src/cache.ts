@@ -1,6 +1,6 @@
 // Owns the index's read caches: the GET /v1/sellers response cache (normalized keys, 200s only,
 // fail-open) and the per-app health record count. It never caches errors, publishes or client data.
-import { SELLER_POLICY } from '@gyblos/protocol/constants';
+import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
 
 import {
   DISCOVERY_INDEX_LIMITS,
@@ -28,6 +28,7 @@ export function sellersCacheKey(url: string, query: SellersQuery) {
   params.set('model', query.model);
   if (query.includePolicy)
     params.set(SELLER_POLICY.query, SELLER_POLICY.requested);
+  if (query.transport) params.set(SELLER_HTTPS.transport, query.transport);
   return `${new URL(url).origin}${INDEX_ROUTES.SELLERS}?${params}`;
 }
 

@@ -106,6 +106,8 @@ export const presence = sqliteTable(
     json: text('signed_json').notNull(),
     releaseVersion: text('release_version'),
     versionSequence: integer('version_sequence'),
+    httpsProof: text('https_proof'),
+    httpsSequence: integer('https_sequence'),
   },
   (table) => [
     index('discovery_presence_by_expiry').on(table.expiresAt),
@@ -114,6 +116,8 @@ export const presence = sqliteTable(
       table.digest,
       table.issuedAt,
       table.expiresAt,
+      table.sequence,
+      table.httpsSequence,
     ),
   ],
 );

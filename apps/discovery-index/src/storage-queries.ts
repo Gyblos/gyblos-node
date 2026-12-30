@@ -10,16 +10,25 @@ import {
   exists,
   gt,
   inArray,
+  isNull,
   lte,
+  ne,
   notExists,
+  or,
 } from 'drizzle-orm';
 
-import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
+import { CONTROL_LIMITS, SELLER_HTTPS } from '@gyblos/protocol/constants';
+import type { DiscoveryTransport } from '@gyblos/protocol/https-route';
 
 import { DISCOVERY_LISTING_INDEXES } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
 import { catalogs, models, nodes, presence, withdrawals } from './schema';
-import { columnField, coveringIndex } from './sqlite-expressions';
+import {
+  absolute,
+  columnField,
+  coveringIndex,
+  whenElse,
+} from './sqlite-expressions';
 import type { SellerQuery } from './storage';
 import { historyPruneQueries } from './storage-history';
 
@@ -55,6 +64,18 @@ export function nodeStateQuery(database: DiscoveryDatabase, nodeId: string) {
     .leftJoin(catalogs, eq(catalogs.nodeId, nodes.nodeId))
     .where(eq(nodes.nodeId, nodeId));
 }
+function currentProof() {
+  return eq(absolute(presence.httpsSequence), presence.sequence);
+}
+function currentTransport(transport?: DiscoveryTransport) {
+  if (transport === SELLER_HTTPS.auto) return undefined;
+  return transport
+    ? currentProof()
+    : or(
+        isNull(presence.httpsSequence),
+        ne(presence.httpsSequence, presence.sequence),
+      );
+}
 export function listingQuery(database: DiscoveryDatabase, query: SellerQuery) {
   const after = query.after;
   const page = database.$with('page').as(
@@ -77,6 +98,7 @@ export function listingQuery(database: DiscoveryDatabase, query: SellerQuery) {
       .where(
         and(
           eq(models.modelId, query.model),
+          currentTransport(query.transport),
           lte(catalogs.issuedAt, query.now + CONTROL_LIMITS.clockSkewMs),
           gt(catalogs.expiresAt, query.now),
           lte(presence.issuedAt, query.now + CONTROL_LIMITS.clockSkewMs),
@@ -112,6 +134,13 @@ export function listingQuery(database: DiscoveryDatabase, query: SellerQuery) {
       catalogJson: columnField(catalogs.json, 'catalogJson'),
       policy: columnField(catalogs.policy, 'policy'),
       presenceJson: columnField(presence.json, 'presenceJson'),
+      ...(query.transport && {
+        httpsProof: whenElse<string | null>(
+          currentProof(),
+          presence.httpsProof,
+          null,
+        ).as('httpsProof'),
+      }),
     })
     .from(page)
     .innerJoin(catalogs, eq(catalogs.nodeId, page.nodeId))
@@ -175,6 +204,7 @@ export function modelsQuery(
   database: DiscoveryDatabase,
   now: number,
   limit: number,
+  transport?: DiscoveryTransport,
 ) {
   const sellers = countDistinct(models.nodeId)
     .mapWith(driverValue)
@@ -196,6 +226,7 @@ export function modelsQuery(
         gt(catalogs.expiresAt, now),
         lte(presence.issuedAt, now + CONTROL_LIMITS.clockSkewMs),
         gt(presence.expiresAt, now),
+        currentTransport(transport),
         notExists(withdrawnCatalog(database)),
       ),
     )

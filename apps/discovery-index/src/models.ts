@@ -1,19 +1,39 @@
-// Owns GET /v1/models: every model live sellers list, and how many list it, so a buyer can offer the
-// network's models by name before asking /v1/sellers for one. Takes no parameters; the answer is the
-// same for everyone and cached like a sellers page.
+import { SELLER_HTTPS } from '@gyblos/protocol/constants';
+import type { DiscoveryTransport } from '@gyblos/protocol/https-route';
+
 import { DISCOVERY_INDEX_LIMITS, INDEX_ERRORS } from './constants';
 import { indexFail } from './errors';
 import { catalogIdentity, type ModelRegistryStore } from './model-registry';
 import type { DiscoveryStorage } from './storage';
+import { parseTransport } from './transport';
 
-export function parseModelsQuery(url: string) {
-  if (new URL(url).search !== '') indexFail(INDEX_ERRORS.INVALID_QUERY);
+export function parseModelsQuery(url: URL, allowTransport = false) {
+  if (!url.search) return undefined;
+  if (
+    !allowTransport ||
+    url.searchParams.size !== 1 ||
+    !url.searchParams.has(SELLER_HTTPS.transport)
+  )
+    indexFail(INDEX_ERRORS.INVALID_QUERY);
+  return parseTransport(url.searchParams.get(SELLER_HTTPS.transport));
 }
 
-export async function modelsPage(storage: DiscoveryStorage, now: number) {
-  const rows = await storage.models(now, DISCOVERY_INDEX_LIMITS.maxModels);
+export async function modelsPage(
+  storage: DiscoveryStorage,
+  now: number,
+  transport: DiscoveryTransport | undefined,
+) {
+  const rows = await storage.models(
+    now,
+    DISCOVERY_INDEX_LIMITS.maxModels,
+    transport,
+  );
   const models = rows.map((row) => ({ id: row.modelId, sellers: row.sellers }));
-  return JSON.stringify({ models, generatedAt: now });
+  return JSON.stringify({
+    models,
+    generatedAt: now,
+    ...(transport && { [SELLER_HTTPS.transport]: transport }),
+  });
 }
 
 export async function modelCatalogPage(
