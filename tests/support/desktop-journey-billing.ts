@@ -101,24 +101,30 @@ export function journeyBilling(
   report: JourneyReport,
   network: JourneyNetwork,
 ) {
-  async function pendingRows() {
+  function pendingRows() {
     const opened = Date.now();
     const texts = new Map<string, number>();
-    await screen.until(async () => {
-      const row = JOURNEY_TEXT.pending.exec(
-        journeyRows(await screen.text()).line,
-      )?.[0];
-      const quiet = Math.max(opened, network.quietSince());
-      if (row) texts.set(row, Math.max(0, Date.now() - quiet));
-      return !row || Date.now() - quiet > JOURNEY_TIMES.pendingMs;
-    }, JOURNEY_TIMES.answerMs);
-    for (const [text, ms] of texts)
-      report.expect(
-        `"${text}" in Channels after the chain ended`,
-        ms <= JOURNEY_TIMES.pendingMs,
-        `${Math.round(ms / 1_000)} s`,
-        `at most ${JOURNEY_TIMES.pendingMs / 1_000} s`,
-      );
+    return {
+      see(line: string) {
+        const text = JOURNEY_TEXT.pending.exec(line)?.[0];
+        const quiet = Math.max(opened, network.quietSince());
+        if (text) texts.set(text, Math.max(0, Date.now() - quiet));
+      },
+      judge() {
+        for (const [text, ms] of texts) {
+          const read = `${(ms / 1_000).toFixed(1)} s`;
+          report.note(
+            `"${text}" in Channels for ${read} after the chain ended`,
+          );
+          report.expect(
+            `"${text}" in Channels after the chain ended`,
+            ms <= JOURNEY_TIMES.pendingMs,
+            read,
+            `at most ${JOURNEY_TIMES.pendingMs / 1_000} s`,
+          );
+        }
+      },
+    };
   }
   async function overview(truth: { available: bigint; held: bigint }) {
     await screen.open('Billing');
@@ -186,13 +192,15 @@ export function journeyBilling(
         'On',
       );
       await screen.channels();
-      await pendingRows();
+      const pending = pendingRows();
       let shown = '';
       const met = await screen.until(async () => {
         const rows = journeyRows(await screen.text());
         shown = rows.line;
+        pending.see(shown);
         return rowsMatch(rows, ledger);
       }, JOURNEY_TIMES.settleMs);
+      pending.judge();
       await report.capture(screen, `${name}-channels`);
       const wanted = [
         ...[...ledger.open].map(([model, channel]) => openRow(model, channel)),
