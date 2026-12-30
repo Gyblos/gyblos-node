@@ -132,6 +132,11 @@ const COMMANDS: Record<string, (path: string) => Promise<boolean>> = {
     await start(await systemd(await readFile(unit, 'utf8')));
     return true;
   },
+  async stop() {
+    await stopService('SIGINT');
+    return true;
+  },
+  start: (unit) => COMMANDS.enable!(unit),
   async restart(unit) {
     await stopService('SIGINT');
     return COMMANDS.enable!(unit);

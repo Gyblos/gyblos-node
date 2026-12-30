@@ -14,8 +14,8 @@ Los vendedores actualizados requieren una sesión válida del comprador para cot
 | ----------------- | ------------------------------------------------- | -------------------------------------------- |
 | Estado            | `docker compose exec seller gyblos seller status` | `gyblos seller status`                       |
 | Diagnóstico       | `docker compose run --rm seller gyblos doctor`    | `gyblos doctor`                              |
-| Detener           | `docker compose stop seller`                      | `gyblos seller service uninstall`            |
-| Volver a iniciar  | `docker compose up -d`                            | `gyblos seller service install`              |
+| Detener           | `docker compose stop seller`                      | `gyblos seller service stop`                 |
+| Volver a iniciar  | `docker compose up -d`                            | `gyblos seller service start`                |
 | Aplicar un cambio | `docker compose up -d --force-recreate seller`    | `gyblos seller service restart`              |
 | Actualizar        | `sh install.sh update` (en el host)               | `gyblos seller update`                       |
 | Seguir los logs   | `docker compose logs -f seller`                   | Ver [logs](#inspecciona-los-logs-en-privado) |
@@ -59,8 +59,10 @@ docker compose stop seller
 El índice retira el vendedor en dos minutos; Ollama sigue en marcha. Vuelve a iniciar los servicios con
 `docker compose up -d`.
 
-En un vendedor nativo en macOS o Linux, `gyblos seller service uninstall` detiene el vendedor y quita su servicio
-en segundo plano; tus llaves y archivos se conservan. Ejecuta `gyblos seller service install` para volver a iniciarlo.
+En un vendedor nativo en macOS o Linux, `gyblos seller service stop` detiene el vendedor y
+`gyblos seller service start` lo vuelve a iniciar. Un vendedor detenido también arranca de nuevo con la máquina. Para
+que quede apagado, `gyblos seller service uninstall` lo detiene y quita su servicio en segundo plano; tus llaves y
+archivos se conservan, y `gyblos seller service install` lo repone.
 Si se detuvo solo, corrige el código que muestra el estado y ejecuta en su lugar `gyblos seller service restart`.
 
 <Callout type="error" title="Nunca añadas -v al detener">

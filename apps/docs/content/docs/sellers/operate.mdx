@@ -14,8 +14,8 @@ Updated sellers require a valid buyer session for free and paid quotes. Upgrade 
 | --------------- | ------------------------------------------------- | ----------------------------------- |
 | Status          | `docker compose exec seller gyblos seller status` | `gyblos seller status`              |
 | Diagnose        | `docker compose run --rm seller gyblos doctor`    | `gyblos doctor`                     |
-| Stop            | `docker compose stop seller`                      | `gyblos seller service uninstall`   |
-| Start again     | `docker compose up -d`                            | `gyblos seller service install`     |
+| Stop            | `docker compose stop seller`                      | `gyblos seller service stop`        |
+| Start again     | `docker compose up -d`                            | `gyblos seller service start`       |
 | Apply a change  | `docker compose up -d --force-recreate seller`    | `gyblos seller service restart`     |
 | Update          | `sh install.sh update` (on the host)              | `gyblos seller update`              |
 | Follow the logs | `docker compose logs -f seller`                   | See [logs](#inspect-logs-privately) |
@@ -59,8 +59,10 @@ docker compose stop seller
 The index withdraws the seller within two minutes; Ollama keeps running. Start the services again with
 `docker compose up -d`.
 
-On a native seller on macOS or Linux, `gyblos seller service uninstall` stops the seller and removes its
-background service; your keys and files stay. Run `gyblos seller service install` to start it again.
+On a native seller on macOS or Linux, `gyblos seller service stop` stops the seller, and
+`gyblos seller service start` starts it again. A stopped seller also starts again with the machine. To keep it off,
+`gyblos seller service uninstall` stops it and removes its background service; your keys and files stay, and
+`gyblos seller service install` puts it back.
 If it stopped by itself, fix the code that status shows and run `gyblos seller service restart` instead.
 
 <Callout type="error" title="Never add -v to a stop">

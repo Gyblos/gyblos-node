@@ -144,6 +144,8 @@ export async function cliE2eFirstDay(
     },
     install: () => service.serving(['seller', 'service', 'install']),
     restart: () => service.serving(['seller', 'service', 'restart']),
+    stop: () => service.run(['seller', 'service', 'stop']),
+    start: () => service.serving(['seller', 'service', 'start']),
     async close() {
       try {
         await service.run(['seller', 'service', 'uninstall']);

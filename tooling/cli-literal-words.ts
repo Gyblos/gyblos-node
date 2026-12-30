@@ -16,6 +16,7 @@ export interface CliTableOwner {
 
 export interface CliArgumentTable extends CliTableOwner {
   readonly values: Readonly<Record<string, unknown>>;
+  readonly alsoCommands?: readonly string[];
   readonly reason: string;
 }
 
@@ -153,14 +154,30 @@ export function argumentTableIssues(
             `${table.name}: an argument table needs a reason of at least ${MIN_REASON_CHARACTERS} characters that says why it is not a command`,
           ]
         : [];
-    const words = nestedValues(table.values).flatMap((value) =>
-      typeof value === 'string' && commandWords.has(value)
+    const values = nestedValues(table.values);
+    const shared = table.alsoCommands ?? [];
+    const words = values.flatMap((value) =>
+      typeof value === 'string' &&
+      commandWords.has(value) &&
+      !shared.includes(value)
         ? [
             `${table.name}: '${value}' is a command word; an argument table must not hold one, so a command cannot hide behind it`,
           ]
         : [],
     );
-    return [...reason, ...words];
+    const stale = shared.flatMap((word) => [
+      ...(commandWords.has(word)
+        ? []
+        : [
+            `${table.name}: '${word}' is not a command word; remove it from alsoCommands`,
+          ]),
+      ...(values.includes(word)
+        ? []
+        : [
+            `${table.name}: '${word}' is not one of its values; remove it from alsoCommands`,
+          ]),
+    ]);
+    return [...reason, ...words, ...stale];
   });
 }
 
