@@ -23,7 +23,7 @@ const FURNITURE =
   /^(Activity|Waiting for response|The seller is busy with other requests\.|Edit question|Edit in new chat|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
 
 function replyTo(text: string, question: string) {
-  const conversation = text.split(`\n${JOURNEY_FIGURES.total}\n`)[0]!;
+  const conversation = `\n${text}`.split(`\n${JOURNEY_FIGURES.total}\n`)[0]!;
   const at = conversation.lastIndexOf(`\n${question}\n`);
   if (at < 0) return '';
   return conversation
