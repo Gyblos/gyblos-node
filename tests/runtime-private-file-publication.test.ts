@@ -84,6 +84,7 @@ void test('a second name that is not the temporary name of the journal stays ref
   for (const name of [
     'copy.json',
     `${NAME}.tmp`,
+    `${NAME}.0123456789abcdef.tmp`,
     `${NAME}.old.${privateTemporaryPath('')}`,
     `other.json${privateTemporaryPath('')}`,
   ]) {

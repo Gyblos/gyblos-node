@@ -248,6 +248,15 @@ or with three, is refused as `PAYMENT_SESSION_UNAVAILABLE` and nothing is
 removed. Commands that only read, such as `gyblos buyer channels`, change
 nothing and show the channel as `opening`.
 
+The file `api-token` in the buyer home can be left the same way. The next buyer
+that starts removes the temporary name while it holds `buyer-runtime.lock`, and
+keeps the same token.
+
+So can `config.toml`, and the next buyer that starts repairs it too, with every
+setting unchanged. It takes `init.lock` for that, and refuses to start as before
+while another process holds that lock. Until a buyer starts, commands that only
+read the settings report them as missing or invalid.
+
 ## Offline abrupt-exit acceptance
 
 The batch crash suite tests reusable-channel recovery offline (see
