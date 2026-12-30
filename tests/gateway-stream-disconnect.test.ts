@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 
+import { performanceReport } from '@gyblos/gateway/performance';
+
 import { batchDeferred } from './support/batch-deferred';
 import { asMap, sampleChat, setupConsole } from './support/gateway';
 import {
@@ -211,3 +213,80 @@ void test('a disconnect during a verified capture keeps that one settlement aliv
   assert.equal(recent[0]?.heldMicros, 0);
   assert.equal(recent[0]?.costMicros, 200);
 });
+
+for (const path of [chatPath, '/v1/messages', '/v1/responses']) {
+  void test(
+    path +
+      ' keeps the approved JSON charge without counting a cancelled delivery',
+    async (t) => {
+      const controller = new AbortController();
+      const jobs: Promise<unknown>[] = [];
+      const f = await managedGateway(
+        t,
+        async () => {
+          const batch = f.db.batch;
+          f.db.batch = async (statements) => {
+            f.db.batch = batch;
+            const result = await batch(statements);
+            controller.abort();
+            return result;
+          };
+          return Response.json(paidReply());
+        },
+        { now: Date.now, waitUntil: (task) => jobs.push(task) },
+      );
+      Object.assign(f.env, { INFERENCE_METRICS: '1' });
+      await f.fund();
+      const key = await f.spend();
+      const body =
+        path === '/v1/responses'
+          ? {
+              model: paidInput.model,
+              input: 'synthetic',
+              max_output_tokens: 100,
+              stream: true,
+            }
+          : { ...paidInput, stream: path !== chatPath };
+      const reply = await f.app.request(
+        f.env.API_ORIGIN + path,
+        {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + key,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        },
+        f.env,
+      );
+      await Promise.all(jobs);
+      const { recent, performance } = await f.summary();
+      assert.ok(Array.isArray(recent));
+      assert.equal(recent.length, 1);
+      assert.equal(recent[0]?.status, 'cancelled');
+      assert.equal(recent[0]?.heldMicros, 0);
+      assert.equal(recent[0]?.costMicros, 200);
+      assert.equal(recent[0]?.input, 10);
+      assert.equal(recent[0]?.output, 5);
+      assert.equal(
+        (await f.entries()).filter((row) => row.kind === 'capture').length,
+        1,
+      );
+      const { overall } = performanceReport.parse(performance);
+      assert.equal(overall.success, 0);
+      assert.equal(overall.cancelled, 1);
+      assert.equal(overall.beforeOutput, path === chatPath ? 0 : 1);
+      assert.equal(reply.headers.get('x-request-id'), recent[0]?.id);
+      assert.equal(reply.headers.get('x-should-retry'), 'false');
+      assert.equal(reply.status, path === '/v1/responses' ? 400 : 502);
+      const error = await reply.text();
+      assert.match(error, /upstream_interrupted/);
+      assert.doesNotMatch(
+        error,
+        /response-canary|message_stop|response\.completed/,
+      );
+      if (path === '/v1/responses') assert.match(error, /invalid_prompt/);
+    },
+  );
+}
