@@ -120,7 +120,9 @@ export async function validate(
         name:
           origin.source === NODE_CONFIG_SOURCES.DEFAULT ? null : origin.name,
       })),
-      offers: result.settings.offers,
+      offers: result.settings.offers.map(
+        ({ promotionBudgetUsdMicros: _budget, ...offer }) => offer,
+      ),
       secrets: result.secrets.map((secret) => ({
         path: secret.path,
         variable: secret.env,

@@ -55,6 +55,7 @@ function sellerRow(row: D1Row): SellerRow {
   return {
     nodeId: text(row.nodeId),
     catalogJson: text(row.catalogJson),
+    ...(typeof row.policy === 'string' && { policy: row.policy }),
     presenceJson: text(row.presenceJson),
   };
 }

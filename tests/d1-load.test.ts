@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import { sellerPolicyProof } from '@gyblos/protocol/seller-policy';
 
 import {
   D1_LOAD_LABELS,
@@ -11,6 +12,9 @@ import {
   type D1LoadRow,
 } from './support/d1-load';
 import { completedAggregation } from './support/d1-load-collector';
+import { productionIndex } from './support/d1-load-discovery';
+import { measureD1Step } from './support/d1-load-log';
+import { indexNode, MODEL } from './support/discovery-index-fixture';
 
 type D1LoadCap = Omit<D1LoadRow, 'label'>;
 
@@ -95,3 +99,61 @@ void test('an aggregation run that left a day failed, pending or unscanned is no
   ])
     assert.throws(() => completedAggregation(incomplete, 1));
 });
+
+for (const [label, count] of [
+  [D1_LOAD_LABELS.PUBLISH_CATALOG_1, 1],
+  [D1_LOAD_LABELS.PUBLISH_CATALOG_64, PUBLIC_RECORD_LIMITS.maxModels],
+] as const)
+  void test(`${label} binds a signed policy once and clears it on legacy republication`, async (context) => {
+    const index = await productionIndex();
+    if (!index) return context.skip('node:sqlite unavailable');
+    const { database, admit, publish } = index;
+    context.after(() => database.raw.close());
+    await publish((await admit(indexNode())).catalog(1));
+    const node = await admit(indexNode());
+    const models = Array.from({ length: count }, (_, i) => MODEL + '-' + i);
+    for (const sequence of [1, 3, 5]) {
+      const catalog = node.catalog(sequence, { models });
+      const policy =
+        sequence === 5
+          ? undefined
+          : await sellerPolicyProof(
+              catalog,
+              {
+                maxConcurrentRequests: sequence,
+                offers: models.map(() => ({
+                  maxConcurrentRequests: 1,
+                  acceptsGyblosCredits: false,
+                })),
+              },
+              node.signer,
+            );
+      if (sequence !== 5) assert.ok(policy);
+      const row = await measureD1Step(label, database, () =>
+        publish(catalog, policy),
+      );
+      const cap = CAPS[label];
+      assert.ok(
+        row.maxParams <= cap.maxParams,
+        `${row.maxParams} > ${cap.maxParams}`,
+      );
+      if (policy)
+        assert.equal(
+          database.log
+            .flatMap((statement) => statement.params)
+            .filter((item) => item === policy).length,
+          1,
+        );
+      const presence = await node.presence(sequence + 1, catalog);
+      await publish(presence);
+      const response = await index.call(
+        '/v1/sellers?model=' + models[0] + '&policy=1',
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        sellers: [{ catalog, presence, ...(policy && { policy }) }],
+        next: null,
+        generatedAt: index.now,
+      });
+    }
+  });

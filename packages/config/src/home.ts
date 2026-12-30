@@ -76,6 +76,8 @@ export const ROLE_FILES = {
   publicSequence: 'public-sequence-v2.json',
   publicSequenceLock: 'public-sequence-v2.lock',
   githubVerification: 'github-verification.json',
+  promotionBudget: 'promotion-budget-v1.json',
+  promotionBudgetLock: 'promotion-budget-v1.lock',
   sellerPromoRedemptions: 'promo-redemptions.json',
   sellerPromoRedemptionsLock: 'promo-redemptions.lock',
   sellerPromoBatches: 'promo-batches.json',

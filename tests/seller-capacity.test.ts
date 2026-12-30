@@ -24,7 +24,7 @@ void test('without a limit a seller takes one request per offer, with the turns 
     );
     assert.equal(limits.maxConcurrentRequests, undefined);
     assert.equal(capacity.perOffer, 1);
-    assert.equal(capacity.slots, undefined);
+    assert.equal(!!capacity.slots, offers > requests);
     assert.equal(capacity.requests, requests);
     assert.equal(capacity.operations, 2 * requests);
     assert.equal(limits.transport.maxConcurrent, 2 * requests);
@@ -85,5 +85,26 @@ void test('the configured limit gives the paid turns and the transport the same 
     assert.equal(perOffer, requests);
     assert.equal(operations, 2 * requests);
     assert.equal(limits.transport.maxConcurrent, operations);
+  }
+});
+
+void test('unconfigured offers above the advertised ceiling share that many slots', () => {
+  const upper = SELLER_LIMIT_CEILINGS.maxConcurrentRequests;
+  for (const count of [upper, upper + 1, 32]) {
+    const offers = Array.from({ length: count }, () => ({}));
+    const capacity = sellerCapacity(sellerLimits({}, offers), offers);
+    assert.equal(capacity.perOffer, 1);
+    assert.equal(capacity.requests, upper);
+    if (count === upper) {
+      assert.equal(capacity.slots, undefined);
+      continue;
+    }
+    const slots = capacity.slots;
+    assert.ok(slots);
+    const holds = offers.map(() => slots.take());
+    assert.equal(holds.filter(Boolean).length, upper);
+    holds[0]!.free();
+    assert.ok(slots.take());
+    assert.equal(slots.take(), undefined);
   }
 });
