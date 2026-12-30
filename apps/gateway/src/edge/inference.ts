@@ -136,9 +136,9 @@ function metadata(entry: Entry, stream = false) {
 function streamCancellation(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   settle: (status: Outcome) => Promise<void>,
-  caller?: Scope,
+  caller: Scope,
 ) {
-  const signal = caller?.req.raw.signal;
+  const signal = caller.req.raw.signal;
   let output: ReadableStreamDefaultController<Uint8Array>;
   async function cancel() {
     await Promise.all([
@@ -150,7 +150,7 @@ function streamCancellation(
     output.error(Error(ERRORS.UPSTREAM));
     const task = cancel();
     try {
-      caller?.executionCtx.waitUntil(task);
+      caller.executionCtx.waitUntil(task);
     } catch {
       return task;
     }
@@ -158,20 +158,20 @@ function streamCancellation(
   return {
     start(out: ReadableStreamDefaultController<Uint8Array>) {
       output = out;
-      if (signal?.aborted) void disconnect();
-      else signal?.addEventListener('abort', disconnect, { once: true });
+      if (signal.aborted) void disconnect();
+      else signal.addEventListener('abort', disconnect, { once: true });
     },
-    detach: () => signal?.removeEventListener('abort', disconnect),
+    detach: () => signal.removeEventListener('abort', disconnect),
     cancel,
   };
 }
 function relay(
-  db: D1Database,
+  caller: Scope,
   entry: Entry,
   body: ReadableStream<Uint8Array>,
   payment?: ManagedPayment,
-  caller?: Scope,
 ) {
+  const db = caller.env.DB;
   const reader = body.getReader();
   const meter = new StreamMeter();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -179,13 +179,17 @@ function relay(
   let remaining: number = payment ? BUS.approvedBytes : LIMITS.answer;
   let visibleBytes: number = LIMITS.answer;
   let firstToken: number | null = null;
+  let capture: Promise<void> | undefined;
   let ended = false;
   const cancellation = streamCancellation(reader, settle, caller);
   async function settle(status: Outcome) {
     if (ended) return;
     ended = true;
     cancellation.detach();
-    if (status !== RESULT.OK) await payment?.uncertain().catch(() => {});
+    if (status !== RESULT.OK && payment) {
+      if (capture) await capture.catch(payment.uncertain).catch(() => {});
+      else await payment.uncertain().catch(() => {});
+    }
     await finish(db, entry, status, STATUS.OK, meter.tokens, firstToken).catch(
       () => {},
     );
@@ -212,7 +216,9 @@ function relay(
           if (meter.visible)
             firstToken ??= Math.max(0, Date.now() - entry.started);
           if (meter.done) {
-            await payment?.capture();
+            capture = payment?.capture();
+            await capture;
+            if (ended) return;
             await settle(RESULT.OK);
           }
           if (bytes) out.enqueue(bytes);
@@ -308,8 +314,6 @@ export async function chat(
   };
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment = 'payment' in destination ? destination.payment : undefined;
-  const shared = internal && 'shared' in actor.account;
-  const caller = shared ? context : undefined;
   async function fail(response: Response) {
     await finish(
       db,
@@ -333,7 +337,7 @@ export async function chat(
       response.body &&
       input.stream
     )
-      return relay(db, entry, response.body, payment, caller);
+      return relay(context, entry, response.body, payment);
     const text = await limitedText(
       response,
       payment ? BUS.approvedBytes : LIMITS.answer,

@@ -116,11 +116,9 @@ export {
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
+type BuyerConfig = Awaited<ReturnType<typeof buyerSelection>>['config'];
 function freeChat(
-  {
-    selection,
-    maxTokens,
-  }: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  { selection, maxTokens }: BuyerConfig['request'],
   url: string,
   token: string,
 ) {
@@ -160,7 +158,7 @@ async function closeBuyerResources(
 
 function buyerHttp(
   run: Awaited<ReturnType<BuyerExecutionFactory>>['execute'],
-  config: Awaited<ReturnType<typeof buyerSelection>>['config'],
+  config: BuyerConfig,
   token: string,
   port?: number,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
@@ -254,9 +252,7 @@ function buyerHost(
 
 export type BuyerHost = ReturnType<typeof buyerHost>;
 
-function checkFreeRequest(
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
-) {
+function checkFreeRequest(request: BuyerConfig['request']) {
   if (request.maxTokens > FREE_OUTPUT_TOKENS.max)
     refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
   if (
