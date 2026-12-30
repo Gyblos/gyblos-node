@@ -11,7 +11,10 @@ import {
   rowsMatch,
 } from '../support/desktop-journey-billing';
 import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
-import { isBlankBar } from '../support/desktop-journey-screen';
+import {
+  isBlankBar,
+  parseJourneyFunding,
+} from '../support/desktop-journey-screen';
 import { journeySplit } from '../support/desktop-journey-split';
 
 const table = (rows: string) =>
@@ -116,4 +119,17 @@ void test('the time to the seller is split into the chain and the rest', () => {
     split,
     'chain 30.0 s, ours 9.0 s: ours 3.0 s (app 2 reads in 0.7 s, sellers 1 reads in 0.4 s), chain 15.0 s, ours 4.0 s (app 0 reads in 0.0 s, sellers 0 reads in 0.0 s), chain 15.0 s, ours 2.0 s (app 0 reads in 0.0 s, sellers 0 reads in 0.0 s)',
   );
+});
+
+void test('money that is opening is read apart, alone or beside an open channel', () => {
+  const read = (held: string) => {
+    const { held: open, opening } = parseJourneyFunding(
+      `USDC in open channels\n${held}`,
+    );
+    return [open, opening];
+  };
+  assert.deepEqual(read('1.00'), [1_000_000n, 0n]);
+  assert.deepEqual(read('1.00 opening'), [0n, 1_000_000n]);
+  assert.deepEqual(read('0.99 + 0.50 opening'), [990_000n, 500_000n]);
+  assert.deepEqual(read('Unknown'), [null, 0n]);
 });

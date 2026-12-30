@@ -42,12 +42,13 @@ export function parseJourneyFunding(text: string): JourneyFunding {
   const line = (label: string) =>
     new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1];
   const held = line(JOURNEY_FIGURES.held);
-  const opening = /\+ ([\d.]+) opening/.exec(held ?? '')?.[1];
+  const opening = /([\d.]+) opening/.exec(held ?? '')?.[1];
+  const alone = /^[\d.]+ opening/.test(held ?? '');
   const status = /\n([\d.]+ USDC)\nGyblos /.exec(text)?.[1];
   return {
     total: atomic(line(JOURNEY_FIGURES.total)),
     available: atomic(line(JOURNEY_FIGURES.available)),
-    held: atomic(held),
+    held: alone ? 0n : atomic(held),
     opening: opening === undefined ? 0n : (atomic(opening) ?? 0n),
     status: status ?? null,
     shown: [
