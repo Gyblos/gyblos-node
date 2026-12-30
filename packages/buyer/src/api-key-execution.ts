@@ -101,7 +101,7 @@ export async function executeApiKeyFree(
   return result;
 }
 export async function executeApiKeySession<T>(
-  operation: BuyerApiKeyOperation | undefined,
+  operation: BoundOperation | undefined,
   nodeId: string,
   execute: () => Promise<T>,
 ) {
@@ -121,11 +121,27 @@ export async function executeApiKeySession<T>(
       error instanceof PaidUndeliveredError &&
       error.nodeId === nodeId &&
       operation?.reserved()
-    )
-      await operation.complete(
-        error.approval.approvedAtomic,
-        BUYER_KEY_CHARGE.APPROVED,
-      );
+    ) {
+      const { managed } = operation;
+      const amount = error.approval.approvedAtomic;
+      if (
+        managed &&
+        error.revealed &&
+        !error.remote &&
+        (error.code === PAID_EXECUTION_CODES.INTERNAL ||
+          error.code === PAID_EXECUTION_CODES.TIMEOUT)
+      ) {
+        await operation
+          .complete(amount, BUYER_KEY_CHARGE.APPROVED, {
+            failure: error,
+            requestId: managed.requestId,
+            bindingDigest: managedBinding(managed),
+          })
+          .catch(() => {
+            throw error;
+          });
+      } else await operation.complete(amount, BUYER_KEY_CHARGE.APPROVED);
+    }
     // Only locally proven unsent requests release their matching reservation.
     if (
       (error instanceof InsufficientWalletBalanceError ||

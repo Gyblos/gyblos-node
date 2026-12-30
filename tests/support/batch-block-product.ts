@@ -1,4 +1,6 @@
 // Product buyer/seller fixture uses a deterministic synthetic engine and actual SDK/private journals over TCP.
+import type { TestContext } from 'node:test';
+
 import {
   createBuyerBatchSession,
   type BuyerStopping,
@@ -26,6 +28,30 @@ import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
 export const BLOCK_TEXT = 'aa bb cc';
+export function trailingBlockByte(
+  t: TestContext,
+  { endpoint }: Awaited<ReturnType<typeof batchLoopback>>,
+  revealed: () => boolean,
+) {
+  const dial = endpoint.connect.bind(endpoint);
+  t.mock.method(
+    endpoint,
+    'connect',
+    async (...args: Parameters<typeof dial>) => {
+      const link = await dial(...args);
+      const open = link.openBi.bind(link);
+      t.mock.method(link, 'openBi', async () => {
+        const pair = await open();
+        const read = pair.recv.read.bind(pair.recv);
+        t.mock.method(pair.recv, 'read', async (size: number) =>
+          revealed() ? [1] : read(size),
+        );
+        return pair;
+      });
+      return link;
+    },
+  );
+}
 export const blockTestMeter: ChatTokenizer = {
   input: () => 2,
   chat: () => 2,
@@ -92,6 +118,13 @@ export async function blockProduct(
     blockTargetTokens?: number;
     depositAtomic?: string;
     maxInFlight?: number;
+    managed?: Pick<
+      Parameters<typeof createBuyerBatchSession>[0],
+      'credentialId' | 'beforeInference'
+    > & {
+      network: string;
+      mint: string;
+    };
     onUndelivered?: (nodeId: string) => void;
     onOverbilled?: (nodeId: string, kind: OverbilledKind) => void;
     stopping?: (requestId: string) => BuyerStopping | undefined;
@@ -103,6 +136,8 @@ export async function blockProduct(
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     transaction: 'SyntheticClose',
+    network: options.managed?.network,
+    mint: options.managed?.mint,
     depositAtomic: options.depositAtomic,
     maxInFlight: options.maxInFlight,
   });
@@ -188,6 +223,8 @@ export async function blockProduct(
     onUndelivered: options.onUndelivered,
     onOverbilled: options.onOverbilled,
     stopping: options.stopping,
+    credentialId: options.managed?.credentialId,
+    beforeInference: options.managed?.beforeInference,
   });
   setup.defer(() => buyer.settled());
   setup.defer(() => buyer.disconnect());
