@@ -71,7 +71,6 @@ import { withPaidAnswers } from './paid-answer-limit';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
-  personalMask,
   type PersonalIdentity,
   type PersonalMask,
 } from './personal-data';
@@ -81,6 +80,7 @@ import {
   queueId,
   scheduledExecutors,
 } from './queued-cancellation';
+import { secretMasks } from './secret-mask';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
@@ -245,11 +245,10 @@ export function freeBuyerHandler(
   apiKeys?: BuyerApiKeys,
   diagnostics?: DiagnosticSink,
   desktopPorts: Parameters<typeof createDesktopApi>[2] = {},
-  identity?: PersonalIdentity,
+  masks = secretMasks(localIdentity()),
   onRequestTiming?: (timing: DiagnosticTiming) => void,
   session?: BuyerSessionAccess,
 ) {
-  const mask = personalMask(identity ?? localIdentity());
   const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
@@ -300,7 +299,7 @@ export function freeBuyerHandler(
         response,
         visible,
         scoped,
-        mask,
+        masks(keyId),
         api,
         requestMs,
         diagnostic,
@@ -325,6 +324,7 @@ export async function startFreeBuyerHttp(
     apiKeys?: BuyerApiKeys;
     diagnostics?: DiagnosticSink;
     identity?: PersonalIdentity;
+    hiddenValues?: readonly string[];
     sessionAccess?: BuyerSessionAccess;
     onRequestTiming?: (timing: DiagnosticTiming) => void;
   } & BuyerDesktopOptions = {},
@@ -342,7 +342,7 @@ export async function startFreeBuyerHttp(
     options.apiKeys,
     options.diagnostics,
     options,
-    options.identity,
+    secretMasks(options.identity ?? localIdentity(), options.hiddenValues),
     options.onRequestTiming,
     options.sessionAccess,
   );

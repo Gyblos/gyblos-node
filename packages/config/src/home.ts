@@ -49,6 +49,7 @@ export const ROLE_FILES = {
   buyerApiKeys: 'api-keys.json',
   buyerApiKeysLock: 'api-keys.lock',
   buyerDiscoveryRoutes: 'discovery-routes-v2.json',
+  buyerHiddenValues: 'hidden-values.txt',
   buyerProfile: 'github-session.json',
   buyerRefreshLock: 'github-refresh.lock',
   buyerProfileLock: 'github-session.lock',

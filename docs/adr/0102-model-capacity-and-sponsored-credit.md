@@ -9,7 +9,7 @@
 A seller can run several offers on one engine. A gateway can send requests from
 accounts with different balances through one buyer. The seller controls capacity
 and sponsorship for each model. The credit service owns the buyer's welcome
-balance. [Free inference](0101-open-gateway-free-buyers.md) and
+balance. [Free inference](0113-open-gateway-free-buyers.md) and
 [prepaid credits](0099-managed-gateway-credit-and-shared-channels.md) have
 separate funding rules.
 

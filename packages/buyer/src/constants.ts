@@ -353,6 +353,7 @@ export const FREE_BUYER_STARTUP = {
   JOURNAL: 'BUYER_PAYMENT_JOURNAL_UNAVAILABLE',
   // The paid endpoint's token file is not a private regular file holding a token.
   PAID_TOKEN: 'BUYER_API_TOKEN_INVALID',
+  HIDDEN_VALUES: 'BUYER_HIDDEN_VALUES_INVALID',
   UNKNOWN: 'BUYER_STARTUP_FAILED',
 } as const;
 export type FreeBuyerStartupReason =

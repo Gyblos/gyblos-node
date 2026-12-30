@@ -82,7 +82,7 @@ ID to an invitation isolates the old keys and history. Removing the invitation
 restores the public workspace if registration is still open. Setting
 `OPEN_SIGNUP=0` closes the public path for new requests, including sessions and
 keys. It does not erase data or permanently revoke keys. See
-[ADR 0101](adr/0101-open-gateway-free-buyers.md).
+[ADR 0113](adr/0113-open-gateway-free-buyers.md).
 
 ### Shared welcome credit
 

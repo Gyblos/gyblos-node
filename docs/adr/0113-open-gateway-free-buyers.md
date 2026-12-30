@@ -1,4 +1,4 @@
-# ADR 0101: Open GitHub registration with wallet-free buyer slots
+# ADR 0113: Open GitHub registration with wallet-free buyer slots
 
 - Status: Accepted
 - Date: 2026-12-29

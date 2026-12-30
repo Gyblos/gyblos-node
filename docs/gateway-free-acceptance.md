@@ -1,7 +1,7 @@
 # Open registration, free models and welcome credit
 
 Use this checklist with the [operator guide](gateway.md#open-registration) and
-[ADR 0101](adr/0101-open-gateway-free-buyers.md) and
+[ADR 0113](adr/0113-open-gateway-free-buyers.md) and
 [ADR 0102](adr/0102-model-capacity-and-sponsored-credit.md). Update the affected
 check, linked assertions and outstanding evidence together whenever access,
 admission, model eligibility, pricing, key handling, metrics or the console

@@ -1,5 +1,5 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
-import { BUYER_LIMITS, FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
   BUYER_AUTH_ORIGIN,
@@ -20,7 +20,7 @@ import {
   createLocalTelemetry,
   loadLocalTelemetry,
 } from '@gyblos/node/telemetry-startup';
-import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { BuyerEndpoint } from '@gyblos/protocol/peer';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
@@ -50,8 +50,10 @@ import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
+  buyerHiddenValues,
   buyerRole,
   buyerSelection,
+  checkFreeRequest,
   endpointToken,
   finishBuyerFiles,
   listenOrRefuse,
@@ -166,7 +168,7 @@ function buyerHttp(
   ports: BuyerRuntimePorts = {},
 ) {
   const { request, models, session, discovery } = config;
-  return listenOrRefuse(() =>
+  return listenOrRefuse(async () =>
     startFreeBuyerHttp(
       (input, signal, _onDelta, model, permission) =>
         run(input, signal, undefined, model, permission),
@@ -188,6 +190,7 @@ function buyerHttp(
       {
         port,
         stream: run,
+        hiddenValues: await buyerHiddenValues(),
         apiKeys: execution?.apiKeys,
         diagnostics,
         onRequestTiming: ports.onRequestTiming,
@@ -250,15 +253,6 @@ function buyerHost(
 
 export type BuyerHost = ReturnType<typeof buyerHost>;
 
-function checkFreeRequest(request: BuyerConfig['request']) {
-  if (request.maxTokens > FREE_OUTPUT_TOKENS.max)
-    refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
-  if (
-    request.reasoning !== REASONING_LEVELS.OFF ||
-    request.lowestReasoning !== null
-  )
-    refuse(FREE_BUYER_STARTUP.REASONING);
-}
 // Buyer-only events (unserved demand, refusals, failures, experienced latency) feed the uploader.
 function buyerTelemetry(enabled: boolean, caip2: string, sink?: TelemetrySink) {
   const observations = uploadObservationBuffer(process.env, caip2);

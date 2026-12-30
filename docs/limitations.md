@@ -340,6 +340,56 @@ For seller fees and channel closure, see
   cannot report both, the buyer sends the conversation unchanged instead of
   rewriting text it cannot restore.
 
+- The buyer also replaces the keys it recognizes with `GYBLOS_SECRET_` names
+  ([ADR 0101](adr/0101-hide-recognized-keys.md)). It found 74.4% of the secrets
+  in a public test set and 58% of the passwords. It misses a random value with
+  no label or known start; most passwords in ordinary prose; a labelled password
+  shorter than 6 characters or made of common words; another labelled value
+  shorter than 12 characters or with fewer than two digits; a value shaped like
+  a variable (`$name1`) or holding spaces; the part of a value after a bracket,
+  comma, semicolon, quote or backslash, except in a quoted password without that
+  same quote or in a `PASSWORD=` line; other places where a password shorter
+  than 8 characters, or one that reads like an identifier (`test12`), appears; a
+  URL password made only of letters; a recovery phrase; split or encoded keys;
+  and anything in a tool definition. It can also hide a public value that
+  carries a secret's label, such as an address after `token:`.
+- Values listed in `hidden-values.txt` are matched exactly, with the same
+  capital letters, or in JSON-escaped, URL-encoded or Base64 form. A listed
+  value that is split, written in another encoding such as HTML entities,
+  encoded together with other text, or present in a tool definition still
+  reaches the seller. The file holds the values unencrypted, and the buyer reads
+  it only when it starts.
+- A hidden key is not put back in a file path, in a file on a network path or in
+  an address with `//` or `www.`, except a database address such as
+  `postgres://`. In an answer it is also not put back where text is joined to it
+  or after an HTML tag with attributes or code that looks like one (`cat <<EOF`,
+  `i<n;`). Code that Aider or Cline reads from an answer does get it back there,
+  but not in a web address, such as `https://user:password@host`, or after one
+  in the same quotes.
+- A shell command gets the key back only when it is `apply_patch` with a quoted
+  heredoc and does nothing else, except a `cd` before it. A tool that writes
+  files only with `cat` or `echo` cannot write a hidden key. The buyer replaces
+  any other command that holds a hidden key with one that says why and fails. It
+  finds the command in fields such as `command`, `cmd` or `script`; a tool that
+  uses another field, or that types into a running program, receives the
+  `GYBLOS_SECRET_` name.
+- The buyer remembers the last 1,024 keys it gave back to each API key so that
+  they stay hidden, and forgets them when it stops. A value that the model
+  itself wrote first is not remembered. After a restart, a key or password can
+  reach the seller when the conversation shows it only without its label or with
+  text joined to it, and the original message is gone. A returned value longer
+  than 8,192 characters is not remembered. One shorter than 8 characters, or one
+  that reads like an identifier, can reach the seller from a file or a command's
+  output.
+- A type or variable name without quotes after a password label is not hidden,
+  so an unquoted password made of capitalized words, such as `RedFoxJump`, and
+  one shaped like a test name after `PASS:` reach the seller.
+- A seller can test whether a guess is one of the hidden passwords, because a
+  right guess in its answer comes back as a name.
+- A seller can still ask a coding tool to read a key from a file and send it, or
+  to write a script that holds the key and then run it. Only the tool's own
+  permissions stop that.
+
 ## Admission limits and abuse
 
 The seller limits work per Iroh identity, and identities are free to create. The

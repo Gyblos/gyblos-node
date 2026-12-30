@@ -90,6 +90,7 @@ void test('role file and key names inside a role directory are unchanged', () =>
     buyerApiKeys: 'api-keys.json',
     buyerApiKeysLock: 'api-keys.lock',
     buyerDiscoveryRoutes: 'discovery-routes-v2.json',
+    buyerHiddenValues: 'hidden-values.txt',
     buyerProfile: 'github-session.json',
     buyerRefreshLock: 'github-refresh.lock',
     buyerProfileLock: 'github-session.lock',
