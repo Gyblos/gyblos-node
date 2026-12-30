@@ -34,7 +34,7 @@ model = "local-paid"
 custom = true
 reasoning = ["off"]
 max_concurrent_requests = 2
-engine = { kind = "openai", url = "${llama.base}", upstream_model = "${llama.model}", context_tokens = 2048 }
+engine = { kind = "openai", url = "${llama.base}", upstream_model = "${llama.model}", context_tokens = 2048, thinking = "chat_template" }
 price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }
 [offers.promotions]
 accepts_gyblos_credits = true
@@ -59,7 +59,10 @@ daily_budget_usd = "20"
     record: async () => {},
     capacity,
   });
-  assert.equal(pending.length, 0);
+  assert.deepEqual(
+    pending.map(({ settings }) => settings.engine.index),
+    [],
+  );
   const offers = [];
   for (const entry of ready) {
     const live = await liveSellerOffer(entry, { snapshot, capacity });

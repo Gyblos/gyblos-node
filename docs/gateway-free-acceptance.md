@@ -289,7 +289,11 @@ node --import tsx --test --test-concurrency=2 \
       and llama.cpp generated ten output tokens each under limits of one and two
       and a shared limit of two. The eligible llama.cpp request spent 16
       microdollars once. Replaying it caused no further generation or charge.
-      The [shared buyer](#independent-real-engine-check) also exercises free and
+      Repeat with Qwen3-0.6B on llama.cpp and the original Ollama model. Both
+      offers must warm and preserve the one, two and shared two limits. Verify
+      the two synthetic byte-based bills against the refund on a fresh local
+      validator for each pair. The
+      [shared buyer](#independent-real-engine-check) also exercises free and
       promotional offers through the Gateway.
 - [x] **MODEL07 · Local channel settlement.** The same lab uses a synthetic byte
       meter. Two sequential approvals on one channel reached 460 then 510

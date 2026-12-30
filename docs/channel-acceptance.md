@@ -202,6 +202,8 @@ every charge and show isolation under failures before any rollout decision.
 | H129 | 1     | Resolved | C02  | Checklist enforcement missed the client harness, queue cancellation, model routes and the native protocol fixture. Require related evidence and test each path.                                                                      |
 | H130 | 1     | Resolved | C02  | A paid dispatch woke a free model on the same seller without the exclusive turn it needed. Requote after the active owners leave, honor cancellation and keep the original wait deadline.                                            |
 | H131 | 1     | Resolved | C02  | A free quote refreshed on a pinned reroute could lose its zero price ceiling. Keep the seller's authorized ceiling across the wait and refuse a paid replacement by default.                                                         |
+| H132 | 3     | Resolved | T02  | A dual seller could report a startup cleanup failure before the other listener finished closing. Await both and preserve the failure.                                                                                                |
+| H133 | 3     | Resolved | T03  | A custom llama.cpp offer could remain pending with Qwen3 and a short startup prompt. Configure the template switch in the local fixture and check it with Qwen2.5 and Qwen3.                                                         |
 
 ## Concurrency and cancellation
 
@@ -1059,9 +1061,13 @@ separately. H88 still applies.
       keep charges separate even with the same request ID.
       [Two listeners](../tests/https-seller-availability.test.ts) verify
       discovery and status when either listener retires.
-      [Retirement](../tests/https-listener-lifecycle.test.ts) checks acceptance
-      failure and a normal end before shutdown. Close only the retired endpoint
-      and wait for its sibling during shutdown even when cleanup fails. The
+      [Startup cleanup](../tests/https-startup-cleanup.test.ts) binds real HTTPS
+      and Iroh listeners before the bridge starts. Inject a failed close and a
+      delayed sibling close. Require both attempts to finish and preserve the
+      original error. [Retirement](../tests/https-listener-lifecycle.test.ts)
+      checks acceptance failure and a normal end before shutdown. Close only the
+      retired endpoint and wait for its sibling during shutdown even when
+      cleanup fails. The
       [native transport check](../tests/seller-model-transport-capacity.test.ts)
       verifies actual Iroh dials and rules out an accidental HTTPS fallback
       while using the production protocol list.
@@ -1095,6 +1101,11 @@ separately. H88 still applies.
       selection on a dual seller. Recount input and separate customer credits
       from the signed gross cost. See the
       [shared buyer lab](managed-channel-lab.md#local-engine-routes).
+      [Local seller offers](../tests/lab/seller-offers-local.ts) warm both
+      engines, check per-model quotas and sign two variable byte-based charges
+      on a local validator. The Qwen3 and Qwen2.5 llama.cpp profiles settled 430
+      and 100 synthetic units with 999,570 and 999,900 returned respectively.
+      Both ran alongside Qwen2.5 on Ollama.
       [Short text](../tests/lab/channel-engine-check.ts) requires a visible
       answer at the same 16-token cap as the cancellation scenario. Run with
       Qwen2.5 and Qwen3. Set the template switch before comparing a single

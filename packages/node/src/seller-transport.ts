@@ -219,7 +219,11 @@ export async function bindSellerEndpoint(
   const report = listenerDiagnostics(sink);
   const serving = {
     close: async () => {
-      await Promise.all(endpoints.map((endpoint) => endpoint.close()));
+      const closed = await Promise.allSettled(
+        endpoints.map(async (endpoint) => endpoint.close()),
+      );
+      const failure = closed.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
     },
   };
   try {
