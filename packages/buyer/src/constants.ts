@@ -223,7 +223,7 @@ export const FREE_BUYER_CODES = {
   TOO_LARGE: 'FREE_BUYER_REQUEST_TOO_LARGE',
   TIMEOUT: 'FREE_BUYER_TIMEOUT',
   // The request names a model this endpoint does not serve.
-  MODEL: 'FREE_BUYER_MODEL_NOT_FOUND',
+  MODEL: BUYER_API.MODEL_NOT_FOUND,
 } as const;
 export type FreeBuyerCode =
   (typeof FREE_BUYER_CODES)[keyof typeof FREE_BUYER_CODES];
