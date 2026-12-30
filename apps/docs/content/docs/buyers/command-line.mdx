@@ -216,7 +216,8 @@ your tools an API key instead.
 
 To accept only free quotes, run `gyblos buyer free`. It uses the same operator token as
 `gyblos buyer start`, even when listing models. A missing or invalid token returns HTTP 401 before the
-buyer contacts a seller.
+buyer contacts a seller. This mode accepts only that token, not API keys. To connect a tool with free models only,
+use `gyblos buyer start` and a key without `--limit`.
 
 With `--seller <nodeId>`, `gyblos buyer start --prepare` also opens that seller's paid channel once the buyer
 starts, so the first paid question does not wait for the deposit. `--prepare` needs `--seller`. If the channel
@@ -229,14 +230,14 @@ control. To replace the token, stop the buyer, delete the file and start it agai
 
 ## Connect a coding agent [#connect]
 
-With the buyer running, create an API key for the agent. Without `--limit`, it can use free models only:
+With `gyblos buyer start` running, create an API key for the agent. Without `--limit`, it can use free models only:
 
 ```sh
 gyblos buyer keys create codex
 ```
 
 To let it use paid models, add `--limit <usdc>`, the most this key can spend in total. The buyer also needs
-[a maximum per answer and price limits](/en/buyers/command-line#max).
+[a maximum per answer and price limits](#max).
 
 The key is shown once. In the shell where you start your agent, put it in a variable, then let `gyblos` write the
 agent's configuration:

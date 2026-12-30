@@ -94,7 +94,9 @@ void test('docs: the command line guide connects tools with a limited key, never
       assert.doesNotMatch(block, /api-token/, name);
     const connect = /\[#connect\]\n([\s\S]*?)\n## /.exec(text)?.[1] ?? '';
     assert.match(connect, /gyblos buyer keys create codex\n/, name);
-    assert.match(connect, /\(\/(?:en|es)\/buyers\/[a-z-]+#max\)/, name);
+    assert.match(connect, /`gyblos buyer start`/, name);
+    assert.match(connect, /\(#max\)/, name);
+    assert.doesNotMatch(connect, /api-token/, name);
   }
 });
 
