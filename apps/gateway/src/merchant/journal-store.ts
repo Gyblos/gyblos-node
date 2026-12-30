@@ -155,9 +155,18 @@ export function openStore(settings: JournalSettings) {
     db.exec(
       'PRAGMA trusted_schema=OFF;PRAGMA synchronous=EXTRA;PRAGMA fullfsync=ON;PRAGMA foreign_keys=ON',
     );
-    atomic(db, () =>
-      created ? initialize(db, settings) : verify(db, settings),
-    );
+    atomic(db, () => {
+      if (created) initialize(db, settings);
+      else verify(db, settings);
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('lines') WHERE name='cached_input'",
+          )
+          .get()
+      )
+        db.exec('ALTER TABLE lines ADD COLUMN cached_input INTEGER');
+    });
     db.exec('PRAGMA journal_mode=WAL');
     return db;
   } catch (error) {

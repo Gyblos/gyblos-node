@@ -29,8 +29,12 @@ export function receipt(
     !cumulativeAtomic
   )
     throw Error(ERRORS.REVIEW);
-  const { chargedAtomic: approvedAtomic, input, output } = result;
-  const details = terminal?.usage.prompt_tokens_details;
+  const {
+    chargedAtomic: approvedAtomic,
+    input,
+    cachedInputTokens,
+    output,
+  } = result;
   return {
     ...terminal,
     id: COMPLETION_PREFIX + requestId,
@@ -43,7 +47,9 @@ export function receipt(
     ],
     usage: {
       prompt_tokens: input,
-      ...(details && { prompt_tokens_details: details }),
+      ...(cachedInputTokens !== undefined && {
+        prompt_tokens_details: { cached_tokens: cachedInputTokens },
+      }),
       completion_tokens: output,
       total_tokens: input + output,
     },

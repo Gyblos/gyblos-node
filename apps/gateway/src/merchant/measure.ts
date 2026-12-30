@@ -115,6 +115,7 @@ export async function measure(
     result: {
       requestId,
       input,
+      cachedInputTokens: terminal.usage.prompt_tokens_details?.cached_tokens,
       output,
       chargedAtomic,
       model: terminal.model,

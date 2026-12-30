@@ -28,6 +28,7 @@ export interface InvoiceLine extends BatchCharge {
   model?: string;
   finishReason?: Reason;
   input: number;
+  cachedInputTokens?: number;
   output: number;
 }
 export interface JournalResult extends InvoiceLine {
@@ -119,6 +120,9 @@ function result(row: Row) {
   const value = {
     requestId,
     input,
+    ...(typeof row.cached_input === 'number' && {
+      cachedInputTokens: row.cached_input,
+    }),
     output,
     chargedAtomic,
     unsent: unsent === 1,
@@ -160,7 +164,12 @@ export function readEntry(
   const batchId = row.batch;
   if (!phase || typeof batchId !== 'string') return invalid();
   const rows = db
-    .prepare('SELECT * FROM lines WHERE batch=? ORDER BY request')
+    .prepare(
+      `SELECT request,digest,maximum,started,unsent,input,output,charge,model,reason,
+       CASE WHEN unsent=0 AND typeof(cached_input)='integer' AND cached_input BETWEEN 0 AND input
+         THEN cached_input END AS cached_input
+       FROM lines WHERE batch=? ORDER BY request`,
+    )
     .all(batchId);
   const manifest = parseBatch({
     channelId: row.channel,
