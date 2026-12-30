@@ -13,7 +13,7 @@ const SKILL = join(ROOT, 'apps/docs/public/skill.md');
 const SKILL_URL = 'https://docs.gyblos.com/skill.md';
 const PRIVATE_FILE_MODE = 0o600;
 const MODE_BITS = 0o777;
-const OPERATOR_TOKEN = /api-token|command-line(?:\.md)?#connect/;
+const OPERATOR_TOKEN = /api-token/;
 const KEY_LABELS = [
   'Where will you use it?',
   'Spending limit',
@@ -81,6 +81,20 @@ void test('docs: each coding agent guide shows the button, command and configura
         `${name}: configuration`,
       );
     }
+  }
+});
+
+void test('docs: the command line guide connects tools with a limited key, never the operator token', async () => {
+  for (const name of ['command-line.mdx', 'command-line.es.mdx']) {
+    const text = await readFile(
+      join(ROOT, 'apps/docs/content/docs/buyers', name),
+      'utf8',
+    );
+    for (const block of [...blocks(text, 'sh'), ...blocks(text, 'powershell')])
+      assert.doesNotMatch(block, /api-token/, name);
+    const connect = /\[#connect\]\n([\s\S]*?)\n## /.exec(text)?.[1] ?? '';
+    assert.match(connect, /gyblos buyer keys create codex\n/, name);
+    assert.match(connect, /\(\/(?:en|es)\/buyers\/[a-z-]+#max\)/, name);
   }
 });
 
