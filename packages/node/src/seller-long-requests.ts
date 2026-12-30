@@ -9,7 +9,10 @@ import {
   type BatchChannelResult,
 } from '@gyblos/protocol/batch-channel';
 import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
-import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
+} from '@gyblos/protocol/constants';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -34,6 +37,7 @@ interface PendingCut {
   channelId: string;
 }
 type Cuts = Map<string, Cut[]>;
+const LONGEST_CUT_MS = SELLER_LONG_REQUESTS.unpaidBudgetMs / 2;
 type PendingCuts = Map<string, PendingCut[]>;
 type ExecuteRequest = Extract<
   BatchChannelRequest,
@@ -53,6 +57,16 @@ export const mayRunLong = (request: BatchChannelRequest) =>
   isLongRequest(request) ||
   (request.method === BATCH_METHODS.EXECUTE &&
     inferenceAllowsToolCalls(request.params.input));
+
+export const cutToolCall = (
+  request: BatchChannelRequest,
+  reply: BatchChannelResult,
+) =>
+  request.method === BATCH_METHODS.EXECUTE &&
+  inferenceAllowsToolCalls(request.params.input) &&
+  'value' in reply &&
+  reply.value.finishReason === ENGINE_DONE_REASONS.LENGTH &&
+  reply.value.usage.outputTokens === 0;
 
 export function requireBlocksForLongRequest(
   request: BatchChannelRequest,
@@ -120,7 +134,7 @@ function recordCut(
   );
   const { unpaidBudgetMs, maxCuts } = SELLER_LONG_REQUESTS;
   const ms = Math.min(
-    unpaidBudgetMs / 2,
+    LONGEST_CUT_MS,
     Math.max(at - started, (answers * unpaidBudgetMs) / maxCuts),
   );
   const cut = { at, ms };
@@ -174,9 +188,29 @@ function approveCut(
   else cuts.delete(peer);
 }
 
+function stoppedTime(now: () => number) {
+  const stops: Cuts = new Map();
+  const none: PendingCuts = new Map();
+  return {
+    total(peer: string) {
+      pruneCuts(stops, none, now);
+      return stops.get(peer)?.[0]?.ms ?? 0;
+    },
+    add(peer: string, started: number, longestMs = Infinity) {
+      const spent = this.total(peer);
+      const at = stops.get(peer)?.[0]?.at ?? now();
+      if (!stops.has(peer) && stops.size >= SELLER_LONG_REQUESTS.maxBuyers)
+        evictStalest(stops, none);
+      const ms = Math.min(longestMs, Math.max(0, now() - started));
+      stops.set(peer, [{ at, ms: spent + ms }]);
+    },
+  };
+}
+
 export function createLongRequestBudget(enabled: boolean, now: () => number) {
   const cuts: Cuts = new Map();
   const unapproved: PendingCuts = new Map();
+  const stops = stoppedTime(now);
   return {
     admit(request: BatchChannelRequest, peer: string) {
       const long = isLongRequest(request);
@@ -185,13 +219,15 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
       pruneCuts(cuts, unapproved, now);
       const unpaid = (cuts.get(peer) ?? []).reduce(
         (total, cut) => total + cut.ms,
-        0,
+        stops.total(peer),
       );
       if (unpaid >= SELLER_LONG_REQUESTS.unpaidBudgetMs)
         return batchFail(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED);
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
       return {
+        stopped: () => stops.add(peer, started),
+        toolCallCut: () => stops.add(peer, started, LONGEST_CUT_MS),
         unpaid(tokens = 0) {
           recordUnapproved(
             cuts,
@@ -242,6 +278,10 @@ export function observeOutput(
     }
   };
   return {
+    stopped: (error: unknown, halt: AbortSignal | undefined) =>
+      invalidAnswer(error) ||
+      (halt?.aborted === true &&
+        batchError(error).code === SESSION_CODES.REQUEST_DECLINED),
     unpaidTokens: (reply?: BatchChannelResult) =>
       reply && 'value' in reply
         ? reply.value.usage.outputTokens

@@ -12,11 +12,15 @@ import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { NEVER_SENT_REASON, neverSentText } from '@gyblos/desktop/never-sent';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   inspectBatchPool,
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -106,13 +110,91 @@ for (const code of [SESSION_CODES.BUSY, PAID_EXECUTION_CODES.BUSY])
     await openChannel(pool);
   });
 
+for (const code of [SESSION_CODES.BUSY, PAID_EXECUTION_CODES.BUSY])
+  void test(`a seller without a place for the channel that replaces a closed one (${code}) makes the question wait`, async (t) => {
+    const pool = await exhaustedPool(t, '20000');
+    const service = pool.f.services[0]!;
+    const { exchange } = service;
+    t.mock.method(
+      service,
+      'exchange',
+      async (...args: Parameters<typeof exchange>) => {
+        if (args[0].method === BATCH_METHODS.PREPARE)
+          throw new BatchChannelError(code);
+        return exchange(...args);
+      },
+    );
+    for (const question of [2, 3]) {
+      const error = await refusal(pool.ask(question));
+      assert.ok(error instanceof UnsentSellerBusyError);
+      assert.equal(error.waitable, true);
+    }
+    assert.deepEqual(pool.f.a.calls, ['deposit', 'refund']);
+    assert.equal(pool.offer.generations(), 1);
+  });
+
+void test('a seller that settled early and still holds the old channel does not make the question wait for a place', async (t) => {
+  const f = await multisellerLoopback(
+    '20000',
+    undefined,
+    undefined,
+    undefined,
+    '1000000',
+  );
+  t.after(f.close);
+  let retired: string | undefined;
+  const host = createBuyerSessionPool({
+    ...f.options,
+    policy: { ...f.options.policy, renewalBudgetAtomic: '20000' },
+    retired: (channelId) => channelId === retired,
+  });
+  t.after(() => host.close());
+  const [offer] = f.offers;
+  const ask = async (index: number) =>
+    host.execute(
+      await offer!.quote(index),
+      {
+        ...offer!.input,
+        messages: [{ role: 'user' as const, content: `question ${index}` }],
+      },
+      AbortSignal.timeout(10_000),
+    );
+  await ask(1);
+  const [opened] = await inspectBatchPool(f.paths);
+  retired = opened?.stored?.snapshot.channelId;
+  assert.ok(retired);
+  f.a.time(f.a.now() + 1);
+  const service = f.services[0]!;
+  const { exchange } = service;
+  t.mock.method(
+    service,
+    'exchange',
+    async (...args: Parameters<typeof exchange>) => {
+      if (args[0].method === BATCH_METHODS.PREPARE)
+        throw new BatchChannelError(SESSION_CODES.BUSY);
+      return exchange(...args);
+    },
+  );
+  for (const question of [2, 3]) {
+    const error = await refusal(ask(question));
+    assert.ok(error instanceof UnsentSellerBusyError, String(error));
+    assert.equal(error.waitable, false);
+  }
+  const [row] = await inspectBatchPool(f.paths);
+  assert.deepEqual(row?.stored?.retiredSellerNodeIds, [f.a.terms.sellerNodeId]);
+  assert.deepEqual(f.a.calls, ['deposit']);
+});
+
 void test('a seller that cannot verify the close leaves the buyer reading the chain until the question ends', async (t) => {
   const pool = await exhaustedPool(t, '20000');
   t.mock.method(pool.f.a.seller(), 'close', async () => {
     throw new BatchChannelError(SESSION_CODES.UNVERIFIED);
   });
-  const error = await refusal(pool.ask(2, AbortSignal.timeout(500)));
-  assert.equal(classifyPaidError(error)?.code, PAID_EXECUTION_CODES.CANCELLED);
+  const view = classifyPaidError(
+    await refusal(pool.ask(2, AbortSignal.timeout(500))),
+  );
+  assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
+  assert.equal(view?.neverSent, true);
   assert.deepEqual(pool.f.a.calls, ['deposit']);
   assert.equal(pool.offer.generations(), 1);
 });

@@ -62,8 +62,21 @@ export type CliE2eRpcMethods = Record<
   (params: JsonRpcParams) => Promise<unknown> | unknown
 >;
 
+export interface CliE2eCall {
+  method: string;
+  path: string;
+  from: number;
+  to: number;
+}
+
+const methodOf = (value: unknown) =>
+  typeof value === 'object' && value !== null && 'method' in value
+    ? String(value.method)
+    : 'unknown';
+
 export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
   const calls = new Map<string, number>();
+  const log: CliE2eCall[] = [];
   let replyMs = 0;
   const handle = async (value: unknown) => {
     let id: unknown = null;
@@ -105,8 +118,16 @@ export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
         }
         const body: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
         const requests: unknown[] = Array.isArray(body) ? body : [body];
+        const from = Date.now();
         if (replyMs > 0) await delay(replyMs);
         const replies = await Promise.all(requests.map(handle));
+        for (const request of requests)
+          log.push({
+            method: methodOf(request),
+            path: incoming.url ?? '/',
+            from,
+            to: Date.now(),
+          });
         outgoing.writeHead(200, { 'content-type': 'application/json' });
         outgoing.end(json(Array.isArray(body) ? replies : replies[0]));
       })().catch(() => {
@@ -125,6 +146,7 @@ export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
   return {
     listen,
     calls: () => new Map(calls),
+    log: () => [...log],
     replyAfter: (ms: number) => (replyMs = ms),
   };
 }

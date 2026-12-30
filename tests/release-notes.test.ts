@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
-const NOTES_VERSION = '0.1.0-beta.20';
+const NOTES_VERSION = '0.1.0-beta.21';
 const read = (path: string) =>
   readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
 
@@ -64,28 +64,21 @@ void test('the beta.19 notes keep a beta.18 Windows home, state the wallet and C
   );
 });
 
-void test('the going-back notes name the beta.19 keys that beta.18 and older releases refuse', () => {
+void test('the going-back notes only say not to go back', () => {
   const publish = read('scripts/publish-installer.sh');
-  const notes = publish.slice(
-    publish.indexOf('cat >"$out/notes.md" <<EOF'),
-    publish.indexOf('\nEOF\n'),
+  const back = publish.slice(
+    publish.indexOf('## Going back'),
+    publish.indexOf('## Verify a download'),
   );
-  const back = notes.slice(
-    notes.indexOf('## Going back'),
-    notes.indexOf('## Verify a download'),
+  assert.equal(
+    back.trim(),
+    [
+      '## Going back',
+      '',
+      'Do not go back to an earlier version of the app after updating to beta.20.',
+      'Do not go back to beta.19 after updating.',
+    ].join('\n'),
   );
-  assert.ok(back.length > 0, 'going back section');
-  assert.match(
-    back,
-    /disable_thinking/,
-    'beta.18 sellers refuse disable_thinking',
-  );
-  assert.match(
-    back,
-    /confirmed_listings/,
-    'beta.18 buyers refuse confirmed_listings',
-  );
-  assert.match(back, /catalog_models/, 'beta.18 buyers refuse catalog_models');
 });
 
 void test('both publishing stages check the release notes before producing artifacts', () => {
@@ -107,9 +100,9 @@ void test('release notes accept their own version and reject a different tag', (
       [join(REPOSITORY_ROOT, 'scripts/check-release-notes.sh'), version],
       { encoding: 'utf8' },
     );
-  const stale = check('0.1.0-beta.19');
+  const stale = check('0.1.0-beta.20');
   assert.equal(stale.status, 1);
-  assert.match(stale.stderr, /Update the release notes for 0\.1\.0-beta\.19/);
+  assert.match(stale.stderr, /Update the release notes for 0\.1\.0-beta\.20/);
   const current = check(NOTES_VERSION);
   assert.equal(current.status, 0, current.stderr);
 });
@@ -139,35 +132,60 @@ void test('the current release notes cover the upgrade and known limits', () => 
   assert.doesNotMatch(changes, /less than one second old/);
 });
 
-void test('the beta.20 notes tell a seller what to change before updating and before going back', () => {
+void test('the beta.20 notes tell people what to prepare before updating', () => {
   const publish = read('scripts/publish-installer.sh');
+  const buyers = publish.slice(
+    publish.indexOf('### For buyers'),
+    publish.indexOf('### For sellers'),
+  );
   const sellers = publish.slice(
     publish.indexOf('### For sellers'),
-    publish.indexOf('### Known limits'),
+    publish.indexOf('\n## Known limits'),
   );
   for (const expected of [
     'gyblos tokenizer --model <model>',
+    'qwen3.6-35b-a3b',
+    'qwen4-35b-a3b',
+    'deepseek-v4.1-flash-1214',
+  ]) {
+    assert.ok(buyers.includes(expected), expected);
+    assert.ok(sellers.includes(expected), expected);
+  }
+  for (const expected of [
     'docker compose run --rm seller tokenizer --model <model>',
     'TOKENIZER_UNAVAILABLE',
-    'deepseek-v4.1-flash-1214',
     'UNKNOWN_MODEL',
     'max_concurrent_requests',
+    'After you update, stay online so that existing channels can settle.',
   ])
     assert.ok(sellers.includes(expected), expected);
-  const back = publish.slice(
-    publish.indexOf('## Going back'),
-    publish.indexOf('## Verify a download'),
-  );
-  assert.match(back, /Going back to beta\.19 is not supported/);
+});
+
+void test('the beta.21 notes ask nothing of a beta.20 node and keep the beta.20 steps for older ones', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const older = publish.indexOf('## Coming from beta.19 or earlier');
+  const current = publish.slice(publish.indexOf('## Changes'), older);
   for (const expected of [
-    '128 questions',
-    'recharge was tried',
-    'many closed channels',
-    'thinking',
+    'beta.20 needs no configuration change',
+    'ENGINE_INVALID_RESPONSE',
+    'cgroup v2',
+    '**API keys**',
+    '1 USDC',
+    '**Total USDC**',
+    '**Billing → Channels**',
+    'you are not using, waits for its refund',
+    'reads fail',
+    'idle channels',
+    '/en/buyers/opencode',
     'max_concurrent_requests',
-    'options',
-    'deepseek-v4.1-flash-1214',
-    'continue_budget_usdc',
+    'cached_input_per_mtok',
+    '[offers.promotions]',
+    'up to 16 in total',
+    '/en/sellers/operate#go-back-to-beta-20',
+    '/en/buyers/command-line#install',
+    'beta.20 refuses',
   ])
-    assert.ok(back.includes(expected), expected);
+    assert.ok(current.includes(expected), expected);
+  assert.doesNotMatch(current, /disable_thinking|tokenizer|sign in/);
+  assert.ok(older < publish.indexOf('### For buyers'));
 });

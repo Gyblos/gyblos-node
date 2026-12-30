@@ -156,7 +156,12 @@ for (const failAt of [1, 2]) {
     await registry.dispose();
     registry = await rig.open();
     assert.equal(rig.vm.sends(), before);
-    assert.equal((await registry.list()).length, failAt === 1 ? 0 : 1);
+    assert.deepEqual(await registry.list(), []);
+    assert.equal(
+      await registry.permits(rig.buyers[1]!.terms.buyerNodeId),
+      true,
+      'an interrupted reservation holds no slot',
+    );
     const seller = await registry
       .backend(row.terms.buyerNodeId)
       .create(row.terms, row.payload);

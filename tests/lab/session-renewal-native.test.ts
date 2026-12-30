@@ -139,18 +139,20 @@ for (const blocks of [false, true]) {
       now += 1_000;
       await buyer.close();
       buyer = start();
-      local.hideOriginal(true);
+      local.beforeAccountRead(async () => {
+        throw new Error('Synthetic account read lost');
+      });
       await assert.rejects(
         buyer.execute(await offers.quote(20), offers.input, signal()),
-        { code: SESSION_CODES.UNVERIFIED },
+        { code: SESSION_CODES.UNAVAILABLE },
       );
       assert.equal(
         vm.sends(),
         beforeRenew,
-        'missing finalized proof cannot authorize a new deposit',
+        'an unread final account cannot authorize a new deposit',
       );
       assert.equal(offers.generations(), 1);
-      local.hideOriginal(false);
+      local.beforeAccountRead(async () => {});
       await buyer.execute(await offers.quote(2), offers.input, signal());
       const second = await inspectBatchSession(buyerPaths);
       assert.ok(second);

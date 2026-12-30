@@ -36,6 +36,7 @@ import {
   reconcileBuyerPool,
   validateChoice,
   waitForPaidBuyer,
+  type DesktopRoute,
   type DesktopSellerChoice,
   type RenewSellerChoice,
 } from './x402-http';
@@ -222,7 +223,7 @@ export class X402Client {
     prompt: string,
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
-    route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    route?: DesktopRoute,
     replacementConfirmed = false,
     renew?: RenewSellerChoice,
     onSellerBusy?: (busy: boolean) => void,
@@ -266,7 +267,7 @@ export class X402Client {
     external: DesktopChatRequest,
     onDelta?: (text: string) => void,
     listed?: DesktopSellerChoice,
-    route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    route?: DesktopRoute,
     renew?: RenewSellerChoice,
   ) {
     const current = await this.budget.summary();
@@ -288,7 +289,7 @@ export class X402Client {
         external,
         onDelta,
         listed,
-        { explicitFree: free && !route },
+        { explicitFree: free && (!route || route.picked === true) },
       ).catch(async (error: unknown) => {
         throw external.welcomeOnly
           ? await external.creditFailure(error, policy, route, listed)

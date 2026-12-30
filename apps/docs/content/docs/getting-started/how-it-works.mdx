@@ -44,11 +44,15 @@ seller only makes outbound connections, so it opens no port on your router.
 
 An **offer** names a model, its reasoning levels, the engine that serves it and its terms. Terms are
 either free, with daily token caps, or a price in USDC per million input and output tokens. Buyers pay
-the seller's price plus a 4% Gyblos fee. Current payment channels use a fixed integer fee split that cannot represent exactly 4% of the seller's net amount and round each payout down to a whole atomic unit, so the Gyblos fee collected is approximate; the fixed-split difference goes to the seller, while rounding dust goes to the payment program's own treasury, not to Gyblos.
+the seller's price plus a 4% Gyblos fee, which may change later. Current payment channels use a fixed integer fee split that cannot represent exactly 4% of the seller's net amount and round each payout down to a whole atomic unit, so the Gyblos fee collected is approximate; the fixed-split difference goes to the seller, while rounding dust goes to the payment program's own treasury, not to Gyblos.
 
 Before each request the seller sends a signed **quote**. A zero-price quote runs without any payment. A
 priced quote runs through a payment channel, as described below. The buyer's settings set a **ceiling**:
 it never authorizes more than that amount.
+
+A seller can [charge less for cache reads](/en/sellers/get-paid#cache-reads). The buyer budgets for the full input
+at the regular rate. A discount applies only to reads covered by the signed quote and reported by the engine.
+The buyer checks the count against the total input and verifies the charge. It cannot inspect the engine's cache.
 
 ## One request, step by step [#one-request]
 
@@ -56,12 +60,11 @@ it never authorizes more than that amount.
 2. It checks the seller's NodeId and owner in the 8004 agent registry before sending anything.
 3. It connects to the seller through the relays and asks for a quote.
 4. For a free quote, the seller runs the model and streams the answer back.
-5. For a priced quote, the buyer signs a maximum for this request and deposits it in a **payment
-   channel** on Solana. The seller answers, measures the tokens and settles the channel. The
-   seller's owner receives the price, Gyblos receives its fee and the rest returns to the buyer.
-6. For a free request or a payment session, both sides sign a **receipt**: a record of the model, token
-   counts and timing, without the prompt or the answer. A single priced request without a session
-   produces no receipt.
+5. For a priced quote, the buyer pays from a **payment channel** on Solana. It uses its open channel with that
+   seller, or opens one with a deposit that covers many answers. When the channel closes, the seller's owner
+   receives the price, Gyblos receives its fee and the rest returns to the buyer.
+6. For every answer, free or paid, both sides sign a **receipt**: a record of the model, token
+   counts and timing, without the prompt or the answer.
 
 The [mainnet](/en/sellers/get-paid#mainnet) uses real USDC. On the devnet test network, payments use **devnet USDC**, which has no market value. A reusable **payment
 session**, where one deposit pays for many answers, works with sellers that publish priced offers. See

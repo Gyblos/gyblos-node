@@ -25,12 +25,20 @@ const SCREEN_VIEW: Partial<Record<string, View>> = {
   activity: UI_VIEW.ACTIVITY,
   payments: UI_VIEW.PAYMENTS,
   settings: UI_VIEW.SETTINGS,
+  keys: UI_VIEW.KEYS,
+  ways: UI_VIEW.WAYS,
   'design-system': UI_VIEW.SETTINGS,
 };
 declare global {
   interface Window {
     previewNavigate?: (view: View) => void;
   }
+}
+function withoutMotion(run: () => void) {
+  const matchMedia = window.matchMedia.bind(window);
+  window.matchMedia = () => matchMedia('all');
+  run();
+  window.matchMedia = matchMedia;
 }
 export function startPreview() {
   const query = new URLSearchParams(location.search);
@@ -146,8 +154,18 @@ export function startPreview() {
     document.documentElement.dataset.font = 'inter';
   const screen = query.get('screen') ?? '';
   const target = SCREEN_VIEW[screen];
-  if (!target || target === UI_VIEW.CHAT) return;
+  if (!target) return;
   const observer = new MutationObserver(() => {
+    if (target === UI_VIEW.CHAT) {
+      const chat = document.querySelector<HTMLButtonElement>(
+        '.side-nav [aria-label="Chat"]',
+      );
+      if (!chat && !window.previewNavigate) return;
+      observer.disconnect();
+      if (chat && !chat.hasAttribute('aria-current'))
+        withoutMotion(() => chat.click());
+      return;
+    }
     if (!window.previewNavigate) return;
     observer.disconnect();
     window.previewNavigate(target);

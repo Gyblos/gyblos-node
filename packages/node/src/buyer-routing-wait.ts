@@ -62,8 +62,8 @@ export interface RouteRequest
   refusal?: UnsentSellerBusyError;
   startedAt: number;
   refusedAt?: number;
-  unreached?: boolean;
-  busySeller?: string;
+  lastRefusal?: UnsentSellerBusyError;
+  busySellers?: Set<string>;
   excluded: Set<string>;
   owner: symbol;
   granted?: string;
@@ -96,12 +96,16 @@ export function selectionPolicy(
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
 }
-function noteRefusal(
-  request: RouteRequest,
-  { nodeId, unreached }: UnsentSellerBusyError,
-) {
-  request.unreached = unreached;
-  if (!unreached) request.busySeller = nodeId;
+function noteRefusal(request: RouteRequest, refusal: UnsentSellerBusyError) {
+  request.lastRefusal = refusal;
+  if (!refusal.unreached)
+    (request.busySellers ??= new Set()).add(refusal.nodeId);
+}
+function rejectUnreachedLast({ lastRefusal, busySellers }: RouteRequest) {
+  if (!lastRefusal?.unreached) return;
+  const others = new Set(busySellers);
+  others.delete(lastRefusal.nodeId);
+  if (others.size === 0) throw lastRefusal;
 }
 export function limitRefusals(
   { options }: RouteCore,
@@ -109,22 +113,24 @@ export function limitRefusals(
   refusal: UnsentSellerBusyError,
 ) {
   const { onBusy, queueWaitMs } = options.policy;
-  const { queuePollMs, queueReserveMs } = BUYER_ROUTING_DEFAULTS;
-  const { requestMs } = BUYER_PAID_TIMEOUTS;
   const now = (options.now ?? Date.now)();
-  const waits = onBusy === BUYER_BUSY_POLICIES.WAIT;
   request.refusedAt ??= now;
   noteRefusal(request, refusal);
-  const { busySeller = refusal.nodeId } = request;
-  if (refusal.unreached && busySeller === refusal.nodeId) {
-    const end = waits
-      ? request.refusedAt + queueWaitMs
-      : request.startedAt + requestMs - queueReserveMs;
-    if (onBusy === BUYER_BUSY_POLICIES.REJECT || now + queuePollMs >= end)
-      throw refusal;
-  }
-  if (now - request.refusedAt >= (waits ? queueWaitMs : requestMs))
-    return busy();
+  if (onBusy === BUYER_BUSY_POLICIES.REJECT) rejectUnreachedLast(request);
+  if (onBusy !== BUYER_BUSY_POLICIES.WAIT) return;
+  const end = request.refusedAt + queueWaitMs;
+  if (now + BUYER_ROUTING_DEFAULTS.queuePollMs >= end)
+    rejectUnreachedLast(request);
+  if (now >= end) return busy();
+}
+function limitWait({ options }: RouteCore, request: RouteRequest) {
+  const { queuePollMs, queueReserveMs } = BUYER_ROUTING_DEFAULTS;
+  const now = (options.now ?? Date.now)();
+  const end =
+    request.startedAt + BUYER_PAID_TIMEOUTS.requestMs - queueReserveMs;
+  if (now + queuePollMs < end) return;
+  rejectUnreachedLast(request);
+  return busy();
 }
 export function fallback(
   state: RouteCore,
@@ -223,7 +229,7 @@ async function requireSettled(
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
 function tellBusy(request: RouteRequest) {
-  request.ports.sellerBusy?.(!request.unreached);
+  request.ports.sellerBusy?.(!request.lastRefusal?.unreached);
 }
 export async function waitForSeller(
   state: RouteCore,
@@ -291,6 +297,7 @@ export async function idle(
   leaveGranted(state, request, nodeId);
   if (remote) {
     tellBusy(request);
+    limitWait(state, request);
     await waitForRemoteSeller(signal);
   }
   const resume = occupied(state, request, nodeId)

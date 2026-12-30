@@ -36,7 +36,7 @@ Every command accepts `--help` or `-h`: it prints that command's usage and exits
 | `gyblos seller update`                      | None                                                                                           | 0 updated or already current; 1 failure, or steps printed where it cannot update itself (Docker container, Windows npm install)        |
 | `gyblos seller register`                    | `--json`                                                                                       | 0 registered or already registered; 1 failure                                                                                          |
 | `gyblos seller rpc`, `rpc set`, `rpc reset` | `--json`                                                                                       | 0 shown or saved; 1 failure, nothing changed                                                                                           |
-| `gyblos seller verify github USER`          | `--gist URL`, `--json`; or `--status`, `--cancel` without `USER`                               | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
+| `gyblos seller verify github USER`          | `--gist URL_OR_ID`, `--json`; or `--status`, `--cancel` without `USER`                         | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
 | `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                  | 0 minted or listed; 1 usage error, `promo-batches.json` unreadable or full, or `PRIVATE_FILE_UNAVAILABLE`                              |
 | `gyblos seller name NAME`                   | `--json`; or `--clear`, `--status` without `NAME`                                              | 0 set, cleared or shown; 1 refused or failure                                                                                          |
 | `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout); `--json`                               | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
@@ -242,7 +242,7 @@ instead: the container mounts the configuration read-only.
 | `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
 | `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |
 | `--per-buyer-cap N`                  | Default `50000` tokens                                                                                                                                   |
-| `--network mainnet\|devnet`          | The seller's network; default `mainnet`. A devnet home (its config or seller role) stops unless this flag names devnet                                   |
+| `--network mainnet\|devnet`          | The seller's network; default `mainnet`. A devnet home (its config or seller role) stops unless you pass this flag; pass `devnet` to keep it on devnet   |
 | `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                                                           |
 | `--force`                            | Replace an existing regular file; never follows a symlink                                                                                                |
 
@@ -325,6 +325,7 @@ The installer reads these optional variables:
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `GYBLOS_MODE`              | `docker` or `native` (`install.sh` only); default: the existing install's, else Docker when it runs                               |
 | `GYBLOS_DIR`               | `install.sh` only: Docker seller folder; default `~/gyblos-seller`                                                                |
+| `GYBLOS_RPC_URL`           | Solana RPC for a mainnet seller                                                                                                   |
 | `GYBLOS_HOME`              | Native seller home; default `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                                                        |
 | `GYBLOS_IMAGE`             | `install.sh` only: seller image; default the release pinned in the installer                                                      |
 | `GYBLOS_RELAY_TOKEN`       | Only for a relay that requires a token                                                                                            |
@@ -332,7 +333,6 @@ The installer reads these optional variables:
 | `GYBLOS_GUIDED=0`          | Print the steps to register and publish instead of asking                                                                         |
 
 Both signature checks need cosign 3 or later to verify. Install it with `brew install cosign` on macOS,
-`scoop install cosign` on Windows (or the release binary saved as `cosign.exe` on your `PATH`),
 `sudo apt install cosign` on Debian testing or unstable (Debian 13 ships 2.5.0 and Ubuntu 24.04 none),
 the `.rpm` from [cosign's releases](https://github.com/sigstore/cosign/releases/latest) checked against
 `cosign_checksums.txt` on Fedora and RHEL, or

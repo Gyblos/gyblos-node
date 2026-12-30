@@ -12,12 +12,13 @@ import {
   type DiscoveryErrorCode,
   type PublishRecordInput,
 } from '@gyblos/discovery-http';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 import {
   ControlError,
   controlInteger,
 } from '@gyblos/protocol/control-validation';
+import { sellerPolicyProof } from '@gyblos/protocol/seller-policy';
 import { sellerVersionProof } from '@gyblos/protocol/seller-version';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -27,11 +28,47 @@ import {
   type SellerPublicationState,
 } from './constants';
 import type { SellerPublicRecords } from './public-records';
+import type { SellerCatalogOffer } from './seller-offer';
+import { promotionBudget, type WelcomeSeller } from './welcome-promotion';
+
+interface PolicySource {
+  requests: number;
+  perOffer: number;
+  offers: readonly SellerCatalogOffer[];
+  welcome?: Pick<WelcomeSeller, 'nodes'>;
+}
+
+async function policyFor(
+  catalog: SignedPublicV2,
+  source: PolicySource,
+  signer: Signer,
+) {
+  const { record } = catalog;
+  if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return undefined;
+  const offers = [];
+  for (const model of record.models) {
+    const offer = source.offers.find(
+      (entry) => entry.modelId === model.modelId,
+    );
+    if (!offer) return undefined;
+    offers.push({
+      maxConcurrentRequests: offer.maxConcurrentRequests ?? source.perOffer,
+      acceptsGyblosCredits:
+        promotionBudget(source.welcome, record.nodeId, offer) !== undefined,
+    });
+  }
+  return sellerPolicyProof(
+    catalog,
+    { maxConcurrentRequests: source.requests, offers },
+    signer,
+  );
+}
 
 export async function publishSellerRecord(
-  input: Omit<PublishRecordInput, 'versionProof'>,
+  input: Omit<PublishRecordInput, 'versionProof' | 'policyProof'>,
   environment: HomeEnvironment,
   signer: Signer,
+  source?: PolicySource,
 ) {
   // Version metadata is optional. A signer failure must not hide an already signed presence.
   const versionProof = await sellerVersionProof(
@@ -39,7 +76,10 @@ export async function publishSellerRecord(
     environment[NODE_ENVIRONMENT.version],
     signer,
   ).catch(() => undefined);
-  return publishRecord({ ...input, versionProof });
+  const policyProof =
+    source &&
+    (await policyFor(input.record, source, signer).catch(() => undefined));
+  return publishRecord({ ...input, versionProof, policyProof });
 }
 
 interface SellerPublisherOptions {

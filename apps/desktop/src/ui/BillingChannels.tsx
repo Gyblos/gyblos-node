@@ -57,6 +57,28 @@ function ChannelModel({ channel }: { channel: DesktopChannel }) {
   );
 }
 
+function ChannelState({
+  view,
+  tag,
+}: {
+  view: ChannelView;
+  tag: ReturnType<typeof channelTag>;
+}) {
+  return (
+    <Tag
+      tone={tag.tone}
+      dot={view !== CHANNEL_VIEW.CLOSED}
+      busy={tag.busy}
+      wrap={
+        tag.text === CHANNEL_COPY.returnedUnknown ||
+        tag.text === CHANNEL_COPY.refundLost
+      }
+    >
+      {tag.text}
+    </Tag>
+  );
+}
+
 function ChannelRow({
   row,
   action,
@@ -99,9 +121,7 @@ function ChannelRow({
         <span className="preview-tabular">{channelEnds(channel, now)}</span>
       </DataCell>
       <DataCell label="State">
-        <Tag tone={tag.tone} dot={view !== CHANNEL_VIEW.CLOSED} busy={tag.busy}>
-          {tag.text}
-        </Tag>
+        <ChannelState view={view} tag={tag} />
       </DataCell>
       {action && !row.needsAction && <td role="cell" />}
       {row.needsAction && (

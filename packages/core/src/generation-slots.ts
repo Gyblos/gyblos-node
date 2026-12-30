@@ -1,5 +1,6 @@
 export interface CheckPlace {
   readonly replaced: boolean;
+  readonly settled: Promise<void>;
   free(): void;
 }
 export interface RequestPlace {
@@ -22,9 +23,20 @@ export class GenerationSlots {
   get full() {
     return this.taken >= this.limit && !this.yielding();
   }
-  take(): RequestPlace | undefined {
-    if (this.taken < this.limit) return { ready: undefined, free: this.hold() };
-    return this.yielding()?.replace();
+  take(required?: CheckPlace): RequestPlace | undefined {
+    if (required && !required.replaced) {
+      for (const check of this.checks)
+        if (check === required && check.yields()) return check.replace();
+      return undefined;
+    }
+    if (this.taken < this.limit)
+      return { ready: required?.settled, free: this.hold() };
+    const place = this.yielding()?.replace();
+    if (!required || !place) return place;
+    return {
+      ready: Promise.all([required.settled, place.ready]).then(() => undefined),
+      free: place.free,
+    };
   }
   takeForCheck(
     cancel: () => void,
@@ -42,6 +54,7 @@ export class GenerationSlots {
       if (--open === 0) release();
     };
     const check: Check = {
+      settled,
       yields,
       get replaced() {
         return replaced;

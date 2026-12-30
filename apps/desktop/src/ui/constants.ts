@@ -141,11 +141,13 @@ export const USDC_DISPLAY = {
 
 export const UI_VIEW = {
   CHAT: 'Chat',
+  KEYS: 'Keys',
   CONNECT: 'Connect',
   TOOLS: 'Tools',
   MODELS: 'Models',
   ACTIVITY: 'Activity',
   PAYMENTS: 'Payments',
+  WAYS: 'Ways',
   SETTINGS: 'Settings',
 } as const;
 export const UI_DIALOG = {
@@ -228,11 +230,13 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
 ];
 
 export const MAIN_NAV = [
+  { name: UI_VIEW.KEYS, label: 'API keys' },
   { name: UI_VIEW.CONNECT, label: 'Connect agents' },
   { name: UI_VIEW.MODELS, label: 'Models' },
-  { name: UI_VIEW.CHAT, label: 'Chat' },
   { name: UI_VIEW.ACTIVITY, label: 'Usage' },
   { name: UI_VIEW.PAYMENTS, label: 'Billing' },
+  { name: UI_VIEW.WAYS, label: 'Ways to use' },
+  { name: UI_VIEW.CHAT, label: 'Chat' },
   { name: UI_VIEW.TOOLS, label: 'Plugins' },
 ] as const;
 export const BILLING_TABS = [
@@ -242,11 +246,13 @@ export const BILLING_TABS = [
   { id: 'limits', label: 'Limits' },
 ] as const;
 export const ROUTE_ORDER = [
+  UI_VIEW.KEYS,
   UI_VIEW.CONNECT,
   UI_VIEW.MODELS,
-  UI_VIEW.CHAT,
   UI_VIEW.ACTIVITY,
   UI_VIEW.PAYMENTS,
+  UI_VIEW.WAYS,
+  UI_VIEW.CHAT,
   UI_VIEW.TOOLS,
   UI_VIEW.SETTINGS,
 ] as const;

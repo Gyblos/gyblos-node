@@ -1,11 +1,18 @@
 import { lstat, readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   readPrivateFile,
+  tryAcquireProcessLock,
   writePrivateFile,
+  type ProcessLock,
 } from '@gyblos/runtime/private-file';
+import {
+  finishPrivatePublication,
+  publishedTwice,
+} from '@gyblos/runtime/private-file-publication';
 
 import { serializeBuyerConfigDocument } from './buyer-config-serialize';
 import {
@@ -90,4 +97,39 @@ export async function writeBuyerConfigDocument(
     BUYER_SELECTION_FILE.maxBytes,
     options,
   );
+}
+
+const configLock = (environment: HomeEnvironment) =>
+  rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock);
+
+export async function finishBuyerConfig(
+  environment: HomeEnvironment,
+  held: ProcessLock,
+): Promise<void> {
+  const { config } = buyerConfigPaths(environment);
+  await finishPrivatePublication(
+    {
+      directory: dirname(config),
+      state: config,
+      lock: configLock(environment),
+    },
+    held,
+  ).catch(() => undefined);
+}
+
+export async function repairBuyerConfig(
+  environment: HomeEnvironment,
+): Promise<void> {
+  try {
+    if (!(await publishedTwice(buyerConfigPaths(environment).config))) return;
+    const held = await tryAcquireProcessLock(configLock(environment));
+    if (!held) return;
+    try {
+      await finishBuyerConfig(environment, held);
+    } finally {
+      await held.release();
+    }
+  } catch {
+    return;
+  }
 }

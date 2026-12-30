@@ -172,23 +172,66 @@ export function parseFreeExecutionInput(
 // Every active terminal shares the same result grammar.
 export function parseExecutionResult(
   value: unknown,
-  options: { reasoning?: boolean } = {},
+  options: { reasoning?: boolean; cacheUsage?: boolean } = {},
 ): ExecutionResult {
-  return parseResult(value, options.reasoning === true);
+  return parseResult(
+    value,
+    options.reasoning === true,
+    options.cacheUsage === true,
+  );
 }
 export function parseFreeExecutionResult(value: unknown): FreeExecutionResult {
-  return parseExecutionResult(value);
+  return parseExecutionResult(value, { cacheUsage: true });
 }
-export function wireUsage(usage: {
-  inputTokens: number;
-  outputTokens: number;
-}): { inputTokens: number; outputTokens: number } {
-  return { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+export function wireUsage({
+  inputTokens,
+  outputTokens,
+  cachedInputTokens,
+}: ExecutionResult['usage']) {
+  return {
+    inputTokens,
+    outputTokens,
+    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
+  };
 }
 export function wireExecutionResult(result: ExecutionResult): ExecutionResult {
   return { ...result, usage: wireUsage(result.usage) };
 }
-function parseResult(value: unknown, reasoning: boolean): ExecutionResult {
+function parseUsage(value: unknown, cacheUsage: boolean) {
+  const cached = cacheUsage && hasField(value, 'cachedInputTokens');
+  const usage = controlObject(value, [
+    'inputTokens',
+    'outputTokens',
+    ...(cached ? ['cachedInputTokens'] : []),
+  ]);
+  const inputTokens = controlInteger(
+    usage.inputTokens,
+    0,
+    PUBLIC_RECORD_LIMITS.maxContextTokens,
+  );
+  return {
+    inputTokens,
+    outputTokens: controlInteger(
+      usage.outputTokens,
+      0,
+      PUBLIC_RECORD_LIMITS.maxContextTokens,
+    ),
+    ...(cached
+      ? {
+          cachedInputTokens: controlInteger(
+            usage.cachedInputTokens,
+            0,
+            inputTokens,
+          ),
+        }
+      : {}),
+  };
+}
+function parseResult(
+  value: unknown,
+  reasoning: boolean,
+  cacheUsage: boolean,
+): ExecutionResult {
   const calls = hasField(value, 'toolCalls');
   const thinks = reasoning && hasField(value, 'reasoning');
   const input = controlObject(value, [
@@ -198,7 +241,7 @@ function parseResult(value: unknown, reasoning: boolean): ExecutionResult {
     ...(calls ? ['toolCalls'] : []),
     ...(thinks ? ['reasoning'] : []),
   ]);
-  const usage = controlObject(input.usage, ['inputTokens', 'outputTokens']);
+  const usage = parseUsage(input.usage, cacheUsage);
   if (calls !== (input.finishReason === TOOL_CALLS_DONE))
     return freeExecutionFail();
   if (
@@ -223,18 +266,7 @@ function parseResult(value: unknown, reasoning: boolean): ExecutionResult {
     text,
     ...(thinking !== undefined ? { reasoning: thinking } : {}),
     ...(calls ? { toolCalls: parseToolCalls(input.toolCalls) } : {}),
-    usage: {
-      inputTokens: controlInteger(
-        usage.inputTokens,
-        0,
-        PUBLIC_RECORD_LIMITS.maxContextTokens,
-      ),
-      outputTokens: controlInteger(
-        usage.outputTokens,
-        0,
-        PUBLIC_RECORD_LIMITS.maxContextTokens,
-      ),
-    },
+    usage,
     finishReason: input.finishReason as FreeExecutionResult['finishReason'],
   };
 }

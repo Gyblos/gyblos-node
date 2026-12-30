@@ -16,6 +16,8 @@ import type { D1Value } from './d1-client';
 
 export const valueField = <T extends D1Value>(value: T, name: string) =>
   sql<T>`${value}`.as(name);
+export const excludedField = <T extends AnySQLiteColumn>(column: T) =>
+  sql<GetColumnData<T>>`excluded.${sql.identifier(column.name)}`;
 export const columnField = <T extends AnySQLiteColumn>(
   column: T,
   name: string,

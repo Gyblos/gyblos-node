@@ -13,7 +13,7 @@ import {
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { isReceiptUploadAppVersion } from '@gyblos/protocol/receipt-upload';
 
-import { BuyerSessionRequired } from './buyer-error';
+import { BuyerHomeInUse, BuyerSessionRequired } from './buyer-error';
 import { DESKTOP_X402 } from './x402/constants';
 
 export function buyerEnvironment(
@@ -92,6 +92,11 @@ interface Running {
   stop(): void;
   stopWhenIdle(recover?: () => void): Promise<boolean>;
 }
+const agreedToStop = (message: unknown) =>
+  typeof message === 'object' &&
+  message !== null &&
+  'kind' in message &&
+  message.kind === BUYER_SIDECAR.IDLE;
 function idleStop(worker: BuyerWorker, exit: Promise<void>, timeout: number) {
   let pending: ((ok: boolean) => void) | undefined;
   worker.on('message', (message) => {
@@ -146,6 +151,10 @@ function send(worker: BuyerWorker, message: unknown) {
     return false;
   }
 }
+function refusal(kind: unknown) {
+  if (isBuyerSessionConfigFailure(kind)) return new BuyerSessionRequired(kind);
+  return kind === BUYER_SIDECAR.HOME_IN_USE ? new BuyerHomeInUse() : undefined;
+}
 function supervise(
   worker: BuyerWorker,
   onExit: () => void,
@@ -187,8 +196,8 @@ function supervise(
     if (exited || stopping || accepted) return;
     if (!message || typeof message !== 'object') return fail();
     const value = message as Record<string, unknown>;
-    if (isBuyerSessionConfigFailure(value.kind))
-      return fail(new BuyerSessionRequired(value.kind));
+    const refused = refusal(value.kind);
+    if (refused) return fail(refused);
     if (
       value.kind !== BUYER_SIDECAR.READY ||
       typeof value.url !== 'string' ||
@@ -228,6 +237,7 @@ function supervise(
 }
 export class ManagedBuyer {
   private running: Running | null = null;
+  private leaving = false;
   private closed = false;
   private readonly listeners = new Set<(message: unknown) => void>();
   constructor(
@@ -247,12 +257,18 @@ export class ManagedBuyer {
     maxAtomic?: string,
     autoPrices?: TokenPricesV2 | null,
   ) {
+    if (this.leaving) await this.stop();
     if (this.closed || this.running)
       throw new Error('A buyer is already running');
     const worker = this.fork(home, relayToken, maxAtomic, autoPrices);
     worker.on('message', (message) => {
-      if (this.running === operation)
-        for (const listener of this.listeners) listener(message);
+      if (this.running !== operation) return;
+      if (agreedToStop(message)) {
+        this.leaving = true;
+        this.onExit();
+        send(worker, BUYER_SIDECAR.STOP);
+      }
+      for (const listener of this.listeners) listener(message);
     });
     const operation = supervise(
       worker,
@@ -264,6 +280,7 @@ export class ManagedBuyer {
       this.stopMs,
     );
     this.running = operation;
+    this.leaving = false;
     return operation.ready;
   }
   async stopWhenIdle(recover?: () => void) {

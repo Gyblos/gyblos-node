@@ -54,6 +54,7 @@ import {
   OPENAI_TIMEOUTS,
   type OpenAiThinkingSwitch,
 } from './constants';
+import { contentOf } from './content';
 import { completionRequest } from './request';
 import { applyToolDeltas } from './tools';
 import {
@@ -176,12 +177,10 @@ function applyEvent(
   if (choice === undefined) return NO_FRAGMENTS;
   if (!isJsonFields(choice)) throw new FrameFailure();
   const delta = isJsonFields(choice.delta) ? choice.delta : {};
-  const content = delta.content;
-  const text =
-    content === undefined || content === null
-      ? ''
-      : visibleFragment(content, !!completion.finish);
-  const thought = delta.reasoning_content ?? delta.reasoning ?? '';
+  const content = contentOf(delta.content);
+  const text = visibleFragment(content.text, !!completion.finish);
+  const thought =
+    content.thought || (delta.reasoning_content ?? delta.reasoning ?? '');
   const reasoning = thinks ? visibleFragment(thought, !!completion.finish) : '';
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
   completion.hidden ||= !thinks && !!thought;
@@ -247,6 +246,7 @@ async function readCompletion(
       completion.finish && reported && !(running && hasChoice(event));
     if (input.onFinalMetering && !final) completion.usage = undefined;
     const cut = firstCallEnded(input, completion.calls, completion.finish);
+    if (!final || cut) completion.cached = undefined;
     if (final && !cut && completion.usage && input.onFinalMetering) {
       const text = completion.text + fragments.text;
       const reasoning = completion.reasoning + fragments.reasoning;
@@ -256,7 +256,7 @@ async function readCompletion(
       boundOutput(completion, fragments.text + fragments.reasoning);
       input.onFinalMetering(
         reasoning + text + tools,
-        usageOf(completion.usage, started),
+        usageOf(completion.usage, started, completion.cached),
       );
     }
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)

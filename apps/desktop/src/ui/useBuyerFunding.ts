@@ -43,6 +43,13 @@ export function openingMoney() {
 }
 
 export const balanceReadsStarted = () => shared().started();
+export function walletRead() {
+  const funding = shared().newest()?.funding;
+  if (!funding) return null;
+  const { payer, network, balanceAtomic } = funding;
+  if (balanceAtomic === null) return null;
+  return { payer, network, balanceAtomic };
+}
 export const balanceReadsIdle = () => shared().whenIdle();
 
 export async function observeBuyerFunding(

@@ -123,7 +123,7 @@ async function parallel(host: HttpMultisellerHost) {
   const chargeB = cost(host, 1);
   assert.equal(settlement.chargedAtomic, String(chargeA * 2n + chargeB));
   assert.equal(
-    BigInt(settlement.chargedAtomic) + BigInt(settlement.refundedAtomic),
+    BigInt(settlement.chargedAtomic) + BigInt(settlement.refundedAtomic!),
     BigInt(HTTP_MULTI.totalAtomic),
   );
   assert.equal(

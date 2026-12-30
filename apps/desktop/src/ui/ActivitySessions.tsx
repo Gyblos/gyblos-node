@@ -89,7 +89,7 @@ function UsageFigures({
         />
         <StatCard
           label="API requests"
-          help="Not recorded yet. Connect agents shows what each key has spent."
+          help="Not recorded yet. API keys shows what each key has spent."
           value={null}
         />
       </StatGrid>

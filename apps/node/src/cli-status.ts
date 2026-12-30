@@ -12,7 +12,7 @@ import {
 } from '@gyblos/payments-upto/seller-rent-state';
 
 import { failureEntry } from './cli-failure';
-import { solAmount, urlOrigin } from './cli-format';
+import { offerCapacity, solAmount, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
 import { jsonFailure, jsonSuccess } from './cli-json';
 import {
@@ -156,7 +156,7 @@ function statusHeader(input: StatusHeaderInput) {
     lines.push(
       line(
         'offer',
-        `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}`,
+        `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}${offerCapacity(offer.maxConcurrentRequests)}`,
       ),
     );
   if (input.requests !== undefined)

@@ -2,7 +2,6 @@
 import { randomBytes } from 'node:crypto';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BATCH_CHANNEL,
@@ -29,6 +28,7 @@ import {
 } from '@gyblos/protocol/session-blocks';
 import type { BatchBlockExchange } from '@gyblos/transport-iroh/batch-server';
 
+import { blockCharge } from './batch-block-charge';
 import { isBlockSeller } from './batch-block-ports';
 import type { SellerBatchSessionOptions } from './batch-seller';
 import type { LiveSellerOffer } from './seller-offer-set';
@@ -57,16 +57,6 @@ function blockBill(state: BlockOutput, amount: string): SessionBill {
     cumulativeAtomic: String(state.base + BigInt(amount)),
   };
 }
-function blockCharge(state: BlockOutput, output: number) {
-  return output
-    ? String(
-        chargeV2(
-          { input: state.inputTokens, output },
-          state.request.quote.offer.prices,
-        ),
-      )
-    : '0';
-}
 async function sendBlock(
   state: BlockOutput,
   end: number,
@@ -79,6 +69,8 @@ async function sendBlock(
     guard();
   };
   check();
+  const counts = { inputTokens: state.inputTokens, outputTokens };
+  const usage = terminal?.usage ?? counts;
   const frame: SessionCheckpoint = {
     version: SESSION_BLOCKS.version,
     kind: SESSION_BLOCK_KINDS.CHECKPOINT,
@@ -87,8 +79,11 @@ async function sendBlock(
     requestDigest: state.pending.requestDigest,
     index: state.index,
     text: state.text.slice(state.delivered, end),
-    usage: { inputTokens: state.inputTokens, outputTokens },
-    bill: blockBill(state, blockCharge(state, outputTokens)),
+    usage,
+    bill: blockBill(
+      state,
+      blockCharge(state.request, usage, terminal !== null),
+    ),
     terminal,
     salt: terminal
       ? randomBytes(SESSION_BLOCKS.saltBytes).toString('hex')
@@ -97,7 +92,7 @@ async function sendBlock(
   const intent: SessionBlockIntent = {
     index: state.index,
     digest: await sessionBlockDigest(frame),
-    usage: frame.usage,
+    usage: counts,
     bill: frame.bill,
     terminal: terminal !== null,
   };
@@ -113,6 +108,7 @@ async function sendBlock(
   state.delivered = end;
   state.approvedTokens = outputTokens;
   state.index++;
+  return frame.bill;
 }
 async function deliverBlockDelta(
   state: BlockOutput,
@@ -164,17 +160,14 @@ async function completeBlocks(state: BlockOutput, value: ExecutionResult) {
       null,
       state.check,
     );
-  await sendBlock(
+  const bill = await sendBlock(
     state,
     state.text.length,
     value.usage.outputTokens,
     value,
     state.check,
   );
-  return {
-    value,
-    bill: blockBill(state, blockCharge(state, value.usage.outputTokens)),
-  };
+  return { value, bill };
 }
 export async function createSellerBlockPlan(
   request: BatchExecutionRequest,

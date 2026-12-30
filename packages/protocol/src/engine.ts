@@ -35,6 +35,14 @@ export class EngineError extends Error {
   }
 }
 
+const refusesRequest = (error: unknown): boolean =>
+  error instanceof EngineError && error.code === ENGINE_ERROR_CODES.REJECTED;
+
+export const engineAnswered = (error: unknown): boolean =>
+  refusesRequest(error) ||
+  (error instanceof EngineError &&
+    error.code === ENGINE_ERROR_CODES.INVALID_RESPONSE);
+
 export interface EngineCapabilities {
   reportsUsage: boolean;
   logprobs: boolean;
@@ -53,6 +61,7 @@ export interface EngineUsage {
   inputTokens: number;
   outputTokens: number;
   reasoningTokens?: number;
+  cachedInputTokens?: number;
   totalDurationNs: number;
   loadDurationNs: number;
   inputDurationNs: number;
@@ -73,6 +82,7 @@ export interface RunningUsage {
   inputTokens?: number;
   outputTokens?: number;
   firstCallTokens?: number;
+  cachedInputTokens?: number;
 }
 
 export type EngineInput = (
@@ -105,8 +115,7 @@ export const refusesOptions = (
   error: unknown,
   engine: Pick<Engine, 'sendsOneToolCall'>,
 ): boolean =>
-  error instanceof EngineError &&
-  error.code === ENGINE_ERROR_CODES.REJECTED &&
+  refusesRequest(error) &&
   requestedOptions({ options }).some(
     (name) =>
       name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS ||

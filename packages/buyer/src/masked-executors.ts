@@ -34,6 +34,7 @@ export function maskedExecutors(
   return {
     execute,
     stream: async (input, signal, onDelta, model, permission) => {
+      const asked = mask.sent(input);
       const channel = mask.stream();
       const thoughts = mask.stream();
       let digest: string | undefined;
@@ -44,7 +45,7 @@ export function maskedExecutors(
         if (shown) await onDelta(shown, digest, true);
       };
       const result = await inner(
-        mask.sent(input),
+        asked,
         signal,
         async (fragment, requestDigest, thinking) => {
           digest = requestDigest ?? digest;

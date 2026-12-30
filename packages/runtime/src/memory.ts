@@ -140,6 +140,20 @@ export async function readCgroupMemory(
   );
 }
 
+const readText = (path: string) => readFile(path, 'utf8');
+
+export async function hasCgroupMemory(
+  platform: NodeJS.Platform = process.platform,
+  read: (path: string) => Promise<string> = readText,
+): Promise<boolean> {
+  if (platform !== 'linux') return true;
+  const { cgroupRoot, controllers, controller } = DIAGNOSTICS.memory;
+  const offered = await read(posix.join(cgroupRoot, controllers)).catch(
+    () => '',
+  );
+  return offered.trim().split(/\s+/).includes(controller);
+}
+
 export async function memorySnapshot(): Promise<MemorySnapshot> {
   if (process.platform === 'darwin') return readDarwinMemorySnapshot();
   if (process.platform !== 'linux')
@@ -148,10 +162,9 @@ export async function memorySnapshot(): Promise<MemorySnapshot> {
       vmAvailableBytes: freemem(),
       cgroup: null,
     };
-  const read = (path: string) => readFile(path, 'utf8');
   const [available, cgroup] = await Promise.all([
-    read(DIAGNOSTICS.memory.available),
-    readCgroupMemory(read),
+    readText(DIAGNOSTICS.memory.available),
+    readCgroupMemory(readText),
   ]);
   return parseMemorySnapshot({ available, ...cgroup });
 }

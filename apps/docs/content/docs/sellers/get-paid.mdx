@@ -10,7 +10,7 @@ without real funds, use [devnet](#devnet).
 
 | How you sell             | Who can buy             | Tools (agents) | Availability                |
 | ------------------------ | ----------------------- | -------------- | --------------------------- |
-| **Free**                 | Any buyer               | Yes            | Every seller                |
+| **Free**                 | Any signed-in buyer     | Yes            | Every seller                |
 | Priced, reusable channel | Any authenticated buyer | Yes            | Sellers with a priced offer |
 
 Reusable channels support conversations with tools.
@@ -21,7 +21,8 @@ Reusable channels support conversations with tools.
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
   `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, and for
   `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and `deepseek-v4.1-flash-1214`, which have their own pinned tokenizers, the buyer recounts
-  the tokens, including those of tools. For any other model you
+  the tokens, including those of tools. Before you start a seller with one of these three, run `gyblos tokenizer --model <model>`
+  (Docker: `docker compose run --rm seller tokenizer --model <model>`); without it the seller doesn't start. For any other model you
   are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
@@ -30,9 +31,8 @@ Reusable channels support conversations with tools.
   declared input against the text that was sent, and your declared output against the text you delivered. Both are
   counted by kind of text, so honest counts with numbers, code or base64 stay within them. The input also has room for
   your model's chat template, and Gyblos's seller code never bills more input than that. A buyer that sees a higher
-  count pays it and prefers other sellers. A small
-  excess in the input goes no further than that. After three larger ones in 24 hours it stops sending you paid requests
-  for one hour. Your free offers stay available.
+  count pays it and prefers other sellers, and
+  can stop sending you paid requests for a time. Your free offers stay available.
 - The seller's payment keys, which the installer creates: the **owner** receives your USDC and the
   **fee payer** pays the transaction costs. What each key does, and how to back them up, is in
   [Identity and backups](/en/sellers/identity#keys).
@@ -53,6 +53,27 @@ price = { input_per_mtok = "0.05", output_per_mtok = "0.20", currency = "USDC" }
 
 Prices have at most 6 decimals, and input and output cannot both be zero. An offer is either free or priced,
 never both. You set the net price; buyers see it **plus the 4% Gyblos fee**, subject to [atomic rounding](/en/getting-started/how-it-works#offers-and-prices).
+
+### Offer a lower price for cache reads [#cache-reads]
+
+If your engine [reports cache reads](/en/sellers/requests-at-once#prefix-cache), you can use this price line instead.
+
+```toml
+price = { input_per_mtok = "0.05", cached_input_per_mtok = "0.01", output_per_mtok = "0.20", currency = "USDC" }
+```
+
+If the engine reads 600 of 1,000 input tokens from its cache, you charge 600 at the lower rate and 400 at the regular rate.
+Writing tokens to the cache counts as regular input. Set `cached_input_per_mtok` to `"0"` to make measured reads free.
+If you omit it, all input costs the regular rate. A rate above `input_per_mtok` fails validation.
+
+The public listing still shows the regular input and output rates. Your seller includes the cache rate in a signed quote
+when the buyer requests cache accounting and the seller accepts. Without that agreement, or when a finished answer
+has no valid measurement, the regular input rate applies. An answer cut before your engine reports its reads charges
+all its input at the cache rate. A free offer stays free.
+
+Until the buyer approves the final part of an answer, the difference between the regular and the cached input price
+is also unpaid. A lower cached price, and most of all `"0"`, raises the amount you can be left without.
+An answer stopped before its measurement can already hold the complete text.
 
 ## 2. Fund the fee payer [#fund-the-fee-payer]
 
@@ -78,7 +99,8 @@ A seller that charges needs a dependable mainnet RPC: see [Your own RPC](/en/sel
 Apply the change as described in
 [Operate and update](/en/sellers/operate#apply-configuration-or-environment-changes). Before restarting,
 `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
-`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) shows the price on the offer line.
+With the cache rate above, look for `0.05 in / 0.01 cached in / 0.2 out USDC per Mtok`. After the restart,
 `gyblos doctor` lists it under `Listing:` as `offer[1] paid qwen3:0.6b`, and `gyblos seller status` reports
 `RUNNING`.
 
@@ -98,7 +120,7 @@ Your earnings are the USDC balance of the **owner** address. Search for that add
 New channels require a deposit of at least 0.01 USDC. Each answer costs its metered price, even when that price is below 0.01 USDC.
 
 A reusable channel lets one deposit pay for many answers, with tools. It settles when the buyer asks, the
-deposit runs out, the terms expire or the channel is idle. Buyers can open a channel on Windows, macOS and Linux.
+deposit runs out and the buyer doesn't recharge it, the terms expire or the channel is idle. Buyers can open a channel on Windows, macOS and Linux.
 
 `max_sessions` in `config.toml` sets how many reusable sessions your seller keeps open at once, from 1 to 16
 (default 16). It counts open payment sessions, not connections:
@@ -108,12 +130,18 @@ deposit runs out, the terms expire or the channel is idle. Buyers can open a cha
 max_sessions = 16
 ```
 
+When all of them are open and a new buyer arrives, your seller closes the channel that has gone unused the
+longest, if nobody has used it for 10 minutes. It charges what that buyer already signed and returns the rest of
+the deposit. That buyer's next question can open another channel, if they have automatic opening on and are
+within their limits. Your seller closes one channel at a time this way and at most 16 an hour, and your fee payer
+pays the network fee of each one. It never closes a channel this way while it has a question, an unsigned answer
+or a recharge in progress.
+
 ## Long requests [#long-requests]
 
 Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 1 MiB of
 conversation and tools and up to 32,768 output tokens per answer. A request above 128 output tokens or 64 KiB
-of input is a long request, and only an updated seller accepts one: update your seller before buyers send
-them, or buyers go to another seller.
+of input is a long request, and only an updated seller accepts one.
 
 When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, and the request
 cannot call tools, your seller sends a long answer in parts, and the buyer pays for each part before it gets the
@@ -131,15 +159,15 @@ DeepSeek V4.1 have no certified output boundaries yet, so their recounted answer
 path. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects a paid
 request for any of these models instead of changing metering modes; update both sides together.
 
-Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
-Update your seller before buyers update their apps.
+Buyers must update and sign in with GitHub first: an updated seller refuses buyers that aren't signed in.
 
-Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first part
-of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing. Your
+Each answer has a time limit that grows with its size, up to 20 minutes. With a lower cache rate in the quote,
+the first part prices all input at that lower rate. The final part adjusts for the actual reads. A buyer
+who stops while your seller is still reading the input pays nothing. Your
 seller counts unpaid time per buyer. Each paid request, of any size, that the buyer cuts without signing counts
-its duration: at least 75 seconds, 75 more for every further 4,096 tokens it received, and never more than 300.
-A buyer that stops an answer normally pays for the text it received and never counts, and neither does a failure
-of your own engine or seller. An answer that ends but can't be used can count too. After 10 minutes in one hour,
+its duration. Most count at least 75 seconds, 75 more for every further 4,096 tokens received, and 300 at most.
+A buyer that stops an answer normally pays for the text it received, and that never counts. If no text had
+arrived yet, it pays nothing. An answer that ends but can't be used can count too. After 10 minutes in one hour,
 your seller refuses that buyer's paid requests until the hour passes.
 
 To refuse long requests altogether:
@@ -150,6 +178,27 @@ long_requests = false
 ```
 
 Shorter requests keep working, and `gyblos doctor` shows the setting.
+
+## Welcome credits [#welcome-credits]
+
+Only sellers and models designated by Gyblos on mainnet can accept welcome credits. If that includes
+you, keep `GYBLOS_WELCOME_CREDIT=1` in your seller environment. After you upgrade from 0.1.0-beta.20, your
+seller accepts no credits until you enable each participating priced model. Add this table after its price and before the next offer.
+
+```toml
+[offers.promotions]
+accepts_gyblos_credits = true
+daily_budget_usd = "20.00"
+```
+
+Upgrade first, then add the table right away: 0.1.0-beta.20 refuses a file that has it, so remove it before
+going back to that version. `gyblos doctor` warns with `CREDITS_NOT_ACCEPTED` while no designated model has it.
+
+This model can spend up to 20 USD per UTC day. Before each answer, the seller counts the most that request can
+cost at your prices, and afterwards it returns the part that was not used. If the credit service refuses the
+request, the whole amount returns. If the seller can't confirm the result, the amount stays counted until the
+next UTC day. Your total survives restarts. When the budget runs out, ordinary paid requests can continue.
+Omit this table to keep credits off. Remove it before switching the model to free.
 
 ## Back to free [#back-to-free]
 

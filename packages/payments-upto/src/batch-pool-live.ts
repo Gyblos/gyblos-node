@@ -45,7 +45,7 @@ export function noteLive(live: PoolLive, record: BatchRecord) {
   if (record.state === SESSION_STATES.CLOSED && record.settlement)
     live.closed.set(id, {
       terms: canonicalJson(record.terms),
-      refundedAtomic: record.settlement.refundedAtomic,
+      refundedAtomic: record.settlement.refundedAtomic ?? '0',
     });
   else live.closed.delete(id);
   const recharged =

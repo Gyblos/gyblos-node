@@ -254,7 +254,7 @@ async function scenario(mode: 'opencode' | 'fetch' | 'mixed') {
     assert.ok(prior);
     assert.equal(prior.chargedAtomic, warm.snapshot.cumulativeAtomic);
     assert.equal(
-      BigInt(prior.refundedAtomic) + BigInt(prior.chargedAtomic),
+      BigInt(prior.refundedAtomic!) + BigInt(prior.chargedAtomic),
       BigInt(depositAtomic),
     );
     assert.ok(

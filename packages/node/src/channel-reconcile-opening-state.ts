@@ -14,7 +14,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
-  observeOpening,
+  observeResentOpening,
   openingProgress,
   openingSink,
   UnsentOpeningError,
@@ -138,7 +138,7 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
 async function waitPreviousOpening<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
-  { offer }: SignedOfferV2,
+  quote: SignedOfferV2,
   signal: AbortSignal,
 ) {
   const { now, onOpeningProgress } = state.options;
@@ -156,9 +156,11 @@ async function waitPreviousOpening<Remote extends BatchDestination>(
       throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
   }
   const progress = openingProgress(
-    openingSink(onOpeningProgress, offer.requestId),
+    openingSink(onOpeningProgress, quote.offer.requestId),
   );
-  await observeOpening(recovery, signal, progress);
+  await observeResentOpening(recovery, signal, progress, (enough) =>
+    opened.host.resendOpening(quote, signal, enough),
+  );
   signal.throwIfAborted();
   return checkPreviousOpening(state, opened, signal);
 }
@@ -168,16 +170,9 @@ export async function waitBeforeQuestion<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   signal: AbortSignal,
 ) {
-  const { now, unsentRelease } = state.options;
-  const { requestId, expiresAt } = quote.offer;
-  try {
-    const landed = await waitPreviousOpening(state, opened, quote, signal);
-    if (landed && now() >= expiresAt)
-      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
-  } catch (error) {
-    await unsentRelease?.(requestId)?.().catch(() => undefined);
-    throw error;
-  }
+  const landed = await waitPreviousOpening(state, opened, quote, signal);
+  if (landed && state.options.now() >= quote.offer.expiresAt)
+    throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
 }
 async function recordLanded<Remote extends BatchDestination>(
   state: State<Remote>,

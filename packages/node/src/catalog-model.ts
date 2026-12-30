@@ -1,9 +1,6 @@
 // Detached public model announcements only; excludes owners, node IDs, endpoints and errors.
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
-import type {
-  ModelSelection,
-  TokenPricesV2,
-} from '@gyblos/protocol/control-types';
+import type { ModelSelection } from '@gyblos/protocol/control-types';
 
 import { CATALOG_STATE, NETWORK_CATALOG } from './catalog-constants';
 
@@ -28,7 +25,7 @@ export function isSellerLabel(value: unknown): value is string {
     ).test(value)
   );
 }
-export interface AnnouncedModel extends ModelSelection, TokenPricesV2 {
+export interface AnnouncedModel extends ModelSelection {
   offerId?: string;
   sellerFingerprint?: string;
   contextTokens: number;
@@ -36,6 +33,16 @@ export interface AnnouncedModel extends ModelSelection, TokenPricesV2 {
   expiresAt: number;
   // Free announcements are grouped. Each paid row identifies a single seller.
   free: boolean;
+  // Advertised input and output prices in atomic devnet USDC per million tokens.
+  inputAtomicPerMtok: string;
+  outputAtomicPerMtok: string;
+}
+export function catalogRouteName(
+  model: Pick<AnnouncedModel, 'modelId' | 'variant' | 'quantization'>,
+): string {
+  const variant = model.variant ? ':' + model.variant : '';
+  const quantization = model.quantization ? '@' + model.quantization : '';
+  return model.modelId + variant + quantization;
 }
 export interface NetworkCatalog {
   state: CatalogState;
@@ -198,4 +205,45 @@ export function parseNetworkCatalog(
     models,
     truncated: value.truncated,
   };
+}
+
+interface Revision {
+  sequence: number;
+  offers: Set<string>;
+}
+
+export class CatalogProfiles {
+  private latest = new Map<string, Revision>();
+
+  private record(seller: string, revision: Revision) {
+    const previous = this.latest.get(seller);
+    if (previous && previous.sequence >= revision.sequence) return;
+    this.latest.delete(seller);
+    this.latest.set(seller, revision);
+    if (this.latest.size > NETWORK_CATALOG.MAX_KNOWN_SELLERS) {
+      const first = this.latest.keys().next();
+      if (!first.done) this.latest.delete(first.value);
+    }
+  }
+
+  share(other: CatalogProfiles) {
+    if (this.latest === other.latest) return;
+    for (const [seller, revision] of other.latest)
+      this.record(seller, revision);
+    other.latest = this.latest;
+  }
+
+  observe(seller: string, sequence: number, offers: () => string[]) {
+    const previous = this.latest.get(seller);
+    if (previous && previous.sequence >= sequence) return;
+    this.record(seller, { sequence, offers: new Set(offers()) });
+  }
+
+  allows = ({
+    sellerFingerprint,
+    offerId,
+  }: Pick<AnnouncedModel, 'sellerFingerprint' | 'offerId'>) =>
+    !sellerFingerprint ||
+    !offerId ||
+    this.latest.get(sellerFingerprint)?.offers.has(offerId) === true;
 }

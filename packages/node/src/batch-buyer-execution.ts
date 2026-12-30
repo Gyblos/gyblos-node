@@ -1,5 +1,5 @@
 // Preflight and verified-use approval for one chosen seller; no selection, UI, retries or chain construction.
-import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { chargeUsageV2 } from '@gyblos/core/pricing-v2';
 import { verifyInferenceUsage } from '@gyblos/inference/conversation';
 import {
   BATCH_METHODS,
@@ -32,7 +32,10 @@ import {
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
-import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+import {
+  BatchClientError,
+  type BatchDestination,
+} from '@gyblos/transport-iroh/batch-client';
 
 import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
@@ -46,7 +49,6 @@ import {
 } from './batch-receipts';
 import {
   recountForModel,
-  RefusedChannelPreparation,
   rejectRefusedQuestion,
   rejectUnreached,
   routedBuyerContext,
@@ -61,7 +63,7 @@ import {
   rejectUnopenedQuote,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
-import { remoteBusy } from './buyer-paid-error';
+import { RefusedChannelPreparation, remoteBusy } from './buyer-paid-error';
 import {
   BUYER_OVERBILLED_DIAGNOSTICS,
   OVERBILLED_KINDS,
@@ -124,18 +126,11 @@ function verifiedCharge<Remote extends BatchDestination>(
       reportOverbilled(context, OVERBILLED_KINDS.IMPOSSIBLE);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
-  const { inputTokens, outputTokens } = usage;
+  const { outputTokens } = usage;
   const overbilled = declared && overbilledKind(input, usage, result);
   if (overbilled) reportOverbilled(context, overbilled);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
-  return outputTokens
-    ? String(
-        chargeV2(
-          { input: inputTokens, output: outputTokens },
-          quote.offer.prices,
-        ),
-      )
-    : '0';
+  return outputTokens ? String(chargeUsageV2(usage, quote.offer.prices)) : '0';
 }
 export async function openBuyerChannel<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -183,6 +178,8 @@ export async function verifyPreparation<Remote extends BatchDestination>(
       !options.buyer.openingRecovery?.pending()
     )
       throw new RefusedChannelPreparation(batchError(error).code, true);
+    if (error instanceof BatchClientError && !error.remote && !signal.aborted)
+      throw new UnsentChannelRequestError(terms.sellerNodeId, error);
     throw error;
   }
 }

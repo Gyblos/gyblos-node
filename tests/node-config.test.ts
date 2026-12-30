@@ -320,6 +320,20 @@ void test('prices with trailing fractional zeros are accepted and normalized to 
   }
 });
 
+void test('price precision stays bounded for long decimal fractions', () => {
+  const zeros = '0'.repeat(32_768);
+  const start = process.cpuUsage();
+  assert.equal(pricePerMtokToAtomicPerMtok(`1.5${zeros}`), 1_500_000n);
+  assert.throws(
+    () => pricePerMtokToAtomicPerMtok(`1.5${zeros}1`),
+    (error: unknown) =>
+      error instanceof NodeError &&
+      error.code === NODE_ERROR_CODES.INVALID_PRICE,
+  );
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 500_000, `${user + system} microseconds`);
+});
+
 void test('USDC per million tokens converts exactly to atomic units per million tokens', () => {
   const cases: [string, bigint][] = [
     ['0.1', 100_000n],

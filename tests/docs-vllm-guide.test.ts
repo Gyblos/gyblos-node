@@ -71,6 +71,7 @@ void test('docs: the vLLM guide quotes the commands, output and codes of the sel
     ],
     ['SELLER_MEMORY_HEADROOM', 'packages/node/src/constants.ts'],
     ['TOKENIZER_UNAVAILABLE', 'packages/node/src/constants.ts'],
+    ['CGROUP_V2_REQUIRED', 'packages/node/src/constants.ts'],
     ['ROLE_MISSING', 'packages/node/src/constants.ts'],
     ['INSECURE_URL', 'packages/node/src/constants.ts'],
     ['SELLER_OFFER_ENGINE_UNSUPPORTED', 'packages/node/src/constants.ts'],

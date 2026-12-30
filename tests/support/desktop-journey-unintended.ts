@@ -4,7 +4,7 @@ import { journeyChat } from './desktop-journey-chat';
 import { JOURNEY_TEXT, JOURNEY_TIMES } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
-import { begin, type Journey } from './desktop-journey-steps';
+import { begin, type Journey } from './desktop-journey-setup';
 
 const DRAFT = 'a draft I have not sent';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;

@@ -7,6 +7,7 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 import type { RouteProbe } from '@gyblos/transport-iroh';
+import type { BatchTurn } from '@gyblos/transport-iroh/batch-admission';
 import type {
   BatchConnection,
   BatchEndpoint,
@@ -24,6 +25,8 @@ import { socketStream } from './control-loopback';
 
 const STOP_ALPN = Buffer.from(SESSION_STOP.alpn).toString('hex');
 const TOP_UP_ALPN = Buffer.from(SESSION_TOP_UP.alpn).toString('hex');
+const linkOf = (listenerPort: number, clientPort: number) =>
+  `${listenerPort}:${clientPort}`;
 const BLOCK_ALPN = Buffer.from(SESSION_BLOCKS.alpn).toString('hex');
 
 export async function batchLoopback(
@@ -35,31 +38,33 @@ export async function batchLoopback(
   // The path the seller observes, as an Iroh connection would report it; none over plain TCP.
   route?: RouteProbe,
   topUpIdleMs?: number,
+  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn> = () =>
+    () => {},
 ) {
   const sockets = new Set<Socket>();
   const serverSockets = new Set<Socket>();
-  const cutPorts = new Set<number>();
+  const cutLinks = new Set<string>();
   const running = new Set<Promise<void>>();
   let connections = 0;
   // Iroh admits one data connection per buyer whichever batch protocol it asks for
   // (TRANSPORT_LIMITS.maxPeerConnections); with per-connection protocols, a second live one is refused.
   let live = 0;
   const peers = new Map<
-    number,
+    string,
     ReturnType<typeof batchDeferred<AbortController>>
   >();
-  const peer = (port: number) => {
-    let value = peers.get(port);
+  const peer = (link: string) => {
+    let value = peers.get(link);
     if (!value) {
       value = batchDeferred<AbortController>();
-      peers.set(port, value);
+      peers.set(link, value);
     }
     return value;
   };
   const listen = async (blockStreams: boolean) => {
     const server = createServer({ allowHalfOpen: true }, (socket) => {
       const connection = new AbortController();
-      peer(socket.remotePort!).resolve(connection);
+      peer(linkOf(socket.localPort!, socket.remotePort!)).resolve(connection);
       socket.once('close', () => connection.abort());
       sockets.add(socket);
       serverSockets.add(socket);
@@ -73,7 +78,7 @@ export async function batchLoopback(
         ids.buyerNodeId,
         () => socket.destroy(),
         connection.signal,
-        () => () => {},
+        enter,
         () => true,
         { blocks: blockStreams },
       );
@@ -104,7 +109,7 @@ export async function batchLoopback(
   const listenAside = async (serve: Aside) => {
     const server = createServer({ allowHalfOpen: true }, (socket) => {
       const connection = new AbortController();
-      peer(socket.remotePort!).resolve(connection);
+      peer(linkOf(socket.localPort!, socket.remotePort!)).resolve(connection);
       sockets.add(socket);
       socket.once('close', () => {
         connection.abort();
@@ -214,16 +219,16 @@ export async function batchLoopback(
           });
           void lost.catch(() => undefined);
           await Promise.race([once(socket, 'connect'), lost]);
-          const localPort = socket.localPort!;
-          cutPorts.delete(localPort);
-          controllers.add(await Promise.race([peer(localPort).promise, lost]));
+          const link = linkOf(port, socket.localPort!);
+          cutLinks.delete(link);
+          controllers.add(await Promise.race([peer(link).promise, lost]));
           const { recv, send } = stream;
           return {
             recv: {
               readExact: (size) => recv.readExact(size),
               async read(size) {
                 const bytes = await recv.read(size);
-                if (!bytes.length && cutPorts.has(localPort))
+                if (!bytes.length && cutLinks.has(link))
                   throw new Error('Synthetic connection cut');
                 return bytes;
               },
@@ -250,7 +255,7 @@ export async function batchLoopback(
     settled: () => Promise.allSettled([...running]),
     reset() {
       for (const socket of serverSockets) {
-        cutPorts.add(socket.remotePort!);
+        cutLinks.add(linkOf(socket.localPort!, socket.remotePort!));
         socket.resetAndDestroy();
       }
     },

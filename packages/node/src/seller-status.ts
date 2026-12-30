@@ -35,6 +35,7 @@ interface ReadySeller {
     index: number;
     modelId: string;
     engine: string;
+    maxConcurrentRequests?: number;
     listed: boolean;
   }[];
   maxConcurrentRequests: number | undefined;

@@ -68,10 +68,7 @@ void test(
         waited: [],
         background: [],
       });
-      for (const background of [
-        [BUYER_TRANSACTION_READ, BUYER_TRANSACTION_READ],
-        [],
-      ]) {
+      for (const background of [[BUYER_TRANSACTION_READ], []]) {
         await delay(BATCH_SESSION_DEFAULTS.pollMs);
         const refreshed = await ask('warm with a background check');
         assert.deepEqual(evidence(refreshed), { waited: [], background });
@@ -95,8 +92,6 @@ void test(
       ]);
       assert.equal(closed.code, 0, closed.stdout + closed.stderr);
       assert.deepEqual(evidenceIn((await lines()).slice(from)), [
-        BUYER_TRANSACTION_READ,
-        BUYER_TRANSACTION_READ,
         BUYER_TRANSACTION_READ,
       ]);
       assert.equal(host.externalBlocked(), false);

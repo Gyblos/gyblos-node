@@ -2,6 +2,7 @@ import {
   batchPoolPathsIn,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import {
   inspectBatchPool,
@@ -38,6 +39,20 @@ async function unusedAbsent(
     unusedChannel(row) &&
     reconcile(pool, [row], { ...selection, unused: true }, signal)
   );
+}
+
+export async function reviewedWithin(
+  signal: AbortSignal,
+  read: (signal: AbortSignal) => ReturnType<typeof paidChannelEligibility>,
+  limitMs: number = BUYER_PAYMENT_REVIEW.deadlineMs,
+) {
+  const limit = AbortSignal.timeout(limitMs);
+  const found = await read(AbortSignal.any([signal, limit]));
+  return found.blocker === SESSION_CODES.STATUS_UNKNOWN &&
+    limit.aborted &&
+    !signal.aborted
+    ? read(AbortSignal.any([signal, AbortSignal.timeout(limitMs)]))
+    : found;
 }
 
 export async function reconciledEligibility(

@@ -4,8 +4,10 @@ import {
 } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
+  PublicModelV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import { FREE_ATOMIC, SELLER_PROBE } from './constants';
 
@@ -17,10 +19,11 @@ export interface ProbeTarget {
 export interface ProbeListing {
   catalog: {
     nodeId: string;
-    models: readonly (ModelSelection & {
-      pricing: TokenPricesV2;
-      reasoning: readonly ReasoningLevel[];
-    })[];
+    models: readonly (ModelSelection &
+      Pick<PublicModelV2, 'profiles'> & {
+        pricing: TokenPricesV2;
+        reasoning: readonly ReasoningLevel[];
+      })[];
   };
 }
 
@@ -33,6 +36,7 @@ export function probeTargets(
   for (const { catalog } of listed)
     for (const item of catalog.models) {
       if (
+        !supportsBaseProfile(item) ||
         item.pricing.inputAtomicPerMtok !== FREE_ATOMIC ||
         item.pricing.outputAtomicPerMtok !== FREE_ATOMIC ||
         !item.reasoning.includes(REASONING_LEVELS.OFF)

@@ -76,6 +76,9 @@ function failureExplanation(
       return MONEY_COPY.cutUncharged;
     case CHAT_FAILURE.UNSERVED:
       return MONEY_COPY.unserved;
+    case CHAT_FAILURE.FREE_DAILY_CAP:
+    case CHAT_FAILURE.FREE_BUYER_CAP:
+      return MONEY_COPY.freeAllowance + (free ? '' : charge);
     case CHAT_FAILURE.DECLINED:
       return 'The seller declined this question before charging you.';
     default:

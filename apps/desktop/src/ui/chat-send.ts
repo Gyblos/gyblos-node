@@ -1,3 +1,4 @@
+import { catalogRouteName } from '@gyblos/node/catalog-model';
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
@@ -8,6 +9,7 @@ import { X402_ACTION } from '../x402-model';
 import { channelRefusal, type ChannelRefusal } from './channel-check';
 import type { ChatController } from './chat-controller';
 import type { ChatMessage, ChatSession } from './chat-state';
+import { MODEL_SOURCE } from './constants';
 import type { DemoAuthorizationStatus } from './demo-account';
 import type { ChatModel, ModelOption } from './model-types';
 import { pendingPayment } from './pending-payment';
@@ -159,6 +161,7 @@ function paymentRequest(
       freeOnly: true,
       policyId: x402.state.policy?.policyId,
     }),
+    ...pickedFreeModel(model, x402.state.policy),
     ...(model.automatic && {
       auto: true,
       model: model.name,
@@ -167,6 +170,21 @@ function paymentRequest(
     ...offerRequest(model, context.confirmedPolicy),
     ...replacementRequest(replacementConfirmed, model),
   };
+}
+
+function pickedFreeModel(
+  model: ModelOption,
+  policy: X402View['state']['policy'],
+) {
+  if (
+    model.source !== MODEL_SOURCE.ANNOUNCED ||
+    !model.free ||
+    !policy?.autoRoutes
+  )
+    return {};
+  const { name: modelId, variant = null, quantization = null } = model;
+  const name = catalogRouteName({ modelId, variant, quantization });
+  return name === policy.model ? {} : { model: name };
 }
 
 export type OfferRequest = {

@@ -1,0 +1,45 @@
+{
+  "description": "Synthetic v2 catalog and policy signed independently with OpenSSL Ed25519. No private keys retained.",
+  "catalog": {
+    "record": {
+      "schemaVersion": 2,
+      "owner": "BVYffz3iHiSp76z5YT5cY2NaZ85PdbzUPXjQYWNXpL2H",
+      "nodeId": "93deaa195e667be8ecc394ba53c903a8fa7a173b676c392b233b435134515fdc",
+      "sequence": 1,
+      "issuedAt": 1800000000000,
+      "expiresAt": 1800000600000,
+      "kind": "catalog",
+      "models": [
+        {
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": "Q4_K_M",
+          "contextTokens": 2048,
+          "pricing": {
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "asset": "11111111111111111111111111111111",
+            "unit": "million-tokens",
+            "inputAtomicPerMtok": "100000",
+            "outputAtomicPerMtok": "200000"
+          },
+          "reasoning": ["off", "low"]
+        }
+      ],
+      "dataPolicy": {
+        "retention": "none"
+      }
+    },
+    "signature": "2c6e823e3ae37c33a5162799f90a06dcc9e203b3e32cb1571316b7b5ee64c7529c138e200c7d02e38182cf678c42ba7b0604094ae56a5441221b13b1c42f7f0b"
+  },
+  "policy": {
+    "maxConcurrentRequests": 1024,
+    "offers": [
+      {
+        "acceptsGyblosCredits": false,
+        "maxConcurrentRequests": 1
+      }
+    ]
+  },
+  "signingBytesHex": "6779626c6f732f73656c6c65722d706f6c6963792f76310a7b22636174616c6f675369676e6174757265223a223263366538323365336165333763333361353136323739396639306130366463633965323033623365333263623135373133313662376235656536346337353239633133386532303063376430326533383138326366363738633432626137623036303430393461653536613534343132323162313362316334326637663062222c22706f6c696379223a7b226d6178436f6e63757272656e745265717565737473223a313032342c226f6666657273223a5b7b22616363657074734779626c6f7343726564697473223a66616c73652c226d6178436f6e63757272656e745265717565737473223a317d5d7d7d",
+  "signatureHex": "d47307dbc6b12f1f18d70ade2b0e9a7ce7d6dd74ee2ca2228a261e25adedc61aa44dab748800dfda86765366c73897721d6f8c48f583eff37cff661ce133ed01"
+}

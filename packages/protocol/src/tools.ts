@@ -26,6 +26,7 @@ export const TOOL_LIMITS = {
   descriptionBytes: 8192,
   // A schema or one call's arguments; the whole input still counts against the channel's input bound.
   jsonBytes: 65536,
+  jsonLevels: 128,
 } as const;
 
 export interface ToolDefinition {
@@ -87,6 +88,11 @@ function toolId(value: unknown): string {
     return freeExecutionFail();
   return value;
 }
+export const nestsWithin = (value: unknown, levels: number): boolean =>
+  !value ||
+  typeof value !== 'object' ||
+  (levels > 0 &&
+    Object.values(value).every((inner) => nestsWithin(inner, levels - 1)));
 // JSON text holding one object.
 export function jsonObjectText(value: unknown): string {
   const source = text(value, TOOL_LIMITS.jsonBytes);
@@ -96,7 +102,12 @@ export function jsonObjectText(value: unknown): string {
   } catch {
     return freeExecutionFail();
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    !nestsWithin(parsed, TOOL_LIMITS.jsonLevels)
+  )
     return freeExecutionFail();
   return source;
 }

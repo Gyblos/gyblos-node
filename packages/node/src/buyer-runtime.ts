@@ -1,9 +1,11 @@
 // Exclusive lifetime ownership of a buyer home across financial modes; no key loading or chain access.
 import { type HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 import {
   acquireProcessLock,
   ensurePrivatePaymentPaths,
+  type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
 import { NODE_ERROR_CODES } from './constants';
@@ -14,7 +16,7 @@ interface BuyerRuntimeHost {
   inspectAndClose?(
     digest: string,
     signal?: AbortSignal,
-  ): Promise<{ chargedAtomic: string; refundedAtomic: string } | undefined>;
+  ): Promise<SettledAmounts | undefined>;
 }
 function acquireRuntime(environment: HomeEnvironment) {
   const paths = batchPoolPathsIn(environment);
@@ -40,11 +42,11 @@ export async function withStoppedBuyer<T>(
 }
 export async function withBuyerRuntime<Host extends BuyerRuntimeHost>(
   environment: HomeEnvironment,
-  start: () => Promise<Host>,
+  start: (held: ProcessLock) => Promise<Host>,
 ): Promise<Host> {
   const lock = await acquireRuntime(environment);
   try {
-    const host = await start();
+    const host = await start(lock);
     const close = host.close.bind(host);
     type Result = Awaited<
       ReturnType<NonNullable<BuyerRuntimeHost['inspectAndClose']>>

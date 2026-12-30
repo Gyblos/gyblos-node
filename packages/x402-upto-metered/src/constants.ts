@@ -24,9 +24,7 @@ export const UPTO_CHANNEL_ACCOUNT = {
 export const UPTO_COMMITMENT = 'confirmed' as const;
 // Commitment for reconciliation, which must never act on a transaction that could still roll back.
 export const UPTO_FINAL_COMMITMENT = 'finalized' as const;
-// Transactions read per channel address: an open, a claim and a close, with ample room.
-export const UPTO_HISTORY_LIMIT = 32;
-// Pages read before the history counts as incomplete: past that, a channel is left open.
+export const UPTO_HISTORY_LIMIT = 100;
 export const UPTO_HISTORY_PAGES = 10;
 export type UptoCommitment =
   typeof UPTO_COMMITMENT | typeof UPTO_FINAL_COMMITMENT;
@@ -54,6 +52,13 @@ export const UPTO_TOKEN_ACCOUNT = {
   stateOffset: 108,
   initialized: 1,
   frozen: 2,
+} as const;
+export const UPTO_TOKEN_INSTRUCTIONS = {
+  TRANSFER: 3,
+  SET_AUTHORITY: 6,
+  CLOSE_ACCOUNT: 9,
+  TRANSFER_CHECKED: 12,
+  BATCH: 255,
 } as const;
 // The payer's withdrawal, one step per run: what it did to each channel.
 export const UPTO_WITHDRAW_STEPS = {

@@ -12,6 +12,7 @@ import {
   type EngineErrorCode,
 } from '@gyblos/protocol/constants';
 import { EngineError } from '@gyblos/protocol/engine';
+import { hasCgroupMemory } from '@gyblos/runtime/memory';
 import type { RelayConfigurationCode } from '@gyblos/transport-iroh/constants';
 import {
   RelayConfigurationError,
@@ -51,6 +52,7 @@ import {
   type SellerBaseSettings,
   type SellerOfferSettings,
 } from './seller-settings';
+import { creditsCheck } from './welcome-promotion';
 
 export type DoctorResultCode =
   DoctorCode | NodeErrorCode | RelayConfigurationCode | EngineErrorCode;
@@ -75,6 +77,7 @@ export interface DoctorReport {
 export interface DoctorProbes {
   // Throws when the pinned tokenizer files are absent or do not match their hashes.
   tokenizer?(environment: HomeEnvironment, modelId?: string): Promise<unknown>;
+  cgroupMemory?(): Promise<boolean>;
   // The engines' transport; tests serve a synthetic provider.
   fetch?: typeof fetch;
   // The chain the role's RPC serves and its payment token accounts (--online).
@@ -297,23 +300,24 @@ async function engineCheck(
   engineOffer: SellerOfferSettings['engine'],
   options: DoctorOptions,
 ): Promise<Result> {
+  const { index: offer } = engineOffer;
+  const atOffer = (result: Result): Result => ({ ...result, offer });
   try {
     const { engine, readiness } = createSellerEngine(
       engineOffer,
       engineDependencies(options),
     );
     if (!readiness.localResources && !options.online)
-      return {
-        ...warn(DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED),
-        offer: engineOffer.index,
-      };
+      return atOffer(warn(DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED));
+    const cgroupMemory = options.probes?.cgroupMemory ?? hasCgroupMemory;
+    if (readiness.localResources && !(await cgroupMemory()))
+      return atOffer(fail(DOCTOR_CODES.CGROUP_V2_REQUIRED));
     await engine.describe();
-    return { ...OK, offer: engineOffer.index };
+    return atOffer(OK);
   } catch (error) {
-    return {
-      ...fail(error instanceof EngineError ? error.code : errorCode(error)),
-      offer: engineOffer.index,
-    };
+    return atOffer(
+      fail(error instanceof EngineError ? error.code : errorCode(error)),
+    );
   }
 }
 
@@ -342,26 +346,22 @@ function relaysCheck(settings: SellerBaseSettings): Result {
     return fail(errorCode(error));
   }
 }
-
 export async function sellerDoctor(
   options: DoctorOptions,
 ): Promise<DoctorReport> {
-  const { environment } = options;
   const checks: DoctorCheck[] = [];
   const add = (check: DoctorCheckName, result: Result) =>
     checks.push({ check, ...result });
   const notChecked = warn(DOCTOR_CODES.NOT_CHECKED);
   const config = await configCheck(options);
+  const { settings } = config;
   add(DOCTOR_CHECKS.CONFIG, config.result);
-  add(DOCTOR_CHECKS.HOME, await homeCheck(environment));
-  const role = await roleChecks(environment);
+  add(DOCTOR_CHECKS.HOME, await homeCheck(options.environment));
+  const role = await roleChecks(options.environment);
   add(DOCTOR_CHECKS.ROLE, role.role);
   add(DOCTOR_CHECKS.KEYS, role.keys ?? notChecked);
   add(DOCTOR_CHECKS.SEQUENCE, role.sequence ?? notChecked);
-  add(
-    DOCTOR_CHECKS.TOKENIZER,
-    await tokenizerCheck(options, config.settings?.offers),
-  );
+  add(DOCTOR_CHECKS.TOKENIZER, await tokenizerCheck(options, settings?.offers));
   if (config.settings) {
     const engines: Result[] = [];
     for (const { engine } of config.settings.offers)
@@ -383,6 +383,7 @@ export async function sellerDoctor(
       DOCTOR_CHECKS.PAYMENTS,
       await paymentsCheck(role.config, options, config.settings.chain),
     );
+  checks.push(...creditsCheck(settings, role.config, options.environment));
   const index = config.settings?.publication?.baseUrl;
   if (options.online && index)
     add(DOCTOR_CHECKS.CLOCK, await clockCheck(index, options.probes?.fetch));
@@ -390,7 +391,9 @@ export async function sellerDoctor(
     checks,
     configIssues: config.issues,
     seller: role.seller,
-    offers: config.settings?.offers.map(({ offer }) => offer),
+    offers: config.settings?.offers.map(
+      ({ offer: { promotionBudgetUsdMicros: _budget, ...offer } }) => offer,
+    ),
     publication: config.settings?.publication?.baseUrl,
     limits: config.settings?.limits,
   };

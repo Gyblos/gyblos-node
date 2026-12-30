@@ -7,6 +7,7 @@ import {
 } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
+import { answerBuyerChallenge } from '@gyblos/buyer/buyer-proof';
 import { LOCALHOST } from '@gyblos/config';
 
 export interface GatewayRequest {
@@ -61,7 +62,11 @@ function streamReader() {
   };
 }
 
-export async function agentGateway(target: string, socketPath: string) {
+export async function agentGateway(
+  target: string,
+  socketPath: string,
+  token?: string,
+) {
   const requests: GatewayRequest[] = [];
   const outside: string[] = [];
   const sockets = new Set<Socket>();
@@ -134,6 +139,7 @@ export async function agentGateway(target: string, socketPath: string) {
   };
 
   const listener = (incoming: IncomingMessage, response: ServerResponse) => {
+    if (answerBuyerChallenge(token, incoming, response)) return;
     if (/^https?:/.test(incoming.url ?? '')) {
       outside.push(new URL(incoming.url!).host);
       response.writeHead(403).end();

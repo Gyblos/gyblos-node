@@ -97,6 +97,7 @@ export function nextQuoteCeilings(
 export interface RaisedCeilings {
   priceCeilings: TokenPricesV2;
   raised?: { nodeId: string; others: TokenPricesV2 };
+  quoted?: { nodeId: string; prices: TokenPricesV2 };
 }
 export function ceilingsFor(
   { priceCeilings, raised }: RaisedCeilings,
@@ -105,6 +106,13 @@ export function ceilingsFor(
   return raised && raised.nodeId !== nodeId
     ? lowestPrices(raised.others, priceCeilings)
     : priceCeilings;
+}
+export function winnerCeilings(request: RaisedCeilings, nodeId: string) {
+  const { quoted } = request;
+  const limits = ceilingsFor(request, nodeId);
+  return quoted?.nodeId === nodeId
+    ? lowestPrices(quoted.prices, limits)
+    : limits;
 }
 export function keepRaised(
   { raised }: RaisedCeilings,
@@ -125,6 +133,7 @@ export function exceedsRaised(
     const others = lowestPrices(raisedFrom, ceilingsFor(request, undefined));
     request.raised = { nodeId, others };
     request.priceCeilings = maximum;
+    request.quoted = undefined;
   }
-  return exceedsCeilings(winner, ceilingsFor(request, nodeId));
+  return exceedsCeilings(winner, winnerCeilings(request, nodeId));
 }

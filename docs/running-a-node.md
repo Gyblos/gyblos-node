@@ -183,6 +183,7 @@ setup on every run for this reason.
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
+| `hidden-values.txt`                                 | buyer  | Optional values to hide from sellers, one per line ([ADR 0101](adr/0101-hide-recognized-keys.md)).                     |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
@@ -200,7 +201,8 @@ Prerequisites:
   Anthropic-compatible engine URL.
 - About 1.5 GiB of free memory for the engine above the seller itself, or 0.5
   GiB for a loopback `openai` engine such as vLLM, which should already hold its
-  model; startup checks it.
+  model; startup checks it. On Linux that check needs cgroup v2 with its memory
+  controller.
 
 Run a dedicated Ollama, used only for selling, on loopback. Leave it running in
 its own terminal:
@@ -453,11 +455,12 @@ engine read from its prompt cache over the last 7 UTC days, today included, from
 `cached-input.json`. Only answers whose engine reported a count enter the share;
 the line says how many did, and an engine that reports none shows
 `not reported by the engine`. vLLM needs `--enable-prompt-tokens-details` and
-SGLang `--enable-cache-report`. The file holds no buyer or request, is never
-uploaded and does not change what buyers pay
-([ADR 0081](adr/0081-measure-cached-input-locally.md)). With `--json` the same
-totals are in `cachedInput`, which is `null` when the file cannot be read. A
-seller that starts with an unreadable file counts again from zero.
+SGLang `--enable-cache-report`. The file holds no buyer or request and stays
+local. Only a count for the individual answer can affect a
+[negotiated cache price](payment-sessions.md#cache-reads) or appear in a
+[receipt](receipts.md). With `--json` the same totals are in `cachedInput`,
+which is `null` when the file cannot be read. A seller that starts with an
+unreadable file counts again from zero.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -744,9 +747,8 @@ Behavior worth knowing when you change the script:
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
   advance, so it must be signed. Install it with `brew install cosign` on macOS,
-  `scoop install cosign` on Windows (or the release binary saved as `cosign.exe`
-  on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
-  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  `sudo apt install cosign` on Debian testing or unstable (Debian 13 ships 2.5.0
+  and Ubuntu 24.04 none), the `.rpm` from
   [cosign's releases](https://github.com/sigstore/cosign/releases/latest)
   checked against `cosign_checksums.txt` on Fedora and RHEL, or
   `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else;
@@ -1110,6 +1112,7 @@ model_id = "qwen3-0.6b"
 [request.price_ceilings]
 input_usdc_per_mtok = "0.02"
 output_usdc_per_mtok = "0.08"
+cached_input_usdc_per_mtok = "0.005"
 
 [channels]
 deposit_usdc = "1"
@@ -1137,6 +1140,14 @@ id = "qwen3-0.6b"
 [models.selection]
 model_id = "qwen3-0.6b"
 ```
+
+Under `[request.price_ceilings]`, the optional `cached_input_usdc_per_mtok` caps
+the [quoted cache read rate](payment-sessions.md#cache-reads) in USDC per
+million tokens. Omit it to use the input ceiling. A quoted decimal from `"0"` to
+`input_usdc_per_mtok` is valid, including both endpoints.
+`gyblos buyer auto off` preserves this setting. Editing the two Auto prices
+keeps the saved ceiling or lowers it to the new input ceiling, whichever is
+smaller.
 
 Field meanings are unchanged from the former JSON: `request` selects the model
 and caps each response, `sellers` lists trusted identity bindings (which must
@@ -1316,7 +1327,10 @@ example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
 is invalid or unsafe. It must be a private 0600 regular file with one link,
 owned by you and holding a valid token. The buyer never repairs that file
-because the token might have been exposed. No path or file content is printed.
+because the token might have been exposed. `BUYER_HIDDEN_VALUES_INVALID` means
+`hidden-values.txt` is not a private 0600 file you own, or holds more than 256
+values or one with fewer than 6 or more than 1,024 characters. No path or file
+content is printed.
 
 #### Endpoint behavior
 
@@ -1587,6 +1601,10 @@ curl http://127.0.0.1:4031/v1/chat/completions \
 With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
+`gyblos buyer agent` sends the token to port 4031 only after the program there
+proves that it knows it ([ADR 0084](adr/0084-buyer-proves-the-token-first.md)).
+Start your own tools while the buyer is running.
+
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
 > up to `request.max_usdc` of the buyer wallet's USDC per request, and an
 > on-chain payment cannot be undone. Run the paid buyer only on a machine you
@@ -1767,14 +1785,17 @@ restart; renewing availability does not reset them. The per-buyer cap is best
 effort: a new NodeId gets its own allocation, but not more of the shared offer
 cap.
 
-Token caps belong to each free offer, and each offer has its own readiness: one
-offer generating or renewing never makes another's quotes busy. Across the whole
-seller, quotes are single-use through expiry, `[limits] max_concurrent_requests`
-can set how many requests run at a time, and `max_free_buyers_per_day` counts
-buyers across all offers. A quote for an offer the catalog no longer lists is
-refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves gets
-`FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before its
-startup time, so the seller needs a trustworthy wall clock across restarts.
+Token caps and readiness belong to each free offer. A busy model can coexist
+with an available sibling while the seller has room. Set
+`max_concurrent_requests` inside each `[[offers]]` for a model cap and in
+`[limits]` for the shared cap. See
+[seller limits](configuration.md#seller-limits) and
+[per-model welcome credits](free-credits.md#seller-execution). Across the
+seller, quotes are single-use through expiry and `max_free_buyers_per_day`
+counts buyers across all offers. A quote for an offer the catalog no longer
+lists is refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves
+gets `FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before
+its startup time, so the seller needs a trustworthy wall clock across restarts.
 Disconnecting or retrying never refunds uncertain work or reuses a consumed
 quote. No fallback happens after any prompt bytes were sent, and nothing on this
 channel authorizes payment.
@@ -1822,10 +1843,14 @@ Buyer cancellation or a failed response write during generation leaves cached
 engine readiness intact. A seller that leaves discovery while it answers signs
 its catalog and publishes it again as soon as the answer ends, unless that would
 exceed the index quota or an earlier publication failed; then a later check
-publishes it. An engine failure or a seller deadline invalidates readiness,
-except when the engine refuses a request that carried options. The seller
-rechecks as soon as the engine is idle, and quotes stay closed until a check
-succeeds.
+publishes it. An engine failure or a seller deadline invalidates readiness. The
+seller rechecks as soon as the engine is idle, and quotes stay closed until a
+check succeeds. Two failures can come from one request and not from the engine:
+the engine refuses the request (HTTP 400, 413 or 422), or its answer is not
+valid, for example a tool call that the model wrote wrong. These keep the offer
+open; the seller checks the engine within about 10 seconds and closes quotes
+only when that check fails. An engine that is really broken can therefore stay
+listed for about 10 seconds more.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

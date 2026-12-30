@@ -40,6 +40,7 @@ import {
   type FreeChatInput,
 } from './free-chat';
 import {
+  cachedReads,
   executionFields,
   paymentFields,
   type ChatResult,
@@ -157,6 +158,15 @@ const anthropicContent = (result: ChatResult) => [
 export const anthropicMessageId = () =>
   `msg_${randomUUID().replaceAll('-', '')}`;
 
+function messageUsage(usage: ChatResult['usage']) {
+  const cached = cachedReads(usage);
+  return {
+    input_tokens: usage.inputTokens - (cached ?? 0),
+    ...(cached !== undefined && { cache_read_input_tokens: cached }),
+    output_tokens: usage.outputTokens,
+  };
+}
+
 export function anthropicMessage(model: string, result: ChatResult) {
   return {
     id: anthropicMessageId(),
@@ -166,10 +176,7 @@ export function anthropicMessage(model: string, result: ChatResult) {
     content: anthropicContent(result),
     stop_reason: anthropicStop(result.finishReason, result.stopSequence),
     stop_sequence: result.stopSequence ?? null,
-    usage: {
-      input_tokens: result.usage.inputTokens,
-      output_tokens: result.usage.outputTokens,
-    },
+    usage: messageUsage(result.usage),
     ...paymentFields(result.payment),
     ...executionFields(result),
   };
@@ -250,10 +257,7 @@ export function anthropicStream(model: string): ChatStreamFormat {
           stop_reason: anthropicStop(result.finishReason, result.stopSequence),
           stop_sequence: result.stopSequence ?? null,
         },
-        usage: {
-          input_tokens: result.usage.inputTokens,
-          output_tokens: result.usage.outputTokens,
-        },
+        usage: messageUsage(result.usage),
         ...paymentFields(result.payment),
         ...executionFields(result),
       }) +

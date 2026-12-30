@@ -2,8 +2,16 @@
 // Storage faults abort the whole request, while normal registry refusals only exclude that identity.
 import { chainForCaip2 } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
+import {
+  unansweredIdentity,
+  type IdentityPolicyDecision,
+} from '@gyblos/core/identity-policy';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
+import {
+  identityRetries,
+  type IdentityRetries,
+} from '@gyblos/node/identity-retry';
 import {
   openBuyerIdentityVerifier,
   type BuyerIdentityVerifier,
@@ -39,14 +47,24 @@ export async function prepareBuyerIdentity(
     },
   );
 }
+interface VerificationWatch {
+  retries?: IdentityRetries;
+  note?: (
+    seller: StaticControlSeller,
+    decision: IdentityPolicyDecision,
+  ) => void;
+}
 export async function verifyBuyerIdentity(
   verifier: BuyerIdentityVerifier | undefined,
   seller: StaticControlSeller,
   signal?: AbortSignal,
+  { retries, note }: VerificationWatch = {},
 ) {
   if (!verifier) return true;
   try {
-    return (await verifier.verify(seller, signal)).ok;
+    const decision = await verifier.verify(seller, signal, retries);
+    note?.(seller, decision);
+    return decision.ok;
   } catch (error) {
     if (
       error instanceof NodeError &&
@@ -60,9 +78,21 @@ export async function verifyBuyerIdentity(
 export function buyerIdentityVerification(
   verifier: BuyerIdentityVerifier | undefined,
 ) {
+  const unanswered = new Set<string>();
+  const watch = {
+    retries: identityRetries(),
+    note: (
+      { nodeId }: StaticControlSeller,
+      decision: IdentityPolicyDecision,
+    ) => {
+      if (unansweredIdentity(decision)) unanswered.add(nodeId);
+      else unanswered.delete(nodeId);
+    },
+  };
   return {
+    unanswered,
     verifyIdentity: (seller: StaticControlSeller, signal?: AbortSignal) =>
-      verifyBuyerIdentity(verifier, seller, signal),
+      verifyBuyerIdentity(verifier, seller, signal, watch),
     refreshIdentity: verifier?.refresh
       ? (seller: StaticControlSeller, signal?: AbortSignal) =>
           verifier.refresh!(seller, signal)
@@ -71,7 +101,7 @@ export function buyerIdentityVerification(
       sellers: readonly StaticControlSeller[],
       signal?: AbortSignal,
       onDecision?: (accepted: boolean) => Promise<void>,
-    ) => verifyBuyerIdentityBatch(verifier, sellers, signal, onDecision),
+    ) => verifyBuyerIdentityBatch(verifier, sellers, signal, onDecision, watch),
   };
 }
 export async function verifyBuyerIdentityBatch(
@@ -79,6 +109,7 @@ export async function verifyBuyerIdentityBatch(
   sellers: readonly StaticControlSeller[],
   signal?: AbortSignal,
   onDecision?: (accepted: boolean) => Promise<void>,
+  { retries, note }: VerificationWatch = {},
 ) {
   if (!verifier) return sellers.map(() => true);
   try {
@@ -86,14 +117,24 @@ export async function verifyBuyerIdentityBatch(
       const trusted: boolean[] = [];
       for (const seller of sellers) {
         signal?.throwIfAborted();
-        const { ok } = await verifier.verify(seller, signal);
-        trusted.push(ok);
-        await onDecision?.(ok);
+        const decision = await verifier.verify(seller, signal, retries);
+        note?.(seller, decision);
+        trusted.push(decision.ok);
+        await onDecision?.(decision.ok);
         signal?.throwIfAborted();
       }
       return trusted;
     }
-    const decisions = await verifier.verifyBatch(sellers, signal, onDecision);
+    let decided = 0;
+    const decisions = await verifier.verifyBatch(
+      sellers,
+      signal,
+      async (accepted, decision) => {
+        note?.(sellers[decided++]!, decision);
+        await onDecision?.(accepted);
+      },
+      retries,
+    );
     return decisions.map((decision) => decision.ok);
   } catch (error) {
     if (

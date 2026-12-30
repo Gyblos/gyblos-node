@@ -9,12 +9,14 @@ import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
 } from '@gyblos/protocol/constants';
+import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
 import type {
   InferenceBuildInput,
   InferenceResult,
 } from '@gyblos/protocol/inference';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 
 import { STOPPED_ENGINE_GRACE_MS } from './constants';
@@ -24,7 +26,11 @@ import {
   type DeclaredEstimate,
   type Delivered,
 } from './declared-estimate';
-import { boundDeclaredUsage, deliveredParts } from './declared-usage';
+import {
+  boundDeclaredUsage,
+  deliveredParts,
+  withReads,
+} from './declared-usage';
 import type { FreeMeter } from './free-meter';
 
 type Deliver = (deliver: () => Promise<void>) => Promise<void>;
@@ -101,13 +107,29 @@ function receivedTokens(count: number, answer: Delivered) {
 }
 
 export function runningUsage(delivered: () => Delivered) {
-  const last: Omit<RunningUsage, 'outputTokens'> = {};
+  const last: Pick<RunningUsage, 'inputTokens' | 'firstCallTokens'> = {};
   const start = { tokens: 0, text: 0, reasoning: 0 };
   let before = start;
   let counted = start;
   let ahead = 0;
+  let reads: number | undefined;
   return {
+    onCachedInput(tokens: number) {
+      reads = tokens;
+    },
+    reads(
+      { options, prices }: Pick<InferenceOfferV2, 'options' | 'prices'>,
+      inputTokens: number,
+    ) {
+      if (!cacheUsageEnabled({ options })) return {};
+      const discounted = prices.cachedInputAtomicPerMtok !== undefined;
+      return withReads(
+        reads ?? (discounted ? inputTokens : undefined),
+        inputTokens,
+      );
+    },
     onRunningUsage(usage: RunningUsage) {
+      reads = usage.cachedInputTokens ?? reads;
       if (usage.inputTokens) last.inputTokens = usage.inputTokens;
       if (usage.firstCallTokens) last.firstCallTokens = usage.firstCallTokens;
       const { outputTokens = 0 } = usage;
@@ -203,13 +225,16 @@ export function uncountedFreeAnswer(
   let firstCallTokens: number | undefined;
   return {
     counted,
+    reads: running.reads,
+    onCachedInput: running.onCachedInput,
     usage({ reasoning, ...answer }: Delivered) {
       if (!reasoning) running.onRunningUsage({ firstCallTokens });
       return usage(answer);
     },
     onRunningUsage(reported: RunningUsage) {
       firstCallTokens = reported.firstCallTokens;
-      running.onRunningUsage({ inputTokens: reported.inputTokens });
+      const { inputTokens, cachedInputTokens } = reported;
+      running.onRunningUsage({ inputTokens, cachedInputTokens });
       forward?.(reported);
     },
   };
@@ -221,6 +246,7 @@ export function stoppedResult(
   inputTokens: number,
   delivered: Pick<Delivered, 'text' | 'reasoning'>,
   running: ReturnType<typeof runningUsage>,
+  offer?: Parameters<typeof running.reads>[0],
   timedOut?: Error,
 ): InferenceResult {
   if (!delivered.text && !delivered.reasoning)
@@ -245,7 +271,10 @@ export function stoppedResult(
   return {
     text: delivered.text,
     ...(delivered.reasoning ? { reasoning: delivered.reasoning } : {}),
-    usage,
+    usage: {
+      ...usage,
+      ...(offer && running.reads(offer, usage.inputTokens)),
+    },
     finishReason: timedOut
       ? ENGINE_DONE_REASONS.LENGTH
       : ENGINE_DONE_REASONS.STOP,
@@ -256,11 +285,13 @@ const keyOf = (peer: string, { channelId, requestId }: SessionStopTarget) =>
   canonicalJson([peer, channelId, requestId]);
 
 export function createSellerStops() {
-  const running = new Map<string, AbortController>();
+  const running = new Map<string, { peer: string; halt: AbortController }>();
   return {
+    running: (peer: string) =>
+      [...running.values()].some((current) => current.peer === peer),
     stop(target: SessionStopTarget, peer: string) {
       const current = running.get(keyOf(peer, target));
-      current?.abort();
+      current?.halt.abort();
       return current !== undefined;
     },
     async run<T>(
@@ -270,10 +301,10 @@ export function createSellerStops() {
     ) {
       if (request.method !== BATCH_METHODS.EXECUTE) return work();
       const key = keyOf(peer, request.params);
-      const controller = new AbortController();
-      running.set(key, controller);
+      const halt = new AbortController();
+      running.set(key, { peer, halt });
       try {
-        return await work(controller.signal);
+        return await work(halt.signal);
       } finally {
         running.delete(key);
       }

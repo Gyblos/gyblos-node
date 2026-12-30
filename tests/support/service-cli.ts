@@ -44,7 +44,10 @@ export async function service(
     stderr: (text) => {
       output += text;
     },
-    doctor: { tokenizer: async () => undefined },
+    doctor: {
+      tokenizer: async () => undefined,
+      cgroupMemory: async () => true,
+    },
     service: system,
   });
   assert.equal(output.includes(RELAY_SECRET), false, output);

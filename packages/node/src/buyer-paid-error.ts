@@ -1,13 +1,17 @@
 // The paid buyer's static refusals, raised before any payment.
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
-import { batchError } from '@gyblos/protocol/batch-channel';
+import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
-import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
+import {
+  BatchClientError,
+  type BatchDestination,
+} from '@gyblos/transport-iroh/batch-client';
 
+import type { BuyerSessionOptions } from './buyer-session';
 import { PAID_BUYER_CODES, type PaidBuyerCode } from './constants';
 import type { SessionApproval } from './session-accounting';
 
@@ -51,6 +55,16 @@ export function connectionLost(error: unknown): error is BatchClientError {
     error.code === PAID_EXECUTION_CODES.INTERNAL
   );
 }
+const CLOSE_MAY_LAND = new Set<string>([
+  SESSION_CODES.UNAVAILABLE,
+  SESSION_CODES.UNVERIFIED,
+  PAID_EXECUTION_CODES.CANCELLED,
+  PAID_EXECUTION_CODES.INTERNAL,
+  PAID_EXECUTION_CODES.TIMEOUT,
+]);
+export const closeMayLand = (error: unknown) =>
+  !(error instanceof BatchClientError) ||
+  (error.sent && !(error.remote && !CLOSE_MAY_LAND.has(error.code)));
 export const sellerUnreached = (error: unknown) =>
   connectionLost(error) && error.unreached;
 export class PaidUndeliveredError extends BatchClientError {
@@ -92,4 +106,16 @@ export class UnsentBalanceFreeingError extends Error {
     super(PAID_BUYER_CODES.BALANCE_FREEING, options);
     this.name = 'UnsentBalanceFreeingError';
   }
+}
+export class RefusedChannelPreparation extends BatchChannelError {}
+export async function verifyPreparationRefusal(
+  error: unknown,
+  inspect: BuyerSessionOptions<BatchDestination>['inspect'],
+  sellerNodeId: string,
+) {
+  if (!(error instanceof RefusedChannelPreparation)) return;
+  const stored = await inspect();
+  if (stored && !stored.empty) return;
+  const retired = stored?.retiredSellerNodeIds?.includes(sellerNodeId);
+  throw new UnsentSellerBusyError(sellerNodeId, !retired);
 }

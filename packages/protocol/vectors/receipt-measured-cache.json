@@ -1,0 +1,150 @@
+{
+  "description": "Independent Node/OpenSSL Ed25519 and SHA-256 oracle using ephemeral synthetic identities. Free v1 reports zero cache reads. Paid v2 charges all input at the ordinary price even though the engine reports one read.",
+  "free": {
+    "seller": {
+      "record": {
+        "version": 1,
+        "requestId": "33333333333333333333333333333333",
+        "requestDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+        "sellerNodeId": "2d97cdefc48f4c6de551e5d44b90ded16c4fe0771df116b910a5e5be1295b74b",
+        "buyerNodeId": "0cd35b61c2ddf37fe6f7f194c0ef4cd29d2069bbc4320aad6461e884c27f6925",
+        "owner": "11111111111111111111111111111111",
+        "selection": {
+          "modelId": "synthetic/model",
+          "variant": null,
+          "quantization": null
+        },
+        "reasoning": "off",
+        "engineKind": "ollama",
+        "metering": "recounted",
+        "streaming": true,
+        "pricing": {
+          "kind": "free"
+        },
+        "amountAtomic": "0",
+        "feeAtomic": "0",
+        "usage": {
+          "inputTokens": 7,
+          "outputTokens": 5,
+          "reasoningTokens": null,
+          "cachedInputTokens": 0
+        },
+        "sizes": {
+          "inputBytes": 20,
+          "outputBytes": 12,
+          "inputChars": 20,
+          "outputChars": 12
+        },
+        "timing": {
+          "receivedAt": 1700000000000,
+          "firstTokenMs": 10,
+          "totalMs": 40
+        },
+        "outcome": "completed",
+        "code": null,
+        "reason": null,
+        "finishReason": "stop"
+      },
+      "signature": "66c9352beaa5b59117e19d6b366d478c19e9d1f123d7401a944857bc9eb52f0aa34925ee78a4df0cc401c73196671df913402ab1ef9e597434a888acf4055a0c"
+    },
+    "buyer": {
+      "record": {
+        "version": 1,
+        "requestId": "33333333333333333333333333333333",
+        "sellerReceiptDigest": "9c9b73864a8f1e70064e2332805a1ef66fad3fba5ec3973d1e18d0fe7694a194",
+        "sellerNodeId": "2d97cdefc48f4c6de551e5d44b90ded16c4fe0771df116b910a5e5be1295b74b",
+        "buyerNodeId": "0cd35b61c2ddf37fe6f7f194c0ef4cd29d2069bbc4320aad6461e884c27f6925",
+        "observed": {
+          "inputTokens": 7,
+          "outputTokens": 5,
+          "outputBytes": 12,
+          "firstTokenMs": 14,
+          "totalMs": 44
+        },
+        "verdict": "agreed",
+        "disputed": []
+      },
+      "signature": "251dd872e48dc903e862c4b5f2177646820f1d915b7a29f2efb8c295836fd80742a539fc4f8c298cd87414fbfb407e99f3178d49775356110c2d6249f40e8e03"
+    }
+  },
+  "paid": {
+    "seller": {
+      "record": {
+        "version": 2,
+        "requestId": "00000000000000000000000000000001",
+        "requestDigest": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sellerNodeId": "91350fb8f1252240f77cc50b271f76db0cdd52cd2c0a99a0fbbf22c0d5790f76",
+        "buyerNodeId": "a63bcf8342712fc8378850d6d3f4f19c8831bee0cc5f12a2123f537aa997079b",
+        "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "selection": {
+          "modelId": "synthetic/model",
+          "variant": null,
+          "quantization": null
+        },
+        "reasoning": "off",
+        "engineKind": "ollama",
+        "metering": "recounted",
+        "streaming": true,
+        "pricing": {
+          "kind": "paid",
+          "prices": {
+            "inputAtomicPerMtok": "7000000",
+            "outputAtomicPerMtok": "7000000"
+          },
+          "network": "solana:synthetic",
+          "asset": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8"
+        },
+        "amountAtomic": "70",
+        "feeAtomic": "2",
+        "usage": {
+          "inputTokens": 2,
+          "outputTokens": 8,
+          "reasoningTokens": null,
+          "cachedInputTokens": 1
+        },
+        "sizes": {
+          "inputBytes": 20,
+          "outputBytes": 12,
+          "inputChars": 20,
+          "outputChars": 12
+        },
+        "timing": {
+          "receivedAt": 1700000000000,
+          "firstTokenMs": 10,
+          "totalMs": 40
+        },
+        "outcome": "completed",
+        "code": null,
+        "reason": null,
+        "finishReason": "stop",
+        "channel": {
+          "channelId": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+          "payer": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+          "baseAtomic": "0",
+          "cumulativeAtomic": "70",
+          "protocolFeeBps": 400
+        }
+      },
+      "signature": "aeb6110967e82d0268277e908553bb8efb7b198e36f11a5f85e113a68ae5f89958e3ec2d82d219cd54d1f114eca46ee852868b1f032e01c0dc08bf3a5e3d5808"
+    },
+    "buyer": {
+      "record": {
+        "version": 2,
+        "requestId": "00000000000000000000000000000001",
+        "sellerReceiptDigest": "e0e1456ece791d6506aa61c0775463b06a367e173187a0fcf0ab936f82ee651e",
+        "sellerNodeId": "91350fb8f1252240f77cc50b271f76db0cdd52cd2c0a99a0fbbf22c0d5790f76",
+        "buyerNodeId": "a63bcf8342712fc8378850d6d3f4f19c8831bee0cc5f12a2123f537aa997079b",
+        "observed": {
+          "inputTokens": 2,
+          "outputTokens": 8,
+          "outputBytes": 12,
+          "firstTokenMs": 10,
+          "totalMs": 40
+        },
+        "verdict": "agreed",
+        "disputed": []
+      },
+      "signature": "368d8578362f3c4dc1bdea63c21c4defbe1e1f113f93e7f192ddcb779527b2dc4f3ae88e39b44f5db202ceb0e4756bcbc96c296aee5676967b8f7c094065af09"
+    }
+  }
+}

@@ -23,6 +23,7 @@ import {
   FREE_CHAT_ROLES,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 
 import { parseChatArgs } from './buyer-chat-args';
 import { chatInput } from './buyer-chat-input';
@@ -30,6 +31,7 @@ import { CHAT_USAGE, textStream } from './buyer-chat-json';
 import { openingProgressLine, SELLER_BUSY_LINE } from './buyer-chat-progress';
 import {
   amountText,
+  chargeText,
   reportRejected,
   reportTurn,
   settleChat,
@@ -89,13 +91,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
 type PaymentInspector = (
   requestDigest: string,
   signal?: AbortSignal,
-) => Promise<
-  | {
-      chargedAtomic: string;
-      refundedAtomic: string;
-    }
-  | undefined
->;
+) => Promise<SettledAmounts | undefined>;
 export async function runTerminal(
   start: ChatStarter,
   inputStream: Readable,
@@ -181,7 +177,7 @@ export async function runOwnedChat(
     }
     if (payment) {
       write(
-        `Configured RPC reports finalized charge ${amountText(payment.chargedAtomic, host.chat.usdc)}; refunded ${amountText(payment.refundedAtomic, host.chat.usdc)}.${host.chat.session ? ' The session is closed.' : ''}\n`,
+        `${chargeText(payment, host.chat.usdc)}${host.chat.session ? ' The session is closed.' : ''}\n`,
       );
       return exitCode;
     }

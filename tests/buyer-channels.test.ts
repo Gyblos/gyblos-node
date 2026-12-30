@@ -4,6 +4,7 @@ import test from 'node:test';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   buyerChannelRows,
+  unclosedChannels,
   type BuyerChannelRow,
 } from '@gyblos/node/buyer-channels';
 import { endedChannel } from '@gyblos/node/buyer-pool-return';
@@ -95,6 +96,38 @@ void test('an open channel well before its end is open and returns its unused de
     withdrawDelaySeconds: 900,
     legacy: false,
   });
+});
+
+void test('the network is asked for every channel the journal has not closed, and for no closed one', () => {
+  const named = (channelId: string, row: BatchPoolEntry) => ({
+    ...row,
+    stored: {
+      ...row.stored!,
+      openSlot: 7,
+      snapshot: { ...row.stored!.snapshot, channelId },
+    },
+  });
+  const settling = entry(SESSION_STATES.OPEN);
+  const asked = [
+    named('open', entry(SESSION_STATES.OPEN)),
+    named('closing', entry(SESSION_STATES.CLOSING)),
+    named('settling', {
+      ...settling,
+      stored: { ...settling.stored!, settling: true },
+    }),
+    named('uncertain', entry(SESSION_STATES.CLOSED, { uncertain: true })),
+  ];
+  const closed = Array.from(
+    { length: BATCH_SESSION_DEFAULTS.maxWalletChannels },
+    (_, index) => named('closed ' + index, entry(SESSION_STATES.CLOSED)),
+  );
+  assert.deepEqual(
+    unclosedChannels([...asked, ...closed], 0),
+    ['open', 'closing', 'settling', 'uncertain'].map((channelId) => ({
+      channelId,
+      openSlot: 7,
+    })),
+  );
 });
 
 const REQUEST = 'ab'.repeat(16);

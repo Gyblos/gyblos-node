@@ -14,6 +14,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { supportsBaseProfile } from '@gyblos/protocol/public-v2';
 
 import type { FreeWinner } from './free-execution';
 import {
@@ -89,7 +90,9 @@ function indexListings(
     catalog.sequence !== newest
       ? []
       : catalog.models
-          .filter((model) => model.modelId === modelId)
+          .filter(
+            (model) => model.modelId === modelId && supportsBaseProfile(model),
+          )
           .map((model) => ({
             owner: catalog.owner,
             nodeId: catalog.nodeId,
@@ -114,7 +117,7 @@ function referenceFor<Winner extends GuardedWinner>(
   const rows = (winner.listed ?? []).filter((row) => sameSeller(row, live));
   const [row] = rows;
   if (rows.length === 0 && (guard.accept || !guard.pinned))
-    return guard.accept ? live : { ...live, ...limitPrices(winner) };
+    return guard.accept ? live : liveListing(winner, limitPrices(winner));
   if (rows.length === 0) throw new UnpricedSellerError(winner.nodeId);
   const terms = new Set(
     rows.map((entry) =>
@@ -135,11 +138,7 @@ function referenceFor<Winner extends GuardedWinner>(
     row.contextTokens !== offer.model.contextTokens
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, winner.nodeId);
-  return {
-    ...live,
-    inputAtomicPerMtok: row.inputAtomicPerMtok,
-    outputAtomicPerMtok: row.outputAtomicPerMtok,
-  };
+  return liveListing(winner, row);
 }
 
 export async function guardConfirmedListing<Winner extends GuardedWinner>(
@@ -176,7 +175,9 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
   if (write !== undefined && !listingFits(listings, write))
     throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, winner.nodeId);
   const drop: PriceDrop | undefined =
-    verdict.verdict === PRICE_GUARD_VERDICTS.DROP
+    verdict.verdict === PRICE_GUARD_VERDICTS.DROP &&
+    (reference.inputAtomicPerMtok !== live.inputAtomicPerMtok ||
+      reference.outputAtomicPerMtok !== live.outputAtomicPerMtok)
       ? {
           nodeId: winner.nodeId,
           modelId: offer.selection.modelId,
@@ -207,7 +208,7 @@ export async function recheckListing(
 ) {
   const live = liveListing(winner);
   if (guard.autoCeilings) {
-    refusePriceRise(live.nodeId, guard.autoCeilings, live);
+    refusePriceRise(live.nodeId, guard.autoCeilings, winner.quote.offer.prices);
     return;
   }
   const held = guard.held.get(listingKey(live));

@@ -4,8 +4,10 @@
 - Date: 2026-12-19
 - Owners: Gyblos maintainers
 - Amended by: [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md), for what
-  an uncertain payment blocks, and [ADR 0066](0066-long-channel-history.md), for
-  a history longer than one bounded read
+  an uncertain payment blocks,
+  [ADR 0085](0085-channel-close-from-account-state.md), for what proves a close
+  and its amounts, and [ADR 0086](0086-release-openings-that-never-landed.md),
+  for a seller opening that never landed
 
 ## Context
 
@@ -21,19 +23,12 @@ history as evidence of a close or an absent opening.
 
 The pure policy in core chooses an action. Node schedules and locks the work.
 The payment adapter verifies evidence and writes through the existing journal
-owners. A close must account for the deposit and exclude subsequent funding in
-the same finalized history before the settlement becomes reusable. The pool
+owners. The final channel account proves a close and its amounts. The pool
 credits a matching journal generation only after the journal write.
 
 Desktop status checks use the same job with a read-only chain policy. They can
-record proven outcomes and credit refunds locally. The reader bounds RPC work
-and reuses the verified original opening for historical charge reviews when it
-still appears in a new finalized scan. Later funding can change the meaning of
-an earlier close, so each write still requires fresh opening evidence and a
-check of the remaining history. Renewals use the cached signature only to locate
-the opening. A rejected checkpoint discards the old proof. Separate observations
-share only a bounded set of verified signatures scoped to the endpoint, journal,
-terms and original channel generation.
+record proven outcomes and credit refunds locally. The reader bounds RPC work,
+and every write and renewal reads the account again.
 
 ## Consequences
 

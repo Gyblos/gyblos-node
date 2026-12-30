@@ -19,7 +19,7 @@ import {
   controlInteger,
   controlObject,
 } from './control-validation';
-import { parseExecutionResult } from './execution-wire';
+import { hasField, parseExecutionResult } from './execution-wire';
 import type { ExecutionResult } from './free-execution-types';
 import { freeExecutionText } from './free-execution-validation';
 import { PAID_EXECUTION_CODES } from './paid/constants';
@@ -43,7 +43,11 @@ interface Header extends SessionBlockBinding {
   index: number;
 }
 interface Claim {
-  usage: { inputTokens: number; outputTokens: number };
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    cachedInputTokens?: number;
+  };
   bill: SessionBill;
 }
 export type SessionCheckpoint = Header &
@@ -86,14 +90,27 @@ export type SessionBlockAck = Extract<
 >;
 
 function claimed(header: Header, row: ReturnType<typeof controlObject>): Claim {
-  const usage = controlObject(row.usage, ['inputTokens', 'outputTokens']);
+  const cached = hasField(row.usage, 'cachedInputTokens');
+  const usage = controlObject(row.usage, [
+    'inputTokens',
+    'outputTokens',
+    ...(cached ? ['cachedInputTokens'] : []),
+  ]);
   const bill = batchBill(row.bill);
+  const inputTokens = controlInteger(
+    usage.inputTokens,
+    1,
+    PUBLIC_RECORD_LIMITS.maxContextTokens,
+  );
   const parsed = {
-    inputTokens: controlInteger(
-      usage.inputTokens,
-      1,
-      PUBLIC_RECORD_LIMITS.maxContextTokens,
-    ),
+    inputTokens,
+    ...(cached && {
+      cachedInputTokens: controlInteger(
+        usage.cachedInputTokens,
+        0,
+        inputTokens,
+      ),
+    }),
     outputTokens: controlInteger(
       usage.outputTokens,
       0,
@@ -112,15 +129,18 @@ function checkpoint(
   row: ReturnType<typeof controlObject>,
 ): SessionCheckpoint {
   const terminal =
-    row.terminal === null ? null : parseExecutionResult(row.terminal);
+    row.terminal === null
+      ? null
+      : parseExecutionResult(row.terminal, { cacheUsage: true });
   const salt =
     row.salt === null ? null : controlHex(row.salt, SESSION_BLOCKS.saltBytes);
   if ((terminal === null) !== (salt === null)) return batchFail();
   const { usage, bill } = claimed(header, row);
   if (
-    terminal &&
-    (terminal.usage.inputTokens !== usage.inputTokens ||
-      terminal.usage.outputTokens !== usage.outputTokens)
+    terminal?.usage.cachedInputTokens !== usage.cachedInputTokens ||
+    (terminal &&
+      (terminal.usage.inputTokens !== usage.inputTokens ||
+        terminal.usage.outputTokens !== usage.outputTokens))
   )
     return batchFail(SESSION_CODES.BINDING);
   const text = freeExecutionText(row.text, FREE_EXECUTION.outputBytes);

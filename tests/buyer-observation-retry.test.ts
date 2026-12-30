@@ -224,7 +224,7 @@ async function returnedOpening(failing: Answer, times: number) {
     RPC_URL,
     async (url, init) => {
       const { method } = JSON.parse(String(init.body));
-      return method === 'getSignaturesForAddress' && left-- > 0
+      return method === 'getTransaction' && left > 0 && left--
         ? failing(init)
         : history.fetcher(url, init);
     },
@@ -245,12 +245,16 @@ async function returnedOpening(failing: Answer, times: number) {
     false,
     true,
   );
-  return { paths, renew, failures, settlement };
+  return { paths, renew, failures, settlement, unused: () => left };
 }
 
 void test('a returned deposit is replaced when one read of its proof fails once', async () => {
-  const { paths, renew } = await returnedOpening(refused(MIN_CONTEXT_SLOT), 1);
+  const { paths, renew, unused } = await returnedOpening(
+    refused(MIN_CONTEXT_SLOT),
+    1,
+  );
   await renew;
+  assert.equal(unused(), 0);
   assert.equal((await inspectBatchSession(paths))?.snapshot.channelId, '');
 });
 
@@ -264,7 +268,10 @@ void test('a returned deposit whose proof cannot be read is not replaced, and th
     (await inspectBatchSession(paths))?.snapshot.channelId,
     settlement.channelId,
   );
-  assert.deepEqual(failures, [
-    { method: 'getSignaturesForAddress', code: codes.UNREACHABLE },
-  ]);
+  assert.ok(failures.length > 0);
+  for (const failure of failures)
+    assert.deepEqual(failure, {
+      method: 'getTransaction',
+      code: codes.UNREACHABLE,
+    });
 });

@@ -73,7 +73,7 @@ for (const scenario of [
     const confirm = async (result: SessionSettlement) => {
       const shares = settlementShares(result.chargedAtomic, PROTOCOL_FEE.bps);
       return (
-        vm.signatureSucceeded(result.transaction) &&
+        vm.signatureSucceeded(result.transaction!) &&
         (await vm.balance(vm.payer.address)) ===
           before - BigInt(result.chargedAtomic) &&
         (await vm.balance(vm.seller.address)) === BigInt(shares.sellerAtomic) &&
@@ -136,6 +136,7 @@ for (const scenario of [
       ) => {
         const sdk = await batchFacilitatorFor(vm.signer, terms)(...args);
         return {
+          closeSettled: async () => undefined,
           verify: sdk.verify.bind(sdk),
           settle: async (...call: Parameters<typeof sdk.settle>) => {
             const result = await sdk.settle(...call);
@@ -156,6 +157,7 @@ for (const scenario of [
         };
       },
       observe,
+      openingNeverLanded: async () => false,
       chainStatus: channelReads(() =>
         forcedClose ? CHANNEL_CLOSING : CHANNEL_OPEN,
       ).read,

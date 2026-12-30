@@ -166,6 +166,9 @@ export const CONTROL_PAID_ALPN = 'gyblos/http/2';
 export const CONTROL_VERSION = 1;
 export const CONTROL_ACCESS_VERSION = 2;
 export const CONTROL_RECORD_VERSION = 2;
+export const EXECUTION_PROFILES = { BASE: 'base-v1' } as const;
+export type ExecutionProfile =
+  (typeof EXECUTION_PROFILES)[keyof typeof EXECUTION_PROFILES];
 export const CONTROL_METHODS = {
   CATALOG: 'catalog.get',
   PRESENCE: 'presence.get',
@@ -202,6 +205,13 @@ export const CONTROL_DOMAINS = {
   REQUEST: 'gyblos/control-request/v1\n',
   OFFER: 'gyblos/signed-inference-offer/v2\n',
 } as const;
+export const SELLER_POLICY = {
+  header: 'Gyblos-Seller-Policy',
+  domain: 'gyblos/seller-policy/v1\n',
+  maxCharacters: 8192,
+  query: 'policy',
+  requested: '1',
+} as const;
 export const SELLER_VERSION = {
   header: 'Gyblos-Seller-Version',
   domain: 'gyblos/seller-version/v1\n',
@@ -213,6 +223,8 @@ export const PUBLIC_V2_DOMAINS = {
   [PUBLIC_RECORD_KINDS.WITHDRAWAL]: 'gyblos/withdrawal/v2\n',
 } as const satisfies Record<PublicRecordKind, string>;
 export const CONTROL_LIMITS = {
+  maxProfiles: 8,
+  maxProfileCharacters: 48,
   maxDirectAddresses: 16,
   requestBytes: 8192,
   responseBytes: 65536,
@@ -276,6 +288,8 @@ export const REQUEST_OPTION_VALUES = {
   NumericRequestOption,
   { minimum: number; maximum: number; scale: number }
 >;
+export const CACHE_USAGE_OPTION = 'cache_usage_v1' as const;
+
 export const REQUEST_OPTION_LIMITS = {
   names: 16,
   nameCharacters: 32,

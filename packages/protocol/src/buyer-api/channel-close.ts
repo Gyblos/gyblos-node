@@ -2,7 +2,9 @@ import {
   controlAddress,
   controlAtomic,
   controlObject,
+  controlRefundLost,
 } from '../control-validation';
+import type { SettledAmounts } from '../payment-session';
 import { SESSION_CODES } from '../sessions/constants';
 import { BUYER_SIDECAR } from './constants';
 
@@ -17,7 +19,7 @@ export type ChannelCloseFailure = (typeof CHANNEL_CLOSE_FAILURES)[number];
 export type ChannelCloseReply =
   | {
       channelId: string;
-      settlement: { chargedAtomic: string; refundedAtomic: string } | null;
+      settlement: SettledAmounts | null;
     }
   | { code: ChannelCloseFailure };
 
@@ -27,12 +29,19 @@ export function channelCloseFailure(value: unknown): ChannelCloseFailure {
     SESSION_CODES.UNAVAILABLE
   );
 }
-function settlement(value: unknown) {
+function settlement(value: unknown): SettledAmounts | null {
   if (value === null) return null;
-  const row = controlObject(value, ['chargedAtomic', 'refundedAtomic']);
+  const lost = controlRefundLost(value);
+  const row = controlObject(value, [
+    'chargedAtomic',
+    'refundedAtomic',
+    ...lost.keys,
+  ]);
   return {
     chargedAtomic: controlAtomic(row.chargedAtomic),
-    refundedAtomic: controlAtomic(row.refundedAtomic),
+    refundedAtomic:
+      row.refundedAtomic === null ? null : controlAtomic(row.refundedAtomic),
+    ...lost.field,
   };
 }
 export function parseChannelCloseReply(

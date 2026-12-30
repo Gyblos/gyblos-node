@@ -210,6 +210,7 @@ async function resolve(
     return false;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+  const refundedAtomic = (closed && record.settlement!.refundedAtomic) || '0';
   const asked =
     row.requestId === null
       ? undefined
@@ -242,7 +243,7 @@ async function resolve(
   if (
     row.requestId !== null ||
     row.uncertain ||
-    (closed && row.refundedAtomic !== record.settlement!.refundedAtomic)
+    (closed && row.refundedAtomic !== refundedAtomic)
   ) {
     await context.store.update((next) => {
       signal?.throwIfAborted();
@@ -251,7 +252,7 @@ async function resolve(
       )!;
       current.requestId = null;
       current.uncertain = false;
-      if (closed) current.refundedAtomic = record.settlement!.refundedAtomic;
+      if (closed) current.refundedAtomic = refundedAtomic;
     }, begin);
   } else begin?.();
   if (signal) noteLive(context.live, record);
@@ -294,7 +295,6 @@ export async function openBatchBuyerPool(
   };
   const live = await liveRows(options, store);
   const context: PoolContext = {
-    hints: new Map(),
     options,
     total,
     store,

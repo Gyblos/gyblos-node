@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,9 +26,25 @@ async function captureStdout(run: () => Promise<void>): Promise<string> {
   return lines.join('');
 }
 
+const CHALLENGE = 'x-gyblos-buyer-challenge';
+
+const proofOf = (challenge: string) =>
+  createHmac('sha256', TOKEN)
+    .update(`gyblos-buyer-proof-v1:4031:${challenge}`)
+    .digest('base64url');
+
 function stubBuyerFetch(address: string, post: () => Promise<Response>) {
-  return async (input: string | URL | Request): Promise<Response> => {
+  return async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> => {
     const url = String(input instanceof Request ? input.url : input);
+    const challenge = new Headers(init?.headers).get(CHALLENGE);
+    if (challenge !== null)
+      return new Response(null, {
+        status: 204,
+        headers: { 'x-gyblos-buyer-proof': proofOf(challenge) },
+      });
     if (url.includes('/v1/gyblos/status')) {
       return new Response(
         JSON.stringify({
@@ -320,3 +337,32 @@ void test('keys revoke still reports a definitive rejection on a 4xx reply', asy
     },
   );
 });
+
+for (const { argv, message } of [
+  { argv: ['list'], message: 'Could not list keys.' },
+  { argv: ['create', 'my-key'], message: 'Could not create key' },
+  { argv: ['revoke', 'some-key-id'], message: 'Could not revoke key' },
+])
+  void test(`keys ${argv[0]} never sends the token to a program that is not the buyer`, async (t) => {
+    await withStubbedBuyer(
+      () => assert.fail('the key is not sent'),
+      async (errors) => {
+        const received: string[] = [];
+        t.mock.method(
+          globalThis,
+          'fetch',
+          async (_input: unknown, init?: RequestInit) => {
+            received.push(JSON.stringify([...new Headers(init?.headers)]));
+            return new Response('{}', { status: 200 });
+          },
+        );
+        const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
+        await keysCommand(argv);
+        assert.equal(received.length, 1);
+        assert.ok(!received.join('').includes(TOKEN));
+        assert.ok(errors.join('').includes(message));
+        assert.ok(errors.join('').includes('Is the buyer running?'));
+        assert.notEqual(process.exitCode, 0);
+      },
+    );
+  });

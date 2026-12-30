@@ -1,5 +1,9 @@
 // Routes an independently verified signed quote without reselecting inside either execution port.
 // Only a proven-unsent attempt may return undefined; every other failure ends this request.
+import {
+  updatePriceCeilingsV2,
+  withinPriceCeilingsV2,
+} from '@gyblos/core/pricing-v2';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type {
   SignedOfferV2,
@@ -54,7 +58,9 @@ export function limitPrices({
   listedPrices?: TokenPricesV2;
 }): TokenPricesV2 {
   const { prices } = quote.offer;
-  return isFreePrices(prices) ? prices : (listedPrices ?? prices);
+  return isFreePrices(prices) || !listedPrices
+    ? prices
+    : updatePriceCeilingsV2(prices, listedPrices);
 }
 export const fallbackReference = (winner: BuyerQuoteWinner) =>
   winner.fallbackPrices ?? limitPrices(winner);
@@ -63,10 +69,7 @@ export function exceedsCeilings(
   ceilings: TokenPricesV2,
 ) {
   const { prices } = winner.quote.offer;
-  return (
-    BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
-    BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)
-  );
+  return !withinPriceCeilingsV2(prices, ceilings);
 }
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (

@@ -5,7 +5,10 @@ import {
   controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
+import {
+  cachedInputRateV2,
+  parseTokenPricesV2,
+} from '@gyblos/protocol/pricing-v2';
 
 import {
   BUYER_BUSY_POLICIES,
@@ -76,19 +79,35 @@ export function fallbackPriceCeilings(
   ceiling: TokenPricesV2,
 ): TokenPricesV2 | undefined {
   if (!reference) return undefined;
-  const previous = parseTokenPricesV2(reference);
+  const { inputAtomicPerMtok, outputAtomicPerMtok } =
+    parseTokenPricesV2(reference);
   const limits = parseTokenPricesV2(ceiling);
   if (policy.allowHigherPriceFallback) return limits;
-  return lowestPrices(previous, limits);
+  return lowestPrices({ inputAtomicPerMtok, outputAtomicPerMtok }, limits);
 }
 export function lowestPrices(
   one: TokenPricesV2,
   other: TokenPricesV2,
 ): TokenPricesV2 {
-  const lowest = (key: keyof TokenPricesV2) =>
-    BigInt(one[key]) < BigInt(other[key]) ? one[key] : other[key];
+  const lowest = (first: string, second: string) =>
+    BigInt(first) < BigInt(second) ? first : second;
+  const cached =
+    one.cachedInputAtomicPerMtok !== undefined ||
+    other.cachedInputAtomicPerMtok !== undefined;
   return {
-    inputAtomicPerMtok: lowest('inputAtomicPerMtok'),
-    outputAtomicPerMtok: lowest('outputAtomicPerMtok'),
+    inputAtomicPerMtok: lowest(
+      one.inputAtomicPerMtok,
+      other.inputAtomicPerMtok,
+    ),
+    outputAtomicPerMtok: lowest(
+      one.outputAtomicPerMtok,
+      other.outputAtomicPerMtok,
+    ),
+    ...(cached && {
+      cachedInputAtomicPerMtok: lowest(
+        cachedInputRateV2(one),
+        cachedInputRateV2(other),
+      ),
+    }),
   };
 }
