@@ -10,11 +10,15 @@ export const SECRET_LIMITS = {
   minPasswordEntropyBits: 2,
   minMixedCharacters: 10,
   charactersPerCaseChange: 3,
+  minWordCharacters: 3,
+  labelCharacters: 40,
   repeatedValues: 256,
   minRepeatedCharacters: 8,
   minRandomCharacters: 12,
   patternCharacters: 8192,
   keypairChecks: 512,
+  givenValues: 64,
+  givenCharacters: 4096,
 } as const;
 
 export const HIDDEN_VALUES = {
@@ -75,6 +79,15 @@ export const SECRET_PATCH_FIELDS: ReadonlySet<string> = new Set([
   'patch',
   'patchText',
 ]);
+
+export const SECRET_COMMAND_FIELDS: ReadonlySet<string> = new Set([
+  'cmd',
+  'command',
+  'script',
+]);
+
+export const SECRET_COMMAND_REFUSAL =
+  "echo 'Gyblos did not run this command because it holds a hidden key. To write the key to a file, use a file tool, apply_patch or cat with a quoted heredoc as the whole command. For any other use, read the key from a file or an environment variable.'; exit 1";
 
 export const SECRET_PEM: readonly RegExp[] = [
   /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:(?!-----(?:BEGIN|END))[\s\S]){20,16384}-----END [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/gu,

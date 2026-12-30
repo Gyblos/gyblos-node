@@ -6,6 +6,10 @@ const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
 export const WORDS = /^[a-z]{3,16}(?:[-_.][a-z]{3,16}){2,9}$/u;
 const EDGE_MARKS = /^[!?.,:]+|[!?.,:]+$/gu;
 const IDENTIFIER = /^[a-z][A-Za-z_-]*\d{0,3}$/u;
+const CAPITALIZED = /^[a-z]*(?:[A-Z][a-z]+)+$/u;
+const TEST_RESULT = /(?<![\w.-](?<!\\[nrt]))pass(?:: ?|=)$/iu;
+const TEST_RESULT_LINE = /(?:\n[^\S\n]*|[-=]{2,4} )PASS: ?$/u;
+const TEST_NAME = /^(?:(?:Test|Benchmark|Example|Fuzz)[A-Z_]|test_[a-z])/u;
 const FILE_START = /^(?:~?\/|\.{1,2}\/)/u;
 const VARIABLE =
   /\$\{|\{\{|^\$|^%\w+%?$|<[^<>]*>|[*•]{3}|^process\.|^:|%\(|^@\w+\/|\($/u;
@@ -46,7 +50,11 @@ export function looksSecret(value: string): boolean {
 
 function mixesCase(value: string): boolean {
   const changes = value.match(/[a-z](?=[A-Z])|[A-Z](?=[a-z])/gu)?.length ?? 0;
+  const words = CAPITALIZED.test(value)
+    ? (value.match(/[A-Z]/gu)?.length ?? 0)
+    : 0;
   return (
+    (!words || value.length < words * SECRET_LIMITS.minWordCharacters) &&
     value.length >= SECRET_LIMITS.minMixedCharacters &&
     changes * SECRET_LIMITS.charactersPerCaseChange >= value.length
   );
@@ -61,6 +69,15 @@ export function looksPassword(value: string): boolean {
     (/[\d!@#%^&*?+=~]/u.test(value.replace(EDGE_MARKS, '')) ||
       mixesCase(value)) &&
     entropyBits(value) >= SECRET_LIMITS.minPasswordEntropyBits
+  );
+}
+
+export function isTestResult(value: string, label: string): boolean {
+  return (
+    TEST_RESULT.test(label) &&
+    (TEST_NAME.test(value) ||
+      /^\d+[,;]/u.test(value) ||
+      (TEST_RESULT_LINE.test(label) && !/[!@$%^&*?+=~]/u.test(value)))
   );
 }
 

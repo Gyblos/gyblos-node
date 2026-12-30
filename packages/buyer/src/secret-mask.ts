@@ -1,28 +1,28 @@
 import { randomBytes } from 'node:crypto';
 
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { ToolCall, ToolChatMessage } from '@gyblos/protocol/tools';
 
-import { linkTracker } from './link-tracker';
 import {
   personalMask,
   type PersonalIdentity,
   type PersonalMask,
-  type PersonalStream,
 } from './personal-data';
+import { shownCommand } from './secret-commands';
 import {
   SECRET_CONTENT_FIELDS,
   SECRET_FILE_TOOLS,
   SECRET_LIMITS,
   SECRET_PATCH_FIELDS,
   SECRET_PATCH_TOOLS,
-  SECRET_PLACEHOLDER,
 } from './secret-constants';
 import { secretFinder } from './secret-finder';
 import { inStrings, isJson, type Rewrite } from './secret-json';
+import { secretMemory, type SecretMemory } from './secret-memory';
 import { declaredPatterns, SECRET_NAME } from './secret-spans';
+import { secretStream } from './secret-stream';
 
-const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
 const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
 const JSON_FIELD = /("(?:[^"\\]|\\.)*")(?:(\s*:\s*)("(?:[^"\\]|\\.)*")?)?/gu;
 const PATCH_PATH =
@@ -75,70 +75,41 @@ function rewritten(
   };
 }
 
-function heldLength(text: string): number {
-  const longest = Math.min(text.length, PREFIX.length + HEX - 1);
-  for (let length = longest; length > 0; length -= 1) {
-    const tail = text.slice(-length);
-    if (
-      PREFIX.startsWith(tail) ||
-      (tail.startsWith(PREFIX) &&
-        /^[0-9a-f]*$/u.test(tail.slice(PREFIX.length)))
-    )
-      return length;
-  }
-  return 0;
-}
-
 function secretMask(
   key: Buffer,
   personal: PersonalMask,
   declared: readonly RegExp[],
+  memory: SecretMemory,
 ): PersonalMask {
   const known = new Map<string, string>();
   const restored = (text: string) =>
-    text.replace(PLACEHOLDER, (name) => known.get(name) ?? name);
-  const stream = (): PersonalStream => {
-    let pending = '';
-    const links = linkTracker();
-    const settle = (text: string) => {
-      let shown = '';
-      let at = 0;
-      for (const { 0: name, index } of text.matchAll(PLACEHOLDER)) {
-        const before = text.slice(at, index);
-        links.pass(before);
-        shown += before + (links.inside() ? name : restored(name));
-        links.pass(name);
-        at = index + name.length;
-      }
-      links.pass(text.slice(at));
-      return shown + text.slice(at);
-    };
-    return {
-      next(fragment) {
-        if (!known.size) return fragment;
-        pending += fragment;
-        const ready = pending.length - heldLength(pending);
-        const shown = settle(pending.slice(0, ready));
-        pending = pending.slice(ready);
-        return shown;
-      },
-      flush() {
-        const shown = settle(pending);
-        pending = '';
-        return shown;
-      },
-    };
+    text.replace(PLACEHOLDER, (name) => {
+      const secret = known.get(name);
+      if (secret !== undefined) memory.add(secret);
+      return secret ?? name;
+    });
+  const commands = {
+    holdsKey: (text: string) =>
+      (text.match(PLACEHOLDER) ?? []).some((name) => known.has(name)),
+    content: restored,
+    patch: (text: string) => inPatch(text, restored),
   };
+  const stream = () => secretStream(restored, () => known.size > 0);
   const shown = (text: string) => {
     const whole = stream();
     return whole.next(text) + whole.flush();
   };
   return {
     sent(input: FreeExecutionBuildInput) {
-      const finder = secretFinder(key, known, declared);
-      const messages = input.messages.map((message) =>
-        rewritten(message, finder.found, finder.foundJson),
-      );
+      const finder = secretFinder(key, known);
+      const given = memory.patterns();
+      const inAnswers = finder.found([...declared, ...given.inAnswers]);
+      const elsewhere = finder.found([...declared, ...given.elsewhere]);
+      const messages = input.messages.map((message) => {
+        const { text, json } =
+          message.role === FREE_CHAT_ROLES.ASSISTANT ? inAnswers : elsewhere;
+        return rewritten(message, text, json);
+      });
       const repeated = finder.repeated();
       return personal.sent({
         ...input,
@@ -155,7 +126,7 @@ function secretMask(
               ...call,
               arguments: inContentFields(call, restored),
             }
-          : call,
+          : shownCommand(call, commands),
       ),
     stream() {
       const paths = personal.stream();
@@ -175,5 +146,6 @@ export function secretMasks(
   const personal = personalMask(identity);
   const key = randomBytes(SECRET_LIMITS.keyBytes);
   const declared = declaredPatterns(declaredValues);
-  return () => secretMask(key, personal, declared);
+  const memory = secretMemory();
+  return () => secretMask(key, personal, declared, memory);
 }

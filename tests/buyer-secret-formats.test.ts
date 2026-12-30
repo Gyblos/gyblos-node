@@ -8,7 +8,7 @@ import { hiddenValues } from '@gyblos/buyer/hidden-values';
 import { secretMasks } from '@gyblos/buyer/secret-mask';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
-import { body, PLACEHOLDER, user } from './support/secret-fixtures';
+import { body, PLACEHOLDER, user, written } from './support/secret-fixtures';
 
 const hidden = (text: string, declared: readonly string[] = []) =>
   secretMasks(undefined, declared)().sent({
@@ -351,14 +351,15 @@ void test('a very long labelled value is hidden without failing the request', ()
 
 void test('nested shapes keep every secret hidden and restore exactly', () => {
   const nested = `EAAA2222bbbb3333cccc_token=${body(24)}`;
-  const { mask, text } = roundTrip(
-    `${nested} then API_KEY=${body(30)} horse42`,
-    ['horse42'],
-  );
+  const source = `${nested} then API_KEY=${body(30)} horse42`;
+  const { mask, text } = roundTrip(source, ['horse42']);
   assert.ok(!text.includes('EAAA2222') && !text.includes(body(12)), text);
-  assert.equal(mask.shown(text), `${nested} then API_KEY=${body(30)} horse42`);
-  const plain = roundTrip(nested, []);
-  assert.equal(plain.mask.shown(plain.text), nested);
+  assert.equal(
+    written(mask, text),
+    `${nested} then API_KEY=${body(30)} horse42`,
+  );
+  const { mask: again, text: plain } = roundTrip(nested, []);
+  assert.equal(written(again, plain), nested);
   const pieces = [
     'EAAA2222bbbb3333cccc_',
     'glsa_',
@@ -383,7 +384,7 @@ void test('nested shapes keep every secret hidden and restore exactly', () => {
     const sent = roundTrip(source, ['horse42']);
     assert.ok(!sent.text.includes('horse42'), source);
     assert.ok(!sent.text.includes('Zq8'), source);
-    assert.equal(sent.mask.shown(sent.text), source);
+    assert.equal(written(sent.mask, sent.text), source);
   }
 });
 

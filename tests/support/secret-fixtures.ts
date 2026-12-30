@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import type { PersonalMask } from '@gyblos/buyer/personal-data';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 export const PLACEHOLDER = /GYBLOS_SECRET_[0-9a-f]{12}/u;
@@ -21,3 +22,9 @@ export const only = (sent: string) => {
   assert.ok(placeholder, `no placeholder in ${sent}`);
   return placeholder;
 };
+export const written = (mask: PersonalMask, content: string): unknown =>
+  JSON.parse(
+    mask.shownCalls([
+      { id: 'call_1', name: 'Write', arguments: JSON.stringify({ content }) },
+    ])[0]?.arguments ?? '',
+  ).content;

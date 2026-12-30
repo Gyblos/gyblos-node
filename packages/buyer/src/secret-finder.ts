@@ -22,12 +22,14 @@ import {
   replaceSpans,
   SECRET_NAME,
   unwrapped,
+  wholeWord,
 } from './secret-spans';
 import {
   AWS_SECRET,
   entropyBits,
   isRandomKey,
   isRepeatable,
+  isTestResult,
   looksPassword,
   looksRandom,
   looksSecret,
@@ -36,20 +38,24 @@ import {
 import { isSolanaKeypair } from './solana-keypair';
 
 const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
-const WORD_START = '(?<![A-Za-z0-9](?<!\\\\[nrt]))';
 const CODE_AFTER = /^(?:[([{]|<(?!\/))/u;
 const LINE_PREFIXES = [/^\s*\d+(?:\t|→|\||: ?) ?/u, /^[-+]/u] as const;
+
+function labelAt(text: string, at: number, head: string): string {
+  const start = at - SECRET_LIMITS.labelCharacters;
+  return `${start > 0 ? '' : '\n'}${text.slice(Math.max(0, start), at)}${head}`;
+}
 
 function hideLabels(
   text: string,
   hide: Rewrite,
   rules: readonly RegExp[],
-  accepts: (value: string) => boolean,
+  accepts: (value: string, label: string) => boolean,
 ): string {
   return rules.reduce(
     (result, rule) =>
       result.replace(rule, (match, head: string, value: string, at: number) =>
-        accepts(value) &&
+        accepts(value, labelAt(result, at, head)) &&
         !CODE_AFTER.test(result.slice(at + match.length, at + match.length + 2))
           ? `${head}${hide(value)}`
           : match,
@@ -58,7 +64,11 @@ function hideLabels(
   );
 }
 const LABELS = [
-  [SECRET_PASSWORDS, looksPassword],
+  [
+    SECRET_PASSWORDS,
+    (value: string, label: string) =>
+      looksPassword(value) && !isTestResult(value, label),
+  ],
   [SECRET_PASSPHRASES, (value: string) => WORDS.test(value)],
   [SECRET_NAMED, looksSecret],
 ] as const;
@@ -112,12 +122,9 @@ function secretHider(key: Buffer, known: Map<string, string>) {
     );
     const short = (values: ReadonlySet<string>) =>
       patternGroups([...values].filter((value) => !long.includes(value)));
-    const rules = [
-      ...short(anywhere),
-      ...short(asWord).map(
-        (group) => `${WORD_START}(?:${group})(?![A-Za-z0-9])`,
-      ),
-    ].map((rule) => new RegExp(`(${SECRET_NAME})|${rule}`, 'gu'));
+    const rules = [...short(anywhere), ...short(asWord).map(wholeWord)].map(
+      (rule) => new RegExp(`(${SECRET_NAME})|${rule}`, 'gu'),
+    );
     return (text) =>
       rules.reduce(
         (result, rule) =>
@@ -173,12 +180,12 @@ function recognizer({
     );
     for (const start of SECRET_STARTS)
       result = result.replace(start, (secret) =>
-        looksRandom(secret) ? hide(secret) : secret,
+        looksRandom(secret) ? hideLabelled(secret) : secret,
       );
     for (const format of SECRET_FORMATS)
       result = result.replace(format, (secret) =>
         entropyBits(secret) >= SECRET_LIMITS.minEntropyBits
-          ? hide(secret)
+          ? hideLabelled(secret)
           : secret,
       );
     for (const rule of Object.values(SECRET_KEYPAIR))
@@ -189,31 +196,31 @@ function recognizer({
   };
 }
 
-export function secretFinder(
-  key: Buffer,
-  known: Map<string, string>,
-  declared: readonly RegExp[],
-) {
+export function secretFinder(key: Buffer, known: Map<string, string>) {
   const { hide, hideLabelled, repeated } = secretHider(key, known);
   const recognized = recognizer({ hide, hideLabelled });
-  const found = (text: string) => {
+  const found = (text: string, declared: readonly RegExp[]) => {
     const result = recognized(text);
     const listed = declaredSpans(text, declared);
     if (!listed.length) return result;
     const spans = [...listed, ...recognizedSpans(text, result, known)];
     return replaceSpans(text, spans, hide);
   };
-  const field = (name: string, value: string) =>
-    isLabelled(name, value) ? hideLabelled(value) : found(value);
   return {
-    found,
-    foundJson: (json: string) =>
-      inJson(json, {
-        text: found,
-        field,
-        number: (text) =>
-          replaceSpans(text, declaredSpans(text, declared), hide),
-      }),
+    found: (declared: readonly RegExp[]) => {
+      const text = (value: string) => found(value, declared);
+      return {
+        text,
+        json: (json: string) =>
+          inJson(json, {
+            text,
+            field: (name, value) =>
+              isLabelled(name, value) ? hideLabelled(value) : text(value),
+            number: (value) =>
+              replaceSpans(value, declaredSpans(value, declared), hide),
+          }),
+      };
+    },
     repeated: () => {
       const text = repeated();
       return {
