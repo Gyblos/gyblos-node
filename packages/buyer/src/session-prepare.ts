@@ -83,7 +83,7 @@ export async function prepareSellerChannel(
   signal: AbortSignal,
 ) {
   const asking = new AbortController();
-  const question = { ended: asking.signal, fixed: true };
+  const question = { ended: asking.signal, limited: false };
   const asked = { ...target, question };
   try {
     for (let retries = UNOPENED_QUOTE_RETRIES; ; retries--)

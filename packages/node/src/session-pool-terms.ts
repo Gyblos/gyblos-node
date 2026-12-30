@@ -57,7 +57,7 @@ export async function poolTerms<Remote extends BatchDestination>(
 ) {
   const { releases } = state.admission;
   const id = quote.offer.nodeId;
-  while (true) {
+  for (let looks = 1; ; looks++) {
     const checked = state.admission.checksOverlap();
     const released = waitsForReleases && releases.overlap(id);
     try {
@@ -68,6 +68,7 @@ export async function poolTerms<Remote extends BatchDestination>(
     } catch (error) {
       const freeing = released && released();
       if (!heldByCheck(error) || !(checked() || freeing)) throw error;
+      if (looks === BATCH_SESSION_DEFAULTS.balanceLooks) throw error;
       if (freeing) {
         await bounded(releases.ended(id), signal);
         continue;
@@ -97,7 +98,7 @@ async function fundedTerms<Remote extends BatchDestination>(
   );
   const result = await quotedTerms(state, quote, signal, turn);
   if (!('release' in result)) return result;
-  await state.admission.releases.run(nodeId, result.release);
+  await result.release();
   return fundedTerms(state, quote, signal, { ...turn, released: true });
 }
 

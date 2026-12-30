@@ -24,11 +24,12 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError } from './buyer-opening-retry';
-import { remoteBusy, UnsentBalanceFreeingError } from './buyer-paid-error';
+import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
-import { closeSeller, type summarizePool } from './buyer-pool-summary';
+import type { summarizePool } from './buyer-pool-summary';
 import {
   checkFreedByOther,
+  idleCloser,
   refundShown,
   type PoolQuestion,
   type ReleaseTurn,
@@ -89,49 +90,6 @@ export async function checkFreeingLimits(
     throw new UnsentChannelLimitError(nodeId);
 }
 
-function idleCloser<Remote extends BatchDestination>(
-  state: PoolState<Remote>,
-  ports: SummaryPorts,
-  requestId: string,
-  question: PoolQuestion,
-  signal: AbortSignal,
-) {
-  const { releases } = state.admission;
-  const { closes } = releases;
-  const permitted: ReturnType<typeof closes.take> = [];
-  let refused: unknown;
-  return {
-    refusal: () => refused,
-    permit(count: number) {
-      if (question.fixed || count === 0) return true;
-      const taken = closes.take(count, state.options.now());
-      permitted.push(...taken);
-      return taken.length === count;
-    },
-    unused: () => closes.giveBack(permitted),
-    async close({ terms, stored }: BatchPoolEntry) {
-      refused = undefined;
-      const channelId = stored?.snapshot.channelId ?? '';
-      const askedAt = state.options.askedAt?.(requestId);
-      if (askedAt !== undefined && releases.unsettledSince(channelId, askedAt))
-        return undefined;
-      const used = permitted.splice(0, 1);
-      const { settlement } = await closeSeller(
-        ports,
-        terms.sellerNodeId,
-        signal,
-        (error) => {
-          refused = error;
-        },
-      );
-      if (settlement === undefined && remoteBusy(refused))
-        closes.giveBack(used);
-      releases.closed(channelId, settlement !== undefined);
-      return settlement;
-    },
-  };
-}
-
 export type { PoolQuestion };
 export function idleRelease<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -149,7 +107,7 @@ export function idleRelease<Remote extends BatchDestination>(
   const { freed } = state.admission.releases;
   const question = state.options.question?.(requestId) ?? {
     ended: new AbortController().signal,
-    fixed: false,
+    limited: false,
   };
   const spares = state.options.sparesIdle?.(requestId) === true;
   if (released || !mayFreeIdleDeposits(state.options.policy) || spares)
@@ -216,13 +174,7 @@ function releaser<Remote extends BatchDestination>(
       available = updated;
     }
     signal.throwIfAborted();
-    const closer = idleCloser(
-      state,
-      ports,
-      quote.offer.requestId,
-      question,
-      signal,
-    );
+    const closer = idleCloser(state, ports, quote.offer, question, signal);
     const candidates = idleOpenChannels(await pool.list(), {
       sellerNodeId,
       now: state.options.now(),
@@ -230,38 +182,40 @@ function releaser<Remote extends BatchDestination>(
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
     });
-    const freed = await freeIdleDeposits({
-      sellerNodeId,
-      candidates,
-      available,
-      target,
-      signal,
-      observe: observer(ports, signal),
-      check: async (plan) => {
-        await checkFreeingLimits(
-          state.options.policy,
-          pool,
-          plan,
-          sellerNodeId,
-        );
-        if (!closer.permit(plan.length)) return false;
-        await authorize(async () => {});
-        return true;
-      },
-      permitMore: () => closer.permit(1),
-      close: closer.close,
-      report: (code, error = closer.refusal()) =>
-        reportIdle(state.options.diagnostics, code, error),
-    }).finally(closer.unused);
-    if (freed > available && freed >= target) {
-      state.admission.releases.freed.keep(
-        question,
+    await state.admission.releases.run(async () => {
+      const freed = await freeIdleDeposits({
         sellerNodeId,
-        freed,
-        BigInt(state.options.policy.depositAtomic),
-      );
-      throw new UnopenedQuoteError(sellerNodeId);
-    }
+        candidates,
+        available,
+        target,
+        signal,
+        observe: observer(ports, signal),
+        check: async (plan) => {
+          await checkFreeingLimits(
+            state.options.policy,
+            pool,
+            plan,
+            sellerNodeId,
+          );
+          if (!closer.permit(plan.length)) return false;
+          await authorize(async () => {});
+          return true;
+        },
+        permitMore: () => closer.permit(1),
+        close: closer.close,
+        report: (code, error = closer.refusal()) =>
+          reportIdle(state.options.diagnostics, code, error),
+      }).finally(closer.unused);
+      if (freed > available && freed >= target) {
+        state.admission.releases.freed.keep(
+          question,
+          sellerNodeId,
+          freed,
+          BigInt(state.options.policy.depositAtomic),
+        );
+        throw new UnopenedQuoteError(sellerNodeId);
+      }
+    });
   };
 }
 

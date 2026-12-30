@@ -2,18 +2,23 @@ import {
   BATCH_SESSION_DEFAULTS,
   BUYER_IDLE_CLOSES,
 } from '@gyblos/config/batch-session';
+import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { StartChannelWork } from './buyer-channel-prepare';
-import { InsufficientWalletBalanceError } from './buyer-paid-error';
+import {
+  closeMayLand,
+  InsufficientWalletBalanceError,
+} from './buyer-paid-error';
+import { closeSeller, type summarizePool } from './buyer-pool-summary';
 import { growingPause } from './operation';
 import type { DepositShortfall } from './session-policy';
 import type { PoolState } from './session-pool-state';
 
 export interface PoolQuestion {
   ended: AbortSignal;
-  fixed: boolean;
+  limited: boolean;
 }
 export interface ReleaseTurn {
   authorize: StartChannelWork;
@@ -134,5 +139,48 @@ export function refundShown<Remote extends BatchDestination>(
       if (available === null || available >= target) return;
       await pause();
     }
+  };
+}
+
+export function idleCloser<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  ports: Parameters<typeof summarizePool>[0],
+  { nodeId, requestId }: SignedOfferV2['offer'],
+  question: PoolQuestion,
+  signal: AbortSignal,
+) {
+  const { releases } = state.admission;
+  const { closes } = releases;
+  const permitted: IdleClose[] = [];
+  let refused: unknown;
+  return {
+    refusal: () => refused,
+    permit(count: number) {
+      if (!question.limited || count === 0) return true;
+      const taken = closes.take(count, state.options.now());
+      permitted.push(...taken);
+      return taken.length === count;
+    },
+    unused: () => closes.giveBack(permitted),
+    async close({ terms, stored }: BatchPoolEntry) {
+      refused = undefined;
+      const channelId = stored?.snapshot.channelId ?? '';
+      const askedAt = state.options.askedAt?.(requestId);
+      if (askedAt !== undefined && releases.unsettledSince(channelId, askedAt))
+        return undefined;
+      const used = permitted.splice(0, 1);
+      const { settlement } = await closeSeller(
+        ports,
+        terms.sellerNodeId,
+        signal,
+        (error) => {
+          refused = error;
+        },
+      );
+      const settled = settlement !== undefined;
+      if (!settled && !closeMayLand(refused)) closes.giveBack(used);
+      releases.closed(channelId, settled, nodeId);
+      return settlement;
+    },
   };
 }

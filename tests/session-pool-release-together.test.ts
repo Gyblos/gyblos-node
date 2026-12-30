@@ -206,12 +206,15 @@ type Market = Awaited<ReturnType<typeof market>>;
 function busyClose(t: TestContext, { f }: Market, refusals: number) {
   const service = f.services[0]!;
   const exchange = service.exchange.bind(service);
-  const seen = { refused: 0 };
+  const seen = { refused: 0, refusals };
   t.mock.method(
     service,
     'exchange',
     async (...args: Parameters<typeof exchange>) => {
-      if (args[0].method !== BATCH_METHODS.CLOSE || seen.refused === refusals)
+      if (
+        args[0].method !== BATCH_METHODS.CLOSE ||
+        seen.refused === seen.refusals
+      )
         return exchange(...args);
       seen.refused++;
       return batchFail(SESSION_CODES.BUSY);
@@ -231,6 +234,29 @@ void test('an idle channel whose seller has no free turn is asked to close again
   assert.equal((await ask(other, 10)).value.text, 'ok!');
   assert.equal(seen.refused, 2);
   assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
+});
+
+void test('a seller that is busy for 20 seconds and then free closes its channel once, and the question is answered', async (t) => {
+  const rig = await market(t, 1);
+  const { f, sent, idle, third, fourth } = rig;
+  const seen = busyClose(t, rig, Infinity);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const ask = rig.asking(buyer);
+  await ask(idle, 1);
+  const free = setTimeout(() => (seen.refusals = seen.refused), 20_000);
+  t.after(() => clearTimeout(free));
+  const freed: number[] = [];
+  const asked = ask(third, 10, async () => void freed.push(sent('refund')));
+  await delay(1000);
+  const rival = ask(fourth, 40).then(
+    () => sent('refund'),
+    () => sent('refund'),
+  );
+  assert.equal((await asked).value.text, 'ok!');
+  assert.deepEqual(freed, [1]);
+  assert.ok((await rival) >= 1);
+  assert.ok(seen.refused <= 16, String(seen.refused));
 });
 
 void test('a seller that stays busy keeps its channel, the question is refused in time and the diagnostics name the refusal', async (t) => {

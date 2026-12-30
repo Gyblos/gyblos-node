@@ -11,14 +11,21 @@ import {
   BUYER_IDLE_CLOSES,
 } from '@gyblos/config/batch-session';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
 import {
   createBuyerRouter,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import { BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { idleMarket } from './support/idle-market';
 import { none, POOL, prices } from './support/session-retirement';
@@ -69,7 +76,7 @@ async function routedPastFirst(t: TestContext, idle: 1 | 2) {
     const quote = await f.offers[index]!.quote(quotes++);
     questions.set(quote.offer.requestId, {
       ended: ended.signal,
-      fixed: false,
+      limited: false,
     });
     return { nodeId: ids[index]!, quote };
   };
@@ -207,6 +214,64 @@ void test('a question whose refund the wallet shows late closes no second channe
   assert.deepEqual(moved(rig), [3, 1]);
 });
 
+function watchedWallet({ f }: Market, onRead: () => Promise<unknown>) {
+  let reads = 0;
+  const pool: typeof f.options.pool = async () => {
+    const opened = await f.options.pool();
+    return {
+      ...opened,
+      spendableBalance: async (...asked) => {
+        reads++;
+        await onRead();
+        return opened.spendableBalance!(...asked);
+      },
+    };
+  };
+  return { pool, reads: () => reads };
+}
+
+for (const readMs of [0, 60])
+  void test(`two questions that the wallet cannot pay do not restart each other (${readMs} ms reads)`, async (t) => {
+    const rig = await idleMarket(t, 0);
+    const { pool, reads } = watchedWallet(rig, () => delay(readMs));
+    const buyer = poolOf(t, rig, { pool });
+    const started = performance.now();
+    await Promise.all(
+      [rig.third, rig.fourth].map(async (offer, index) => {
+        await delay((index * readMs) / 2);
+        const quote = await offer.quote(1 + index * 10);
+        await assert.rejects(
+          buyer.execute(quote, offer.input, AbortSignal.timeout(8000)),
+          short('0'),
+        );
+      }),
+    );
+    assert.ok(performance.now() - started < 4000);
+    assert.ok(reads() <= 10, String(reads()));
+    assert.deepEqual(moved(rig), [0, 0]);
+  });
+
+void test('a question looks again a limited number of times while the channel checks never stop', async (t) => {
+  const rig = await idleMarket(t, 1);
+  const seller = rig.f.a.terms.sellerNodeId;
+  let checks = 0;
+  const { pool, reads } = watchedWallet(rig, async () => {
+    if (checks++ === 0) return;
+    void buyer.reconcileNow(seller, t.signal).catch(() => {});
+    await delay(20);
+  });
+  const buyer = poolOf(t, rig, { pool, sparesIdle: () => true });
+  await rig.asking(buyer)(rig.idle, 1);
+  const before = reads();
+  const quote = await rig.third.quote(20);
+  await assert.rejects(
+    buyer.execute(quote, rig.third.input, AbortSignal.timeout(10_000)),
+    short('0'),
+  );
+  assert.ok(reads() - before > 2);
+  assert.ok(reads() - before <= 4 * BATCH_SESSION_DEFAULTS.balanceLooks);
+});
+
 void test('a question that the key cannot pay closes no channel', async (t) => {
   const rig = await idleMarket(t, 1);
   let left = 1;
@@ -224,17 +289,23 @@ void test('a question that the key cannot pay closes no channel', async (t) => {
 });
 
 const { maxCloses, windowMs } = BUYER_IDLE_CLOSES;
-void test('questions without a chosen seller close a limited number of idle channels in a time window', async (t) => {
-  const sellers = Array.from({ length: maxCloses + 3 }, (_, index) =>
-    (0x34 + index).toString(16),
+const switching = (t: TestContext) =>
+  idleMarket(
+    t,
+    1,
+    Array.from({ length: maxCloses + 3 }, (_, index) =>
+      (0x34 + index).toString(16),
+    ),
   );
-  const rig = await idleMarket(t, 1, sellers);
+
+void test('questions with an API key close a limited number of idle channels in a time window, and the person is not limited', async (t) => {
+  const rig = await switching(t);
   const { f, sent } = rig;
   let at = f.options.now();
   const policy = { ...f.options.policy };
   const ask = rig.asking(poolOf(t, rig, { now: () => at, policy }));
-  const turn = async (index: number, first = index * 10 + 1, fixed = false) =>
-    (await ask(f.offers[index]!, first, async () => {}, fixed)).value.text;
+  const turn = async (index: number, first = index * 10 + 1, limited = true) =>
+    (await ask(f.offers[index]!, first, async () => {}, limited)).value.text;
   for (let index = 0; index <= maxCloses; index++) {
     assert.equal(await turn(index), 'ok!');
     assert.equal(sent('refund'), index);
@@ -243,7 +314,7 @@ void test('questions without a chosen seller close a limited number of idle chan
   await assert.rejects(turn(eleventh), short('0'));
   assert.equal(sent('refund'), maxCloses);
   assert.equal(await turn(maxCloses, 500), 'ok!');
-  assert.equal(await turn(eleventh, 510, true), 'ok!');
+  assert.equal(await turn(eleventh, 510, false), 'ok!');
   assert.equal(sent('refund'), eleventh);
   await assert.rejects(turn(eleventh + 1), short('0'));
   at += windowMs;
@@ -252,3 +323,78 @@ void test('questions without a chosen seller close a limited number of idle chan
   await turn(eleventh + 1, 520).catch(() => undefined);
   assert.deepEqual(moved(rig), [eleventh + 2, eleventh + 1]);
 });
+
+void test('the switches of a person have no limit and use none of the limit of the API keys', async (t) => {
+  const rig = await switching(t);
+  const ask = rig.asking(poolOf(t, rig));
+  const last = maxCloses + 2;
+  for (let index = 0; index <= last; index++) {
+    const byKey = index === last;
+    const { value } = await ask(
+      rig.f.offers[index]!,
+      index * 10 + 1,
+      async () => {},
+      byKey,
+    );
+    assert.equal(value.text, 'ok!');
+    assert.equal(rig.sent('refund'), index);
+  }
+});
+
+for (const [failure, counted] of [
+  [SESSION_CODES.LIMIT, false],
+  ['unreached', false],
+  [SESSION_CODES.UNAVAILABLE, true],
+] as const)
+  void test(`closes that end with ${failure} ${counted ? 'use' : 'do not use'} the limit of the API keys`, async (t) => {
+    const rig = await idleMarket(t, 1);
+    const { f, sent } = rig;
+    let failing = false;
+    let closes = 0;
+    const { endpoint } = f.options;
+    const connect = endpoint.connect.bind(endpoint);
+    let disconnect = () => {};
+    t.mock.method(
+      endpoint,
+      'connect',
+      async (...args: Parameters<typeof connect>) => {
+        const toIdle = args[0].id().toString() === f.a.terms.sellerNodeId;
+        if (toIdle && failing && failure === 'unreached') {
+          closes++;
+          throw new Error('Synthetic unreached seller');
+        }
+        const connection = await connect(...args);
+        if (toIdle) disconnect = () => connection.close(0n, []);
+        return connection;
+      },
+    );
+    const buyer = poolOf(t, rig);
+    const service = f.services[0]!;
+    const exchange = service.exchange.bind(service);
+    t.mock.method(
+      service,
+      'exchange',
+      async (...args: Parameters<typeof exchange>) => {
+        if (!failing || args[0].method !== BATCH_METHODS.CLOSE)
+          return exchange(...args);
+        closes++;
+        return failure === 'unreached' ? exchange(...args) : batchFail(failure);
+      },
+    );
+    const ask = rig.asking(buyer);
+    const byKey = (first: number) =>
+      ask(rig.third, first, async () => {}, true);
+    await ask(rig.idle, 1);
+    disconnect();
+    failing = true;
+    for (let index = 0; index < maxCloses; index++)
+      await assert.rejects(
+        byKey(20 + index * 2),
+        (error) => error instanceof UnsentBalanceFreeingError,
+      );
+    assert.ok(closes >= maxCloses, String(closes));
+    failing = false;
+    if (counted) await assert.rejects(byKey(60), short('0'));
+    else assert.equal((await byKey(60)).value.text, 'ok!');
+    assert.equal(sent('refund'), counted ? 0 : 1);
+  });

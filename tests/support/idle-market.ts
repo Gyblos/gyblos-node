@@ -49,7 +49,7 @@ export async function idleMarket(
     wallet,
   );
   t.after(loopback.close);
-  const questions = new Map<string, { ended: AbortSignal; fixed: boolean }>();
+  const questions = new Map<string, { ended: AbortSignal; limited: boolean }>();
   const f = {
     ...loopback,
     options: {
@@ -65,14 +65,14 @@ export async function idleMarket(
       offer: typeof idle,
       first: number,
       beforeRequote: () => Promise<unknown> = async () => {},
-      fixed = false,
+      limited = false,
     ) => {
       const ended = new AbortController();
       let quotes = first;
       const winner = async () => {
         if (quotes > first) await beforeRequote();
         const quote = await offer.quote(quotes++);
-        questions.set(quote.offer.requestId, { ended: ended.signal, fixed });
+        questions.set(quote.offer.requestId, { ended: ended.signal, limited });
         return { nodeId: quote.offer.nodeId, quote };
       };
       return requotedPaidAttempt(

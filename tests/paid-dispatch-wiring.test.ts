@@ -288,7 +288,7 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
       throw signal.reason;
     },
   };
-  const asked = { ended: t.signal, fixed: false };
+  const asked = { ended: t.signal, limited: false };
   const manager = {
     preflight: async () => {},
     checkChannel: async () => {},
