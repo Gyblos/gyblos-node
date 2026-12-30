@@ -283,3 +283,32 @@ void test('ci workflow: only shards with a legacy fixture consumer install the o
   assert.ok(consumers.length);
   assert.deepEqual(labFixtureFiles('legacy_buyer'), consumers);
 });
+
+void test('ci workflow: a lab shard with a desktop journey runs it on a display, with the Electron sandbox on', () => {
+  const journeys = labFiles.filter((file) =>
+    readFileSync(join(ROOT, file), 'utf8').includes('JOURNEY_SKIP'),
+  );
+  assert.ok(journeys.length > 0, 'no lab test walks the desktop app');
+  const selected = labFixtureFiles('desktop_journey');
+  assert.deepEqual(
+    journeys.filter((file) => !selected.includes(file)),
+    [],
+  );
+  const chosen = "steps.selection.outputs.desktop_journey == 'true'";
+  const prepared = commands('lab', (condition) => condition === chosen);
+  for (const command of [
+    'node apps/desktop/node_modules/electron/install.js',
+    'sudo chown root:root "$sandbox"',
+    'sudo chmod 4755 "$sandbox"',
+    `echo 'GYBLOS_DESKTOP_JOURNEY=1' >> "$GITHUB_ENV"`,
+  ])
+    assert.ok(prepared.includes(command), `the lab job must run ${command}`);
+  const block = jobBlock('lab');
+  assert.ok(
+    block.includes(
+      `run: \${{ ${chosen} && 'xvfb-run -a' || '' }} node --import tsx tooling/ci-shards-cli.ts `,
+    ),
+    'the shard must run under xvfb-run when it has a journey',
+  );
+  assert.doesNotMatch(WORKFLOW, /--no-sandbox/);
+});
