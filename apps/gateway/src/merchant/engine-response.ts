@@ -93,7 +93,7 @@ function countsFor(
   maximum: number,
   previous?: Counts,
 ) {
-  const next = usage(value);
+  const next = usage(value, previous);
   if (
     !next ||
     !record(value.usage) ||

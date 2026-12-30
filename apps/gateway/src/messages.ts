@@ -91,7 +91,7 @@ export function messagesStream(chat: Row) {
       emit(event('message_stop'));
       return;
     }
-    const counts = usage(value);
+    const counts = usage(value, tokens);
     if (counts) tokens = counts;
     if (
       counts &&
