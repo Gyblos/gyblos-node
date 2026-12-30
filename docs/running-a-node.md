@@ -320,8 +320,9 @@ pnpm gyblos seller service uninstall
 ```
 
 `--dry-run` prints the unit and changes nothing; `install` writes and starts it;
-`stop` and `start` keep the installed unit, so a stopped seller starts again
-with the machine; `uninstall` stops and removes it. If an offer has an
+`stop` and `start` keep the installed unit, so a stopped seller starts again at
+the next login (at boot on Linux with lingering on) and after
+`gyblos seller update`; `uninstall` stops and removes it. If an offer has an
 `api_key_env`, put its `NAME=value` line in `<home>/seller.env` (mode 0600)
 first.
 

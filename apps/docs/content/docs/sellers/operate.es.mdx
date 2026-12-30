@@ -60,8 +60,9 @@ El índice retira el vendedor en dos minutos; Ollama sigue en marcha. Vuelve a i
 `docker compose up -d`.
 
 En un vendedor nativo en macOS o Linux, `gyblos seller service stop` detiene el vendedor y
-`gyblos seller service start` lo vuelve a iniciar. Un vendedor detenido también arranca de nuevo con la máquina. Para
-que quede apagado, `gyblos seller service uninstall` lo detiene y quita su servicio en segundo plano; tus llaves y
+`gyblos seller service start` lo vuelve a iniciar. Un vendedor detenido también arranca de nuevo la próxima
+vez que inicies sesión, o al encender la máquina en Linux con linger activado, y después de `gyblos seller update`.
+Para que quede apagado, `gyblos seller service uninstall` lo detiene y quita su servicio en segundo plano; tus llaves y
 archivos se conservan, y `gyblos seller service install` lo repone.
 Si se detuvo solo, corrige el código que muestra el estado y ejecuta en su lugar `gyblos seller service restart`.
 

@@ -231,7 +231,10 @@ export function serviceLocation(
       disable: [['launchctl', 'bootout', `gui/${uid}`, path]],
       reload: [],
       stop: [['launchctl', 'bootout', `gui/${uid}`, path]],
-      start: [['launchctl', 'bootstrap', `gui/${uid}`, path]],
+      start: [
+        ['launchctl', 'bootout', `gui/${uid}`, path],
+        ['launchctl', 'bootstrap', `gui/${uid}`, path],
+      ],
       // bootout stops the agent gracefully (SIGTERM, as uninstall does); kickstart -k would kill it.
       restart: [
         ['launchctl', 'bootout', `gui/${uid}`, path],

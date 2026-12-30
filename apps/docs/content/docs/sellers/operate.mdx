@@ -60,7 +60,8 @@ The index withdraws the seller within two minutes; Ollama keeps running. Start t
 `docker compose up -d`.
 
 On a native seller on macOS or Linux, `gyblos seller service stop` stops the seller, and
-`gyblos seller service start` starts it again. A stopped seller also starts again with the machine. To keep it off,
+`gyblos seller service start` starts it again. A stopped seller also starts again the next time you log
+in, or at boot on Linux with lingering on, and after `gyblos seller update`. To keep it off,
 `gyblos seller service uninstall` stops it and removes its background service; your keys and files stay, and
 `gyblos seller service install` puts it back.
 If it stopped by itself, fix the code that status shows and run `gyblos seller service restart` instead.

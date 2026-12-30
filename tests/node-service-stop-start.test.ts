@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { SERVICE_ERRORS } from '@gyblos/node-app/constants';
+import { ServiceError } from '@gyblos/node-app/service';
+import { launchdRunning } from '@gyblos/node-app/status-system';
 
-import { scenario } from './support/doctor-fixture';
+import { scenario, type Fixture } from './support/doctor-fixture';
 import { fakeSystem, readySeller, service } from './support/service-cli';
 
 const UNIT = 'gyblos-seller.service';
@@ -100,33 +102,87 @@ void test('a dry run of stop and start lists the commands and runs none; JSON sa
     assert.equal(JSON.parse(started.output).data.started, true);
   }));
 
-void test('macOS stop waits until the agent is gone, and start loads it only when it is not loaded', () =>
+async function installedAgent(run: Fixture) {
+  await readySeller(run);
+  const { system, commands } = fakeSystem(run, 'darwin');
+  const agents = join(run.root, 'account/Library/LaunchAgents');
+  await mkdir(agents, { recursive: true });
+  const plist = join(agents, 'com.gyblos.seller.plist');
+  await writeFile(plist, '<plist/>');
+  const shown: string[][] = [];
+  system.run = async (argv, options) => {
+    commands.push([...argv]);
+    if (!options?.quiet) shown.push([...argv]);
+    return argv[1] === 'bootout' ? 1 : 0;
+  };
+  const domain = `gui/${system.uid}`;
+  const bootout = ['launchctl', 'bootout', domain, plist];
+  const bootstrap = ['launchctl', 'bootstrap', domain, plist];
+  return { system, commands, shown, bootout, bootstrap };
+}
+
+void test('macOS stop waits until the agent is gone, and never says Stopped while it stays', () =>
   scenario({ free: true }, async (run) => {
-    await readySeller(run);
-    const { system, commands } = fakeSystem(run, 'darwin');
-    const agents = join(run.root, 'account/Library/LaunchAgents');
-    await mkdir(agents, { recursive: true });
-    const plist = join(agents, 'com.gyblos.seller.plist');
-    await writeFile(plist, '<plist/>');
-    const domain = `gui/${system.uid}`;
-    const loaded = [true, false];
+    const { system, commands, bootout } = await installedAgent(run);
+    const loaded = [true, true, false];
     system.launchAgentLoaded = async () => loaded.shift() ?? false;
-    system.run = async (argv) => {
-      commands.push([...argv]);
-      return argv[1] === 'bootout' ? 1 : 0;
-    };
     const stopped = await service(run, ['stop'], system);
     assert.equal(stopped.code, 0, stopped.output);
-    assert.deepEqual(commands, [['launchctl', 'bootout', domain, plist]]);
+    assert.deepEqual(commands, [bootout]);
     assert.deepEqual(loaded, []);
-    commands.length = 0;
+    system.launchAgentLoaded = async () => {
+      throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+    };
+    const stuck = await service(run, ['stop'], system);
+    assert.equal(stuck.code, 1);
+    assert.doesNotMatch(stuck.output, /^Stopped:/m);
+  }));
+
+void test('macOS stop and start show no launchctl error for an agent that is already gone', () =>
+  scenario({ free: true }, async (run) => {
+    const { system, commands, shown, bootstrap } = await installedAgent(run);
+    const stopped = await service(run, ['stop'], system);
+    assert.equal(stopped.code, 0, stopped.output);
+    assert.match(stopped.output, /^Stopped: /m);
+    assert.deepEqual(commands, []);
     const started = await service(run, ['start'], system);
     assert.equal(started.code, 0, started.output);
-    assert.deepEqual(commands, [['launchctl', 'bootstrap', domain, plist]]);
-    commands.length = 0;
-    system.launchAgentLoaded = async () => true;
-    const again = await service(run, ['start'], system);
-    assert.equal(again.code, 0, again.output);
-    assert.deepEqual(commands, []);
-    assert.match(again.output, /^Already started: /m);
+    assert.deepEqual(shown, [bootstrap]);
   }));
+
+void test('macOS start leaves a running seller alone', () =>
+  scenario({ free: true }, async (run) => {
+    const { system, commands } = await installedAgent(run);
+    system.launchAgentLoaded = async () => true;
+    system.launchAgentRunning = async () => true;
+    const started = await service(run, ['start'], system);
+    assert.equal(started.code, 0, started.output);
+    assert.deepEqual(commands, []);
+    assert.match(started.output, /^Already started: /m);
+  }));
+
+void test('macOS start loads an agent that is loaded without a running seller, or still unloading', () =>
+  scenario({ free: true }, async (run) => {
+    const { system, commands, bootout, bootstrap } = await installedAgent(run);
+    system.launchAgentRunning = async () => false;
+    for (const states of [[false], [true, true, false]]) {
+      commands.length = 0;
+      const loaded = [...states];
+      system.launchAgentLoaded = async () => loaded.shift() ?? false;
+      const started = await service(run, ['start'], system);
+      assert.equal(started.code, 0, started.output);
+      assert.deepEqual(commands, [bootout, bootstrap]);
+      assert.deepEqual(loaded, []);
+      assert.match(started.output, /^Started: /m);
+    }
+  }));
+
+void test('only a launchd job whose own state is running counts as running', () => {
+  assert.equal(launchdRunning('job = {\n\tstate = running\n}'), true);
+  for (const state of ['not running', 'SIGTERMed', 'spawn scheduled'])
+    assert.equal(
+      launchdRunning(`job = {\n\tstate = ${state}\n\t\tstate = running\n}`),
+      false,
+      state,
+    );
+});

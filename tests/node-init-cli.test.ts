@@ -23,6 +23,7 @@ void test('seller init on Windows: the next step is the foreground seller, becau
       repository: directory,
       run: () => Promise.resolve(0),
       launchAgentLoaded: () => Promise.resolve(false),
+      launchAgentRunning: () => Promise.resolve(false),
     };
     const result = await run(directory, [], { service: windows });
     assert.equal(result.code, 0, result.output);
@@ -40,6 +41,7 @@ void test('seller init on Windows: an API key goes in the terminal, because noth
       repository: directory,
       run: () => Promise.resolve(0),
       launchAgentLoaded: () => Promise.resolve(false),
+      launchAgentRunning: () => Promise.resolve(false),
     };
     const result = await run(
       directory,
@@ -70,6 +72,7 @@ void test('seller init on Windows: the default Ollama URL is the Ollama app port
       repository: directory,
       run: () => Promise.resolve(0),
       launchAgentLoaded: () => Promise.resolve(false),
+      launchAgentRunning: () => Promise.resolve(false),
     };
     const result = await run(directory, [], { service: windows });
     assert.equal(result.code, 0, result.output);
