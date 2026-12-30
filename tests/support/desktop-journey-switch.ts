@@ -21,7 +21,6 @@ import { contractCompletion } from './fake-openai';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
 const { AUTO } = JOURNEY_STRATEGIES;
 const REFUSED_READS = 3;
-const CHECK_READ_MS = 1_500;
 const SHORT_ANSWER_MS = 15_000;
 const LONG_ANSWER_MS = 60_000;
 
@@ -109,35 +108,37 @@ export async function refusedReadsJourney(
 }
 
 async function enterDuringTheCheck(journey: Journey) {
-  const { screen, report, network, address } = journey;
+  const { screen, report, network, address, computer } = journey;
   const { total } = await network.truth(address);
   const charged = await network.sellerCharged(FIRST);
   const question = `question for ${SECOND}`;
   await screen.open('Chat');
   await screen.focusComposer();
   await screen.type(question);
-  network.rpc.delayReads(CHECK_READ_MS);
   const began = Date.now();
-  await screen.menu();
-  await screen.chooseRow(SECOND, AUTO);
-  const notes: string[] = [];
-  await screen.until(async () => {
-    if ((await screen.composerModel()) === SECOND) return true;
-    if ((await screen.draft()) !== question) return true;
+  await network.holdCheck(computer);
+  let note = '';
+  let after = '';
+  try {
+    await screen.menu();
+    await screen.chooseRow(SECOND, AUTO);
     await screen.caretInComposer();
-    const before = await screen.note();
+    await screen.until(async () => {
+      note = await screen.note();
+      return JOURNEY_TEXT.checking.test(note);
+    }, JOURNEY_TIMES.ignoredMs);
     await screen.press('Enter');
-    if ((await screen.composerModel()) !== SECOND) notes.push(before);
-    return false;
-  }, JOURNEY_TIMES.settleMs);
-  network.rpc.delayReads(0);
+    await delay(JOURNEY_TIMES.typedMs);
+    after = await screen.note();
+  } finally {
+    await network.releaseCheck(computer);
+  }
   await delay(JOURNEY_TIMES.ignoredMs);
   await report.capture(screen, 'enter-during-the-check');
-  report.note(`${notes.length} times Enter during the check: ${notes.join()}`);
   report.expect(
     'the note when Enter is pressed during the check',
-    notes.length > 0 && notes.every((note) => JOURNEY_TEXT.checking.test(note)),
-    notes.join() || 'Enter was never pressed in time',
+    [note, after].every((text) => JOURNEY_TEXT.checking.test(text)),
+    `${note}, then ${after}`,
     'it says what is being checked',
   );
   report.expect(

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { LOCALHOST } from '@gyblos/config';
@@ -27,6 +27,7 @@ import {
 import { journeyAuth } from './desktop-journey-auth';
 import { JOURNEY_TIMES } from './desktop-journey-constants';
 import { journalWriting, slowJournal } from './desktop-journey-disk';
+import { JOURNEY_HELD_CHECK } from './desktop-journey-fetch';
 import { journeyRpc } from './desktop-journey-rpc';
 import { journeySplit } from './desktop-journey-split';
 import {
@@ -198,6 +199,10 @@ async function journeyWorld(
       opened.push(app);
       return app;
     },
+    holdCheck: (computer: string) =>
+      writeFile(join(directory, computer, JOURNEY_HELD_CHECK), ''),
+    releaseCheck: (computer: string) =>
+      rm(join(directory, computer, JOURNEY_HELD_CHECK), { force: true }),
     slowJournal: (computer: string, ms: number) =>
       slowJournal(join(directory, computer), ms),
     journalWriting: (computer: string) =>
