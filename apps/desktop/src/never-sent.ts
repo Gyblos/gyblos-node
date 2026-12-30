@@ -116,7 +116,8 @@ type CatalogCode =
   | (typeof BUYER_KEY_CODES)[keyof typeof BUYER_KEY_CODES]
   | (typeof PAYMENT_ERROR_CODES)[keyof typeof PAYMENT_ERROR_CODES]
   | typeof BUYER_API.CONTEXT_LENGTH_EXCEEDED
-  | typeof BUYER_API.MODEL_NOT_FOUND;
+  | typeof BUYER_API.MODEL_NOT_FOUND
+  | typeof BUYER_API.NO_OFFER;
 
 const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [SESSION_CODES.OPENING_ABSENT, REASON.DEPOSIT_ABSENT],
@@ -201,6 +202,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [PAYMENT_ERROR_CODES.SETTLEMENT_LAPSED, REASON.PAYMENT_REFUSED],
   [BUYER_API.CONTEXT_LENGTH_EXCEEDED, REASON.REQUEST_TOO_LARGE],
   [BUYER_API.MODEL_NOT_FOUND, REASON.SELLER_UNAVAILABLE],
+  [BUYER_API.NO_OFFER, REASON.SELLER_UNAVAILABLE],
 ];
 const REASON_BY_CODE = new Map<string, NeverSentReason>(REASON_ENTRIES);
 const REASONS: ReadonlySet<string> = new Set(Object.values(REASON));

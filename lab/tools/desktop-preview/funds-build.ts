@@ -80,7 +80,7 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   ],
   [
     '  const canSend =\n    !limitNotice &&',
-    '  const previewFunds = usePreviewFunds(model, true, models);\n  const effectiveModel = previewFunds.fallback && previewFunds.free ? previewFunds.free : model;\n  // The free fallback only replaces funds and paid-terms notices; unfinished payments and expired listings still block.\n  const previewHardNotice =\n    usingX402 &&\n    (x402?.state.summary.blocked || send.unsupportedListing);\n  const canSend =\n    !previewChannelNotice() &&\n    !previewFunds.blocked &&\n    (previewFunds.fallback ? !previewHardNotice : !limitNotice) &&',
+    '  const previewFunds = usePreviewFunds(model, true, models);\n  const effectiveModel = previewFunds.fallback && previewFunds.free ? previewFunds.free : model;\n  // The free fallback only replaces funds and paid-terms notices; unfinished payments, expired listings and the wrong free listing still block.\n  const previewHardNotice =\n    usingX402 &&\n    (x402?.state.summary.blocked ||\n      send.freeListingMismatch ||\n      send.unsupportedListing);\n  const canSend =\n    !previewChannelNotice() &&\n    !previewFunds.blocked &&\n    (previewFunds.fallback ? !previewHardNotice : !limitNotice) &&',
   ],
   [
     '          <ChatComposer\n            disabled={loadingHistory}',

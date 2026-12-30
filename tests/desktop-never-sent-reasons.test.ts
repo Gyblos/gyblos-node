@@ -71,22 +71,29 @@ void test('every never-sent catalog code is a reason, not an unrelated error', (
   assert.deepEqual(unreasoned, []);
 });
 
+const UNLISTED: readonly string[] = [
+  FREE_BUYER_CODES.MODEL,
+  FREE_BUYER_CODES.UNAVAILABLE,
+];
+
 void test('free buyer never-sent codes stay on the static reference and never show remote text', () => {
   for (const code of Object.values(FREE_BUYER_CODES)) {
-    if (code === FREE_BUYER_CODES.MODEL) continue;
+    if (UNLISTED.includes(code)) continue;
     const failure = neverSentFailure(code);
     assert.equal(failure.failureReason, CHAT_FAILURE.NOT_SENT, code);
     assert.doesNotMatch(JSON.stringify(failure), /REMOTE|<b>/, code);
   }
 });
 
-void test('a model the buyer does not list is said in words, not as a report code', () => {
-  const { failureReason } = neverSentFailure(FREE_BUYER_CODES.MODEL);
-  assert.equal(failureReason, NEVER_SENT_REASON.SELLER_UNAVAILABLE);
-  assert.doesNotMatch(
-    neverSentCopy(failureReason) ?? NOT_SENT_TEXT,
-    new RegExp(NOT_SENT_REFERENCE),
-  );
+void test('a model with no listing or offer is said in words, not as a report code', () => {
+  for (const code of UNLISTED) {
+    const { failureReason } = neverSentFailure(code);
+    assert.equal(failureReason, NEVER_SENT_REASON.SELLER_UNAVAILABLE, code);
+    assert.doesNotMatch(
+      neverSentCopy(failureReason) ?? NOT_SENT_TEXT,
+      new RegExp(NOT_SENT_REFERENCE),
+    );
+  }
 });
 
 void test('a fee payer that cannot pay rent is shown as its own never-sent reason', () => {

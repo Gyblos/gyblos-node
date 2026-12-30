@@ -28,6 +28,7 @@ type Listing = {
   model: ModelOption;
   confirmedPolicy?: string;
   freeOnly: boolean;
+  freeListingMismatch: boolean;
   unsupportedListing: boolean;
 };
 
@@ -59,6 +60,7 @@ function listingNotice({
   model,
   confirmedPolicy,
   freeOnly,
+  freeListingMismatch,
   unsupportedListing,
 }: Listing) {
   const usingX402 = !!x402;
@@ -77,9 +79,15 @@ function listingNotice({
         ? model.automatic
           ? 'Select Auto again for the current buyer.'
           : 'Select the seller again to confirm the current channel terms.'
-        : usingX402 && x402 && model.offerId
-          ? paidSellerLimitNotice(x402.state.policy, x402.state.summary, credit)
-          : undefined;
+        : freeListingMismatch
+          ? 'Select the free model served by this buyer.'
+          : usingX402 && x402 && model.offerId
+            ? paidSellerLimitNotice(
+                x402.state.policy,
+                x402.state.summary,
+                credit,
+              )
+            : undefined;
 }
 
 function composerChannelNotice(
@@ -115,6 +123,12 @@ export function chatSendState(props: Props) {
     model.source === MODEL_SOURCE.ANNOUNCED &&
     model.free &&
     x402?.state.policy?.maxAtomic !== '0';
+  const freeListingMismatch =
+    usingX402 &&
+    model.source === MODEL_SOURCE.ANNOUNCED &&
+    model.free &&
+    !x402?.state.policy?.autoRoutes &&
+    x402?.state.policy?.model !== model.name;
   const unsupportedListing =
     model.source === MODEL_SOURCE.ANNOUNCED &&
     !models.some((item) => item.id === model.id);
@@ -128,6 +142,7 @@ export function chatSendState(props: Props) {
   return {
     freeOnly,
     x402Ready: budgetReady(x402, model, freeOnly),
+    freeListingMismatch,
     unsupportedListing,
     limitNotice:
       props.checking ||
@@ -139,6 +154,7 @@ export function chatSendState(props: Props) {
         model,
         confirmedPolicy,
         freeOnly,
+        freeListingMismatch,
         unsupportedListing,
       }),
     pinnedPaid,

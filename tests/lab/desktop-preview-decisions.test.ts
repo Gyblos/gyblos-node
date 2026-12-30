@@ -226,14 +226,14 @@ void test('preview shows the color marks of OpenCode and Codex', async () => {
     );
 });
 
-void test('preview free fallback never bypasses unfinished payments or expired listings', async () => {
+void test('preview free fallback never bypasses unfinished payments, expired listings or the wrong free listing', async () => {
   const { CHAT_FUNDS_REWRITES } =
     await import('../../lab/tools/desktop-preview/funds-build');
   const canSend =
     CHAT_FUNDS_REWRITES.find(([from]) => from.includes('const canSend'))?.[1] ??
     '';
   assert.match(canSend, /x402\?\.state\.summary\.blocked/);
-  assert.match(canSend, /unsupportedListing/);
+  assert.match(canSend, /freeListingMismatch/);
   assert.match(
     canSend,
     /\(previewFunds\.fallback \? !previewHardNotice : !limitNotice\)/,
