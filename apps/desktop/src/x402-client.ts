@@ -60,7 +60,7 @@ export class X402Client {
   private closed = false;
   private controller: DesktopChatRequest | null = null;
   private requestId: string | null = null;
-  private pending: Promise<unknown> | null = null;
+  private pending: ReturnType<X402Client['execute']> | null = null;
   listen?: ListenBuyer;
   private readonly keyRequests = new Map<Promise<unknown>, AbortController>();
   constructor(
@@ -243,7 +243,7 @@ export class X402Client {
     );
     this.requestId = id;
     const reply = measureReply(this.analytics, this.controller, onDelta);
-    const work = this.execute(
+    this.pending = this.execute(
       this.connection,
       id,
       prompt,
@@ -253,8 +253,7 @@ export class X402Client {
       route,
       renew,
     );
-    this.pending = work;
-    return reply.observe(this.controller.settled(work)).finally(() => {
+    return reply.observe(this.controller.settled(this.pending)).finally(() => {
       this.busy = false;
       this.controller = null;
       this.requestId = null;

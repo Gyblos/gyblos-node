@@ -18,7 +18,10 @@ import {
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import { verifyReceiptByVersion } from '@gyblos/protocol/receipt';
-import { receiptIntervals } from '@gyblos/protocol/receipt-v3';
+import {
+  receiptIntervals,
+  type SplitReceiptChannel,
+} from '@gyblos/protocol/receipt-v3';
 
 import { PATH, PROOF } from './constants';
 import { verifyVoucher, type Channel, type Pin } from './inputs';
@@ -41,6 +44,13 @@ export interface Line {
     totalMs: number;
   } | null;
   proof: (typeof PROOF)[keyof typeof PROOF];
+}
+
+function signedParts(channel: SplitReceiptChannel) {
+  return receiptIntervals(channel).map(({ baseAtomic, cumulativeAtomic }) => ({
+    base: BigInt(baseAtomic),
+    end: BigInt(cumulativeAtomic),
+  }));
 }
 
 async function direct(
@@ -107,14 +117,7 @@ async function direct(
     approved,
     base: BigInt(channel.baseAtomic),
     end: BigInt(channel.cumulativeAtomic),
-    ...('gaps' in channel && {
-      parts: receiptIntervals(channel).map(
-        ({ baseAtomic, cumulativeAtomic }) => ({
-          base: BigInt(baseAtomic),
-          end: BigInt(cumulativeAtomic),
-        }),
-      ),
-    }),
+    ...('gaps' in channel && { parts: signedParts(channel) }),
     capture: null,
     proof: PROOF.RECEIPT,
     timing: {

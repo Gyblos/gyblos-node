@@ -179,6 +179,10 @@ interface AcceptedBills {
   final?: SessionBill;
 }
 
+function collectBills(pending: SessionRequest, track: boolean): AcceptedBills {
+  return track ? { receipt: receiptIntervalsFor(pending) } : {};
+}
+
 function recordBill(
   bills: AcceptedBills,
   buyer: SessionBlockBuyer,
@@ -217,8 +221,7 @@ function blockCallbacks<Remote extends BatchDestination>(
   const meter = verificationMeter(input, inputTokens, source);
   let partial: SessionBlockIntent | undefined;
   let paid: SessionBlockIntent | undefined;
-  const bills: AcceptedBills = {};
-  if (options.receipt) bills.receipt = receiptIntervalsFor(pending);
+  const bills = collectBills(pending, !!context.options.receipt);
   let revealed = false;
   let release: (() => void) | undefined;
   return {
@@ -301,6 +304,16 @@ export function buyerQuestionDigest(
     .digest('hex');
 }
 
+async function pendingRequest(
+  request: BatchExecutionRequest,
+): Promise<SessionRequest> {
+  return {
+    requestId: request.requestId,
+    requestDigest: await sessionBlockRequestDigest(request),
+    maxAtomic: request.quote.offer.maxAtomic,
+  };
+}
+
 export async function runBuyerBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: BatchExecutionRequest,
@@ -313,11 +326,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
   let first: number | null = null;
   const buyer = options.buyer;
   if (!isBlockBuyer(buyer)) return batchFail(SESSION_CODES.UNAVAILABLE);
-  const pending = {
-    requestId: request.requestId,
-    requestDigest: await sessionBlockRequestDigest(request),
-    maxAtomic: request.quote.offer.maxAtomic,
-  };
+  const pending = await pendingRequest(request);
   const baseAtomic = buyer.snapshot().cumulativeAtomic;
   const check = openChannel(context, signal);
   const keyId = options.credentialId?.(request.requestId);
