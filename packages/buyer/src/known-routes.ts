@@ -1,8 +1,8 @@
+import { catalogRouteName } from '@gyblos/node/catalog-model';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
-  catalogRouteName,
   catalogServed,
   catalogSettingsFor,
   routableName,

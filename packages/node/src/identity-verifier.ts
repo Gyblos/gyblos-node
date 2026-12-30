@@ -14,12 +14,16 @@ import {
 } from '@gyblos/identity/registry';
 import {
   identityResolutionScope,
-  readRegistryIdentity,
   type IdentityResolutionRpc,
 } from '@gyblos/identity/resolution';
 import { createIdentityResolutionRpc } from '@gyblos/identity/resolution-rpc';
 
 import { BUYER_IDENTITY } from './constants';
+import {
+  answeredLookup,
+  identityRetries,
+  type IdentityRetries,
+} from './identity-retry';
 import { identityReuse, type IdentityReuseOptions } from './identity-reuse';
 import { openBuyerIdentityState } from './identity-state';
 import type { BuyerIdentityAdmission } from './identity-state-admission';
@@ -33,21 +37,35 @@ export interface BuyerIdentityVerifier {
   verify(
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
+    retries?: IdentityRetries,
   ): Promise<IdentityPolicyDecision>;
   verifyBatch?(
     subjects: readonly BuyerIdentitySubject[],
     signal?: AbortSignal,
-    onDecision?: (accepted: boolean) => Promise<void>,
+    onDecision?: DecisionListener,
+    retries?: IdentityRetries,
   ): Promise<IdentityPolicyDecision[]>;
   refresh?(
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
   ): Promise<boolean>;
 }
+type DecisionListener = (
+  accepted: boolean,
+  decision: IdentityPolicyDecision,
+) => Promise<void>;
 type BoundLookup = Extract<
   IdentityLookup,
   { kind: typeof IDENTITY_LOOKUP_KINDS.BOUND }
 >;
+const policyInput = (
+  { nodeId, owner, manualTrust }: BuyerIdentitySubject,
+  lookup: IdentityLookup | undefined,
+) => ({
+  nodeId,
+  owner,
+  ...(manualTrust === true ? { manual: { nodeId, owner } } : { lookup }),
+});
 const registryFor = (chain?: SolanaChain) =>
   chain ? identityRegistry(chain) : DEVNET_IDENTITY_REGISTRY;
 export async function openBuyerIdentityVerifier(
@@ -68,31 +86,30 @@ export async function openBuyerIdentityVerifier(
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
     force = false,
+    retries?: IdentityRetries,
   ) => {
     if (subject.manualTrust === true) return undefined;
     const kept = force ? undefined : reuse.get(subject.nodeId);
     if (kept) return { lookup: kept.lookup, fresh: false, at: kept.at };
     if (!force) reuse.drop(subject.nodeId);
-    const lookup = await readRegistryIdentity(source, subject.nodeId, {
-      signal,
-      registry: registryFor(options.chain),
-    });
+    const registry = registryFor(options.chain);
+    const lookup = await answeredLookup(
+      source,
+      subject.nodeId,
+      { signal, registry },
+      retries,
+    );
     return { lookup, fresh: true, at: reuse.time() };
   };
   async function commit(
     subject: BuyerIdentitySubject,
     registry: Awaited<ReturnType<typeof read>>,
     signal?: AbortSignal,
+    retries?: IdentityRetries,
   ): Promise<IdentityPolicyDecision> {
     const lookup = registry?.lookup;
     signal?.throwIfAborted();
-    const input = {
-      nodeId: subject.nodeId,
-      owner: subject.owner,
-      ...(subject.manualTrust === true
-        ? { manual: { nodeId: subject.nodeId, owner: subject.owner } }
-        : { lookup }),
-    };
+    const input = policyInput(subject, lookup);
     const kept = registry !== undefined && !registry.fresh;
     const decision = kept
       ? await state.evaluateKept(input)
@@ -100,7 +117,7 @@ export async function openBuyerIdentityVerifier(
     signal?.throwIfAborted();
     if (decision === undefined || (kept && !reuse.fresh(registry.at))) {
       reuse.drop(subject.nodeId);
-      return verify(subject, signal, true);
+      return verify(subject, signal, retries, true);
     }
     rememberRead(reuse, subject.nodeId, registry, decision);
     return decision;
@@ -108,20 +125,23 @@ export async function openBuyerIdentityVerifier(
   async function verify(
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
+    retries = identityRetries(),
     force = false,
   ): Promise<IdentityPolicyDecision> {
     signal?.throwIfAborted();
-    return commit(subject, await read(subject, signal, force), signal);
+    const registry = await read(subject, signal, force, retries);
+    return commit(subject, registry, signal, retries);
   }
   async function verifyBatch(
     subjects: readonly BuyerIdentitySubject[],
     signal?: AbortSignal,
-    onDecision?: (accepted: boolean) => Promise<void>,
+    onDecision?: DecisionListener,
+    retries = identityRetries(),
   ): Promise<IdentityPolicyDecision[]> {
     signal?.throwIfAborted();
     return commitInOrder(
-      subjects.map((subject) => read(subject, signal)),
-      (index, registry) => commit(subjects[index]!, registry, signal),
+      subjects.map((subject) => read(subject, signal, false, retries)),
+      (index, registry) => commit(subjects[index]!, registry, signal, retries),
       onDecision,
     );
   }
@@ -174,14 +194,14 @@ function keptRefresh<Registry extends { lookup: IdentityLookup } | undefined>(
 async function commitInOrder<Read>(
   reads: Promise<Read>[],
   commit: (index: number, read: Read) => Promise<IdentityPolicyDecision>,
-  onDecision?: (accepted: boolean) => Promise<void>,
+  onDecision?: DecisionListener,
 ) {
   for (const pending of reads) pending.catch(() => {});
   const decisions: IdentityPolicyDecision[] = [];
   for (const [index, pending] of reads.entries()) {
     const decision = await commit(index, await pending);
     decisions.push(decision);
-    await onDecision?.(decision.ok);
+    await onDecision?.(decision.ok, decision);
   }
   return decisions;
 }

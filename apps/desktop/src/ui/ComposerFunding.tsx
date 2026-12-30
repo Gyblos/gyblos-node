@@ -65,7 +65,7 @@ export function ComposerFunding({
       <ComposerFigure
         label="USDC in open channels"
         value={figures.held}
-        checking={pending}
+        checking={pending || (settling && held === null)}
         checkingText="Checking…"
       />
       {figures.limit && <ComposerLimitItem limit={figures.limit} />}

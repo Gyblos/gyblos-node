@@ -5,10 +5,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ERROR_DIAGNOSTICS, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { httpDiagnostics } from '@gyblos/buyer/http-diagnostics';
 import { FreeSellerAwayError } from '@gyblos/buyer/usable-channel-choice';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
-import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
@@ -112,4 +116,16 @@ void test('a refusal kept while a free seller is away is recorded with its own c
     failed(new FreeSellerAwayError(refusal)).code,
     failed(refusal).code,
   );
+});
+
+void test('a seller the network could not verify is recorded with its own code and nothing about the seller', () => {
+  const record = failed(
+    new FreeSelectionFailure(
+      { ok: false, code: SELLER_SELECTION_CODES.UNVERIFIED },
+      undefined,
+      'PRIVATE_SENTINEL',
+    ),
+  );
+  assert.equal(record.code, SELLER_SELECTION_CODES.UNVERIFIED);
+  assert.doesNotMatch(JSON.stringify(record), /PRIVATE_SENTINEL/);
 });

@@ -2,14 +2,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { NETWORK_CATALOG } from '@gyblos/node/catalog-constants';
-import type { AnnouncedModel } from '@gyblos/node/catalog-model';
+import {
+  catalogRouteName,
+  type AnnouncedModel,
+} from '@gyblos/node/catalog-model';
 import { readModelOffers } from '@gyblos/node/catalog-reader';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { readFailures } from './catalog-reread';
 import {
   catalogClaims,
-  catalogRouteName,
   offeredRoutes,
   routableName,
   solanaNetwork,

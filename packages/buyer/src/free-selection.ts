@@ -324,7 +324,7 @@ export async function selectWinner(
   const remembered = memory.selectionMemory(prepared.stats, options);
   const rests = restingSellers(unsaved, options.renewal?.rest);
   const watch = options.renewal?.wait.watching(options.onSellerFailure);
-  const limits = limitedSellers(rests.watching(watch ?? options), now);
+  const limits = limitedSellers(rests.watching(watch ?? options), now, options);
   const result = await selectBusyAwareBuyerQuote(
     rests.choosing(config, stats, route, remembered.snapshots, now()),
     {
@@ -360,7 +360,7 @@ export async function selectWinner(
   for (const [nodeId, row] of live)
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
-  if (!result.ok) throw limits.refused(result, retryAt, options.renewal);
+  if (!result.ok) throw limits.refused(result, retryAt, config, verification);
   const found = configured.has(result.winner.candidate.nodeId)
     ? undefined
     : config.sellers.find(

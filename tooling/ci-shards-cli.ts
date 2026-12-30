@@ -44,7 +44,7 @@ if (listOnly) {
     if (!success) process.exitCode = 1;
     if (
       file &&
-      /(?:^|\/)tests\/lab\/cli-e2e-[^/]+\.test\.ts$/.test(
+      /(?:^|\/)tests\/lab\/(?:cli-e2e-|desktop-journey)[^/]*\.test\.ts$/.test(
         file.replaceAll('\\', '/'),
       )
     ) {

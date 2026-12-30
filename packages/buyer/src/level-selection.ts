@@ -53,7 +53,7 @@ export function selectAtLevel(
     const failedWith = (error: unknown, ...codes: string[]) =>
       error instanceof FreeSelectionFailure &&
       codes.includes(error.decision.code);
-    const { NO_CANDIDATES, LEVEL_UNSUPPORTED, RATE_LIMITED } =
+    const { NO_CANDIDATES, LEVEL_UNSUPPORTED, RATE_LIMITED, UNVERIFIED } =
       SELLER_SELECTION_CODES;
     const { NO_OFFER } = BUYER_SELECTION_CODES;
     const heldByLevel = (error: unknown) =>
@@ -76,7 +76,13 @@ export function selectAtLevel(
           if (options.renewal?.wait.busyNow().size)
             options.renewal.wait.limited(undefined);
           throw first &&
-            failedWith(error, NO_OFFER, NO_CANDIDATES, LEVEL_UNSUPPORTED)
+            failedWith(
+              error,
+              NO_OFFER,
+              NO_CANDIDATES,
+              LEVEL_UNSUPPORTED,
+              UNVERIFIED,
+            )
             ? first
             : error;
         }
