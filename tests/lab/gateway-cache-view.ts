@@ -255,3 +255,78 @@ void test('Activity refreshes the open charge after a request leaves the Running
     await wait(`!${details}`, 'expired request details');
   });
 });
+
+void test('the shared console offers welcome credit without promising a free model before or after the claim', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-campaign-view-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
+  const { url, routes } = await serve(t, root);
+  const summary = routes.get(summaryPath);
+  assert.ok(summary);
+  const account = await asMap(new Response(summary.body.toString()));
+  function send(path: string, body: unknown) {
+    routes.set(path, {
+      headers: { 'content-type': 'application/json' },
+      body: Buffer.from(JSON.stringify(body)),
+    });
+  }
+  send(summaryPath, {
+    ...account,
+    shared: true,
+    promotions: true,
+    creditsEnabled: false,
+  });
+  const model = { id: 'promo-demo', owned_by: 'gyblos', funding: 'welcome' };
+  function offer(remaining?: number) {
+    send('/api/console/models', {
+      data: remaining ? [model] : [],
+      shared: true,
+      connected: true,
+      loginRequired: false,
+    });
+    send(
+      '/api/console/trial',
+      remaining === undefined
+        ? { state: 'eligible', models: [model.id] }
+        : { state: 'granted', remaining },
+    );
+  }
+  offer();
+  url.hash = 'keys';
+  await withPreviewPage(root, url, 1440, true, async (devtools, session) => {
+    const read = (expression: string) =>
+      evaluate<unknown>(devtools, session, expression);
+    const table = `document.querySelector('table[aria-label="API keys"]')`;
+    await cliE2eUntil(
+      async () => (await read(`!!${table}`)) || undefined,
+      () => undefined,
+      'API keys',
+      10_000,
+    );
+    assert.equal(
+      await read(`document.body.innerText.split('\\n').includes('Free')`),
+      false,
+    );
+    async function status(text: string, key: string) {
+      await cliE2eUntil(
+        async () =>
+          (await read(
+            `${table} && document.body.innerText.includes('${text}')`,
+          )) || undefined,
+        () => undefined,
+        text,
+        10_000,
+      );
+      assert.equal(
+        await read(`${table}.tBodies[0].rows[0].cells[1].innerText`),
+        key,
+      );
+    }
+    await status('Welcome credit available', 'No Gyblos models');
+    offer(5000000);
+    await read(`document.dispatchEvent(new Event('visibilitychange'))`);
+    await status('Welcome models online', 'Welcome credit');
+    offer(0);
+    await read(`document.dispatchEvent(new Event('visibilitychange'))`);
+    await status('No Gyblos models available', 'No Gyblos models');
+  });
+});

@@ -109,9 +109,13 @@ void test('shared catalog rejects stale paid and welcome entries but keeps free 
 
 void test('the default shared key covers free models and BYOK remains optional', () => {
   const key = { external: 0, revoked: null };
-  assert.equal(view.keyAccess(key, true, true), 'Free models');
+  assert.equal(view.keyAccess(key, true, true), 'No Gyblos models');
   assert.equal(
-    view.keyAccess({ ...key, external: 1 }, true, true),
+    view.keyAccess(key, true, true, undefined, [free]),
+    'Free models',
+  );
+  assert.equal(
+    view.keyAccess({ ...key, external: 1 }, true, true, undefined, [free]),
     'Free + BYOK',
   );
   assert.equal(view.keyAccess({ ...key, revoked: 1 }, true, true), 'Revoked');
