@@ -3,6 +3,10 @@
   "pages": [
     "desktop-app",
     "use-from-code",
+    "opencode",
+    "claude-code",
+    "codex",
+    "pi",
     "command-line",
     "payment-channel-settings"
   ],
