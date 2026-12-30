@@ -22,7 +22,7 @@ async function named(path: string) {
   }
 }
 
-async function publishedTwice(path: string) {
+export async function publishedTwice(path: string) {
   const info = await named(path);
   return info?.isFile() && info.nlink === PRIVATE_FILE_PUBLICATION.links
     ? info

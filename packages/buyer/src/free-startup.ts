@@ -55,7 +55,7 @@ import {
   buyerRole,
   buyerSelection,
   endpointToken,
-  finishEndpointToken,
+  finishBuyerFiles,
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
@@ -374,7 +374,7 @@ export async function startFreeBuyer(
   if (role.role !== P2P_ROLES.BUYER)
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   return withBuyerRuntime(process.env, async (held) => {
-    await finishEndpointToken(held);
+    await finishBuyerFiles(held);
     return withBuyerDiagnostics((diagnostics) => {
       const start = (ports: BuyerRuntimePorts) =>
         startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);

@@ -1,4 +1,5 @@
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { repairBuyerConfig } from '@gyblos/node/buyer-config-file';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, nodeSecret, rolePath } from '@gyblos/node/roles';
@@ -33,7 +34,8 @@ export const refuse = (reason: FreeBuyerStartupReason): never => {
   throw new FreeBuyerStartupError(reason);
 };
 
-export async function finishEndpointToken(held: ProcessLock) {
+export async function finishBuyerFiles(held: ProcessLock) {
+  await repairBuyerConfig(process.env);
   const path = rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile);
   const { runtimeLock } = batchPoolPathsIn(process.env);
   await finishPaidToken(path, runtimeLock, held).catch(() =>

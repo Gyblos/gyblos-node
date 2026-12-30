@@ -5,13 +5,16 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
-import { rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { fastChain } from '../support/cli-e2e-chain-pace';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import { killAfterLink } from '../support/cli-e2e-kill-write';
+import { cliE2eStart } from '../support/cli-e2e-process';
+import { cliE2eBuyerInitAnswers } from '../support/cli-e2e-setup';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const { tokenFile } = PAID_BUYER;
@@ -60,3 +63,55 @@ for (const [version, leftover] of [
       }
     },
   );
+
+void test(
+  'a buyer whose setup dies as it creates its settings starts with the same settings',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-link-'));
+    const plan = join(directory, 'write');
+    const host = await cliE2eHost({ [CLI_E2E_ENV.killWrite]: plan });
+    try {
+      const seller = await host.seller();
+      const buyer = await host.buyer([seller]);
+      const { configPath, env, home } = buyer;
+      const names = async () =>
+        (await readdir(dirname(configPath))).filter((name) =>
+          name.startsWith(ROLE_FILES.buyerConfig),
+        );
+      await rm(configPath);
+      killAfterLink(plan, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig);
+      const setup = cliE2eStart(
+        ['buyer', 'init', '--advanced', '--network', 'mainnet'],
+        {
+          cwd: home.root,
+          env,
+          answers: cliE2eBuyerInitAnswers(
+            seller.role,
+            host.index.baseUrl,
+            host.registry.url,
+          ),
+        },
+      );
+      const { signal } = await setup.exited;
+      assert.equal(signal, 'SIGKILL');
+      const created = await readFile(configPath, 'utf8');
+      assert.equal((await names()).length, 2);
+      const held = await acquireProcessLock(
+        rolePathIn(home.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+      );
+      try {
+        await assert.rejects(buyer.start(), /config\.toml is not valid/);
+        assert.equal((await names()).length, 2);
+      } finally {
+        await held.release();
+      }
+      await buyer.start();
+      assert.deepEqual(await names(), [ROLE_FILES.buyerConfig]);
+      assert.equal(await readFile(configPath, 'utf8'), created);
+    } finally {
+      await host.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
