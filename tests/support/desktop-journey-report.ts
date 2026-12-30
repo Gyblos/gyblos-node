@@ -210,6 +210,10 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       const line = `"${question}" reached the seller in ${after(arrived)} and showed its first text in ${after(shown)}`;
       process.stdout.write(`# time: ${line}, machine load ${load()}\n`);
       this.note(line);
+      if (arrived < sent) return;
+      const split = network.split(sent, arrived);
+      process.stdout.write(`# split: ${split}\n`);
+      this.note(split);
     },
     async bar(screen: JourneyScreen, address: string) {
       await screen.open('Chat');
@@ -284,7 +288,11 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     async write() {
       await writeFile(
         join(directory, 'report.json'),
-        JSON.stringify({ differences, steps, figures }, null, 2),
+        JSON.stringify(
+          { differences, steps, figures, ...network.trace() },
+          null,
+          2,
+        ),
       );
     },
   };

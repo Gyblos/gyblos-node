@@ -27,6 +27,7 @@ import {
 import { journeyAuth } from './desktop-journey-auth';
 import { JOURNEY_TIMES } from './desktop-journey-constants';
 import { journeyRpc } from './desktop-journey-rpc';
+import { journeySplit } from './desktop-journey-split';
 import {
   contractCompletion,
   startFakeOpenAi,
@@ -263,6 +264,9 @@ async function journeyWorld(
       session += amount;
     },
     spent: () => session,
+    split: (from: number, to: number) =>
+      journeySplit({ from, to }, host.chain.landings(), rpc.calls()),
+    trace: () => ({ calls: rpc.calls(), landings: host.chain.landings() }),
     quietSince() {
       if (host.chain.traveling()) return Infinity;
       const landed = host.chain.landings().at(-1)?.landedAt ?? 0;

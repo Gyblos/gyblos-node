@@ -12,6 +12,7 @@ import {
 } from '../support/desktop-journey-billing';
 import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
 import { isBlankBar } from '../support/desktop-journey-screen';
+import { journeySplit } from '../support/desktop-journey-split';
 
 const table = (rows: string) =>
   `Seller\tModel\tAction\n${rows}Returned channels stay here for 24 hours.`;
@@ -95,4 +96,23 @@ void test('a channel row that still waits for the chain is told from a settled o
     assert.match(text, pending);
   for (const text of [BACK, UNUSED])
     assert.doesNotMatch(journeyRows(table(text)).line, pending);
+});
+
+void test('the time to the seller is split into the chain and the rest', () => {
+  const split = journeySplit(
+    { from: 1_000, to: 40_000 },
+    [
+      { sentAt: 4_000, landedAt: 6_000 },
+      { sentAt: 23_000, landedAt: 25_000 },
+    ],
+    [
+      { method: 'getAccountInfo', from: 2_000, to: 2_500 },
+      { method: 'getAccountInfo', from: 2_200, to: 2_700 },
+      { method: 'getAccountInfo', from: 8_000, to: 8_500 },
+    ],
+  );
+  assert.equal(
+    split,
+    'chain 30.0 s, ours 9.0 s: ours 3.0 s (2 reads, 0.7 s waiting for them), chain 15.0 s, ours 4.0 s (0 reads, 0.0 s waiting for them), chain 15.0 s, ours 2.0 s (0 reads, 0.0 s waiting for them)',
+  );
 });

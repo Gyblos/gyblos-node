@@ -16,7 +16,16 @@ function writes(body: string) {
   );
 }
 
+const NAMED = /"method":"(\w+)"/;
+
+export interface JourneyCall {
+  method: string;
+  from: number;
+  to: number;
+}
+
 export async function journeyRpc(chain: string) {
+  const calls: JourneyCall[] = [];
   let refuseEvery = 0;
   let reads = 0;
   let refused = 0;
@@ -30,14 +39,18 @@ export async function journeyRpc(chain: string) {
         outgoing.writeHead(HTTP_STATUS.tooManyRequests).end();
         return;
       }
+      const from = Date.now();
       const reply = await fetch(chain, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body,
       });
+      const answer = await reply.text();
+      const method = NAMED.exec(body)?.[1] ?? 'unknown';
+      calls.push({ method, from, to: Date.now() });
       outgoing
         .writeHead(reply.status, { 'content-type': 'application/json' })
-        .end(await reply.text());
+        .end(answer);
     })().catch(() => outgoing.destroy());
   });
   await new Promise<void>((resolve) => server.listen(0, LOCALHOST, resolve));
@@ -48,6 +61,7 @@ export async function journeyRpc(chain: string) {
     url: `http://${LOCALHOST}:${location.port}`,
     refuseEvery: (count: number) => (refuseEvery = count),
     refused: () => refused,
+    calls: () => [...calls],
     async close() {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
