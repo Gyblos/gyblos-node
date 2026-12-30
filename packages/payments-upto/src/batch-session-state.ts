@@ -66,6 +66,8 @@ export interface BatchStoredSession {
   empty?: true;
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
+  settledChannelIds?: string[];
+  openSlot?: number;
   recharged?: {
     depositAtomic: string;
     committedAtomic: string;
@@ -218,19 +220,26 @@ export const entryHeld = (entry: FundedEntry) =>
 export const entryCommitted = ({ terms, stored }: FundedEntry) =>
   stored?.recharged?.committedAtomic ?? terms.depositAtomic;
 
+function earlierChannels({ history = [] }: BatchRecord) {
+  const retired = history.filter((entry) => entry.retired);
+  const retiredSellerNodeIds = [
+    ...new Set(retired.map((entry) => entry.terms.sellerNodeId)),
+  ];
+  const settledChannelIds = history.flatMap((entry) =>
+    entry.settlement ? [entry.channelId] : [],
+  );
+  return {
+    ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
+    ...(settledChannelIds.length && { settledChannelIds }),
+  };
+}
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [
     ...(record.archive?.questions ?? []),
     ...[...(record.history ?? []), record].flatMap(
       (entry) => chargedQuestion(entry) ?? [],
-    ),
-  ];
-  const retiredSellerNodeIds = [
-    ...new Set(
-      (record.history ?? []).flatMap((entry) =>
-        entry.retired ? [entry.terms.sellerNodeId] : [],
-      ),
     ),
   ];
   const pending = Object.values(record.requests).filter(
@@ -273,7 +282,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...openQuestion(record),
-    ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
+    ...earlierChannels(record),
     ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
     ...settledAmounts(record),
@@ -282,6 +291,9 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
     terms: record.terms,
+    ...(record.opening && {
+      openSlot: record.opening.channelConfig.openSlot,
+    }),
     lastActivity: record.lastActivity,
     ...(record.history
       ? { priorSpentAtomic: String(priorBatchSpent(record)) }

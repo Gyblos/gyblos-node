@@ -4,16 +4,23 @@ import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import { CREDIT_MODELS } from '@gyblos/free-credits/constants';
-import { createSellerFreeOffers } from '@gyblos/node/free-offers';
+import {
+  createSellerFreeOffers,
+  type createPromotionBudget,
+} from '@gyblos/node/free-offers';
 import { listedPrices } from '@gyblos/node/seller-offer';
 import {
+  CACHE_USAGE_OPTION,
   FREE_CHAT_ROLES,
   FREE_CREDIT,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
   type RequestOption,
 } from '@gyblos/protocol/constants';
-import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  InferenceOfferV2,
+  SignedOfferV2,
+} from '@gyblos/protocol/control-types';
 import { signFreeCreditMessage } from '@gyblos/protocol/free-credit';
 import {
   buildFreeExecutionRequest,
@@ -27,7 +34,7 @@ import {
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { controlFixture } from './control-fixture';
-import { buyer, ORIGIN, seller } from './free-credits-fixture';
+import { buyer, gyblos, ORIGIN, seller } from './free-credits-fixture';
 import {
   BUDGET,
   claimedFixture,
@@ -54,6 +61,7 @@ export async function welcomeFixture(
   loseReport: boolean | 'body' | 'conflict' = false,
   reasoning = false,
   options?: RequestOption[],
+  cache?: { price?: string },
 ) {
   const { credit, grant } = await claimedFixture();
   const id = CREDIT_MODELS.QWEN3_8_FLASH;
@@ -69,9 +77,16 @@ export async function welcomeFixture(
   const { live } = fakeLiveOffer(0, now, {}, id);
   live.offer = {
     kind: OFFER_PRICING_KINDS.PAID,
+    promotionBudgetUsdMicros: BUDGET,
     modelId: id,
     reasoning: reasoning ? [REASONING_LEVELS.LOW] : live.offer.reasoning,
-    prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
+    prices: {
+      inputAtomicPerMtok: '1000000',
+      outputAtomicPerMtok: '2000000',
+      ...(cache?.price !== undefined && {
+        cachedInputAtomicPerMtok: cache.price,
+      }),
+    },
     ...(options ? { options } : {}),
   };
   const prices = listedPrices(live.offer);
@@ -86,28 +101,45 @@ export async function welcomeFixture(
       prices,
       nodeId: node,
       buyerNodeId: peer,
-      ...(options ? { options } : {}),
+      ...(cache
+        ? { options: [...(options ?? []), CACHE_USAGE_OPTION] }
+        : options && { options }),
     },
     source.ownerSigner,
   );
-  const auth = await authorizeWelcome(quote, grant, buyer.signer);
-  const request = buildFreeExecutionRequest(
-    quote,
-    {
-      messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
-      maxTokens: 10,
-    },
-    auth,
-  );
+  const ask = async (terms: Partial<InferenceOfferV2> = {}, own = grant) => {
+    const signed = await signOfferV2(
+      { ...quote.offer, ...terms },
+      source.ownerSigner,
+    );
+    return buildFreeExecutionRequest(
+      signed,
+      {
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
+        maxTokens: 10,
+      },
+      await authorizeWelcome(signed, own, buyer.signer),
+    );
+  };
+  const request = await ask();
   const calls: string[] = [];
   const generate = live.engine.generate.bind(live.engine);
   live.engine.generate = async (...args) => {
     calls.push('generate');
-    assert.equal(remaining(credit), BUDGET - 1000);
+    const held = credit
+      .dump('credit_reservations')
+      .reduce(
+        (total, row) =>
+          total + Number(row.actual_usd_micros ?? row.reserved_usd_micros),
+        0,
+      );
+    assert.ok(held >= 1000);
+    assert.equal(remaining(credit), BUDGET - held);
     return generate(...args);
   };
   let outage = false;
   let rejected = false;
+  let reserveReply: (() => Response) | undefined;
   let afterPost: ((path: string) => void) | undefined;
   const send: typeof fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
@@ -116,6 +148,7 @@ export async function welcomeFixture(
     assert.doesNotMatch(JSON.stringify(data), /hello|answer/u);
     if (outage && path === FREE_CREDIT.reportPath)
       throw new Error('synthetic-secret');
+    if (reserveReply && path === FREE_CREDIT.reservePath) return reserveReply();
     if (refuse) return new Response(null, { status: 403 });
     if (rejected && path === FREE_CREDIT.reportPath)
       return Response.json(
@@ -143,7 +176,11 @@ export async function welcomeFixture(
   };
   const ledger = new FreeSellerLedger(now - 1, 1);
   const diagnostics: unknown[] = [];
-  const serve = (allowed = node) =>
+  const serve = (
+    allowed = node,
+    reserveBudget: ReturnType<typeof createPromotionBudget> = async () =>
+      async () => {},
+  ) =>
     createSellerFreeOffers(() => [live], {
       owner: quote.offer.owner,
       nodeId: node,
@@ -151,6 +188,8 @@ export async function welcomeFixture(
       ledger,
       welcome: {
         origin: ORIGIN,
+        grantKey: gyblos.address,
+        reserveBudget,
         diagnostics: (record) => {
           diagnostics.push(record);
         },
@@ -163,6 +202,10 @@ export async function welcomeFixture(
     calls,
     credit,
     request,
+    ask,
+    replyToReserve(reply: () => Response) {
+      reserveReply = reply;
+    },
     serve,
     peer,
     prices,

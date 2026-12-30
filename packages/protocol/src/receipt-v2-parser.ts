@@ -14,7 +14,7 @@ import {
   controlObject,
 } from './control-validation';
 import { settlementShares } from './payment-binding';
-import { parseBuyerReceipt, parseSellerReceipt } from './receipt-parser';
+import { parseBuyerReceipt, parseSellerReceiptFields } from './receipt-parser';
 import type {
   BuyerReceiptV2,
   ReceiptPaymentChannel,
@@ -76,7 +76,10 @@ function channelAmounts(record: SellerReceiptV2) {
 }
 export function parseSellerReceiptV2(value: unknown): SellerReceiptV2 {
   const { channel, ...common } = versionedRecord(value);
-  const base = parseSellerReceipt({ ...common, version: RECEIPT.version });
+  const base = parseSellerReceiptFields(
+    { ...common, version: RECEIPT.version },
+    true,
+  );
   const pricing = base.pricing;
   if (
     pricing.kind !== OFFER_PRICING_KINDS.PAID ||

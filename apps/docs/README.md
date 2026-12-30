@@ -39,7 +39,8 @@ folder set the sidebar order and folder titles:
   the glossary of canonical terms.
 - **Sellers**: Quickstart, register and publish, models, get paid, operate,
   identity, model verification, and install without the script.
-- **Buyers**: the desktop app and use from code.
+- **Buyers**: the desktop app, use from code, one guide for each coding agent
+  the app connects, the command line and payment channel settings.
 - **Reference**: CLI, configuration, data and privacy, and the Explorer.
 - **Help**: troubleshooting.
 
@@ -94,6 +95,9 @@ Never publish:
 
 ## Plain-text access
 
+- `/skill.md` (`public/skill.md`) is the setup procedure a coding agent follows.
+  It is English only, tells the agent to use the person's language, and is
+  pinned with the agent guides by `tests/docs-agent-guides.test.ts`.
 - `/llms.txt` indexes all pages by language, with direct Markdown links.
   `/llms-full.txt` holds every article; `/en/llms-full.txt` and
   `/es/llms-full.txt` hold one language.

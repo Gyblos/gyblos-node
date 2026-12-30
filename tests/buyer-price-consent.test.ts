@@ -269,3 +269,70 @@ void test('a funded Auto requote honors tighter route ceilings even if the selec
   );
   assert.deepEqual(sent, [first.offer.requestId]);
 });
+
+void test('a funded routed renewal after a promo expires cannot lose a hard read ceiling omitted from the first quote', async (t) => {
+  const listedPrices = prices('2000000', '2000000');
+  const setup = await routeSetup(t, { prices: listedPrices });
+  const { first, nodeId } = setup;
+  const limited = { ...listedPrices, cachedInputAtomicPerMtok: '1000000' };
+  setup.request.priceCeilings = limited;
+  const sent: string[] = [];
+  const ports = portsFor(
+    setup,
+    manager(async (quote) => {
+      sent.push(quote.offer.requestId);
+      if (quote === first)
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      throw new Error('the replacement must not run');
+    }),
+    { selection: setup.request.selection, maxTokens: 10 },
+    { selections: new Map(), sending: new Map() },
+    [],
+    { sellerPolicy: false },
+  );
+  await assert.rejects(
+    ports.paid(
+      { nodeId, quote: first, listedPrices },
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.PRICE_CHANGED },
+  );
+  assert.deepEqual(sent, [first.offer.requestId]);
+});
+
+void test('a manually chosen seller can renew the same output price above Auto while a strict read cap still applies', async (t) => {
+  const setup = await routeSetup(t);
+  const { first, second, nodeId } = setup;
+  const limits = {
+    ...prices('1000000', '100000'),
+    cachedInputAtomicPerMtok: '1000000',
+  };
+  setup.request.priceCeilings = limits;
+  const sellerChoice = {
+    ...first.offer.selection,
+    owner: first.offer.owner,
+    nodeId,
+    contextTokens: first.offer.model.contextTokens,
+    ...first.offer.prices,
+    expiresAt: first.offer.expiresAt,
+  };
+  const sent: string[] = [];
+  const ports = portsFor(
+    setup,
+    manager(async (quote) => {
+      sent.push(quote.offer.requestId);
+      if (quote === first)
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      throw new Error('accepted unchanged manual choice');
+    }),
+    { selection: setup.request.selection, maxTokens: 10, sellerChoice },
+    { selections: new Map(), sending: new Map() },
+    [],
+    { sellerPolicy: false },
+  );
+  await assert.rejects(
+    ports.paid({ nodeId, quote: first }, new AbortController().signal),
+    /accepted unchanged manual choice/,
+  );
+  assert.deepEqual(sent, [first.offer.requestId, second.offer.requestId]);
+});

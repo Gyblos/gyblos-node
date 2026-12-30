@@ -5,7 +5,10 @@ import test from 'node:test';
 import ts from 'typescript';
 
 import { BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
-import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import {
+  WELCOME_GRANT_PUBLIC_KEY,
+  WELCOME_NODES,
+} from '@gyblos/config/desktop-login';
 import { parseCreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS, CREDIT_VARS } from '@gyblos/free-credits/constants';
 import {
@@ -202,7 +205,7 @@ void test('the deployed credit Worker trusts the pinned sign-in key and serves t
     { pattern: new URL(ORIGIN).host, custom_domain: true },
   ]);
   const seller = await readFile(
-    new URL('../packages/node/src/welcome-seller.ts', import.meta.url),
+    new URL('../packages/node/src/welcome-promotion.ts', import.meta.url),
     'utf8',
   );
   assert.ok(seller.includes("origin: '" + ORIGIN + "'"));
@@ -271,6 +274,7 @@ void test('mainnet maps each Billing model to its exact seller node key', async 
     terms.designatedSellers,
     WELCOME_NODES.map((entry) => publicAddressFromHex(entry.node)),
   );
+  assert.equal(terms.grantPublicKey, WELCOME_GRANT_PUBLIC_KEY);
   assert.equal(await creditOfferDigest(terms), WELCOME_OFFER_DIGEST);
 });
 

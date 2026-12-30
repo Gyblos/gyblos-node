@@ -68,9 +68,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
 
 - **Buyer HTTP boundary.** Admission refusals, invalid input, execution
   failures, request deadlines and client disconnects. Each admitted chat request
-  emits at most one terminal failure. At level `debug` the buyer also records
-  successful chat and count-token completions, without content. Each chat record
-  carries the request's `timing` block; see
+  emits at most one terminal failure. A question refused because the network did
+  not answer the seller's identity check records
+  `SELLER_VERIFICATION_UNAVAILABLE`, without the seller. At level `debug` the
+  buyer also records successful chat and count-token completions, without
+  content. Each chat record carries the request's `timing` block; see
   [request-timing.md](request-timing.md).
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
@@ -190,8 +192,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
   operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
   observing or closing an idle channel throws, and
-  `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
-  The record holds no error text.
+  `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time. A
+  second record of the same operation, phase `refusal`, holds the session or
+  paid-execution code of the error, for example the seller's busy code. No
+  record holds error text.
 - **Earlier closes a buyer could not finish.** Component `buyer-channel`,
   operation `finish-previous-close`, phase `close`: `PREVIOUS_CLOSE_UNFINISHED`
   when a question needs the earlier channel of its seller closed and the close
@@ -256,20 +260,22 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-channels`,
   operation `list`, phase `list`, records `CHANNEL_LIST_FAILED` when the buyer's
   channel list cannot be read; an unavailable SOL balance is listed as unknown
-  and records nothing. Operation `close` records `CHANNEL_CLOSE_FAILED` (phase
-  `close`) when closing a channel on purpose fails before the buyer answers, and
-  also (phase `late-withdraw`) when the wallet withdraw started by a late
-  no-settlement answer fails; `CHANNEL_RETRY_FAILED` (phase `retry`) records
-  when asking the wallet to return a deposit again fails. These records hold no
-  model id or channel id and never change the withdraw; the seller's own answer,
-  including no answer, records nothing. Component `desktop-links`, operation
-  `open`, records `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the
-  system browser refuses a link the desktop built; the record holds no URL.
-  Component `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED`
-  (phase `save`) and `NETWORK_OPEN_FAILED` when reopening the previous network
-  after a failed save (phase `open`). Records hold no channel, wallet, path or
-  error message, and a diagnostics failure never changes the withdraw or the
-  switch.
+  and records nothing. Phase `elsewhere` records `CHANNEL_ELSEWHERE_UNREAD` once
+  when the search for the wallet's channels on the network starts failing, or
+  finds more than the window accepts, and again only after it worked in between.
+  Operation `close` records `CHANNEL_CLOSE_FAILED` (phase `close`) when closing
+  a channel on purpose fails before the buyer answers, and also (phase
+  `late-withdraw`) when the wallet withdraw started by a late no-settlement
+  answer fails; `CHANNEL_RETRY_FAILED` (phase `retry`) records when asking the
+  wallet to return a deposit again fails. These records hold no model id or
+  channel id and never change the withdraw; the seller's own answer, including
+  no answer, records nothing. Component `desktop-links`, operation `open`,
+  records `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the system
+  browser refuses a link the desktop built; the record holds no URL. Component
+  `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED` (phase
+  `save`) and `NETWORK_OPEN_FAILED` when reopening the previous network after a
+  failed save (phase `open`). Records hold no channel, wallet, path or error
+  message, and a diagnostics failure never changes the withdraw or the switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`, `resume-block`,
@@ -459,6 +465,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   Records hold no path, tool name, endpoint or error text, and a diagnostics
   failure never changes the write. The desktop app's removal of an agent key
   file is not recorded by this component.
+
+- **Seller credit budget.** Component `seller-credit`, operation `budget`,
+  records `CREDIT_BUDGET_FAILED` in phase `persist` when private accounting
+  fails and `CREDIT_BUDGET_UNLOCK_FAILED` in phase `release` if the lock cannot
+  be released. An accounting failure refuses the credit reservation, or keeps an
+  amount that was due back. A cleanup failure preserves the result. Both omit
+  model, amount, path and exception text.
 
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure

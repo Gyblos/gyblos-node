@@ -218,6 +218,7 @@ async function spendableOf(
 }
 
 export interface DepositShortfall {
+  balance: bigint;
   available: bigint;
   target: bigint;
   refresh: () => Promise<bigint | null>;
@@ -225,7 +226,10 @@ export interface DepositShortfall {
 
 export async function openingTerms(
   state: {
-    admission: { reserved: Map<string, bigint> };
+    admission: {
+      reserved: Map<string, bigint>;
+      releases: { freed: { heldFrom(sellerNodeId: string): bigint } };
+    };
     options: { policy: Policy; now: () => number };
   },
   pool: BatchBuyerPool,
@@ -233,15 +237,13 @@ export async function openingTerms(
   signal: AbortSignal,
 ): Promise<{ terms: PaymentSessionTerms; shortfall?: DepositShortfall }> {
   const { options } = state;
-  const { reserved } = state.admission;
+  const { reserved, releases } = state.admission;
   const full = newSessionTerms(quote, options.policy, options.now());
   const spendable = await spendableOf(pool, full, signal);
   if (spendable === null) return { terms: full };
   const free = (atomic: string) => {
-    let left = BigInt(atomic);
-    for (const [id, held] of reserved)
-      if (id !== quote.offer.nodeId) left -= held;
-    return left;
+    const left = BigInt(atomic) - releases.freed.heldFrom(quote.offer.nodeId);
+    return left > 0n ? left : 0n;
   };
   const available = free(spendable);
   const deposit = openingDepositAtomic(
@@ -253,6 +255,7 @@ export async function openingTerms(
     return {
       terms: full,
       shortfall: {
+        balance: BigInt(spendable),
         available,
         target: openingFloorAtomic(quote.offer.maxAtomic),
         refresh: async () => {

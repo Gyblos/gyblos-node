@@ -196,6 +196,10 @@ Reuse window (`reuseMs`):
 - Each use still evaluates the durable floor and tombstone. A revocation or a
   newer floor that another verifier in the same home already recorded takes
   effect immediately.
+- An RPC that does not answer or limits the reads is asked again up to two times
+  (`BUYER_IDENTITY.retryWaitsMs`), within the deadline of the lookup
+  ([ADR 0095](adr/0095-unanswered-identity-is-not-a-refusal.md)). The seller
+  stays refused if no answer comes.
 - Within the window, an RPC outage does not exclude an already verified seller,
   and an unseen owner change or revocation is found on the next fresh read.
 - The window uses both wall-clock age and monotonic elapsed time, so a clock

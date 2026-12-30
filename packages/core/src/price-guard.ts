@@ -1,5 +1,9 @@
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
-import { controlAtomic } from '@gyblos/protocol/control-validation';
+import {
+  cachedInputRateV2,
+  parseTokenPricesV2,
+  tokenPricesV2,
+} from '@gyblos/protocol/pricing-v2';
 
 import {
   PINNED_PRICE_MARGIN_PERCENT,
@@ -15,6 +19,7 @@ export interface PriceMove {
 export interface PriceGuardResult {
   verdict: PriceGuardVerdict;
   input: PriceMove;
+  cachedInput?: PriceMove;
   output: PriceMove;
 }
 
@@ -39,7 +44,11 @@ function move(listedValue: string, liveValue: string): PriceMove {
 
 export function withinPinnedMargin(change: PriceGuardResult) {
   const percent = 100n;
-  return [change.input, change.output].every(
+  return [
+    change.input,
+    change.output,
+    ...(change.cachedInput ? [change.cachedInput] : []),
+  ].every(
     (move) =>
       BigInt(move.liveAtomicPerMtok) * percent <=
       BigInt(move.listedAtomicPerMtok) *
@@ -51,23 +60,35 @@ export function priceGuard(
   listed: TokenPricesV2,
   live: TokenPricesV2,
 ): PriceGuardResult {
-  const listedInput = controlAtomic(listed.inputAtomicPerMtok);
-  const listedOutput = controlAtomic(listed.outputAtomicPerMtok);
-  const liveInput = controlAtomic(live.inputAtomicPerMtok);
-  const liveOutput = controlAtomic(live.outputAtomicPerMtok);
-  const rose =
-    BigInt(liveInput) > BigInt(listedInput) ||
-    BigInt(liveOutput) > BigInt(listedOutput);
-  const fell =
-    BigInt(liveInput) < BigInt(listedInput) ||
-    BigInt(liveOutput) < BigInt(listedOutput);
+  const previous = parseTokenPricesV2(tokenPricesV2(listed));
+  const current = parseTokenPricesV2(tokenPricesV2(live));
+  const input = move(previous.inputAtomicPerMtok, current.inputAtomicPerMtok);
+  const output = move(
+    previous.outputAtomicPerMtok,
+    current.outputAtomicPerMtok,
+  );
+  const cachedInput =
+    previous.cachedInputAtomicPerMtok !== undefined ||
+    current.cachedInputAtomicPerMtok !== undefined
+      ? move(cachedInputRateV2(previous), cachedInputRateV2(current))
+      : undefined;
+  const moves = [input, output, ...(cachedInput ? [cachedInput] : [])];
+  const rose = moves.some(
+    ({ liveAtomicPerMtok, listedAtomicPerMtok }) =>
+      BigInt(liveAtomicPerMtok) > BigInt(listedAtomicPerMtok),
+  );
+  const fell = moves.some(
+    ({ liveAtomicPerMtok, listedAtomicPerMtok }) =>
+      BigInt(liveAtomicPerMtok) < BigInt(listedAtomicPerMtok),
+  );
   return {
     verdict: rose
       ? PRICE_GUARD_VERDICTS.RISE
       : fell
         ? PRICE_GUARD_VERDICTS.DROP
         : PRICE_GUARD_VERDICTS.SAME,
-    input: move(listedInput, liveInput),
-    output: move(listedOutput, liveOutput),
+    input,
+    output,
+    ...(cachedInput && { cachedInput }),
   };
 }

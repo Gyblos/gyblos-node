@@ -80,7 +80,7 @@ export function buyerStartupAction(action: unknown) {
 export const USDC_API = {
   CHANNEL: 'desktop:usdc-api-keys',
   POLL_MS: 3000,
-  DEFAULT_LIMIT: '0.01',
+  DEFAULT_LIMIT: '1',
   KEY_MASK: '••••',
   CREATE_COPY_MS: 10 * 60 * 1000,
 } as const;

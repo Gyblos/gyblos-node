@@ -19,7 +19,7 @@ what is optional.
 | [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                   | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
 | [Seller name](#seller-name)               | The discovery index                                                                                         | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
 | [GitHub sign-in](#buyer-github)           | GitHub and `auth.gyblos.com`                                                                                | When you sign in, and when the session renews                                           | No. Free and paid models need it                                                          |
-| [Welcome credit](#buyer-github)           | Gyblos's credit service and the designated seller                                                           | When you open Billing, claim, or use the credit                                         | You choose whether to claim it                                                            |
+| [Welcome credit](#buyer-github)           | Gyblos's credit service and the designated seller                                                           | While API keys or Billing is open, and when you claim or use the credit                 | You choose whether to claim it                                                            |
 | [Solana reads](#rpc-proxy)                | `rpc.gyblos.com` and its RPC provider                                                                       | When the buyer shows a balance or pays                                                  | See [Gyblos RPC proxy](#rpc-proxy)                                                        |
 | [Update checks](#update-checks)           | The GitHub API                                                                                              | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
 | [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                     | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
@@ -113,6 +113,12 @@ received. A receipt contains:
 - for a paid receipt, the payment channel: its address, the payer wallet, the cumulative
   authorization before and after this request, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
+
+When both peers agree to count cache reads, a free or paid receipt can include `cachedInputTokens`, the number
+of input tokens the engine reports reading from its cache. A missing count means unknown. A measured zero
+remains `0`. An answer cut before the engine reports its reads, with a lower rate in the quote, shows the whole
+input as its count. A paid receipt can also include the quoted rate `cachedInputAtomicPerMtok`. The discovery index
+lists only the regular input and output prices. The receipt contains no cached text.
 
 Reasoning is answer content. Receipts can include the level and reasoning token count. Reasoning text stays out of receipts, diagnostics and telemetry.
 
@@ -239,6 +245,15 @@ a withdrawal when it stops or you unpublish it. Anyone can read these records. T
 address. A release build also publishes its version; anyone can read it at `GET /v1/versions?node=<NodeId>` while the
 seller is active. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
 
+Each model in a signed v2 catalog can include `profiles`, an ordered list of the execution profiles
+it supports. The names include a version and are public. The list contains no request data, prices or
+credentials. The seller omits this field by default so older buyers and indexes can still read the catalog.
+
+A listed seller can also publish a signed declaration of its total and per-model limits for simultaneous
+requests and which models accept welcome credits. Anyone can request it with `policy=1` on `GET /v1/sellers`.
+It reports configured limits. Current availability, private daily budgets, their remaining amounts and
+engine credentials stay off the index. The seller keeps each model's daily total in its private storage.
+
 `gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
 address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
 store your IP address and registration collects no contact. Registering also writes a public entry in
@@ -277,14 +292,17 @@ addresses for rate limiting and stores none.
 During a limited pilot, only invited GitHub accounts can claim credit or check their balance.
 
 The session service also stores your GitHub account creation date. Opening
-Billing during the campaign sends the credit service a signed eligibility
-check with your numeric account ID, account creation date and public buyer
-node key. While you use the credit, the app also
-checks it when it starts and before each answer. Only **Claim** reserves a place. The service keeps the claim against
+**API keys**, the app's first screen, or **Billing** during the campaign sends the credit service a signed
+eligibility check with your numeric account ID, account creation date and public buyer
+node key. While one of them stays open, the app repeats the check when your session renews, about every four minutes. While you use the credit, the app also
+checks it when it starts, when your session renews and before each answer. Only **Claim** reserves a place. The service keeps the claim against
 your account to prevent duplicate grants and records your balance and expiry.
 The designated seller receives your signed credit grant and a one-use
 authorization tied to its quote. The grant includes your buyer node address,
-grant ID, initial amount and issue time. The seller reports input and output token counts. Usage records include the seller node,
+grant ID, initial amount and issue time. The seller reports input and output token counts. When both peers
+agree to count cache reads, the credit service also receives the cache rate and the read count.
+The seller sends `null` for an unknown count, `0` for a measured zero and the whole input for an answer cut before
+the engine reports its reads. Usage records include the seller node,
 model, rates, reservation and final cost. The
 credit service does not receive prompts or GitHub access tokens.
 
@@ -407,8 +425,9 @@ bodies, addresses or keys in its logs; it counts calls per IP address, node and 
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
 for a short-lived RPC token about every four minutes while it makes these reads. While the desktop window is visible, the
 app reads the wallet balance every five minutes, every five seconds while **Add funds** is open and when you return to
-the window. It also reads the wallet's SOL balance from your configured RPC, not the proxy, when Chat lists your channels
-and every ten seconds while **Billing** shows them. While the window is hidden or minimized, the app makes none of these
+the window. It also reads the wallet's SOL and USDC balances and searches for your wallet's payment channels in your configured RPC, not the proxy,
+when Chat lists your channels and every ten seconds while **Billing** shows them. That RPC provider sees your wallet
+address and your IP address. While the window is hidden or minimized, the app makes none of these
 reads in the background; an action you started still finishes its own checks.
 
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. If the

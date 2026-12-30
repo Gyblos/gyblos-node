@@ -19,15 +19,25 @@ import { sellerSettings } from '@gyblos/node/seller-settings';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
 } from '@gyblos/protocol/constants';
-import type { Engine, EngineInput } from '@gyblos/protocol/engine';
+import {
+  inferenceWireUsage,
+  type Engine,
+  type EngineInput,
+  type EngineUsage,
+} from '@gyblos/protocol/engine';
 
+import { block, end, start, text } from './support/fake-anthropic';
 import { startFakeOllama } from './support/fake-ollama';
+import { chunk, finish, sse } from './support/fake-openai';
 import { BASE } from './support/node-config-fixtures';
 
-const sse = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
-
-async function generated(body: string, engineAt: (base: string) => Engine) {
+async function generated(
+  body: string,
+  engineAt: (base: string) => Engine,
+  meter = true,
+) {
   const server = createServer((request, response) => {
     request.resume();
     if (request.url === ROUTES.ollamaTags) {
@@ -40,49 +50,116 @@ async function generated(body: string, engineAt: (base: string) => Engine) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   const cached: number[] = [];
+  const final: EngineUsage[] = [];
   try {
     const result = await engineAt(`http://127.0.0.1:${port}`).generate({
       prompt: 'x',
       maxTokens: 8,
       onCachedInput: (tokens) => cached.push(tokens),
+      ...(meter && {
+        onFinalMetering: (_text, usage) => final.push(usage),
+      }),
     });
-    return { cached, usage: result.usage };
+    return { cached, final, usage: result.usage };
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
+function checkReads(
+  report: Awaited<ReturnType<typeof generated>>,
+  total: number,
+  expected?: number,
+) {
+  assert.deepEqual(report.cached, expected === undefined ? [] : [expected]);
+  for (const usage of [report.usage, ...report.final]) {
+    assert.equal(usage.inputTokens, total);
+    assert.equal(
+      Object.hasOwn(usage, 'cachedInputTokens'),
+      expected !== undefined,
+    );
+    assert.equal(usage.cachedInputTokens, expected);
+    assert.equal(
+      JSON.stringify(inferenceWireUsage(usage)).includes('ached'),
+      false,
+    );
+  }
+}
+
+const chatEngine = (base: string) =>
+  createOpenAiEngine({
+    base: `${base}/v1`,
+    model: 'synthetic',
+    contextTokens: 4096,
+    recountable: false,
+  });
+
 const openAi = (usage: Record<string, unknown>) =>
   generated(
-    sse({ choices: [{ index: 0, delta: { content: 'Hello' } }] }) +
-      sse({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }) +
+    chunk('Hello') +
+      finish() +
       sse({
         choices: [],
         usage: { prompt_tokens: 100, completion_tokens: 2, ...usage },
       }),
-    (base) =>
-      createOpenAiEngine({
-        base: `${base}/v1`,
-        model: 'synthetic',
-        contextTokens: 4096,
-        recountable: false,
-      }),
+    chatEngine,
   );
 
 void test('engine-openai reports the cached input of vLLM, SGLang, llama.cpp and hosted APIs', async () => {
-  const report = await openAi({ prompt_tokens_details: { cached_tokens: 64 } });
-  assert.deepEqual(report.cached, [64]);
-  assert.equal(report.usage.inputTokens, 100);
-  assert.equal(JSON.stringify(report.usage).includes('ached'), false);
-  assert.deepEqual(
-    (await openAi({ prompt_cache_hit_tokens: 32 })).cached,
-    [32],
+  for (const count of [0, 64, 100]) {
+    const report = await openAi({
+      prompt_tokens_details: { cached_tokens: count },
+    });
+    assert.equal(report.final.length, 1);
+    checkReads(report, 100, count);
+  }
+  for (const usage of [
+    {},
+    { prompt_tokens_details: null },
+    { prompt_tokens_details: { cached_tokens: null } },
+  ])
+    checkReads(
+      await openAi({ ...usage, prompt_cache_hit_tokens: 32 }),
+      100,
+      32,
+    );
+  checkReads(
+    await openAi({
+      prompt_tokens_details: { cached_tokens: 32 },
+      prompt_cache_hit_tokens: null,
+    }),
+    100,
+    32,
   );
-  assert.deepEqual(
-    (await openAi({ prompt_tokens_details: { cached_tokens: 0 } })).cached,
-    [0],
+});
+
+void test('a Mistral-compatible final choice reports reads within the total prompt, separately from writes', async () => {
+  const report = await generated(
+    chunk('Hello') +
+      sse({
+        choices: [{ index: 0, delta: {}, finish_reason: 'model_length' }],
+        usage: {
+          prompt_tokens: 15,
+          completion_tokens: 2,
+          prompt_tokens_details: { cached_tokens: 7, cache_write_tokens: 5 },
+        },
+      }),
+    chatEngine,
   );
+  assert.equal(report.final.length, 1);
+  checkReads(report, 15, 7);
+});
+
+void test('OpenAI running cache counts cannot stand in for missing terminal evidence', async () => {
+  const counts = { prompt_tokens: 100, completion_tokens: 2 };
+  const running = sse({
+    choices: [],
+    usage: { ...counts, prompt_tokens_details: { cached_tokens: 64 } },
+  });
+  const body = chunk('Hello') + running + finish();
+  checkReads(await generated(body, chatEngine, false), 100);
+  checkReads(await generated(body + sse({ usage: counts }), chatEngine), 100);
 });
 
 void test('a missing or impossible cached count is unknown, never zero, and the answer is served', async () => {
@@ -93,51 +170,49 @@ void test('a missing or impossible cached count is unknown, never zero, and the 
     { prompt_tokens_details: { cached_tokens: 101 } },
     { prompt_tokens_details: { cached_tokens: -1 } },
     { prompt_tokens_details: { cached_tokens: '64' } },
+    { prompt_tokens_details: { cached_tokens: 1.5 } },
+    { prompt_cache_hit_tokens: 101 },
+    { prompt_tokens_details: { cached_tokens: 5 }, prompt_cache_hit_tokens: 6 },
   ]) {
     const report = await openAi(usage);
-    assert.deepEqual(report.cached, [], JSON.stringify(usage));
-    assert.equal(report.usage.inputTokens, 100);
+    assert.equal(report.final.length, 1);
+    checkReads(report, 100);
   }
   assert.equal(cachedInput(1.5, 10), undefined);
 });
 
+const anthropic = (usage: Record<string, unknown>) =>
+  generated(start(3, usage) + block() + text('Hello') + end(), (base) =>
+    createAnthropicEngine({
+      base,
+      model: 'synthetic',
+      contextTokens: 4096,
+      apiKey: 'synthetic',
+    }),
+  );
+
 void test('engine-anthropic reports cache reads, not cache writes', async () => {
-  const anthropic = (usage: Record<string, unknown>) =>
-    generated(
-      sse({
-        type: 'message_start',
-        message: { usage: { input_tokens: 3, ...usage } },
-      }) +
-        sse({
-          type: 'content_block_start',
-          index: 0,
-          content_block: { type: 'text', text: '' },
-        }) +
-        sse({
-          type: 'content_block_delta',
-          index: 0,
-          delta: { type: 'text_delta', text: 'Hello' },
-        }) +
-        sse({
-          type: 'message_delta',
-          delta: { stop_reason: 'end_turn' },
-          usage: { output_tokens: 4 },
-        }),
-      (base) =>
-        createAnthropicEngine({
-          base,
-          model: 'synthetic',
-          contextTokens: 4096,
-          apiKey: 'synthetic',
-        }),
-    );
-  const report = await anthropic({
-    cache_creation_input_tokens: 5,
-    cache_read_input_tokens: 7,
-  });
-  assert.deepEqual(report.cached, [7]);
-  assert.equal(report.usage.inputTokens, 15);
-  assert.deepEqual((await anthropic({})).cached, []);
+  for (const reads of [7, 0, undefined]) {
+    const report = await anthropic({
+      cache_creation_input_tokens: 5,
+      cache_read_input_tokens: reads,
+    });
+    checkReads(report, 8 + (reads ?? 0), reads);
+  }
+  checkReads(await anthropic({}), 3);
+});
+
+void test('engine-anthropic rejects malformed cache counts and unsafe total input', async () => {
+  for (const count of [-1, 1.5, '7', Number.MAX_SAFE_INTEGER]) {
+    for (const field of [
+      'cache_read_input_tokens',
+      'cache_creation_input_tokens',
+    ]) {
+      await assert.rejects(anthropic({ [field]: count }), {
+        code: ENGINE_ERROR_CODES.INVALID_RESPONSE,
+      });
+    }
+  }
 });
 
 void test('engine-ollama reports its cached prompt tokens, and nothing on a release without the field', async () => {
@@ -158,10 +233,10 @@ void test('engine-ollama reports its cached prompt tokens, and nothing on a rele
       }) + '\n',
       (base) => createOllamaEngine(`${base}/`),
     );
-  const report = await ollama({ prompt_eval_cached_count: 90 });
-  assert.deepEqual(report.cached, [90]);
-  assert.equal(report.usage.inputTokens, 100);
-  assert.deepEqual((await ollama({})).cached, []);
+  for (const count of [90, 100, 0, undefined])
+    checkReads(await ollama({ prompt_eval_cached_count: count }), 100, count);
+  for (const count of [-1, 1.5, '7', 101, null])
+    checkReads(await ollama({ prompt_eval_cached_count: count }), 100);
 });
 
 function timedEngine(answers: { cached?: number; durationNs: number }[]) {

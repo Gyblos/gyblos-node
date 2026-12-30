@@ -36,15 +36,15 @@ explicitly switches; a later status read shows whether it was granted.
    allocates a place. A signed request to `POST /v1/credits/status` checks
    eligibility or retrieves the remaining balance on the original buyer node.
    Each node ID in Billing links to that seller in Gyblos Explorer.
-2. **Billing → View offer → Claim** sends `POST /v1/credits/claim`. Each route
-   requires a refresh token and its own buyer node proof. The optional
-   `AUTH_CREDITS` binding passes a short-lived signed assertion to
-   `/v1/claims/complete`. The credit Worker receives no OAuth code, access
-   token, refresh token or prompt. The node proof and issuer assertion both bind
-   the published campaign digest. Changing the amount, duration, cap, minimum
-   account age or ordered model and seller pairs requires updating the digest in
-   the client and issuer release. A mismatch blocks both status and Claim before
-   any place is allocated.
+2. **View offer → Claim**, in **API keys** or **Billing**, sends
+   `POST /v1/credits/claim`. Each route requires a refresh token and its own
+   buyer node proof. The optional `AUTH_CREDITS` binding passes a short-lived
+   signed assertion to `/v1/claims/complete`. The credit Worker receives no
+   OAuth code, access token, refresh token or prompt. The node proof and issuer
+   assertion both bind the published campaign digest. Changing the amount,
+   duration, cap, minimum account age or ordered model and seller pairs requires
+   updating the digest in the client and issuer release. A mismatch blocks both
+   status and Claim before any place is allocated.
 3. Only a signed assertion with `claim: true` allocates a place. The first
    committed claims win. Read the status after an interrupted claim to recover
    the original grant on the same buyer node. The renderer sees only status,
@@ -54,10 +54,11 @@ explicitly switches; a later status read shows whether it was granted.
    signs a reserve authorization over the same use. `POST /v1/grants/reserve`
    with `{ "grant", "use", "useSignature", "sellerSignature" }` debits the
    reservation and answers `{ "useId", "reservedUsdMicros" }`.
-5. After serving, the seller signs a report over
-   `{ useId, seller, inputTokens, outputTokens }`. `POST /v1/grants/report` with
-   `{ "useId", "seller", "inputTokens", "outputTokens", "sellerSignature" }`
-   refunds the unused part once and answers `{ "useId", "refundedUsdMicros" }`.
+5. After serving, the seller signs a report over `useId`, `seller`,
+   `inputTokens`, `outputTokens` and, for a [cache reservation](#budget),
+   `cachedInputTokens`. The seller sends these fields plus `sellerSignature` to
+   `POST /v1/grants/report`. It refunds the unused part once and answers
+   `{ "useId", "refundedUsdMicros" }`.
 
 Every route serves HTTPS only, accepts JSON bodies up to 4096 bytes and fails
 closed with a static error code when a binding, secret or variable is missing.
@@ -70,6 +71,45 @@ Only an operator of a designated Mainnet seller can enable the handler with
 and node must match one row of `WELCOME_NODES` and the Worker configuration. The
 release targets `https://credits.gyblos.com`. Verify its ownership and routing
 before enabling any seller. Keep claims disabled until acceptance.
+
+On upgrade, opt in separately for each sponsored priced model. The existing
+environment switch and designation alone leave every model disabled. After that
+model's price, before the next offer, add the following table.
+
+```toml
+[offers.promotions]
+accepts_gyblos_credits = true
+daily_budget_usd = "20.00"
+```
+
+Upgrade first and add these keys right after. A seller on `0.1.0-beta.20` does
+not know `[offers.promotions]` or `max_concurrent_requests` inside `[[offers]]`
+and refuses the file, so remove both before going back to it. While
+`GYBLOS_WELCOME_CREDIT=1` is set on a designated seller and none of its
+designated models opts in, `gyblos doctor` warns with `CREDITS_NOT_ACCEPTED`.
+
+Before calling reserve, the seller checks the grant signature with
+`WELCOME_GRANT_PUBLIC_KEY`, the public key pinned in
+`packages/config/src/desktop-login.ts`. It then records the most this request
+can cost at the listed prices, from its input tokens and its answer limit, in
+the private seller file `promotion-budget-v1.json` under a process lock. The
+larger maximum that the buyer signed does not count. Each model has its own
+total for the UTC day. Preserve this file across restarts.
+
+The seller returns the whole amount when the service refuses the reservation
+(status 400, 402, 403, 409, 413 or 429), because no answer follows, and the
+unused part once the service accepts the usage report. A 409 means the use was
+already recorded, and the amount counted for its first attempt does not change.
+The seller keeps the amount after a timeout, a network failure, a 5xx or an
+unreadable answer, because the service may have recorded the use. An amount is
+never returned to a later UTC day.
+
+An exhausted budget answers `FREE_EXECUTION_DAILY_CAP_EXHAUSTED`. A corrupt
+file, a clock behind the recorded day or a storage failure also blocks credit
+use with that code. Ordinary priced requests remain available. The index can
+announce configured eligibility while the daily budget is exhausted. The
+[declaration](discovery-index.md#seller-policy-declarations) carries neither the
+budget nor its balance.
 
 A credit model with a pinned tokenizer, `deepseek-v4.1-flash-1214` and
 `qwen4-35b-a3b` today, is recounted like any other offer of that model. Its
@@ -130,12 +170,31 @@ adjustment. Never assume a missing response means zero use.
 One balance covers all eligible models across designated sellers. A use contains
 `grantId`, a unique `useId`, `seller`, `modelId`, `inputUsdMicrosPerMillion`,
 `outputUsdMicrosPerMillion` and `maxUsdMicros`. The buyer and seller sign the
-same terms. Reserve the maximum before execution. The Worker calculates the
-charge in millionths of USD as
-`ceil((inputTokens × inputRate + outputTokens × outputRate) / 1,000,000)` using
-the reserved rates and integer arithmetic. It rejects overages and returns the
-unused amount once. Model and seller lists govern eligibility. The designated
-seller must verify the offer rates and report accurate counts.
+same use under separate domains. Both paths reserve the signed maximum before
+generation, assuming no cache hits.
+
+- Without `cache_usage_v1` in the signed offer, the use and report retain their
+  v2 fields and all input costs the ordinary input rate.
+- With the option, the use adds `cachedInputUsdMicrosPerMillion`, the quoted
+  read rate in millionths of USD per million tokens. It can be zero. An omitted
+  read rate in the quote becomes the ordinary gross input rate in the use. The
+  corresponding report must include `cachedInputTokens`, either `null` or an
+  integer from zero through `inputTokens`. The Worker rejects a report of the
+  wrong shape with `INVALID_REQUEST` and leaves the reservation outstanding.
+
+The seller sends `null` when there is no valid measurement. It sends `0` for a
+measured zero. Both leave all input at the ordinary rate. For an answer cut
+before its final usage, with a read rate in the quote, it sends the whole input
+as the count, so a cut answer never costs more than the finished one. Only a v2
+report omits the field. The [inference result](payment-sessions.md#cache-reads)
+omits unknown reads.
+
+For total input `I`, output `O` and eligible reads `C` (zero for v2 or `null`),
+the Worker charges
+`ceil(((I - C) × inputRate + C × readRate + O × outputRate) / 1,000,000)` in
+millionths of USD. It uses integer arithmetic and the reserved rates, rounds up
+once, rejects overages and returns the unused balance once. The designated
+seller verifies the quote and reports the counts.
 
 ## Grant token
 
@@ -146,13 +205,16 @@ and `issuedAt`. The Ed25519 signature covers the domain and payload bytes.
 Each signed message is its domain string followed by the canonical JSON of its
 value. The domains are:
 
-| Message | Domain prefix                   | Signed by                 |
-| ------- | ------------------------------- | ------------------------- |
-| Grant   | `gyblos/free-credit-grant/v2`   | Gyblos grant key          |
-| Claim   | `gyblos/free-credit-claim/v2`   | Buyer auth signing key    |
-| Use     | `gyblos/free-credit-use/v2`     | Buyer (the grant's buyer) |
-| Reserve | `gyblos/free-credit-reserve/v2` | Designated seller         |
-| Report  | `gyblos/free-credit-report/v2`  | Designated seller         |
+| Message       | Domain prefix                         | Signed by                 |
+| ------------- | ------------------------------------- | ------------------------- |
+| Grant         | `gyblos/free-credit-grant/v2`         | Gyblos grant key          |
+| Claim         | `gyblos/free-credit-claim/v2`         | Buyer auth signing key    |
+| Use           | `gyblos/free-credit-use/v2`           | Buyer (the grant's buyer) |
+| Reserve       | `gyblos/free-credit-reserve/v2`       | Designated seller         |
+| Report        | `gyblos/free-credit-report/v2`        | Designated seller         |
+| Cache use     | `gyblos/free-credit-use/v3`           | Buyer (the grant's buyer) |
+| Cache reserve | `gyblos/free-credit-reserve-cache/v1` | Designated seller         |
+| Cache report  | `gyblos/free-credit-report/v3`        | Designated seller         |
 
 A claim token is `gyblos-claim-v2.<payload>.<signature>`, with the same encoding
 as a grant. Its payload fields are `claim`, `offerDigest`, `buyer`, `accountId`,
@@ -269,15 +331,17 @@ These steps need the founder. None runs from a validation check.
    set to the pilot list before deploying that binding.
 2. Generate an Ed25519 key pair. Store the PKCS#8 base64 private key as the
    secret `CREDIT_GRANT_PRIVATE_KEY` and the base58 public key as
-   `CREDIT_GRANT_PUBLIC_KEY`.
+   `CREDIT_GRANT_PUBLIC_KEY`. Set `WELCOME_GRANT_PUBLIC_KEY` to the same public
+   key: the configuration test compares both, and sellers refuse grants signed
+   with another key until they install a release that carries it.
 3. Set `CREDIT_DESIGNATED_SELLERS` to the seller node keys in base58 and verify
    the model list and campaign defaults before enabling claims.
 4. `CREDITS_DB` is bound in the `mainnet` environment, so pass `--env mainnet`
    to every D1 command. A new environment needs its own fresh empty database.
-   The welcome migration replaces token columns and removes the daily counter.
-   It cannot convert existing balances. Stop if any legacy data exists. Apply
-   migrations with `wrangler d1 migrations apply` only after founder approval.
-   Never run `push`, `pull` or `introspect` against D1.
+   The initial welcome balance migration (`0001`) replaces token columns and
+   removes the daily counter. It cannot convert existing balances. Stop if any
+   legacy data exists. Apply migrations with `wrangler d1 migrations apply` only
+   after founder approval. Never run `push`, `pull` or `introspect` against D1.
 5. Confirm the rate-limit namespace ids are free, then deploy the Worker
    (`gyblos-credits`, or `gyblos-credits-mainnet` for the `mainnet` environment)
    and verify its custom domain. Turn on "Always Use HTTPS" for the custom
@@ -287,6 +351,30 @@ These steps need the founder. None runs from a validation check.
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
 `schema.ts` (see [code standards](code-standards.md#d1-migrations)).
+
+### Upgrade an existing credit service for cache reads
+
+Remote migrations and deployments each need founder approval. Keep the current
+model and seller list, grant keys and campaign digest.
+
+1. Confirm that the target `CREDITS_DB` is already at `0002` and record the
+   number and total value of outstanding reservations. Apply
+   `0003_cache_input_rate.sql` before updating the Worker. It adds nullable
+   `cached_input_usd_micros_per_million` to `credit_reservations`. Existing rows
+   keep `NULL`, which preserves v2 settlement. Never backfill them with zero,
+   which means free reads on a negotiated reservation.
+2. Deploy the Worker that accepts both formats on the existing reserve and
+   report routes. Verify that a pending v2 use can still settle, a negotiated
+   use can settle at its reserved rate and replay cannot refund either twice.
+   Rehearse these checks with synthetic grants and a local database.
+3. Only then enable sellers that sign the option and update buyers. Never
+   downgrade a failed reservation or report to the other format.
+
+To roll back, first stop new negotiated uses. Retain the migrated schema, the
+Worker that reads both formats and each seller's designation until all
+outstanding reports have been reconciled. Grant expiry never releases an
+unreported reservation. Follow [seller execution](#seller-execution) if a
+reserve or report response is lost.
 
 ### Changing the model list
 

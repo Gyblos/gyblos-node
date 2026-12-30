@@ -17,7 +17,7 @@ const DEVICE_SECONDS = 600;
 
 type Issuer = ReturnType<typeof acceptanceIssuer>;
 
-export async function journeyAuth(issuer: Issuer) {
+export async function journeyAuth(issuer: Issuer, now: () => number) {
   const devices = new Map<string, string>();
   const sessions = new Map<string, string>();
   const requests: string[] = [];
@@ -30,8 +30,8 @@ export async function journeyAuth(issuer: Issuer) {
       status: BUYER_AUTH_STATUS.AUTHORIZED,
       accountId: JOURNEY_ACCOUNT,
       refreshToken,
-      refreshExpiresAt: Date.now() + BUYER_AUTH_LIMITS.refreshMs,
-      ...(await issuer.issue(nodeId, Date.now())),
+      refreshExpiresAt: now() + BUYER_AUTH_LIMITS.refreshMs,
+      ...(await issuer.issue(nodeId, now())),
     };
   }
   async function answer(route: string, body: Map<string, unknown>) {

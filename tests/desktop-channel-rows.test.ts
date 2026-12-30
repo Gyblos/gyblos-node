@@ -229,6 +229,7 @@ void test('the Overview channels row says how many channels are open and what th
   );
 });
 
+const READ = { solLamports: null, elsewhere: [] };
 void test('the Overview card and row read Checking channels until a list arrives, and the shipped unavailable text when the list call failed first', () => {
   assert.deepEqual(channelsOverviewView(null, false), {
     held: null,
@@ -241,16 +242,13 @@ void test('the Overview card and row read Checking channels until a list arrives
     detail: 'Not available yet',
     row: 'Not available yet',
   });
-  assert.deepEqual(
-    channelsOverviewView({ channels: [row()], solLamports: null }, true),
-    {
-      held: '0.75',
-      detail: '1 channel',
-      row: '1 channel, 0.75 USDC held for sellers',
-    },
-  );
+  assert.deepEqual(channelsOverviewView({ channels: [row()], ...READ }, true), {
+    held: '0.75',
+    detail: '1 channel',
+    row: '1 channel, 0.75 USDC held for sellers',
+  });
   assert.equal(
-    channelsOverviewView({ channels: [], solLamports: null }, false).row,
+    channelsOverviewView({ channels: [], ...READ }, false).row,
     CHANNEL_COPY.noneOpen,
   );
   assert.equal(CHANNEL_COPY.noneOpen, 'No open channels.');

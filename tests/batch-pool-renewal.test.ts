@@ -68,6 +68,8 @@ void test('a settled pool channel renews in its own slot and keeps its charge as
   assert.equal(after.refundedAtomic, '0');
   assert.equal(after.priorSpentAtomic, row.stored!.snapshot.cumulativeAtomic);
   assert.equal(after.stored?.snapshot.channelId, '');
+  const earlier = row.stored!.snapshot.channelId;
+  assert.deepEqual(after.stored?.settledChannelIds, [earlier]);
   assert.equal((await pool.list()).length, 2);
   await renew();
 });

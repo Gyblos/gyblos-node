@@ -12,6 +12,7 @@ import type {
   PublicRecordV2,
 } from '@gyblos/protocol/control-types';
 import { catalogDigestV2 } from '@gyblos/protocol/public-v2';
+import { verifiedSellerPolicy } from '@gyblos/protocol/seller-policy';
 import { verifiedSellerVersion } from '@gyblos/protocol/seller-version';
 
 import { readPublishBody } from './body';
@@ -129,6 +130,7 @@ export async function acceptRecord(
   bytes: ArrayBuffer,
   context: PublishContext,
   versionProof?: string,
+  policyProof?: string,
 ) {
   const { storage, now } = context;
   const { envelope, json } = readPublishBody(bytes);
@@ -156,6 +158,9 @@ export async function acceptRecord(
         maxNodes: context.maxNodes,
         maxPublications: context.maxPublications,
       })),
+      policy: (await verifiedSellerPolicy({ record, signature }, policyProof))
+        ? policyProof
+        : undefined,
       version: await verifiedSellerVersion({ record, signature }, versionProof),
     }))
   )

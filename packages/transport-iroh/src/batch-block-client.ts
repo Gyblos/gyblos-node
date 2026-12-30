@@ -12,6 +12,7 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import {
   createSessionBlockVerifier,
   encodeSessionBlock,
@@ -92,6 +93,11 @@ async function nextBlock(state: BlockReader) {
   )
     return batchFail();
   if (
+    frame.usage.cachedInputTokens !== undefined &&
+    !cacheUsageEnabled(state.request.params.quote.offer)
+  )
+    return batchFail(SESSION_CODES.BINDING);
+  if (
     frame.usage.outputTokens > state.request.params.input.maxTokens ||
     frame.usage.inputTokens + frame.usage.outputTokens >
       state.request.params.quote.offer.model.contextTokens
@@ -111,7 +117,10 @@ async function approveBlock(
     index: state.index,
     digest,
     bill: block.bill,
-    usage: block.usage,
+    usage: {
+      inputTokens: block.usage.inputTokens,
+      outputTokens: block.usage.outputTokens,
+    },
     terminal: block.kind === SESSION_BLOCK_KINDS.SEALED,
   };
   const signing = state.options.approve(intent, state.check);

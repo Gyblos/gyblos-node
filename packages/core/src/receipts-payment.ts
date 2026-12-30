@@ -14,13 +14,12 @@ import {
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
-import type { SellerReceiptV1 } from '@gyblos/protocol/receipt';
 import {
   parseReceiptPaymentChannel,
-  type ReceiptPaymentChannel,
+  type SellerReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
 
-import { chargeV2 } from './pricing-v2';
+import { chargeUsageV2 } from './pricing-v2';
 import type { PaidReceiptPayment } from './receipts-types';
 
 export function receiptPayment(value: unknown): PaidReceiptPayment {
@@ -55,9 +54,7 @@ export function receiptPayment(value: unknown): PaidReceiptPayment {
 }
 
 export function matchPaidReceipt(
-  record: Omit<SellerReceiptV1, 'version'> & {
-    channel: ReceiptPaymentChannel;
-  },
+  record: SellerReceiptV2,
   payment: PaidReceiptPayment,
 ): void {
   if (
@@ -72,15 +69,7 @@ export function matchPaidReceipt(
   )
     return controlFail(CONTROL_CODES.POLICY);
   const charge = record.usage.outputTokens
-    ? String(
-        chargeV2(
-          {
-            input: record.usage.inputTokens,
-            output: record.usage.outputTokens,
-          },
-          payment.pricing.prices,
-        ),
-      )
+    ? String(chargeUsageV2(record.usage, payment.pricing.prices))
     : '0';
   // A declared bill is capped at the request's maxAtomic, which the record does not carry: its amount may be
   // anything up to the price of its usage, never above. A recounted bill is exactly that price.

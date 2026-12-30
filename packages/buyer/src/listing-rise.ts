@@ -7,13 +7,17 @@ import type { GuardedWinner, ListingGuard } from './confirmed-listing';
 import { sameSeller } from './listing-record';
 import type { ConfirmedListing } from './selection-config';
 
-export function liveListing(winner: GuardedWinner): ConfirmedListing {
+export function liveListing(
+  winner: GuardedWinner,
+  prices = winner.quote.offer.prices,
+): ConfirmedListing {
   const { offer } = winner.quote;
   return {
     owner: offer.owner,
     nodeId: winner.nodeId,
     modelId: offer.selection.modelId,
-    ...offer.prices,
+    inputAtomicPerMtok: prices.inputAtomicPerMtok,
+    outputAtomicPerMtok: prices.outputAtomicPerMtok,
   };
 }
 

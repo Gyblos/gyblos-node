@@ -6,12 +6,17 @@ export const CHANNEL_LIST_DIAGNOSTICS = {
   operation: 'list',
   level: DIAGNOSTIC_LEVELS.ERROR,
 } as const;
-export const CHANNEL_LIST_PHASES = { LIST: 'list' } as const;
+export const CHANNEL_LIST_PHASES = {
+  LIST: 'list',
+  ELSEWHERE: 'elsewhere',
+} as const;
 export type ChannelListPhase =
   (typeof CHANNEL_LIST_PHASES)[keyof typeof CHANNEL_LIST_PHASES];
 export const CHANNEL_LIST_CODES = {
   LIST_FAILED: 'CHANNEL_LIST_FAILED',
+  ELSEWHERE_UNREAD: 'CHANNEL_ELSEWHERE_UNREAD',
 } as const;
+export const WALLET_SCAN = { retryMs: 10_000, maxAgeMs: 60_000 } as const;
 export const CHANNEL_CLOSE_DIAGNOSTICS = {
   component: 'desktop-channels',
   operation: 'close',

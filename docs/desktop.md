@@ -41,21 +41,29 @@ blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 
 | Screen         | What it does                                                                                               |
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
-| Connect agents | Agent setup, buyer API keys, their Base URL and limits ([buyer API keys](buyer-api-keys.md))               |
+| API keys       | First screen: create a key, its base URLs, usage and limits ([buyer API keys](buyer-api-keys.md))          |
+| Connect agents | Adds a key to OpenCode, Codex, Pi or Claude Code, or shows the manual steps                                |
 | Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
-| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
 | Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
+| Ways to use    | Compares the desktop app and the CLI: what you install, who holds the money, fee                           |
+| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Plugins        | Web tools; unavailable services show as unavailable                                                        |
 | Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
 
 **Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
-model or a saved chat.
+model or a saved chat. The sidebar keeps **Create API key** and the welcome
+credit at its foot, and shows saved chats only while Chat is open.
 
 Holding Enter acts once: the window drops the repeated presses
 (`ignoreHeldEnter`), so an Enter that closes a dialog or opens a menu never also
 sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
 the message box.
+
+With open discovery and no pinned or configured seller, any free model in the
+list can be chosen: the question names that model and variant, and only a free
+seller can answer it. A buyer with a pinned or configured seller sends free
+questions only to the model of its profile, and the composer says so.
 
 A free choice never becomes a paid one by itself. If the free offer of a model
 leaves while its sellers window or the model menu is open, **Cheapest** stops
@@ -116,30 +124,74 @@ and request.
 `Payments.tsx`, shared with the Channels tab and running only while Overview or
 Channels is open). **USDC in open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
-not pending (`openChannelsAtomic` in `channel-rows.ts`). A deposit that is still
-pending is never added to that sum; it is named apart as money that is opening
-(`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
-live channel is still opening. A released opening leaves the list. **Available
-USDC** is the wallet balance as the status bar shows it, without subtracting
-that sum: a channel deposit has already left the wallet. Every screen shows the
-newest balance read for the same wallet and network, whichever screen read it
-(`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
-the screen that made it. The status bar reads it again when a request sent from
-the app ends, and Overview when a deposit enters, opens in or leaves a channel.
-Until the first list arrives both read "Checking channels…"; if the list call
-fails before any list has arrived, they read "Not available yet". An empty
-wallet reads "No USDC in your wallet". **Spent USDC** adds the API keys'
-spending to what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the
-spending of the active chat budget or, without one, every answer paid from this
-wallet and network since the window opened, also after the buyer restarts with a
-new policy. While charges of earlier answers are being confirmed, **Spent USDC**
-shows what is known and, below it, the sum of their maximums ("Up to 0.00001
-more being confirmed"; `spentFigure`), counting only this wallet, network and,
-with an active chat budget, its session. **Spent USDC** shows no figure while
-the chat budget or a key reservation is under review ("Can't be shown while a
-payment is being checked") or when the spending cannot be read ("Spending could
-not be read"); `spentDetail` in `spent-detail.ts` picks the text. In other
-cases, such as before the first read, the figure is missing without a reason.
+not pending (`openChannelsAtomic` in `channel-rows.ts`). To that they add the
+channels the network shows for the wallet and this profile's journal does not
+name, each at its deposit minus what its seller already settled (`elsewhere` in
+the list, `walletChannelsAtomic`;
+[ADR 0092](adr/0092-wallet-channels-from-the-network.md)). Main reads the wallet
+balance and every channel of the wallet, those of this profile included,
+together from one network state (`buyerWalletChannels`), within five seconds,
+and the journal after it. `channelsAsRead` then corrects the journal's rows with
+that reading: a channel whose deposit is already back in the wallet stops
+counting, and a landed opening or recharge counts the deposit the network shows,
+also before the journal records it. The window counts the channels only while
+the balance of that reading is the one it shows (`readBeside`); when they
+differ, Total and the open channels read "Checking…", or keep the last matching
+reading while it still explains the balance (`withLastRead`), and the window
+asks for a newer balance, first at once and then less and less often. When that
+read fails, the window keeps the last channels it read while the wallet balance
+is the same; otherwise the card and the row read "Not available yet", and Chat's
+Total and open channels "Unknown", and Chat lists again after ten seconds and
+then waits longer after each failure, up to five minutes (`unreadPollMs`). More
+than 99 unfinished channels of the wallet on the network also count as a failed
+read. Listing the channels does not always read the network: main reuses its
+last reading (`walletScans` in `channels/scans.ts`) for up to one minute, or for
+a whole opening, while the shown balance and the journal's confirmed deposits
+stay the same. A question sent from Chat holds the readings back
+(`question-phase.ts`, set by the run queue): from the start of its check before
+sending until its first text, main answers with the last reading and the last
+SOL balance, or with no reading when the journal changed. Once the answer
+arrives, each changed balance is read once, a reading that failed or came late
+is repeated, and one more reading follows when the question ends. A question
+sent with an API key does not hold them back, because the journal cannot tell
+one that is running from one in doubt; the limits above still apply to it. Every
+opening, recharge and return that the journal names after the last reading moves
+money between the wallet and a channel without changing the total, so
+`channelsSince` looks for the moves that explain the balance shown and counts
+with them: moving the only deposit to another seller keeps Total, and the bar
+stops saying "opening", without a new reading. When no set of moves explains it,
+both amounts read "Checking…" until the first text, and the first list after
+that text reads the network. A reading that failed or does not match the balance
+is repeated after 10, 20 and 40 seconds and then less often, up to every five
+minutes, and so is a list that `channelsSince` worked out (`inferred`), because
+money from outside with the same amount as a pending move looks like that move.
+While a question runs, such a list is asked again only after a reading that
+failed. Listing it again (`reused`) is not one more failure, and **Refresh**
+reads again at once unless a reading is running. The Channels tab lists only the
+pool. A deposit that is still pending is never added to that sum; it is named
+apart as money that is opening (`openingChannelsAtomic`), and the card's figure
+reads "1.50 opening" when every live channel is still opening. A released
+opening leaves the list. **Available USDC** is the wallet balance as the status
+bar shows it, without subtracting that sum: a channel deposit has already left
+the wallet. Every screen shows the newest balance read for the same wallet and
+network, whichever screen read it (`createSharedBalance` in
+`buyer-funding-reads.ts`); a failed read stays with the screen that made it. The
+status bar reads it again when a request sent from the app ends, and Overview
+when a deposit enters, opens in or leaves a channel. Until the first list
+arrives both read "Checking channels…"; if the list call fails before any list
+has arrived, they read "Not available yet". An empty wallet reads "No USDC in
+your wallet". **Spent USDC** adds the API keys' spending to what the chat paid
+(`chatSpentAtomic` in `spent-detail.ts`): the spending of the active chat budget
+or, without one, every answer paid from this wallet and network since the window
+opened, also after the buyer restarts with a new policy. While charges of
+earlier answers are being confirmed, **Spent USDC** shows what is known and,
+below it, the sum of their maximums ("Up to 0.00001 more being confirmed";
+`spentFigure`), counting only this wallet, network and, with an active chat
+budget, its session. **Spent USDC** shows no figure while the chat budget or a
+key reservation is under review ("Can't be shown while a payment is being
+checked") or when the spending cannot be read ("Spending could not be read");
+`spentDetail` in `spent-detail.ts` picks the text. In other cases, such as
+before the first read, the figure is missing without a reason.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
@@ -157,29 +209,16 @@ visible (`whenVisible`). An action you started, such as sending a question or
 closing a channel, still finishes its own checks, and a recovery in progress
 keeps being checked. Each balance read is four RPC calls, two of which count
 against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
-24 per hour with the window visible. Listing the channels, which Chat does after
-each new reading and Billing every ten seconds, reads the SOL balance with two
-calls to the configured RPC, outside the proxy.
-
-The window also reads the balance by itself, so a top-up shows without
-**Refresh** (`watchBalance` in `balance-watch.ts`, started once by
-`useBalanceWatch` in `desktop-app.tsx`; the times are `BALANCE_WATCH` in
-`ui/constants.ts`). It reads when you return to the window, every five seconds
-while **Add funds** is open and every five minutes otherwise. After ten minutes
-with **Add funds** open and no change in the balance, it reads every five
-minutes too. A read never starts while the previous one of the watch is running,
-returning again within five seconds waits for the rest of them, and a failed
-read leaves the figures as they are. In a hidden or minimized window the balance
-and the channel list are not read in the background: the watch and the list
-polls of Chat and Billing stop, and the retries after a failure and the reads
-after a question, a channel change or a wallet change wait until the window is
-visible (`whenVisible`). An action you started, such as sending a question or
-closing a channel, still finishes its own checks, and a recovery in progress
-keeps being checked. Each balance read is four RPC calls, two of which count
-against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
-24 per hour with the window visible. Listing the channels, which Chat does after
-each new reading and Billing every ten seconds, reads the SOL balance with two
-calls to the configured RPC, outside the proxy.
+24 per hour with the window visible. The window also looks at the channels of
+the local journal every five seconds, without any RPC call (`watchJournal` in
+`journal-watch.ts`, `CHANNEL_SCAN.JOURNAL`), because an API key or Auto can open
+a channel that no screen asked for. When a channel or its deposit changed, Chat
+lists the channels and the balance is read once; between sending a question and
+its first text only the list runs, with the last reading. Listing the channels,
+which Chat does after each new reading and Billing every ten seconds, reads the
+SOL balance with two calls and, when the last reading no longer serves, the
+wallet's channels with three more, one of them `getProgramAccounts`, to the
+configured RPC, outside the proxy, which refuses that search.
 
 **The Chat composer bar** shows **Total USDC**, **Available USDC** and **USDC in
 open channels** from one calculation with Billing: `composerFigures` in
@@ -206,75 +245,68 @@ the balance again once a list arrives. A balance cannot tell the deposit from
 another movement of exactly the same amount. These amounts are only shown: what
 decides a payment, **Send** and the notices that ask for funds keep the wallet
 balance as read. A seller can close an idle channel by itself, and its refund
-can reach the wallet before the app lists the channel as closed. When the
-balance grows by exactly what one or more listed channels would return
-(`refundUnseen`), Total reads "Checking…" and the bar lists the channels every
-ten seconds while Chat is open, until the list or the balance explains the
-amount. After twelve minutes (`unseenRefundMs`) the amount counts as other
-money: by then the reconciler has usually checked a channel idle for ten minutes
-on chain, but not when that check failed or a request there is unfinished. New
-readings do not restart that wait; another movement of money does. A top-up of
-that same amount, however small, waits the same way. The match is exact, so a
-refund is not recognized when it arrives together with another unexplained
-movement, when the seller settled less than the app recorded, or before the
-first reading after the app starts; Total then counts it twice until the app
-sees the channel closed. When a deposit enters, opens in or leaves a channel,
-and when the first list names a live channel, Total waits for a balance read
-that started after the change (`moneyAgreement`), so a new deposit is never
-counted twice. A read that overlaps an older one counts as old, because the main
-process may answer both with the older result. If the new read fails, the
-balance is marked "last checked" and the read is tried again at the pace below.
-Spending from an open channel moves no wallet money, so it needs no new balance
-read. While a channel is opening, the bar lists the channels again every ten
-seconds. When the buyer accepts to prepare the channel of a seller you picked,
-the bar lists them at once and then every five seconds for one minute, so the
-deposit shows before you ask anything. When the picked seller cannot be checked,
-the bar reads the wallet balance alone and shows it; the seller stays unchecked,
-so the question is still held back. When a wallet balance read fails,
-`composerFigures` keeps the last verified balance from the observation, marked
-"last checked", and Total reads "Unknown", because that amount plus a deposit
-made since it would count the deposit twice. `balanceRetryDelay` in
-`status-balance.ts` retries the read in the background after 5 seconds, 15
-seconds, one minute and then every two minutes until the balance is known, also
-when no answer came at all, without clearing the figures shown (`BALANCE_RETRY`
-in `ui/constants.ts`). The main process asks the running buyer for the balance
-(`GET /v1/gyblos/balance`), so a signed-in mainnet buyer reads it through the
-[RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
-when the buyer does not answer. When the buyer starts paying from another
-wallet, for example after a restore, or stops while it switches, the main
-process tells the window (`desktop:x402-payer`), which reads the status and the
-balance again; reading the status also starts a stopped buyer. An unknown figure
-with no earlier amount reads "Unknown", never 0. If the chat has a spending
-limit, no error is shown, and the bar is not showing "Review payment", the bar
-shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears, with or without a limit, when an unfinished payment
-stops every new question, or when the active chat budget was set before the
-buyer last restarted. A question in doubt stops only its own seller and does not
-show it. The percent counts the most each question in doubt can cost. With no
-spending limit the bar shows no percent item. A pick the pool refuses opens one
-notice, and the pool's reason decides which one. **Channel spending limit
-reached** (`ChannelLimitNotice.tsx`) opens only when the continue limit you set
-does not cover the new deposit. It shows the limit, **Deposits in channels**
-(the [committed amount](payment-sessions.md#multiple-sellers) of each open
-channel plus that of a retired channel that the pool still counts; the bar's
-**USDC in open channels** subtracts what the channels have spent), what is free
-under the limit and the minimum limit for one more channel. **Raise limit** runs
-`configure-when-exhausted` with the continue limit only after the user clicks
-it, checks that the saved value is the one requested, and then continues to the
-seller. **A channel is still opening** opens when the pool refuses the pick
-because a request is still funding, confirming or uncertain and a pool channel
-is opening. **An earlier request is not finished** opens for the same refusal
-when no channel is opening. **This seller can't open a new channel yet** opens
-when this seller's last channel is not finished or its history is full; choose
-another seller. When the pool is over its limit and this seller has no channel
-in the pool, the limit notice opens first; after you raise the limit, this
-notice opens only if this seller's saved history still refuses a new channel. A
-refusal with no known reason opens **A new channel can't open yet**. None of
-these mentions a limit unless the continue limit notice opens, so with no limit
-set the app never says **Channel spending limit reached**. **Review channels**
-opens **Billing → Channels** from each notice; **Check again** only reads the
-channel list and funding observation and never retries a deposit, clears a
-journal or releases a pool entry.
+can reach the wallet before the app lists the channel as closed. Total does not
+count it twice, because the reading that brings the new balance also shows that
+the channel no longer holds the deposit; until that reading, Total reads
+"Checking…". A top-up of exactly what a channel would return is told apart the
+same way: the reading shows the channel still holding its deposit, and Total
+counts both at once. When a deposit enters, opens in or leaves a channel, and
+when the first list names a live channel, Total waits for a balance read that
+started after the change (`moneyAgreement`), unless the list already comes with
+the balance shown, so a new deposit is never counted twice. A read that overlaps
+an older one counts as old, because the main process may answer both with the
+older result. If the new read fails, the balance is marked "last checked" and
+the read is tried again at the pace below. Spending from an open channel moves
+no wallet money, so it needs no new balance read. While a channel is opening,
+the bar lists the channels again every ten seconds. When the buyer accepts to
+prepare the channel of a seller you picked, the bar lists them at once and then
+every five seconds for one minute, so the deposit shows before you ask anything.
+When the picked seller cannot be checked, the bar reads the wallet balance alone
+and shows it; the seller stays unchecked, so the question is still held back.
+When a wallet balance read fails, `composerFigures` keeps the last verified
+balance from the observation, marked "last checked", and Total reads "Unknown",
+because that amount plus a deposit made since it would count the deposit twice.
+`balanceRetryDelay` in `status-balance.ts` retries the read in the background
+after 5 seconds, 15 seconds, one minute and then every two minutes until the
+balance is known, also when no answer came at all, without clearing the figures
+shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
+buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
+reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
+configured RPC itself only when the buyer does not answer. When the buyer starts
+paying from another wallet, for example after a restore, or stops while it
+switches, the main process tells the window (`desktop:x402-payer`), which reads
+the status and the balance again; reading the status also starts a stopped
+buyer. An unknown figure with no earlier amount reads "Unknown", never 0. If the
+chat has a spending limit, no error is shown, and the bar is not showing "Review
+payment", the bar shows the percent of it that is spent, and "Free models only"
+at a zero limit. "Review payment" appears, with or without a limit, when an
+unfinished payment stops every new question, or when the active chat budget was
+set before the buyer last restarted. A question in doubt stops only its own
+seller and does not show it. The percent counts the most each question in doubt
+can cost. With no spending limit the bar shows no percent item. A pick the pool
+refuses opens one notice, and the pool's reason decides which one. **Channel
+spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
+limit you set does not cover the new deposit. It shows the limit, **Deposits in
+channels** (the [committed amount](payment-sessions.md#multiple-sellers) of each
+open channel plus that of a retired channel that the pool still counts; the
+bar's **USDC in open channels** subtracts what the channels have spent), what is
+free under the limit and the minimum limit for one more channel. **Raise limit**
+runs `configure-when-exhausted` with the continue limit only after the user
+clicks it, checks that the saved value is the one requested, and then continues
+to the seller. **A channel is still opening** opens when the pool refuses the
+pick because a request is still funding, confirming or uncertain and a pool
+channel is opening. **An earlier request is not finished** opens for the same
+refusal when no channel is opening. **This seller can't open a new channel yet**
+opens when this seller's last channel is not finished or its history is full;
+choose another seller. When the pool is over its limit and this seller has no
+channel in the pool, the limit notice opens first; after you raise the limit,
+this notice opens only if this seller's saved history still refuses a new
+channel. A refusal with no known reason opens **A new channel can't open yet**.
+None of these mentions a limit unless the continue limit notice opens, so with
+no limit set the app never says **Channel spending limit reached**. **Review
+channels** opens **Billing → Channels** from each notice; **Check again** only
+reads the channel list and funding observation and never retries a deposit,
+clears a journal or releases a pool entry.
 
 ## Run locally
 
@@ -446,19 +478,20 @@ after it finishes. When an API key reservation needs review, **Check status**
 first checks for finalized evidence and reconciles the reservation when
 possible. **Refresh wallet** only updates the observation. The app checks an API
 key reservation in doubt by itself, and the keys stay usable with other sellers
-meanwhile. **Connect agents → Review payments** appears only when the key ledger
-itself cannot be used; it runs the same check first and opens **Billing** if the
-review remains. Before sending to a pinned paid seller, Chat checks the channel
-again and keeps the draft if spending is blocked. When a paid seller is picked
-and the wallet is short of 0.01 USDC, the app adds what the buyer could recover
-from idle channels with other sellers (`idleAtomic`, from `switchingCredit`),
-under the buyer's own rules: only with **Continue with the same seller** and
-automatic opening on, never a channel with an answer in progress, a payment in
-doubt or a past expiry, and only when the wallet plus those refunds reach 0.01
-USDC within the continue limit. Picking the seller closes nothing, and the
-channel is not opened ahead: the buyer closes those channels and opens the new
-one when the question is sent. Paid Auto does not count them, because an
-unpinned request closes no channel while another seller's is open. A known short
+meanwhile. **Review payments** in **API keys** and **Connect agents** appears
+only when the key ledger itself cannot be used; it runs the same check first and
+opens **Billing** if the review remains. Before sending to a pinned paid seller,
+Chat checks the channel again and keeps the draft if spending is blocked. When a
+paid seller is picked and the wallet is short of 0.01 USDC, the app adds what
+the buyer could recover from idle channels with other sellers (`idleAtomic`,
+from `switchingCredit`), under the buyer's own rules: only with **Continue with
+the same seller** and automatic opening on, never a channel with an answer in
+progress, a payment in doubt or a past expiry, and only when the wallet plus
+those refunds reach 0.01 USDC within the continue limit. Picking the seller
+closes nothing, and the channel is not opened ahead: the buyer closes those
+channels and opens the new one when the question is sent. Paid Auto shows no
+such amount: when the question is sent, the buyer first uses an open channel
+that can answer it, and closes idle ones only when none can. A known short
 wallet does not block the send: when idle channels cannot free enough balance
 either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything
 is signed, and the failed turn shows the balance and the network with **Copy
@@ -512,16 +545,18 @@ request is refused before anything is sent.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
-The buyer checks the signed offer again at dispatch. If the overview is partial,
-the picker checks the exact model across up to eight index pages within one
-request deadline. Results are capped at 64 listings. If no visible listing
-qualifies and the result is still partial, the draft stays available for a later
-check. When the funds stop Auto, a window says why and keeps the current model
-(`autoPickNotice` in `pick-notice.ts`): a channel could not be read, the
-channels hold less than **Most per answer**, some sellers did not load, or
-nothing is left to pay with. The last one appears only when the wallet plus what
-every open channel would return is below 0.01 USDC. Each window appears only
-when its text is true; every other refusal keeps its short notice.
+While that check runs, the composer names its step and Enter sends nothing, so a
+question never goes to the model chosen before. The buyer checks the signed
+offer again at dispatch. If the overview is partial, the picker checks the exact
+model across up to eight index pages within one request deadline. Results are
+capped at 64 listings. If no visible listing qualifies and the result is still
+partial, the draft stays available for a later check. When the funds stop Auto,
+a window says why and keeps the current model (`autoPickNotice` in
+`pick-notice.ts`): a channel could not be read, the channels hold less than
+**Most per answer**, some sellers did not load, or nothing is left to pay with.
+The last one appears only when the wallet plus what every open channel would
+return is below 0.01 USDC. Each window appears only when its text is true; every
+other refusal keeps its short notice.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
@@ -676,18 +711,19 @@ content is not encrypted.
 Chat automatically lists signed network offers and refreshes them while the app
 is open. Each paid listing identifies its seller and shows input and output
 prices in the selected network's USDC per million tokens. Choose a seller and
-confirm the displayed channel terms. The buyer verifies the seller and quote
-before sending the first paid message, and it opens the seller's channel when
-you confirm the listing, if the wallet can fund it. A listing that expires while
-the question waits for the buyer or for the channel does not refuse it: the app
-reads the listing again, and the buyer accepts a new quote only from the same
-seller, for the same model and at no more than the price shown. A listing its
-seller no longer publishes, or a higher price, requires a fresh selection. A
-seller missing from one refresh stays usable until its signed listing expires,
-at most 90 seconds; after that the app reads that model's listings again, at
-most once every five seconds for each model. If a refresh shows it at another
-price, the old listing leaves the list; the buyer never pays more than the price
-shown.
+confirm the displayed channel terms. A question to a seller you chose does not
+wait for the buyer's own list of models, and that list cannot refuse it. The
+buyer verifies the seller and quote before sending the first paid message, and
+it opens the seller's channel when you confirm the listing, if the wallet can
+fund it. A listing that expires while the question waits for the buyer or for
+the channel does not refuse it: the app reads the listing again, and the buyer
+accepts a new quote only from the same seller, for the same model and at no more
+than the price shown. A listing its seller no longer publishes, or a higher
+price, requires a fresh selection. A seller missing from one refresh stays
+usable until its signed listing expires, at most 90 seconds; after that the app
+reads that model's listings again, at most once every five seconds for each
+model. If a refresh shows it at another price, the old listing leaves the list;
+the buyer never pays more than the price shown.
 
 The menu keeps a listing for up to 70 seconds after the last read that had it,
 so a seller that is renewing its listing does not disappear for a moment. A
@@ -1013,15 +1049,24 @@ Billing, and the wallet restored from its file on a second computer. A second
 case gives a wallet only one deposit and asks two sellers in turn: the first
 channel closes on its own to pay for the second, and that money may count only
 once. A third stops an answer halfway and asks the same seller again. A fourth
-checks that the app never sends a draft or picks a paid offer by itself. It is
-run by hand, is expected to take about fifteen minutes, and CI skips it. Run one
-at a time.
+checks that the app never sends a draft or picks a paid offer by itself.
+
+The other files walk one situation each, with a wallet that holds about one
+deposit: three models in turn with Auto, and with sellers chosen by hand; two
+Auto questions with one deposit; the same change of model while the RPC refuses
+some reads, and while the first seller answers another buyer; a channel that the
+network refunded while the app was closed; a second computer that opens a
+channel beside the one of the first; a wallet under the smallest deposit, and a
+seller that is gone; a free answer stopped halfway; an app killed during an
+opening; and an API key that asks two models. CI runs them in the `lab` job, on
+Linux under a virtual display with the Electron sandbox on, and a skipped
+journey fails its shard. By hand, run one at a time.
 
 To run only one case, name it:
 
 ```sh
 GYBLOS_DESKTOP_JOURNEY=1 node --import tsx --test \
-  --test-name-pattern="one deposit once" tests/lab/desktop-journey.test.ts
+  --test-name-pattern="one deposit once" tests/lab/desktop-journey-deposit.test.ts
 ```
 
 What a stopped answer costs is read from the seller's own record, not assumed.
@@ -1035,14 +1080,24 @@ reaches no outside address.
 After every step the run compares what the window says (balance, openings,
 channels, charges, returned money and texts) with what the synthetic chain and
 the sellers' own records hold. A figure has 25 seconds to catch up with the
-chain; "Unknown" money is a difference after 5 seconds, a stopped answer that
-does not know its charge after 10 seconds, money that could not be read after 5
-seconds, and more money than exists (by over 0.001 USDC) at once. Channel rows
-are compared by model, amounts and state, not by seller or end time. Any
-difference fails the run, even when the payment itself is right. When a case
-ends it prints its temporary directory, which keeps one numbered screenshot per
-view and `report.json`, with each difference as `read` and `expected`, and the
-machine load at each step. Look at the screenshots too: the run compares money
+chain; a stopped answer that does not know its charge is a difference after 10
+seconds, money that could not be read after 5 seconds, and more money than
+exists (by over 0.001 USDC) at once. The bar of Chat may show a gray place or
+"Unknown" for 5 seconds in a row and 10 seconds in all per step: a right reading
+takes under 4 seconds, and a figure that stays away during one wait for the
+chain is gone for 15. A channel row may say "Opening", "Returning", "Ended …
+ago" or "Check status" for 15 seconds after the chain ended: the app looks again
+every 10 seconds, and a reading takes up to 5. Channel rows are compared by
+model, amounts and state, not by seller or end time. Any difference fails the
+run, even when the payment itself is right. Each question prints the time from
+pressing Enter to the moment the seller's engine received it, and to its first
+text on screen, and splits the first one into the chain's own waits and the
+rest; the run reports these times and does not judge them. When a case ends it
+prints its temporary directory. A run that passes removes it, unless
+`GYBLOS_DESKTOP_JOURNEY_KEEP=1` is set; a run that fails keeps one numbered
+screenshot per view and `report.json`, with each difference as `read` and
+`expected`, the machine load at each step and every change of the money figures
+beside what the chain held. Look at the screenshots too: the run compares money
 and known texts, not layout. With a heavily loaded machine, repeat a timing
 difference before treating it as a defect.
 

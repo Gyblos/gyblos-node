@@ -32,6 +32,8 @@ is [apps/docs](../apps/docs/README.md).
 ## Payments
 
 - [Payments](payments.md): the payment paths and the x402 integration.
+- [Cache compatibility](network-compatibility-cache.md) covers negotiation,
+  metering, signed evidence and local validation.
 - [Payment sessions](payment-sessions.md): reusable buyer-authorized payment
   sessions, seller capacity and buyer routing.
 - [Buyer channel view states](payment-sessions-states.md): the seven derived
@@ -81,6 +83,8 @@ is [apps/docs](../apps/docs/README.md).
 - [Static analysis](static-analysis.md): the Semgrep workflow.
 - [Third-party notices](third-party-notices.md): bundled third-party material
   and its terms.
+- [Network compatibility plan](network-compatibility.md) covers the first
+  supported release and verification across versions.
 - [Protocol specification](../packages/protocol/SPEC.md): wire contracts,
   signing domains and golden vectors.
 
@@ -115,6 +119,8 @@ is [apps/docs](../apps/docs/README.md).
 
 - [lab/README.md](../lab/README.md): lab devnet checks, the local facilitator,
   synthetic acceptance runs and published evidence.
+- [Service and client compatibility](network-compatibility-services.md) covers
+  client formats, credit recovery and receipt accounting.
 - [Concurrency load](lab-concurrency.md): the `lab:concurrency` driver, which
   runs simultaneous buyers against a real seller process and a real engine.
 - [Scenario transcripts](lab-scenario.md): the `lab:scenario` driver, its five

@@ -19,10 +19,12 @@ import {
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
 import { Activity } from './ui/Activity';
+import type { ConnectTarget, ToolChoice } from './ui/AgentTools';
 import {
   announcedModels,
   automaticOffersAvailable,
 } from './ui/announced-models';
+import { ApiKeysScreen, type KeyRequest } from './ui/ApiKeysScreen';
 import { Applications } from './ui/Applications';
 import { readAutoFunding } from './ui/buyer-funding-reads';
 import { AddFundsDialog } from './ui/BuyerFunding';
@@ -102,10 +104,12 @@ import { useBalanceWatch } from './ui/useBalanceWatch';
 import { observeBuyerFunding } from './ui/useBuyerFunding';
 import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
+import { useWelcomeCredit } from './ui/useWelcomeCredit';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
 import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
+import { WaysToUse } from './ui/WaysToUse';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
 
@@ -115,8 +119,12 @@ export function DesktopApp() {
   const view = route.current;
   const navigation = MAIN_NAV;
   const [billingTab, setBillingTab] = useState<Tab>();
+  const [keyRequest, setKeyRequest] = useState<KeyRequest>();
+  const [connectTarget, setConnectTarget] = useState<ConnectTarget>();
+  const credit = useWelcomeCredit(view === UI_VIEW.KEYS);
   function navigate(next: View, tab?: Tab) {
     if (next === view) return;
+    setKeyRequest(undefined);
     setBillingTab(tab);
     const currentIndex = ROUTE_ORDER.findIndex((item) => item === view);
     const nextIndex = ROUTE_ORDER.findIndex((item) => item === next);
@@ -130,7 +138,12 @@ export function DesktopApp() {
       SLIDE_SURFACE.WORKSPACE,
     );
   }
+  function createKey(tool?: ToolChoice) {
+    navigate(UI_VIEW.KEYS);
+    setKeyRequest({ tool });
+  }
   function goBack() {
+    setKeyRequest(undefined);
     animateChange(
       () => setRoute(back),
       SLIDE_DIRECTION.BACKWARD,
@@ -138,6 +151,7 @@ export function DesktopApp() {
     );
   }
   function goForward() {
+    setKeyRequest(undefined);
     animateChange(
       () => setRoute(forward),
       SLIDE_DIRECTION.FORWARD,
@@ -337,8 +351,17 @@ export function DesktopApp() {
     return () => clearTimeout(timer);
   }, [toast]);
   const autoAttempt = useRef(0);
+  const [autoCheck, setAutoCheck] = useState('');
+  function nextAttempt() {
+    setAutoCheck('');
+    return ++autoAttempt.current;
+  }
+  function checkingAuto(step: string) {
+    setToast(step);
+    setAutoCheck(step);
+  }
   useEffect(() => {
-    autoAttempt.current++;
+    nextAttempt();
   }, [x402.state.policy?.policyId, view]);
   async function refuseAuto(
     name: string,
@@ -364,10 +387,10 @@ export function DesktopApp() {
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
-    let offers = networkModels.filter((item) => item.name === name);
+    const offers = networkModels.filter((item) => item.name === name);
     const listing = offers[0];
     if (!listing) return;
-    const attempt = ++autoAttempt.current;
+    const attempt = nextAttempt();
     const paid = policy.paidAuto && policy.maxAtomic !== '0';
     const payableOnly = !paid && offers.some((item) => !item.free);
     if (!automaticOffersAvailable(name, offers, !!paid)) {
@@ -379,9 +402,26 @@ export function DesktopApp() {
       if (payableOnly) navigate(UI_VIEW.PAYMENTS);
       return;
     }
+    try {
+      await checkAuto({ policy, name, listing, offers, paid: !!paid, attempt });
+    } finally {
+      if (attempt === autoAttempt.current) setAutoCheck('');
+    }
+  }
+  type AutoPick = {
+    policy: NonNullable<typeof x402.state.policy>;
+    name: string;
+    listing: Model;
+    offers: typeof networkModels;
+    paid: boolean;
+    attempt: number;
+  };
+  async function checkAuto({ policy, name, listing, paid, ...pick }: AutoPick) {
+    const { attempt } = pick;
+    let { offers } = pick;
     let partial = false;
     if (paid && !offers.some((item) => item.free)) {
-      setToast('Checking seller listings…');
+      checkingAuto('Checking seller listings…');
       const current = await announcements.autoListings(name, offers);
       if (attempt !== autoAttempt.current) return;
       offers = current.offers;
@@ -401,7 +441,7 @@ export function DesktopApp() {
         );
         return;
       }
-      setToast('Checking channel funds…');
+      checkingAuto('Checking channel funds…');
       const funding = await readAutoFunding(
         eligible,
         async (id) => (await observeBuyerFunding(undefined, id)).funding,
@@ -439,7 +479,7 @@ export function DesktopApp() {
     setToast(name + ', Auto selected');
   }
   function choose(next: Model) {
-    autoAttempt.current++;
+    nextAttempt();
     if (next.free) preparation.select(undefined);
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
@@ -527,6 +567,8 @@ export function DesktopApp() {
           navigate(UI_VIEW.CHAT);
         }}
         onQuickActions={() => setQuickActionsOpen(true)}
+        onCreateKey={() => createKey()}
+        credit={credit}
         notify={setToast}
       />
       <MotionPresence>
@@ -595,6 +637,7 @@ export function DesktopApp() {
               onDefaultModel={() => setModel(MODELS[0])}
               autoModels={autoModels}
               onAutoModel={(name) => void chooseAuto(name)}
+              checking={autoCheck}
               onSelectModel={(id) => {
                 const next = chatModels.find((item) => item.id === id);
                 if (next) choose(next);
@@ -621,8 +664,24 @@ export function DesktopApp() {
               }
             />
           )}
+          {view === UI_VIEW.KEYS && (
+            <ApiKeysScreen
+              request={keyRequest}
+              onRequestDone={() => setKeyRequest(undefined)}
+              credit={credit}
+              onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+              onCreated={(id, tool) => setConnectTarget({ id, tool })}
+              onConnect={(id, tool) => {
+                setConnectTarget({ id, tool });
+                navigate(UI_VIEW.CONNECT);
+              }}
+            />
+          )}
+          {view === UI_VIEW.WAYS && <WaysToUse />}
           {view === UI_VIEW.CONNECT && (
             <UsdcApiKeys
+              target={connectTarget}
+              onCreateKey={createKey}
               contextOpen={contextOpen}
               onCloseContext={() => setContextOpen(false)}
               onPayments={() => navigate(UI_VIEW.PAYMENTS)}

@@ -67,7 +67,7 @@ void test('an open channel never takes a question above the highest price of the
     open: ['dear'],
   });
   await assert.rejects(asked, InsufficientWalletBalanceError);
-  assert.deepEqual(paid, ['cheap']);
+  assert.deepEqual(paid, ['cheap', 'cheap']);
 });
 
 void test('a seller that the person fixed or chose is never changed for a dearer one', async (t) => {

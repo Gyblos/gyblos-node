@@ -454,11 +454,12 @@ engine read from its prompt cache over the last 7 UTC days, today included, from
 `cached-input.json`. Only answers whose engine reported a count enter the share;
 the line says how many did, and an engine that reports none shows
 `not reported by the engine`. vLLM needs `--enable-prompt-tokens-details` and
-SGLang `--enable-cache-report`. The file holds no buyer or request, is never
-uploaded and does not change what buyers pay
-([ADR 0081](adr/0081-measure-cached-input-locally.md)). With `--json` the same
-totals are in `cachedInput`, which is `null` when the file cannot be read. A
-seller that starts with an unreadable file counts again from zero.
+SGLang `--enable-cache-report`. The file holds no buyer or request and stays
+local. Only a count for the individual answer can affect a
+[negotiated cache price](payment-sessions.md#cache-reads) or appear in a
+[receipt](receipts.md). With `--json` the same totals are in `cachedInput`,
+which is `null` when the file cannot be read. A seller that starts with an
+unreadable file counts again from zero.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -1110,6 +1111,7 @@ model_id = "qwen3-0.6b"
 [request.price_ceilings]
 input_usdc_per_mtok = "0.02"
 output_usdc_per_mtok = "0.08"
+cached_input_usdc_per_mtok = "0.005"
 
 [channels]
 deposit_usdc = "1"
@@ -1137,6 +1139,14 @@ id = "qwen3-0.6b"
 [models.selection]
 model_id = "qwen3-0.6b"
 ```
+
+Under `[request.price_ceilings]`, the optional `cached_input_usdc_per_mtok` caps
+the [quoted cache read rate](payment-sessions.md#cache-reads) in USDC per
+million tokens. Omit it to use the input ceiling. A quoted decimal from `"0"` to
+`input_usdc_per_mtok` is valid, including both endpoints.
+`gyblos buyer auto off` preserves this setting. Editing the two Auto prices
+keeps the saved ceiling or lowers it to the new input ceiling, whichever is
+smaller.
 
 Field meanings are unchanged from the former JSON: `request` selects the model
 and caps each response, `sellers` lists trusted identity bindings (which must
@@ -1771,14 +1781,17 @@ restart; renewing availability does not reset them. The per-buyer cap is best
 effort: a new NodeId gets its own allocation, but not more of the shared offer
 cap.
 
-Token caps belong to each free offer, and each offer has its own readiness: one
-offer generating or renewing never makes another's quotes busy. Across the whole
-seller, quotes are single-use through expiry, `[limits] max_concurrent_requests`
-can set how many requests run at a time, and `max_free_buyers_per_day` counts
-buyers across all offers. A quote for an offer the catalog no longer lists is
-refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves gets
-`FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before its
-startup time, so the seller needs a trustworthy wall clock across restarts.
+Token caps and readiness belong to each free offer. A busy model can coexist
+with an available sibling while the seller has room. Set
+`max_concurrent_requests` inside each `[[offers]]` for a model cap and in
+`[limits]` for the shared cap. See
+[seller limits](configuration.md#seller-limits) and
+[per-model welcome credits](free-credits.md#seller-execution). Across the
+seller, quotes are single-use through expiry and `max_free_buyers_per_day`
+counts buyers across all offers. A quote for an offer the catalog no longer
+lists is refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves
+gets `FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before
+its startup time, so the seller needs a trustworthy wall clock across restarts.
 Disconnecting or retrying never refunds uncertain work or reuses a consumed
 quote. No fallback happens after any prompt bytes were sent, and nothing on this
 channel authorizes payment.

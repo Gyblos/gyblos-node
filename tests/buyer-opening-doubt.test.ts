@@ -65,7 +65,7 @@ void test('a first question with an uncertain payment never takes the questions 
       ...ports,
       async paid(winner, ...rest) {
         paid.push(winner.nodeId);
-        if (pool.idleSellers(winner.quote.offer.requestId))
+        if (pool.sparesIdle(winner.quote.offer.requestId))
           throw new InsufficientWalletBalanceError({
             required_atomic: '1000000',
             balance_atomic: '1',

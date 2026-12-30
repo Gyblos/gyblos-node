@@ -47,11 +47,16 @@ ningún puerto en tu router.
 
 Una **oferta** indica un modelo, sus niveles de razonamiento, el motor que lo sirve y sus condiciones.
 Las condiciones son gratuitas, con límites diarios de tokens, o un precio en USDC por millón de tokens de
-entrada y de salida. Los compradores pagan el precio del vendedor más una comisión de Gyblos del 4 %. Los canales de pago actuales usan un reparto entero fijo que no puede representar exactamente el 4 % del importe neto del vendedor y redondean hacia abajo cada pago a una unidad atómica entera, así que la comisión que cobra Gyblos es aproximada; la diferencia del reparto fijo va al vendedor, mientras que el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.
+entrada y de salida. Los compradores pagan el precio del vendedor más una comisión de Gyblos del 4 %, que puede cambiar más adelante. Los canales de pago actuales usan un reparto entero fijo que no puede representar exactamente el 4 % del importe neto del vendedor y redondean hacia abajo cada pago a una unidad atómica entera, así que la comisión que cobra Gyblos es aproximada; la diferencia del reparto fijo va al vendedor, mientras que el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.
 
 Antes de cada solicitud el vendedor envía una **cotización** firmada. Una cotización a precio cero se
 ejecuta sin ningún pago. Una cotización con precio pasa por un canal de pago, como se explica abajo. La
 configuración del comprador fija un **tope** (ceiling): nunca autoriza más que esa cantidad.
+
+El vendedor puede [cobrar menos por las lecturas de caché](/es/sellers/get-paid#cache-reads). El comprador
+presupuesta toda la entrada a la tarifa normal. Si la cotización firmada ofrece un descuento, este solo se
+aplica a las lecturas que informa el motor. El comprador comprueba el conteo frente al total de entrada y
+verifica el cobro. No puede inspeccionar la caché del motor.
 
 ## Una solicitud, paso a paso [#una-solicitud]
 

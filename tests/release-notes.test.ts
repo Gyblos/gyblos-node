@@ -169,6 +169,21 @@ void test('the beta.21 notes ask nothing of a beta.20 node and keep the beta.20 
     'beta.20 needs no configuration change',
     'ENGINE_INVALID_RESPONSE',
     'cgroup v2',
+    '**API keys**',
+    '1 USDC',
+    '**Total USDC**',
+    '**Billing → Channels**',
+    'you are not using, waits for its refund',
+    'reads fail',
+    'idle channels',
+    '/en/buyers/opencode',
+    'max_concurrent_requests',
+    'cached_input_per_mtok',
+    '[offers.promotions]',
+    'up to 16 in total',
+    '/en/sellers/operate#go-back-to-beta-20',
+    '/en/buyers/command-line#install',
+    'beta.20 refuses',
   ])
     assert.ok(current.includes(expected), expected);
   assert.doesNotMatch(current, /disable_thinking|tokenizer|sign in/);

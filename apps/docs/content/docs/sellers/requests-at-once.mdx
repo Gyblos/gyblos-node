@@ -21,9 +21,21 @@ If the file already has a `[limits]` section, add only the second line to it. Th
   share it.
 - Each buyer still gets one answer at a time.
 - Your seller checks each offer's engine now and then. That check uses a free place, and a request that needs the
-  place cancels it.
+  place cancels it and waits for it to finish before using that place.
 - `1` means one request in total, even with several offers.
-- Without it, each offer answers one request at a time, and different offers can answer at the same time.
+- With neither a seller nor a model setting, each offer answers one request at a time. Different offers can
+  answer together, up to 16 in total.
+
+## Limit a model [#model-limit]
+
+Add `max_concurrent_requests = 2` directly under the model's `[[offers]]` line, before any nested tables.
+Choose from 1 to 16. With a shared limit of 5, that model can use two places and another model can use
+the three left. No model can exceed the shared limit. A model without its own setting inherits the shared
+limit or defaults to one. If you set only model limits, their sum determines the shared limit, up to 16.
+Version 0.1.0-beta.20 refuses a file with a model limit: upgrade before you add it, and remove it before going back.
+
+Run `gyblos doctor` to check your settings. The seller can publish its configured limits. A limit
+doesn't tell buyers how many places are free now. Each payment channel still handles one request at a time.
 
 ## What a buyer sees when you are full [#when-full]
 
@@ -132,11 +144,12 @@ SGLang this is on by default, and all requests share it. Ollama and llama.cpp re
 The Gyblos app and command line help by sending a recent conversation back to the same seller when they can. The memory is limited:
 the more requests at once, the sooner old conversations are dropped.
 
-**The price is the same.** Gyblos has no lower price for cached text today: buyers pay your input price for all
-the text they send, cached or not.
+**Choose the price.** You can [charge less for measured cache reads](/en/sellers/get-paid#cache-reads).
+Repeating text alone does not qualify it for a discount.
 
 **See how much was cached.** `gyblos seller status` shows a `cached input` line for each model, with the share of input
-that the engine read from its cache in the last 7 days. Only you see it. The engine has to report it:
+that the engine read from its cache in the last 7 days. That summary stays on your machine.
+[Receipts](/en/reference/data-and-privacy#receipts) can carry the count for an individual answer.
 
 | Engine                         | What to do                                                    |
 | ------------------------------ | ------------------------------------------------------------- |

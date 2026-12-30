@@ -5,20 +5,123 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import type { BuyerFunding } from '../funding/model';
-import { everyWhileVisible, whenVisible } from './balance-watch';
-import { CHANNEL_ROWS } from './channel-rows';
-import { countedOnce } from './opening-money';
 import {
+  CHANNEL_SCAN,
+  type ChannelScan,
+  type DesktopChannel,
+  type DesktopChannelList,
+} from '../channels-model';
+import type { BuyerFunding } from '../funding/model';
+import {
+  everyWhileVisible,
+  whenVisible,
+  whenVisibleAfter,
+} from './balance-watch';
+import { takeRefreshRequest } from './buyer-funding-refresh';
+import { CHANNEL_ROWS, unreadPollMs } from './channel-rows';
+import { channelsSince, payable } from './last-read';
+import { countedOnce } from './opening-money';
+import { QUESTION_PHASE, questionPhase } from './question-phase';
+import {
+  balanceReadsIdle,
   balanceReadsStarted,
   observeBuyerFunding,
   openingMoney,
+  walletRead,
 } from './useBuyerFunding';
+
+let lastRead: { wallet: string; list: DesktopChannelList } | undefined;
+type Listed = {
+  list: DesktopChannelList;
+  counted?: readonly DesktopChannel[];
+};
+let mismatched = { payer: '', count: 0 };
+let rereading = '';
+let unexplained = false;
+
+function askNewerBalance(payer: string) {
+  if (rereading === payer) return;
+  rereading = payer;
+  const count = mismatched.payer === payer ? mismatched.count : 0;
+  mismatched = { payer, count: count + 1 };
+  const delay = count === 0 ? 0 : unreadPollMs(count);
+  whenVisibleAfter(delay, () => {
+    void balanceReadsIdle()
+      .then(() => observeBuyerFunding(payer))
+      .finally(() => {
+        if (rereading === payer) rereading = '';
+      });
+  });
+}
+
+function withLastRead(list: DesktopChannelList): Listed {
+  const wallet = walletRead();
+  if (!wallet) return { list };
+  const { elsewhere, wallet: searched, ...own } = list;
+  const searchedFor = searched?.payer ?? wallet.payer;
+  if (
+    searchedFor !== wallet.payer ||
+    openingMoney().followsAnother(searchedFor)
+  )
+    return { list: own };
+  const { payer, network, balanceAtomic } = wallet;
+  if (elsewhere && !searched) return { list };
+  const read = searched && {
+    ...list,
+    channels: payable(list.channels, searched.balanceAtomic),
+  };
+  if (read?.wallet?.balanceAtomic === balanceAtomic) {
+    lastRead = { wallet: payer + network, list: read };
+    mismatched.count = 0;
+    return { list: read };
+  }
+  if (read) askNewerBalance(payer);
+  const since =
+    lastRead?.wallet === payer + network
+      ? channelsSince(list.channels, lastRead.list, balanceAtomic)
+      : null;
+  if (!lastRead || !since) return { list: read ?? own };
+  return {
+    list: {
+      ...own,
+      channels: since.channels,
+      elsewhere: since.elsewhere,
+      wallet: { payer, balanceAtomic },
+      inferred: true,
+    },
+    counted: since.counted,
+  };
+}
+
+function scanNow(): ChannelScan {
+  const phase = questionPhase();
+  if (phase === QUESTION_PHASE.SENDING) return CHANNEL_SCAN.REUSE;
+  if (takeRefreshRequest()) return CHANNEL_SCAN.FRESH;
+  return phase === QUESTION_PHASE.ANSWERING && !unexplained
+    ? CHANNEL_SCAN.CHANGED
+    : CHANNEL_SCAN.USUAL;
+}
 
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
-  const list = (await window.desktopChannels?.list().catch(() => null)) ?? null;
-  const count = () => listed(list?.channels ?? null, balanceReadsStarted());
+  const shown = walletRead()?.balanceAtomic ?? null;
+  const scan = scanNow();
+  const read =
+    (await window.desktopChannels?.list({ scan, shown }).catch(() => null)) ??
+    null;
+  const { list: found, counted } = read ? withLastRead(read) : { list: null };
+  unexplained = !!found && !found.elsewhere;
+  const list: DesktopChannelList | null =
+    unexplained && found && scan === CHANNEL_SCAN.REUSE
+      ? { ...found, waits: true }
+      : found;
+  const count = () =>
+    listed(
+      counted ?? list?.channels ?? null,
+      balanceReadsStarted(),
+      undefined,
+      list?.wallet?.balanceAtomic,
+    );
   return { list, count };
 }
 
