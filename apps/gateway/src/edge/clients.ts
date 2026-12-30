@@ -1,7 +1,8 @@
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
 import { ERRORS, LIMITS, PATHS, RESPONSE_STOP, STATUS } from '../constants';
-import { limitedText, parseJson, record, safeChat } from '../contract';
+import { invalid, limitedText, parseJson, record, safeChat } from '../contract';
 import {
   messagesChat,
   messagesError,
@@ -27,6 +28,34 @@ type Frame = Record<string, unknown>;
 export interface ClientOutput {
   reply: (value: Frame) => Frame;
   stream?: ReturnType<typeof messagesStream>;
+}
+
+export function bufferedStream(
+  value: Frame,
+  stream: NonNullable<ClientOutput['stream']>,
+) {
+  if (!Array.isArray(value.choices) || value.choices.length !== 1)
+    return invalid();
+  const choice: unknown = value.choices[0];
+  if (!record(choice) || !record(choice.message)) return invalid();
+  const { message, ...other } = choice;
+  const delta = { ...message };
+  if (Array.isArray(delta.tool_calls))
+    delta.tool_calls = delta.tool_calls.map((entry: unknown, index) => {
+      if (!record(entry)) return invalid();
+      return { ...entry, index };
+    });
+  const frame = JSON.stringify({
+    choices: [{ ...other, delta }],
+    usage: value.usage,
+  });
+  const events = stream.transform(
+    new TextEncoder().encode(
+      'data: ' + frame + '\n\ndata: ' + AGENT_CHAT.STREAM_DONE + '\n\n',
+    ),
+  );
+  if (stream.failed || !stream.done || !events) return invalid();
+  return new TextDecoder().decode(events);
 }
 
 function translate(

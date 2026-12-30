@@ -460,11 +460,21 @@ through `GET /v1/models`.
   `error.code=invalid_prompt` to stop a replay. Inspect `error.gyblos_code` and
   the `x-request-id` header. For `payment_pending_review`, reconcile the
   original reservation before submitting another paid request.
+- The buyer may already have approved measured usage before delivery fails.
+  If conversion to the client format fails afterward, Activity shows an error
+  with the verified cost. A completed charge releases the original hold.
+  Invalid or missing approval stays under review. Use the original request ID
+  for support. Never replay an uncertain request automatically.
+- When a provider returns complete JSON to a streaming Messages or Responses
+  call, the Gateway emits the requested event format after receiving the full
+  reply. Streaming Responses needs an explicit finish reason, indexed tool
+  fragments and a complete tool call before a client can execute it. A bare
+  stream terminator does not confirm successful delivery.
 
 Use the
 [client examples](../apps/docs/content/docs/buyers/gateway.mdx#agent-clients)
 against a local or explicitly approved installation. Run
-`node --import tsx --test tests/gateway-clients.test.ts tests/gateway-messages*.test.ts tests/gateway-responses.test.ts`
+`node --import tsx --test tests/gateway-clients*.test.ts tests/gateway-messages*.test.ts tests/gateway-responses*.test.ts`
 with synthetic keys and fresh test homes for a local contract check.
 
 ### Seller routes for a native buyer

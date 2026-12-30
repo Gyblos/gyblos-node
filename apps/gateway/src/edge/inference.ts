@@ -21,9 +21,14 @@ import {
   selectModel,
   type Chat,
 } from '../contract';
-import { StreamMeter, usage } from '../usage';
+import { StreamMeter, usage, type Counts } from '../usage';
 import type { Scope } from './auth';
-import { clientFailure, clientInput, type ClientOutput } from './clients';
+import {
+  bufferedStream,
+  clientFailure,
+  clientInput,
+  type ClientOutput,
+} from './clients';
 import { duplicateRequest, operationId } from './holds';
 import { problem, reject } from './http';
 import { managedPlan, type ManagedPayment } from './managed';
@@ -263,16 +268,35 @@ function streamError() {
       '\n\n',
   );
 }
-function formatted(
-  value: Record<string, unknown>,
+async function buffered(
+  response: Response,
   payment?: ManagedPayment,
   client?: ClientOutput,
 ) {
+  const text = await limitedText(
+    response,
+    payment ? BUS.approvedBytes : LIMITS.answer,
+  );
+  const value = parseJson(text);
+  if (!record(value) || value.error || !Array.isArray(value.choices))
+    throw Error(ERRORS.UPSTREAM);
   const safe = payment ? payment.filter(value) : value;
-  const outgoing = JSON.stringify(client ? client.reply(safe) : safe);
-  if (new TextEncoder().encode(outgoing).byteLength > LIMITS.answer)
-    throw Error(ERRORS.TOO_LARGE);
-  return outgoing;
+  const tokens = usage(safe);
+  await payment?.capture();
+  try {
+    if (client?.stream)
+      return { body: bufferedStream(safe, client.stream), tokens };
+    const body = client
+      ? JSON.stringify(client.reply(safe))
+      : payment
+        ? JSON.stringify(safe)
+        : text;
+    if (new TextEncoder().encode(body).byteLength > LIMITS.answer)
+      throw Error(ERRORS.TOO_LARGE);
+    return { body, tokens };
+  } catch {
+    return { body: null, tokens };
+  }
 }
 async function admit(
   db: D1Database,
@@ -321,7 +345,11 @@ export async function chat(
   };
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment = 'payment' in destination ? destination.payment : undefined;
-  async function fail(reply: Response, sent = true) {
+  async function fail(
+    reply: Response,
+    sent = true,
+    tokens: Counts | null = null,
+  ) {
     const response = await clientFailure(
       context.req.path,
       reply,
@@ -332,7 +360,7 @@ export async function chat(
       entry,
       signal.aborted ? RESULT.CANCELLED : RESULT.ERROR,
       response.status,
-      null,
+      tokens,
     ).catch(() => {});
     if (!response.headers.has('x-request-id'))
       response.headers.set('x-request-id', entry.id);
@@ -353,20 +381,11 @@ export async function chat(
       input.stream
     )
       return relay(context, entry, response.body, payment, client?.stream);
-    const text = await limitedText(
-      response,
-      payment ? BUS.approvedBytes : LIMITS.answer,
-    );
-    const value = parseJson(text);
-    if (!record(value) || value.error || !Array.isArray(value.choices)) {
-      if (payment) throw Error(ERRORS.REVIEW);
-      return await fail(failure(STATUS.PROVIDER, internal));
-    }
-    const outgoing =
-      payment || client ? formatted(value, payment, client) : text;
-    await payment?.capture();
-    await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
-    return new Response(outgoing, { headers: metadata(entry) });
+    const { body, tokens } = await buffered(response, payment, client);
+    if (body === null)
+      return fail(failure(STATUS.PROVIDER, internal), true, tokens);
+    await finish(db, entry, RESULT.OK, STATUS.OK, tokens).catch(() => {});
+    return new Response(body, { headers: metadata(entry, !!client?.stream) });
   } catch {
     if (payment) {
       await payment.uncertain().catch(() => {});

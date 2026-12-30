@@ -69,7 +69,7 @@ function string(value: unknown) {
   if (typeof value !== 'string') return invalid();
   return value;
 }
-function calls(chat: Row) {
+function calls(chat: Row, streaming: boolean) {
   const entries = new Map<
     number,
     { id: string; name: string; arguments: string }
@@ -81,7 +81,7 @@ function calls(chat: Row) {
     for (const [offset, value] of raw.entries()) {
       if (!record(value) || (value.type != null && value.type !== 'function'))
         return invalid();
-      const index = value.index ?? offset;
+      const index = streaming ? value.index : offset;
       if (
         typeof index !== 'number' ||
         !Number.isSafeInteger(index) ||
@@ -192,11 +192,10 @@ function emitCall(
   event(finished, { output_index, item });
 }
 function answer(chat: Row, event?: Event) {
-  const tools = calls(chat);
+  const tools = calls(chat, event !== undefined);
   const parts = new Map<string, ReturnType<typeof content>>();
   let counts: ReturnType<typeof responseUsage> | null = null;
   let ending: unknown;
-  let received = false;
   function append(kind: string, fragment: unknown) {
     const delta = string(fragment);
     if (!delta) return;
@@ -233,18 +232,14 @@ function answer(chat: Row, event?: Event) {
     append(message, delta.content);
     tools.add(delta.tool_calls);
     ending = choice.finish_reason;
-    received = true;
   }
   function result() {
     const cut = ending === ENGINE_DONE_REASONS.LENGTH;
     const items = tools.items();
     if (
-      !received ||
-      (!cut &&
-        ending != null &&
-        ending !== ENGINE_DONE_REASONS.STOP &&
-        ending !== TOOL_CALLS_DONE) ||
-      (ending === TOOL_CALLS_DONE && !items.length)
+      items.length
+        ? ending !== TOOL_CALLS_DONE
+        : !cut && ending !== ENGINE_DONE_REASONS.STOP
     )
       return invalid();
     if (!parts.size && !items.length)

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 import type { GatewayPorts } from '@gyblos/gateway/edge';
 
 import { asMap, sampleChat } from './gateway';
-import { withCard } from './gateway-credits';
+import { order, topupPath, withCard } from './gateway-credits';
 
 export const chatPath = '/v1/chat/completions';
 export const summaryPath = '/api/console/summary';
@@ -124,8 +124,8 @@ export async function managedGateway(
   const spend = async () => (await issue(true)).secret;
   const summary = async () =>
     asMap(await f.request(summaryPath, undefined, f.cookie));
-  const entries = async () => {
-    const { entries } = await f.balance();
+  const entries = async (session = f.cookie) => {
+    const { entries } = await f.balance(session);
     assert.ok(Array.isArray(entries));
     return entries.filter(record);
   };
@@ -141,4 +141,20 @@ export async function managedGateway(
     summary,
     entries,
   };
+}
+
+export async function guestAccount(
+  f: Awaited<ReturnType<typeof managedGateway>>,
+) {
+  const guest = await f.session('guest');
+  Object.assign(f.checkout, {
+    id: 'cs_' + randomUUID(),
+    payment_intent: 'pi_' + randomUUID(),
+    payment_status: 'unpaid',
+    status: 'open',
+  });
+  assert.equal((await f.request(topupPath, order(101), guest)).status, 200);
+  f.markPaid();
+  assert.equal((await f.webhook()).status, 200);
+  return guest;
 }

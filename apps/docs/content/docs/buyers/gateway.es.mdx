@@ -109,6 +109,10 @@ Ambas rutas admiten texto, respuestas JSON o SSE y llamadas a funciones cuando e
 
 Desactiva los reintentos automáticos. Si se corta la conexión después del envío, busca el `x-request-id` en **Activity** antes de volver a enviar. En Responses, un error HTTP `400` con `invalid_prompt` puede indicar que la solicitud quedó en revisión. Comprueba el código de Gyblos del error y la solicitud original antes de reintentar.
 
+Si el proveedor devuelve una sola respuesta JSON, los clientes que usan streaming reciben los eventos juntos al final. La llamada a una herramienta debe estar completa antes de ejecutarse.
+
+En **Activity** puede aparecer un costo junto a un error de entrega. Esto ocurre cuando el comprador ya aprobó el consumo medido antes de que el Gateway pudiera entregar la respuesta. Si el cargo está en revisión, conserva el identificador de la solicitud y espera a que se concilie.
+
 ## Usa la clave de un proveedor [#byok]
 
 Usar tu propia clave de proveedor (BYOK) es opcional. En **Providers → Bring your own key**, conecta OpenAI, OpenRouter o Anthropic. Escribe el identificador de un modelo tal como lo publica el proveedor y pega una clave de API dedicada. Al guardar la conexión, el gateway cifra la clave y la almacena sin hacer inferencia. Revisa primero los límites de gasto del proveedor.

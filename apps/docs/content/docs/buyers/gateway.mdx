@@ -109,6 +109,10 @@ Both routes support text, JSON or SSE replies and function calls when the select
 
 Disable automatic retries. If a connection breaks after dispatch, check `x-request-id` in **Activity** before sending again. A Responses error with HTTP `400` and `invalid_prompt` can mean the previous request is under review. Check the Gyblos code in the error and the original request before retrying.
 
+If the provider returns a single JSON reply, streaming clients receive their events together at the end. A tool call needs a complete response before it can run.
+
+**Activity** can show a cost alongside a delivery error. This happens when the buyer already approved measured usage before the Gateway could deliver the answer. If the charge is under review, keep the request ID and wait for reconciliation.
+
 ## Use a provider key [#byok]
 
 Bringing your own key (BYOK) is optional. In **Providers → Bring your own key**, connect OpenAI, OpenRouter or Anthropic. Enter one model ID exactly as your provider lists it and paste a dedicated provider API key. Saving a connection stores the credential encrypted without making an inference request. Check your provider’s spending limits first.
