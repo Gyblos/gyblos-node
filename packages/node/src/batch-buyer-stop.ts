@@ -16,6 +16,7 @@ import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-clien
 
 import type { BuyerBatchContext, BuyerStopping } from './batch-buyer-types';
 import { BUYER_ADMISSION_DIAGNOSTICS, BUYER_STOP } from './constants';
+import { confirmedWindowRelease } from './managed-receipt';
 import { bounded } from './operation';
 
 type Emit = (text: string, reasoning?: boolean) => Promise<void>;
@@ -194,8 +195,9 @@ export function releaseWindowKey<Remote extends BatchDestination>(
   const release = options.unsentRelease?.(requestId);
   if (!keyId || !release) return;
   const { sellerNodeId } = terms;
-  return () =>
-    release({ keyId, requestId, executionDigest, maxAtomic, sellerNodeId });
+  const ref = { keyId, requestId, executionDigest, maxAtomic, sellerNodeId };
+  return (proof?: Parameters<typeof confirmedWindowRelease>[1]) =>
+    release(proof ? confirmedWindowRelease(ref, proof) : ref);
 }
 
 export async function admitBuyerBlocks<Remote extends BatchDestination>(
