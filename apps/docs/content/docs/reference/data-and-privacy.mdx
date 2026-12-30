@@ -106,16 +106,17 @@ still reaches the seller and its engine provider.
 Before a request leaves your machine, the buyer looks for keys in the conversation, including files and command output
 that a coding tool adds to it. It replaces each one with a name such as `GYBLOS_SECRET_3f9a1c07be52`. It recognizes:
 
-- keys with a known format: AWS access key IDs, GitHub, GitLab, OpenAI, Anthropic, Stripe, Google, Slack, npm and Hugging Face
-  keys, JSON Web Tokens, PEM private keys and Solana private keys;
-- a value of at least 12 characters, with letters and digits, next to a label such as `password`, `token`,
-  `secret` or `api_key`, or after `Bearer`;
+- keys with a known format or start: AWS, GitHub, GitLab, OpenAI, Anthropic, Stripe, Google, Slack, npm, Hugging Face and
+  about 60 other services, Slack and Discord webhook addresses, JSON Web Tokens, private keys and Solana private keys;
+- a value of at least 12 characters, with letters and digits, next to a label such as `token`, `secret` or `api_key`, or
+  after `Bearer`;
+- a value of at least 6 characters, with a digit or a symbol, next to a label such as `password`, `pwd` or `passphrase`;
 - the user and password inside a URL, such as a database address.
 
-**It does not find every key.** These still reach the seller and its engine provider: a password in an ordinary sentence, a
-recovery phrase, a labelled value shorter than 12 characters or with fewer than two digits, a URL password made only of
-letters, a password that contains brackets, quotes or spaces, a key split in parts or encoded, and a key in a tool's
-definition.
+**It does not find every key.** In a public test with made-up keys it found about 3 of every 4, and about 6 of every 10
+passwords. These still reach the seller and its engine provider: a random value with no label or known start, most passwords
+in an ordinary sentence, a password made of common words, a recovery phrase, a value shorter than the limits above, a URL
+password made only of letters, a password with spaces, a key split in parts or encoded, and a key in a tool's definition.
 
 The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
 similar writes to a file. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
@@ -130,6 +131,21 @@ and send it, or to write a script that contains the key and then run it. Review 
 
 This applies to the same requests as the folder replacement above and has no setting. The real keys stay in the memory of the
 running buyer while it answers. They never reach a receipt, an observation, a journal or a diagnostic log.
+
+### Hide your own values [#hidden-values]
+
+You can list values that the buyer must always hide, such as a password it does not recognize. Create a text file named
+`hidden-values.txt` with one value per line:
+
+- **command-line buyer:** in `~/.gyblos/buyer`;
+- **desktop app:** in `gyblos-desktop/mainnet/buyer`, or `gyblos-desktop/buyer` on devnet, inside
+  [the system's application-data folder](/en/buyers/desktop-app#data).
+
+On macOS and Linux, make the file private with `chmod 600 hidden-values.txt`. Then restart the buyer or the app. Each value
+needs at least 6 characters, and the file can hold 256 values. The buyer does not start if the file breaks these rules.
+
+The buyer hides each value exactly as you wrote it, and also in its URL-encoded and Base64 forms. The file is not encrypted:
+protect it like any other file with passwords. The app has no screen for this list yet.
 
 ## Receipts [#receipts]
 

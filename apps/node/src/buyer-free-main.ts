@@ -12,10 +12,12 @@ import {
   FreeBuyerStartupError,
   startFreeBuyer,
 } from '@gyblos/buyer/free-startup';
+import { HIDDEN_VALUES } from '@gyblos/buyer/secret-constants';
 import type { SellerFailure } from '@gyblos/buyer/seller-failures';
 import {
   FREE_OUTPUT_TOKENS,
   PORTS,
+  ROLE_FILES,
   type HomeEnvironment,
 } from '@gyblos/config';
 import { BUYER_DEPOSIT_MINIMUM_HINT } from '@gyblos/config/batch-session';
@@ -86,6 +88,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:
     'sign in with `gyblos buyer login`, then retry',
   [FREE_BUYER_STARTUP.PAID_TOKEN]: `${PAID_BUYER.tokenFile} in the buyer home must be a private (0600) regular file you own holding a token; remove it to generate a new one`,
+  [FREE_BUYER_STARTUP.HIDDEN_VALUES]: `${ROLE_FILES.buyerHiddenValues} in the buyer home must be a private (0600) regular file you own with at most ${HIDDEN_VALUES.maxValues} lines of at least ${HIDDEN_VALUES.minCharacters} characters each`,
   [FREE_BUYER_STARTUP.UNKNOWN]: 'unexpected startup failure',
 };
 const RELAY_HINT =

@@ -1,3 +1,4 @@
+import { ROLE_FILES } from '@gyblos/config';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, nodeSecret, rolePath } from '@gyblos/node/roles';
@@ -10,6 +11,7 @@ import {
   PAID_BUYER,
   type FreeBuyerStartupReason,
 } from './constants';
+import { hiddenValues } from './hidden-values';
 import { blockedHomeLock } from './home-locks';
 import { paidToken } from './paid-token';
 import { BuyerSelectionError } from './selection-config';
@@ -36,6 +38,16 @@ export async function endpointToken() {
     return await paidToken(rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile));
   } catch {
     return refuse(FREE_BUYER_STARTUP.PAID_TOKEN);
+  }
+}
+
+export async function buyerHiddenValues() {
+  try {
+    return await hiddenValues(
+      rolePath(P2P_ROLES.BUYER, ROLE_FILES.buyerHiddenValues),
+    );
+  } catch {
+    return refuse(FREE_BUYER_STARTUP.HIDDEN_VALUES);
   }
 }
 

@@ -258,11 +258,10 @@ export function freeBuyerHandler(
   apiKeys?: BuyerApiKeys,
   diagnostics?: DiagnosticSink,
   desktopPorts: Parameters<typeof createDesktopApi>[2] = {},
-  identity?: PersonalIdentity,
+  masks = secretMasks(localIdentity()),
   onRequestTiming?: (timing: DiagnosticTiming) => void,
   session?: BuyerSessionAccess,
 ) {
-  const masks = secretMasks(identity ?? localIdentity());
   const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
@@ -332,6 +331,7 @@ export async function startFreeBuyerHttp(
     apiKeys?: BuyerApiKeys;
     diagnostics?: DiagnosticSink;
     identity?: PersonalIdentity;
+    hiddenValues?: readonly string[];
     sessionAccess?: BuyerSessionAccess;
     onRequestTiming?: (timing: DiagnosticTiming) => void;
   } & BuyerDesktopOptions = {},
@@ -349,7 +349,7 @@ export async function startFreeBuyerHttp(
     options.apiKeys,
     options.diagnostics,
     options,
-    options.identity,
+    secretMasks(options.identity ?? localIdentity(), options.hiddenValues),
     options.onRequestTiming,
     options.sessionAccess,
   );

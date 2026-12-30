@@ -183,6 +183,7 @@ setup on every run for this reason.
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
+| `hidden-values.txt`                                 | buyer  | Optional values to hide from sellers, one per line ([ADR 0101](adr/0101-hide-recognized-keys.md)).                     |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
@@ -1326,7 +1327,9 @@ example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
 is invalid or unsafe. It must be a private 0600 regular file with one link,
 owned by you and holding a valid token. The buyer never repairs that file
-because the token might have been exposed. No path or file content is printed.
+because the token might have been exposed. `BUYER_HIDDEN_VALUES_INVALID` means
+`hidden-values.txt` is not a private 0600 file you own, or holds more than 256
+values or one shorter than 6 characters. No path or file content is printed.
 
 #### Endpoint behavior
 

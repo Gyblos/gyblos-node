@@ -1,0 +1,61 @@
+import { SECRET_LIMITS, SECRET_PLACEHOLDER } from './secret-constants';
+
+const DOTTED_NAME = /^[A-Za-z_$][\w$]{0,23}(?:\??\.[A-Za-z_$][\w$]{0,23})+$/u;
+export const AWS_SECRET = /^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{40}$/u;
+const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
+export const WORDS = /^[a-z]{3,16}(?:[-_.][a-z]{3,16}){2,9}$/u;
+const FILE_START = /^(?:~?\/|\.{1,2}\/)/u;
+const VARIABLE = /\$\{|\{\{|^\$|^%\w+%?$|[<>]|[*•]{3}|^process\.|\($/u;
+
+export function entropyBits(text: string): number {
+  const counts = new Map<string, number>();
+  for (const character of text)
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  let bits = 0;
+  for (const count of counts.values())
+    bits -= (count / text.length) * Math.log2(count / text.length);
+  return bits;
+}
+
+export function looksRandom(value: string): boolean {
+  return (
+    (value.match(/\d/gu)?.length ?? 0) >= SECRET_LIMITS.minDigits &&
+    entropyBits(value) >= SECRET_LIMITS.minEntropyBits
+  );
+}
+
+function isValue(value: string): boolean {
+  return (
+    !value.includes(SECRET_PLACEHOLDER.prefix) &&
+    !value.includes('://') &&
+    /[A-Za-z]/u.test(value)
+  );
+}
+
+export function looksSecret(value: string): boolean {
+  return (
+    isValue(value) &&
+    (!PATH_START.test(value) || AWS_SECRET.test(value)) &&
+    !DOTTED_NAME.test(value) &&
+    looksRandom(value)
+  );
+}
+
+function mixesCase(value: string): boolean {
+  const changes = value.match(/[a-z](?=[A-Z])|[A-Z](?=[a-z])/gu)?.length ?? 0;
+  return (
+    value.length >= SECRET_LIMITS.minMixedCharacters &&
+    changes * SECRET_LIMITS.charactersPerCaseChange >= value.length
+  );
+}
+
+export function looksPassword(value: string): boolean {
+  return (
+    isValue(value) &&
+    !VARIABLE.test(value) &&
+    !FILE_START.test(value) &&
+    (!DOTTED_NAME.test(value) || /\d$/u.test(value)) &&
+    (/[\d!@#%^&*?+=~]/u.test(value) || mixesCase(value)) &&
+    entropyBits(value) >= SECRET_LIMITS.minPasswordEntropyBits
+  );
+}

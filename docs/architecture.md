@@ -251,9 +251,9 @@ A request flows like this:
 3. Before a request leaves, the buyer replaces the local home folder, the user
    name inside paths and an identifying host name with generic ones, and
    restores them in the answer and its tool calls for the local client. It also
-   hides the keys it recognizes, and restores them only in answer text outside
-   links and in the content of file-writing tools
-   ([ADR 0101](adr/0101-hide-recognized-keys.md)).
+   hides the keys it recognizes and the values in `hidden-values.txt`, and
+   restores them only in answer text outside links and in the content of
+   file-writing tools ([ADR 0101](adr/0101-hide-recognized-keys.md)).
 4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
@@ -411,7 +411,7 @@ $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
               release, /data in the Docker image)
   seller.env, service.log
                            the seller service's private environment and log
-  buyer/     role.json, node.key, config.toml, api-keys.json,
+  buyer/     role.json, node.key, config.toml, api-keys.json, hidden-values.txt,
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements
   seller/    role.json, node.key, owner key (a paid seller also has payment

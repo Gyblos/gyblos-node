@@ -336,13 +336,19 @@ For seller fees and channel closure, see
   rewriting text it cannot restore.
 
 - The buyer also replaces the keys it recognizes with `GYBLOS_SECRET_` names
-  ([ADR 0101](adr/0101-hide-recognized-keys.md)). It misses a password in
-  ordinary prose; a labelled value shorter than 12 characters, with fewer than
-  two digits, shaped like a variable (`$name1`) or holding brackets, quotes or
-  spaces; a URL password made only of letters; a recovery phrase; an AWS secret
-  key without a label; split or encoded keys; and anything in a tool definition.
+  ([ADR 0101](adr/0101-hide-recognized-keys.md)). It found 74.7% of the secrets
+  in a public test set and 59% of the passwords. It misses a random value with
+  no label or known start; most passwords in ordinary prose; a labelled password
+  shorter than 6 characters or made of common words; another labelled value
+  shorter than 12 characters or with fewer than two digits; a value shaped like
+  a variable (`$name1`) or holding spaces; a URL password made only of letters;
+  a recovery phrase; split or encoded keys; and anything in a tool definition.
   It can also hide a public value that carries a secret's label, such as an
   address after `token:`.
+- Values listed in `hidden-values.txt` are matched exactly, with the same
+  capital letters, or in URL-encoded or Base64 form. A listed value that is
+  split, or encoded together with other text, still reaches the seller. The file
+  holds the values unencrypted, and the buyer reads it only when it starts.
 - A hidden key is not put back in a shell command, a file path or an address
   with `//` or `www.`, nor after an HTML tag with attributes or code that looks
   like one (`cat <<EOF`, `i<n;`) in an answer. A command that needs it fails.

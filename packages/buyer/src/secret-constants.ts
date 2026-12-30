@@ -7,8 +7,17 @@ export const SECRET_LIMITS = {
   keyBytes: 32,
   minDigits: 2,
   minEntropyBits: 3,
+  minPasswordEntropyBits: 2,
+  minMixedCharacters: 10,
+  charactersPerCaseChange: 3,
   repeatedValues: 256,
   keypairChecks: 512,
+} as const;
+
+export const HIDDEN_VALUES = {
+  minCharacters: 6,
+  maxValues: 256,
+  maxBytes: 65_536,
 } as const;
 
 export const SECRET_FILE_TOOLS: ReadonlySet<string> = new Set([
@@ -80,15 +89,160 @@ export const SECRET_FORMATS: readonly RegExp[] = [
   /(?<![A-Za-z0-9](?<!\\[nrt]))npm_[A-Za-z0-9]{36}/gu,
   /(?<![A-Za-z0-9](?<!\\[nrt]))hf_[A-Za-z0-9]{30,255}/gu,
   /(?<![A-Za-z0-9](?<!\\[nrt]))eyJ[A-Za-z0-9_-]{10,1024}\.eyJ[A-Za-z0-9_-]{10,8192}\.[A-Za-z0-9_-]{10,4096}/gu,
+  /(?<=hooks\.slack\.com\/(?:services|workflows|triggers)\/)[A-Za-z0-9+/_-]{20,255}/gu,
+  /(?<=discord(?:app)?\.com\/api\/(?:v\d{1,2}\/)?webhooks\/)\d{15,22}\/[A-Za-z0-9_-]{50,100}/gu,
+  /(?<![A-Za-z0-9+/](?<!\\[nrt]))(?:MI[IJK][A-Za-z0-9+/]{3}IBAzCC|MII[A-Za-z0-9+/]{3}IBADANBgkqhkiG9w0BAQEFAASC|MIGHAgEAMBMGByqGSM49AgEG|MC4CAQAwBQYDK2VwBCIEI)[A-Za-z0-9+/=]{40,16384}/gu,
+];
+
+const DISTINCT_STARTS = [
+  'AGE-SECRET-KEY-',
+  'CCIPAT_',
+  'CLOJARS_',
+  'EAAA',
+  'FLWSECK_TEST-',
+  'NRAK-',
+  'PMAK-',
+  'SG\\.',
+  'SWMKEY-1-',
+  'SWMTKN-1-',
+  'aact_',
+  'apify_api_',
+  'bkua_',
+  'cal_live_',
+  'dckr_[op]at_',
+  'dnkey-',
+  'do[opr]_v1_',
+  'dp\\.(?:ct|pt|st|sa|scim|audit)\\.',
+  'duffel_(?:test|live)_',
+  'figd_',
+  'fio-u-',
+  'gcntfy-',
+  'glagent-',
+  'glc_',
+  'glcbt-',
+  'gldt-',
+  'glffct-',
+  'glft-',
+  'glimt-',
+  'gloas-',
+  'glptt-',
+  'glrt-',
+  'glsa_',
+  'glsoat-',
+  'gsk_',
+  'hvb\\.',
+  'hvs\\.',
+  'jina_',
+  'lin_api_',
+  'lsv2_[ps][tk]_',
+  'nvapi-',
+  'os_v2_app_',
+  'pcsk_',
+  'pdl_live_apikey_',
+  'ph[cx]_',
+  'polar_(?:at|oat|pat)_',
+  'pplx-',
+  'pscale_(?:oauth|pw|tkn)_',
+  'pypi-AgE',
+  'ramp_sec_',
+  'rootly_',
+  'rubygems_',
+  'rzp_(?:test|live)_',
+  'sb_secret_',
+  'sbp_',
+  'sgp_',
+  'shippo_(?:test|live)_',
+  'shp(?:at|ca|pa|ss)_',
+  'sm_[aps]at_',
+  'sntry[su]_',
+  'tfp_',
+  'tgp_v1_',
+  'tskey-[a-z]{2,10}-',
+  'tvly-',
+  'vc[aikpr]_',
+  'wandb_v1_',
+  'xai-',
+  'xapp-1-',
+  'xkeysib-',
+  'xnd_(?:production|development)_',
+  'xoxd-',
+] as const;
+
+const SHORT_STARTS = [
+  'dapi',
+  'fc-',
+  'key-',
+  'napi_',
+  'ntn_',
+  'pul-',
+  'r8_',
+  're_',
+  'rnd_',
+  'rpa_',
+] as const;
+
+export const SECRET_STARTS: readonly RegExp[] = [
+  new RegExp(
+    `(?<![A-Za-z0-9](?<!\\\\[nrt]))(?:${DISTINCT_STARTS.join('|')})[A-Za-z0-9_.~+/=-]{16,1024}(?<![.~/])`,
+    'gu',
+  ),
+  new RegExp(
+    `(?<![A-Za-z0-9_-](?<!\\\\[nrt]))(?:${SHORT_STARTS.join('|')})[A-Za-z0-9_]{30,255}`,
+    'gu',
+  ),
 ];
 
 export const SECRET_LOGIN =
   /([a-z][a-z0-9+.-]{1,20}:\/\/)([^\s:@/'"`<>\\]{0,80}:(?=[^\s@/]{0,255}[^A-Za-z\s@/])[^\s@/'"`<>\\]{8,256})(?=@)/giu;
 
+const KEY_LABEL =
+  '(?:api|access|account|admin|aes|app|auth|azure|client|cookie|crypto|decryption|encryption|fernet|hmac|jwt|license|master|private|root|secret|service|session|shared|signing|storage|webhook)[ _-]?key|secret|token|credential|(?:_|\\b)(?:auth|sig)';
+const PASSWORD_LABEL =
+  '(?:password|passwd|passphrase|pwd|\\bpw|(?<!by|com|sur|tres)pass)';
+const LABEL_END =
+  '(?:[_-]?(?:base|value|val|string|b64|base64|hex|old|new|prod|live|dev|test|\\d{1,2}))?';
+const GAP = '[^\\S\\n]{0,4}';
+const ASSIGNED = `(?:["'\`)\\]*]{0,3}${GAP}(?::=|=>|[:=])\\*{0,2}${GAP}["'\`]?[^\\S\\n]?|["']?[^\\S\\n]{1,4}value=["']?|["'],[^\\S\\n]?["']|>)`;
+const SAID =
+  '(?:(?: for [^\\s:=]{1,40}(?: [^\\s:=]{1,40}){0,4}:| is:?| was:?|(?: is)? set to:?)[^\\S\\n]{1,4}["\'`]?)';
+const FLAG = '--(?:[a-z]{1,16}-){0,3}';
+const BARE = '[^\\s"\'`\\\\,;<>(){}[\\]]';
+const QUOTED = '[^\\s"\'`\\\\]';
+
 export const SECRET_NAMED: readonly RegExp[] = [
-  /((?:api|access|secret|private|signing|encryption)[_-]?key["']?\s{0,4}[:=]\s{0,4}["'`]?|(?:secret|token|password|passwd|credential)["']?\s{0,4}[:=]\s{0,4}["'`]?)([^\s"'`\\,;<>(){}[\]]{12,4096})/giu,
+  new RegExp(
+    `((?:${KEY_LABEL})${LABEL_END}(?:${ASSIGNED}|${SAID}))(${BARE}{12,4096})`,
+    'giu',
+  ),
+  new RegExp(
+    `(${FLAG}(?:key|secret|token|credential)\\s{1,4}["']?)(${BARE}{12,4096})`,
+    'giu',
+  ),
   /((?:bearer|basic)\s{1,4})([A-Za-z0-9._~+/=-]{16,4096})/giu,
 ];
+
+export const SECRET_PASSPHRASES: readonly RegExp[] = [
+  new RegExp(`(passphrase(?:${ASSIGNED}|${SAID}))(${BARE}{12,256})`, 'giu'),
+];
+
+export const SECRET_PASSWORDS: readonly RegExp[] = [
+  new RegExp(
+    `(${PASSWORD_LABEL}${LABEL_END}(?:${ASSIGNED}|${SAID})(?<=["'\`]))(${QUOTED}{6,256})(?=["'\`])`,
+    'giu',
+  ),
+  new RegExp(
+    `(${PASSWORD_LABEL}${LABEL_END}(?:${ASSIGNED}|${SAID}))(${BARE}{6,256})`,
+    'giu',
+  ),
+  new RegExp(
+    `(${FLAG}(?:password|passwd|passphrase|pass)\\s{1,4}["']?)(${BARE}{6,256})`,
+    'giu',
+  ),
+  /(\bcurl\s(?:[^\n|;]{0,200}\s)?(?:-u|--user)[ =]["']?[^\s:"']{1,80}:)([^\s"'`\\]{6,256})/gu,
+];
+
+export const SECRET_AFTER_AWS_ID =
+  /((?<![A-Za-z0-9](?<!\\[nrt]))(?:AKIA|ASIA)[A-Z2-7]{16}(?![A-Za-z0-9])[^]{1,120}?(?<![A-Za-z0-9+/]))([A-Za-z0-9+/]{40})(?![A-Za-z0-9+/=])/gu;
 
 export const SECRET_KEYPAIR = {
   base58:

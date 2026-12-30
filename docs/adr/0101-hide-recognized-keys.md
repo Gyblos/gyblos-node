@@ -16,14 +16,21 @@ and host name before a request leaves the machine.
 The buyer replaces each key it recognizes with a `GYBLOS_SECRET_` name before a
 seller is asked, for every request to the local endpoint and without a setting.
 
-- **Recognition favors few false matches.** A key needs a known format, a
-  checked Solana key pair, or a secret's label beside a value of 12 or more
-  characters with letters, two digits and enough variety. A labelled value is
-  then replaced everywhere in the conversation.
+- **Recognition favors few false matches.** A key needs a known format or start,
+  a checked Solana key pair, or a secret's label beside a value that looks
+  random. A password's label accepts a shorter value than a key's label. A
+  labelled value is then replaced everywhere in the conversation. A random value
+  with no label stays, because Solana addresses, transaction signatures and
+  hashes look the same.
+- **The user can declare values.** `hidden-values.txt` in the buyer home holds
+  one value per line. The buyer hides each one wherever it appears, also in
+  URL-encoded and Base64 form. It reads the file when it starts, and it refuses
+  to start when the file is not private or not valid, because the user expects
+  those values to be hidden.
 - **The name is keyed.** It is an HMAC of the key under a random value that
   lives only while the buyer runs. The same key keeps one name between turns,
   which preserves the seller's prompt cache, and a seller cannot test guesses.
-  The buyer finds the keys again in each request and stores no list of them.
+  The buyer finds the keys again in each request and writes no list of them.
 - **Restoring is limited.** The real key returns in the text of an answer and in
   the content fields of tools that write files, both matched by name. It does
   not return in any other tool call, in a file path or in a link, because a
@@ -35,6 +42,28 @@ seller is asked, for every request to the local endpoint and without a setting.
   `]:`, inside an HTML tag, and for the rest of the answer once a tag carries a
   value. The check reads one character at a time, so a streamed answer and a
   whole one always show the same text.
+
+## Measurement
+
+Recognition was measured with CredDetX 0.2 (Hugging Face `CobuildX-AI/CredDetX`,
+CC BY 4.0), whose values are synthetic. Rules were adjusted on its 1,110
+development texts only. On its 4,511 test texts, with 4,996 secrets:
+
+| Measure                                       | First rules | Current rules |
+| --------------------------------------------- | ----------- | ------------- |
+| Secrets found                                 | 47.9%       | 74.7%         |
+| Replaced values that the data marks as secret | 70.5%       | 79.2%         |
+| Texts without a secret that were changed      | 23.8%       | 22.9%         |
+
+Most of the replaced values that the data does not mark are AWS access key IDs,
+which the buyer hides on purpose. By kind, the current rules find every PEM
+private key and certificate store, 99% of JSON Web Tokens, 91% of database
+logins, 73% of API keys and 59% of passwords. They find 22% of the cases that
+the data marks as hard, such as a password in a sentence. Real conversations can
+differ.
+
+The starts of the provider keys were selected from the rules of Betterleaks
+(MIT, commit `3364b2f25368756eba154fd46ff6d68b8d1bd6a1`).
 
 ## Consequences
 

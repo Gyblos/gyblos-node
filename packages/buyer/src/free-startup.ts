@@ -51,6 +51,7 @@ import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
+  buyerHiddenValues,
   buyerNodeSecret,
   buyerRole,
   buyerSelection,
@@ -168,7 +169,7 @@ function buyerHttp(
   ports: BuyerRuntimePorts = {},
 ) {
   const { request, models, session, discovery } = config;
-  return listenOrRefuse(() =>
+  return listenOrRefuse(async () =>
     startFreeBuyerHttp(
       (input, signal, _onDelta, model, permission) =>
         run(input, signal, undefined, model, permission),
@@ -188,6 +189,7 @@ function buyerHttp(
       {
         port,
         stream: run,
+        hiddenValues: await buyerHiddenValues(),
         apiKeys: execution?.apiKeys,
         diagnostics,
         onRequestTiming: ports.onRequestTiming,
