@@ -13,6 +13,7 @@ import {
   type ReceiptUploadV1,
 } from '@gyblos/protocol/receipt-upload';
 import { RECEIPT_V2 } from '@gyblos/protocol/receipt-v2';
+import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 
 import {
   buyerUpload,
@@ -137,7 +138,13 @@ void test('unknown fields, foreign versions and malformed values are refused wit
       items: { receipt: { seller: { record: Record<string, unknown> } } }[];
     };
   };
-  foreignReceipt.upload.items[0]!.receipt.seller.record.version = 3;
+  const record = foreignReceipt.upload.items[0]!.receipt.seller.record;
+  record.version = RECEIPT_V3.version;
+  await rejects(
+    verifyReceiptUploadEnvelope(foreignReceipt),
+    CONTROL_CODES.POLICY,
+  );
+  record.version = RECEIPT_V3.version + 1;
   await rejects(
     verifyReceiptUploadEnvelope(foreignReceipt),
     CONTROL_CODES.VERSION,
@@ -163,6 +170,8 @@ void test('the envelope signing domain is separate from every receipt domain', (
     RECEIPT.buyerDomain,
     RECEIPT_V2.sellerDomain,
     RECEIPT_V2.buyerDomain,
+    RECEIPT_V3.sellerDomain,
+    RECEIPT_V3.buyerDomain,
   ])
     assert.notEqual(RECEIPT_UPLOAD.domain, domain);
 });

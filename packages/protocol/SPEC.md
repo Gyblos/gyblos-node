@@ -39,19 +39,19 @@ retired with its payload and is never reused.
 
 Signed records and envelopes outside the Iroh channels:
 
-| Contract                    | Active version                   | Golden vectors                                     | Section                                                                                              |
-| --------------------------- | -------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Public discovery records    | v1 and v2                        | `public-discovery-v1.json`, `control-v2.json`      | [Public discovery records](#public-discovery-records-version-1)                                      |
-| Seller HTTPS route proof    | v1                               | `seller-https-v1.json`                             | [Seller HTTPS route proof](#seller-https-route-proof)                                                |
-| HTTPS peer connection proof | v1                               | `https-peer-v1.json`                               | [HTTPS peer connections](#https-peer-connections)                                                    |
-| Usage receipts              | v1 (free), v2 (paid)             | `receipt-v1.json`, `receipt-v2.json`               | [Usage receipts v1](#usage-receipts-v1), [Paid receipt/v2](#paid-receiptv2-signed-channel-reference) |
-| Receipt upload envelope     | v1 (v2 contract only, not wired) | `receipt-upload-v1.json`, `receipt-upload-v2.json` | [v1](#receipt-upload-envelope-v1), [v2](#receipt-upload-envelope-v2)                                 |
-| Observation upload envelope | v1                               | `observation-upload-v1.json`                       | [Observation upload envelope v1](#observation-upload-envelope-v1)                                    |
-| Identity claim              | v1                               | `identity-claim-v1.json`                           | [Identity claim v1](#identity-claim-v1)                                                              |
-| Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
-| Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
-| Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
-| Free credit tokens          | v2 grant and claim               | `free-credit-grant-v2.json`                        | [Free credit tokens, version 2](#free-credit-tokens-version-2)                                       |
+| Contract                    | Active version                   | Golden vectors                                          | Section                                                                                                                                                        |
+| --------------------------- | -------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public discovery records    | v1 and v2                        | `public-discovery-v1.json`, `control-v2.json`           | [Public discovery records](#public-discovery-records-version-1)                                                                                                |
+| Seller HTTPS route proof    | v1                               | `seller-https-v1.json`                                  | [Seller HTTPS route proof](#seller-https-route-proof)                                                                                                          |
+| HTTPS peer connection proof | v1                               | `https-peer-v1.json`                                    | [HTTPS peer connections](#https-peer-connections)                                                                                                              |
+| Usage receipts              | v1 (free), v2 and v3 (paid)      | `receipt-v1.json`, `receipt-v2.json`, `receipt-v3.json` | [Usage receipts v1](#usage-receipts-v1), [Paid receipt/v2](#paid-receiptv2-signed-channel-reference), [Paid receipt/v3](#paid-receiptv3-interleaved-approvals) |
+| Receipt upload envelope     | v1 (v2 contract only, not wired) | `receipt-upload-v1.json`, `receipt-upload-v2.json`      | [v1](#receipt-upload-envelope-v1), [v2](#receipt-upload-envelope-v2)                                                                                           |
+| Observation upload envelope | v1                               | `observation-upload-v1.json`                            | [Observation upload envelope v1](#observation-upload-envelope-v1)                                                                                              |
+| Identity claim              | v1                               | `identity-claim-v1.json`                                | [Identity claim v1](#identity-claim-v1)                                                                                                                        |
+| Profile claim               | v1                               | `profile-claim-v1.json`                                 | [Profile claim v1](#profile-claim-v1)                                                                                                                          |
+| Model verification          | v1                               | `model-verification-v1.json`                            | [Model verification v1](#model-verification-v1)                                                                                                                |
+| Promo code token            | v1                               | `promo-code-v1.json`                                    | [Control contracts](#control-contracts-and-iroh-runtime)                                                                                                       |
+| Free credit tokens          | v2 grant and claim               | `free-credit-grant-v2.json`                             | [Free credit tokens, version 2](#free-credit-tokens-version-2)                                                                                                 |
 
 ## Contents
 
@@ -75,6 +75,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Session stop notice v1](#session-stop-notice-v1)
 - [Session top-up v1](#session-top-up-v1)
 - [Paid receipt/v2: signed channel reference](#paid-receiptv2-signed-channel-reference)
+- [Paid receipt/v3: interleaved approvals](#paid-receiptv3-interleaved-approvals)
 - [Receipt upload envelope v1](#receipt-upload-envelope-v1)
 - [Receipt upload envelope v2](#receipt-upload-envelope-v2)
 - [Observation upload envelope v1](#observation-upload-envelope-v1)
@@ -1270,7 +1271,7 @@ always-on metrics uploader observer; it never composes the console plugin.
 
 ## Receipt exchange channel v1
 
-`gyblos/receipt/1` exchanges historical `receipt/v1` attestations independently
+`gyblos/receipt/1` exchanges signed usage attestations independently
 of control, free inference and the reserved paid HTTP v2 path. It never carries
 inference input, starts generation, reserves capacity or authorizes payment.
 Seller and buyer startup explicitly enable this independent metadata channel;
@@ -1289,9 +1290,14 @@ Request: `{ version: 1, requestId, method, params }`. The RPC requestId is a
 16-byte lowercase-hex correlation ID chosen by the caller; it is distinct from
 the execution requestId embedded in receipts. Methods:
 
-- `receipt.get`: params are exactly `{ executionRequestId, requestDigest }`.
-  The seller returns a seller-only or previously confirmed receipt from its
-  existing store, scoped to its own NodeId and the authenticated buyer NodeId.
+- `receipt.get` takes `{ executionRequestId, requestDigest }` with one optional
+  field, `acceptVersion: 3`, for a buyer with a split approval history. No
+  other value is legal. The seller returns a seller-only or previously
+  confirmed receipt from its existing store, scoped to its own NodeId and the
+  authenticated buyer NodeId. A v3 result requires the explicit field. Without
+  it, a seller holding a split receipt returns `RECEIPT_VERSION`. A capable
+  buyer rejects an unsolicited v3 response. Ordinary v1 and v2 lookups stay
+  byte-for-byte unchanged.
 - `receipt.confirm`: params are exactly `{ receipt }`, requiring both signed
   records. The server verifies both signatures and their cross-binding, checks
   its local seller identity and authenticated buyer, and compares the seller
@@ -2399,14 +2405,56 @@ version uses `VERSION`, inconsistent intervals/fees or cross-binding use
 `LIMIT`. The codes never contain supplied content. A v1 signature, record or
 half cannot be reused as v2, and there is no downgrade by removing `channel`.
 
-This contract does not register a new ALPN. The existing `gyblos/receipt/1`
-channel and the local private stores carry a receipt of either version by its
-seller record's version: sellers sign v2 for every paid request and v1 for free
-ones, buyers verify the channel against their own payment session before
-countersigning, and the upload envelopes and collector accept both versions.
-Existing v1 consumers remain in use. No prompt, response, private key, IP,
-internal endpoint, raw journal, signed payment payload or per-token billing
-transaction is added to a receipt.
+The existing `gyblos/receipt/1` channel and private stores select the contract
+by the seller record's version. Sellers use v1 for free requests and v2 for
+contiguous paid requests. A buyer verifies the channel against its own payment
+session before countersigning. No prompt, response, private key, IP, internal
+endpoint, raw journal, signed payment payload or per-token billing transaction
+is added to a receipt.
+
+## Paid receipt/v3: interleaved approvals
+
+`@gyblos/protocol/receipt-v3` covers completed, recounted streams with
+noncontiguous approvals on a single channel. It adds no payment method, ALPN,
+new participant or fee rule. `SellerReceiptV3` and `BuyerReceiptV3` both use
+`version: 3`. The independent signing domains are
+`gyblos/receipt-seller/v3\n` and `gyblos/receipt-buyer/v3\n` with a real LF.
+Use canonical JSON, hex Ed25519 signatures and the SHA-256 digest of the
+seller's signing bytes as in v2. The buyer binds this digest, the exact
+request and both peers. The test vector is `vectors/receipt-v3.json`.
+
+The seller uses the common v2 fields and adds a required `channel.gaps` array.
+The following rules produce one canonical allocation.
+
+- `baseAtomic` is the start of the first positive charge. `cumulativeAtomic`
+  is the accepted terminal channel total. All boundaries are canonical
+  unsigned decimal u64 strings.
+- Each gap is a two-element array `[from, to]` denoting the excluded range
+  `(from, to]`. Require 1 to 256 gaps. Starting with `previous = baseAtomic`,
+  require `previous < from < to <= cumulativeAtomic` and set `previous = to`.
+  This rules out empty, adjacent, overlapping and reordered gaps. The last
+  gap may end at the terminal total when the terminal block itself costs zero.
+- The covered ranges are each `(previous, from]` and any final positive
+  `(previous, cumulativeAtomic]`. For every covered `(a, b]`, add `b - a` to
+  `amountAtomic` and `F(b) - F(a)` to `feeAtomic`, using the cumulative integer
+  Gyblos share from v2. Verify both totals. Usage must independently price to
+  the signed amount before a node signs or countersigns.
+- Each peer tracks its accepted request approvals in sequence. Each block's
+  charge is the change in that request's accepted charge. Its start equals
+  the accepted channel total minus that change. Coalesce adjacent ranges and
+  ignore zero changes except for binding the terminal total. Require a full
+  sequence and a matching terminal bill. A second allocation with equal
+  totals but different bounds fails the buyer's exact comparison.
+- Apply the common receipt constraints and v2 error codes. The canonical
+  seller and buyer record limits are 6144 and 1024 bytes respectively, within
+  the existing 8192-byte exchange frame. Missing or excessive evidence leaves
+  the request without a complete receipt. Never truncate a split, invent a
+  contiguous interval or downgrade its signatures.
+
+Readers of the signed record can infer intervening amounts. Gaps carry no
+other request IDs, user identifiers, vouchers or session journals. No receipt
+changes settlement or proves that funds moved. Verifying a whole channel also
+requires checking for holes and overlaps across all its covered ranges.
 
 ## Receipt upload envelope v1
 
@@ -2428,8 +2476,8 @@ generated with Node/OpenSSL; existing receipt vectors are unchanged.
 | `items`          | 1 to 50 items, one per distinct (seller, buyer, requestId).                                                |
 
 Each item is `{ receipt, storedAt, startedAt, offer }`. `receipt` is an
-unchanged receipt/v1 or receipt/v2 (by its seller record version), seller-only
-or paired. `storedAt` is when the uploader's private store first kept it, or
+unchanged receipt/v1, receipt/v2 or receipt/v3 (by its seller record version),
+seller-only or paired. `storedAt` is when the uploader's private store first kept it, or
 null. `startedAt` (when the buyer sent the request) and `offer` are buyer-only
 and must be null from a seller. `offer` is allowed only on paid receipts and
 holds the accepted offer's `issuedAt`, `expiresAt` (not earlier than
@@ -2459,8 +2507,11 @@ it. Malformed fields and unknown keys use `INVALID`, a foreign envelope or
 receipt version `VERSION`, a receipt the uploader is not party to or an offer
 below the signed amount `POLICY`, a bad envelope or receipt signature
 `SIGNATURE`. The `LIMIT` ceiling of 262144 canonical bytes applies to the parsed
-`upload` object and sits above the structural maximum (about 170 KiB): it is
-defense in depth, and the collector still caps the HTTP body before parsing.
+`upload` object. The collector also caps the HTTP body before parsing.
+For a page containing v3, the node first requires a successful
+`HEAD /v1/health` response advertising `Gyblos-Receipt-Version: 3`. The node
+limits such batches to 32 items to fit the byte ceiling. Without this
+capability it retains v3 entries and can continue to upload older formats.
 
 The contract has no clock and no audience: freshness, nonce replay, the target
 network or environment, rate limits applied before verification (a valid

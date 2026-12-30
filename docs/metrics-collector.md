@@ -53,18 +53,18 @@ network or asset than the deployment's CAIP-2 id and USDC mint is refused with
 
 ## Endpoints
 
-| Route                           | Purpose                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------ |
-| `POST /v1/receipts`             | Upload one signed envelope of 1 to 50 receipts.                          |
-| `POST /v1/observations`         | Upload one signed envelope of 1 to 200 content-free telemetry events.    |
-| `GET /v1/health`                | `{ "ok": true }` once storage and every limiter exist.                   |
-| `GET /v1/stats/network`         | Network totals per UTC day, or per hour-grid [window](#time-windows).    |
-| `GET /v1/stats/models`          | Totals per model over a day range or a time window.                      |
-| `GET /v1/stats/sellers/:nodeId` | One seller's totals per day or window bucket, and per model.             |
-| `GET /v1/stats/chain`           | Program activity per UTC day, or Gyblos activity per window bucket.      |
-| `GET /v1/stats/chain/txs`       | Gyblos channel instructions, newest first ([list](#chain-transactions)). |
-| `GET /v1/stats/chain/channels`  | One payer's Gyblos channels, newest first ([list](#payer-channels)).     |
-| `GET /v1/admin/rpc-probe`       | Operator check of the chain RPC endpoints ([probe](#chain-index)).       |
+| Route                                 | Purpose                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `POST /v1/receipts`                   | Upload one signed envelope of 1 to 50 receipts.                                        |
+| `POST /v1/observations`               | Upload one signed envelope of 1 to 200 content-free telemetry events.                  |
+| `GET /v1/health` or `HEAD /v1/health` | Both return `Gyblos-Receipt-Version: 3` when ready. GET also returns `{ "ok": true }`. |
+| `GET /v1/stats/network`               | Network totals per UTC day, or per hour-grid [window](#time-windows).                  |
+| `GET /v1/stats/models`                | Totals per model over a day range or a time window.                                    |
+| `GET /v1/stats/sellers/:nodeId`       | One seller's totals per day or window bucket, and per model.                           |
+| `GET /v1/stats/chain`                 | Program activity per UTC day, or Gyblos activity per window bucket.                    |
+| `GET /v1/stats/chain/txs`             | Gyblos channel instructions, newest first ([list](#chain-transactions)).               |
+| `GET /v1/stats/chain/channels`        | One payer's Gyblos channels, newest first ([list](#payer-channels)).                   |
+| `GET /v1/admin/rpc-probe`             | Operator check of the chain RPC endpoints ([probe](#chain-index)).                     |
 
 Every response carries `Cache-Control: no-store`, except a successful stats
 answer, which is `public, max-age=300`. Every response also carries
@@ -260,8 +260,20 @@ before it is uploaded.
 
 **Receipts:**
 
-- Batches of up to 50 receipts, every minute, and at once again after a full
-  batch.
+- Upload every minute and immediately after a full batch. A batch holds up to 50
+  receipts or 32 when the pending page includes a split receipt. Each
+  [split receipt](receipts.md#concurrent-block-receipts) remains one request
+  under the existing seller, buyer and request ID key. Its signed `amountAtomic`
+  and `feeAtomic` already exclude charges for other requests. Apply the same
+  bilateral and chain eligibility checks as for v2.
+- Before uploading a page containing v3, the node checks `HEAD /v1/health`
+  without redirects. Only a successful response with `Gyblos-Receipt-Version: 3`
+  enables split uploads. Otherwise it leaves those entries pending and can
+  continue sending v1 and v2. The probe carries no receipt content. Upgrade all
+  collector instances and private readers before rolling out nodes that create
+  split receipts. Use the existing D1 table and
+  [verify readiness](receipts.md#rolling-out-split-receipts) through the same
+  proxy as the uploader.
 - Only a `200` carrying the collector's `receivedAt` and `accepted` equal to the
   batch size marks receipts uploaded. The acknowledgement uses the node's own
   clock. Redirects are refused.

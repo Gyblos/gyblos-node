@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { PUBLIC_RECEIPT_STATUSES } from '@gyblos/core/constants';
 import { classifyPublicReceipt } from '@gyblos/core/public-receipts';
+import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 import { RECEIPT_UPLOADER_OUTCOMES } from '@gyblos/node/constants';
 import { createReceiptUploader } from '@gyblos/node/receipt-uploader';
@@ -28,19 +29,27 @@ import {
   signBuyerReceiptV3,
   signSellerReceiptV3,
   splitReceiptAmounts,
+  verifyReceiptV3,
   type ReceiptV3,
   type SellerReceiptV3,
+  type SplitReceiptChannel,
 } from '@gyblos/protocol/receipt-v3';
 
+import { nativeFreeReceiptFixture } from './support/free-receipts';
 import {
   COLLECTOR_ORIGIN,
   DEVNET_CHAIN,
   testCollector,
 } from './support/metrics-collector';
 import { createCollectorD1 } from './support/metrics-collector-d1';
+import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
 import { T0 } from './support/receipt-upload';
 import { receiptUploadFixture } from './support/receipt-upload-fixture';
-import { paidBuyerRecord, paidRecord } from './support/receipt-v2';
+import {
+  paidBuyerRecord,
+  paidRecord,
+  receiptAddress,
+} from './support/receipt-v2';
 
 type Fixture = Awaited<ReturnType<typeof receiptUploadFixture>>;
 
@@ -158,7 +167,7 @@ void test('the upgraded collector stores a split pair once after a seller-only r
   const { store, send } = uploader(f, (input, init) =>
     app.request(String(input), init),
   );
-  const pair = await separated(f);
+  const pair = await separated(f, 20);
   const entry = await classifyPublicReceipt(pair);
   await store.put({ seller: pair.seller });
   assert.equal((await send()).uploaded, 1);
@@ -174,6 +183,24 @@ void test('the upgraded collector stores a split pair once after a seller-only r
     pair,
   );
   assert.equal(db.rows('select * from collector_receipts').length, 1);
+  const { channelId, payer } = pair.seller.record.channel;
+  db.raw
+    .prepare(
+      `INSERT INTO collector_chain_channels (channel, payer, payee, mint, gyblos, deposit_atomic,
+       last_signature, last_slot, updated_at)
+     VALUES (?, ?, ?, ?, 1, '41', '', 0, ?)`,
+    )
+    .run(channelId, payer, receiptAddress(6), DEVNET_CHAIN.usdc, T0);
+  await runAggregation(db, T0, DEVNET_CHAIN);
+  await runAggregation(db, T0, DEVNET_CHAIN);
+  assert.deepEqual(
+    db
+      .rows(
+        'select bilateral, amount_atomic, fee_atomic from collector_agg_network_daily where paid=1',
+      )
+      .map((row) => ({ ...row })),
+    [{ bilateral: 1, amount_atomic: 21, fee_atomic: 1 }],
+  );
 });
 
 void test('a full split record fits both RPC frames and retains enough journal space to confirm after restart', async (t) => {
@@ -213,3 +240,63 @@ void test('a full split record fits both RPC frames and retains enough journal s
     assert.deepEqual((await restored.listPending())[0]?.receipt, pair);
   }
 });
+
+void test(
+  'a native buyer negotiates v3 and both private stores retain the same signed split pair',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const f = await nativeFreeReceiptFixture();
+    t.after(f.close);
+    const source = paidRecord(
+      f.seller.id().toString(),
+      f.buyer.id().toString(),
+    );
+    const {
+      version: _version,
+      pricing,
+      amountAtomic,
+      feeAtomic,
+      channel,
+      ...record
+    } = source;
+    const allocation: SplitReceiptChannel = {
+      ...channel,
+      cumulativeAtomic: '104',
+      gaps: [['30', '64']],
+    };
+    const payment = { pricing, amountAtomic, feeAtomic, channel: allocation };
+    f.sellerReceipts.paidPublisher.publish({ record, payment });
+    await f.sellerReceipts.settled();
+    const {
+      requestId,
+      requestDigest,
+      sellerNodeId,
+      buyerNodeId,
+      owner,
+      selection,
+      reasoning,
+      streaming,
+    } = record;
+    f.buyerReceipts.exchange(f.seller.addr(), {
+      context: {
+        requestId,
+        requestDigest,
+        sellerNodeId,
+        buyerNodeId,
+        owner,
+        selection,
+        reasoning,
+        streaming,
+      },
+      observed: paidBuyerRecord(source, source.requestDigest).observed,
+      payment,
+      metering: record.metering,
+    });
+    await f.buyerReceipts.settled();
+    assert.equal(f.buyerReceipts.health().saved, 1);
+    const buyer = (await f.buyerStore.listPending())[0]?.receipt;
+    const seller = (await f.sellerStore.listPending())[0]?.receipt;
+    assert.ok(buyer?.buyer);
+    assert.deepEqual(await verifyReceiptV3(buyer), seller);
+  },
+);
