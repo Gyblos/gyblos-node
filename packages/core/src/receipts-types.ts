@@ -9,6 +9,10 @@ import type {
   ReceiptPaymentChannel,
   ReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
+import type {
+  ReceiptV3,
+  SplitReceiptChannel,
+} from '@gyblos/protocol/receipt-v3';
 
 export type FreeSellerReceiptInput = Omit<
   SellerReceiptV1,
@@ -39,7 +43,7 @@ export interface PaidReceiptPayment {
   >;
   amountAtomic: string;
   feeAtomic: string;
-  channel: ReceiptPaymentChannel;
+  channel: ReceiptPaymentChannel | SplitReceiptChannel;
 }
 export interface PaidSellerReceiptInput {
   record: FreeSellerReceiptInput;
@@ -49,6 +53,6 @@ export interface PaidBuyerReceiptInput extends Omit<
   FreeBuyerReceiptInput,
   'seller'
 > {
-  seller: ReceiptV2['seller'];
+  seller: ReceiptV2['seller'] | ReceiptV3['seller'];
   payment: PaidReceiptPayment;
 }

@@ -1,5 +1,5 @@
 // Versioned receipt upload contract with an exact-quote reference; no uploader or collector wiring.
-import { CONTROL_CODES, CONTROL_LIMITS, RECEIPT } from './constants';
+import { CONTROL_CODES, CONTROL_LIMITS } from './constants';
 import {
   controlFail,
   controlHex,
@@ -8,7 +8,7 @@ import {
 } from './control-validation';
 import { offerDigestV2, parseOfferV2 } from './offer-v2';
 import { bytesHex, hexBytes } from './public-validation';
-import { verifyReceipt } from './receipt';
+import { verifyReceiptByVersion } from './receipt';
 import { parseReceiptUploadV2 } from './receipt-upload-v2-parser';
 import type {
   ReceiptUploadOfferV2,
@@ -16,7 +16,6 @@ import type {
   SignedReceiptUploadV2,
 } from './receipt-upload-v2-types';
 import { RECEIPT_UPLOAD_V2 } from './receipt-upload/constants';
-import { verifyReceiptV2 } from './receipt-v2';
 import { sign, type Signer } from './signing';
 
 export type * from './receipt-upload-v2-types';
@@ -77,10 +76,7 @@ export async function verifyReceiptUploadV2(
   value: unknown,
 ): Promise<SignedReceiptUploadV2> {
   const signed = await verifyReceiptUploadEnvelopeV2(value);
-  for (const item of signed.upload.items) {
-    if (item.receipt.seller.record.version === RECEIPT.version)
-      await verifyReceipt(item.receipt);
-    else await verifyReceiptV2(item.receipt);
-  }
+  for (const item of signed.upload.items)
+    await verifyReceiptByVersion(item.receipt);
   return signed;
 }

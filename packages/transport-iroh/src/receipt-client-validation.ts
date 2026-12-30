@@ -11,6 +11,7 @@ import {
   type ReceiptChannelRequest,
   type ReceiptChannelResponse,
 } from '@gyblos/protocol/receipt-channel';
+import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 
 import { relayOnlyAllows } from './paths';
 import type {
@@ -62,6 +63,12 @@ export async function verifyReceiptReply(
   if (response.error) throw new ReceiptChannelError(response.error.code, true);
   const receipt = await verifyReceiptByVersion(response.result.receipt);
   const actual = receipt.seller.record;
+  if (
+    request.method === RECEIPT_CHANNEL_METHODS.GET &&
+    (actual.version === RECEIPT_V3.version) !==
+      (request.params.acceptVersion === RECEIPT_V3.version)
+  )
+    throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.VERSION);
   const lookup =
     request.method === RECEIPT_CHANNEL_METHODS.GET
       ? request.params

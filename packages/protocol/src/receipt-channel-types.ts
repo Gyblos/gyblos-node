@@ -4,12 +4,11 @@ import type {
   RECEIPT_CHANNEL_METHODS,
   ReceiptChannelCode,
 } from './constants';
-import type { ConfirmedReceipt } from './receipt';
-import type { ReceiptV1 } from './receipt-types';
-import type { ReceiptV2 } from './receipt-v2-types';
+import type { AnyReceipt, ConfirmedReceipt } from './receipt';
+import type { RECEIPT_V3 } from './receipt-v3/constants';
 
 export type { ConfirmedReceipt } from './receipt';
-export type ReceiptEnvelope = ReceiptV1 | ReceiptV2;
+export type ReceiptEnvelope = AnyReceipt;
 export interface ReceiptLookup {
   executionRequestId: string;
   requestDigest: string;
@@ -18,7 +17,10 @@ export type ReceiptChannelRequest = {
   version: typeof RECEIPT_CHANNEL.version;
   requestId: string;
 } & (
-  | { method: typeof RECEIPT_CHANNEL_METHODS.GET; params: ReceiptLookup }
+  | {
+      method: typeof RECEIPT_CHANNEL_METHODS.GET;
+      params: ReceiptLookup & { acceptVersion?: typeof RECEIPT_V3.version };
+    }
   | {
       method: typeof RECEIPT_CHANNEL_METHODS.CONFIRM;
       params: { receipt: ConfirmedReceipt };
