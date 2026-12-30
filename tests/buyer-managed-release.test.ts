@@ -13,7 +13,7 @@ const executionDigest = 'e'.repeat(64);
 const limit = (requestId: string) => ({
   requestId,
   seller,
-  model: 'synthetic',
+  model: 'private-synthetic-model',
   maximum: '2',
   requestedMaximum: '5',
   prices: { inputAtomicPerMtok: '100', outputAtomicPerMtok: '200' },
@@ -97,7 +97,10 @@ void test('the exact cancelled managed release is atomic with the hold and fence
   assert.equal(f.writes.length - before, 3);
   const text = f.writes.at(-1)!;
   assert.match(text, /"managedReleases":/);
-  assert.doesNotMatch(text, /synthetic-model|gyb_|gyblos_payment/);
+  assert.doesNotMatch(
+    text,
+    /synthetic-model|gyb_|gyblos_payment|inputAtomicPerMtok/,
+  );
   const keys = await f.reopen();
   const release = keys.managedRelease(f.id, requestId);
   assert.equal(release?.executionDigest, executionDigest);
@@ -192,6 +195,7 @@ void test('rotating cancelled releases protects both the retained approval and t
     executionDigest,
   );
   assert.equal((await reopened.snapshot()).keys[0]?.spentAtomic, '1');
+  await assert.rejects(f.reopen(f.writes.at(-1)!.replace(ids[1]!, paid)));
   Object.freeze(f.writes);
   await assert.rejects(reopened.create('fails', '1'));
   assert.equal(reopened.managedRelease(f.id, ids[1]!), undefined);

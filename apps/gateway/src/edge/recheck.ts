@@ -21,6 +21,7 @@ import {
   channelCost,
   grossPrices,
   nativeReceipt,
+  nativeRelease,
   priceFor,
 } from '../managed-pricing';
 import type { Counts } from '../usage';
@@ -131,10 +132,10 @@ async function recover(
   if (!record(data) || data.lineId !== id) return;
   const entry = { id, owner, started: call.created };
   if (reply.status === STATUS.UNPROCESSABLE) {
-    if (!lookup && unsent.safeParse(data).success) {
-      await resolveHold(db, entry, null);
-      await recordUsage(db, call, null);
-    }
+    if (lookup) nativeRelease(data, lookup);
+    else if (!unsent.safeParse(data).success) return;
+    await resolveHold(db, entry, null);
+    await recordUsage(db, call, null);
     return;
   }
   if (reply.status !== STATUS.OK || data.seller !== seller) return;

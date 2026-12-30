@@ -23,7 +23,7 @@ import {
 } from '../constants';
 import { limitedText, parseJson, record, selectModel } from '../contract';
 import { managedChat } from '../managed-chat';
-import { nativeReceipt } from '../managed-pricing';
+import { nativeReceipt, nativeRelease } from '../managed-pricing';
 import { fault } from '../native-log';
 import { nativeCapacity, responseCode, uuid } from '../wire';
 
@@ -186,7 +186,7 @@ async function lookupReceipt(
       }),
     );
     if (
-      result.status !== STATUS.OK ||
+      (result.status !== STATUS.OK && result.status !== STATUS.UNPROCESSABLE) ||
       !bound(result, lookup.requestId, lookup.seller) ||
       result.headers.get('content-type')?.split(';')[0] !== JSON_TYPE
     ) {
@@ -194,6 +194,10 @@ async function lookupReceipt(
       return unknownOutcome();
     }
     const frame = parseJson(await limitedText(result, LIMITS.console));
+    if (result.status === STATUS.UNPROCESSABLE)
+      return Response.json(nativeRelease(frame, lookup), {
+        status: STATUS.UNPROCESSABLE,
+      });
     return Response.json(nativeReceipt(frame, lookup));
   } catch {
     if (!signal.aborted) fault(DIAG.phase.REQUEST);

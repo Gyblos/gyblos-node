@@ -18,7 +18,6 @@ import {
   buyerKeyFail,
   parseBuyerKeyScope,
   type BuyerApiKeysSnapshot,
-  type BuyerKeyCharge,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 import {
@@ -51,7 +50,13 @@ import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
 } from './constants';
-import { findReceipt, type ManagedEvidence } from './managed-receipt';
+import {
+  findManaged,
+  releaseEvidence,
+  type KeyCharge,
+  type ManagedAttempt,
+  type ManagedOutcome,
+} from './managed-receipt';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 export {
@@ -62,11 +67,6 @@ export {
   type FollowedKeys,
   type KeyFollowUp,
 } from './buyer-api-key-state';
-type KeyCharge = [
-  charge: string,
-  kind: BuyerKeyCharge,
-  evidence?: ManagedEvidence,
-];
 export class BuyerApiKeys {
   private nextReviewAt = 0;
   private proof?: Promise<void>;
@@ -198,7 +198,11 @@ export class BuyerApiKeys {
   }
   managedReceipt(keyId: string, requestId: string) {
     if (this.failed || this.closed || this.freeOnly(keyId)) return;
-    return findReceipt(this.state, keyId, requestId);
+    return findManaged(this.state.managedReceipts, keyId, requestId);
+  }
+  managedRelease(keyId: string, requestId: string) {
+    if (this.failed || this.closed || this.freeOnly(keyId)) return;
+    return findManaged(this.state.managedReleases, keyId, requestId);
   }
   private reserve(
     id: string,
@@ -228,7 +232,7 @@ export class BuyerApiKeys {
       );
     });
   }
-  private async finish(id: string, ...payment: KeyCharge) {
+  private async finish(id: string, ...payment: KeyCharge<ManagedOutcome>) {
     this.writable();
     await this.save(withCompletedKey(this.state, id, ...payment));
     this.active.delete(id);
@@ -286,7 +290,7 @@ export class BuyerApiKeys {
     const workers = Math.min(queue.length, BUYER_PAYMENT_REVIEW.concurrency);
     await Promise.all(Array.from({ length: workers }, review));
   }
-  operation(keyId: string) {
+  operation(keyId: string, managed?: ManagedAttempt) {
     this.writable();
     if (this.key(keyId).revoked) return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
     const id = randomUUID();
@@ -351,8 +355,9 @@ export class BuyerApiKeys {
       // Only composition with authoritative proof of no financial obligation may release this.
       releaseUnsent: async (ref?: KeyExecutionRelease) => {
         checkKeyRelease(this.state, id, ref, !finished && reserved);
+        const release = releaseEvidence(ref, managed);
         freeing ??= this.serial(() =>
-          this.finish(id, '0', BUYER_KEY_CHARGE.SETTLED),
+          this.finish(id, '0', BUYER_KEY_CHARGE.SETTLED, release),
         );
         await freeing;
         reserved = false;

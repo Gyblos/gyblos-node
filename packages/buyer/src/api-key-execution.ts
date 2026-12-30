@@ -237,7 +237,14 @@ export async function executeApiKey(
     throw error;
   }
   if (!keys || !keyId) return execute(signal);
-  const operation = keys.operation(keyId);
+  const operation = keys.operation(
+    keyId,
+    managed && {
+      requestId: managed.requestId,
+      bindingDigest: managedBinding(managed),
+      signal,
+    },
+  );
   const current = AbortSignal.any([signal, operation.signal]);
   try {
     const result = await execute(

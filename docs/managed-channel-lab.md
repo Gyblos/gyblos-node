@@ -53,6 +53,8 @@ dedicated engine after the run.
   }
   lab_test tests/gateway-channel-acceptance.test.ts tests/gateway-channel-routing.test.ts \
     tests/buyer-managed-receipt.test.ts tests/gateway-native-recheck.test.ts \
+    tests/buyer-managed-release.test.ts tests/gateway-native-release.test.ts \
+    tests/batch-window-release.test.ts tests/batch-window-cut.test.ts \
     tests/gateway-native-bridge.test.ts tests/gateway-cache-activity.test.ts
   pnpm gateway:build
   lab_test tests/lab/gateway-cache-view.ts
@@ -98,6 +100,53 @@ count to show a dash, zero to show zero and six reads out of ten inputs to show
 60%. Across those three requests only twenty measured inputs belong in the
 denominator. Do not infer a Cloudflare deployment, remote GitHub login or
 support for a production load from these checks.
+
+## Verify a cancelled native request
+
+Use the [buyer ledger tests](../tests/buyer-managed-release.test.ts) and the
+[loopback recovery tests](../tests/gateway-native-release.test.ts) with the
+existing channel [release tests](../tests/batch-window-release.test.ts). The
+loopback test supplies the channel callback after cancellation. It checks the
+private buyer, connector and Worker contract independently of settlement.
+
+1. Reserve a managed request, bind its execution and interrupt delivery. Keep
+   the Worker hold and seller review until recovery. Cancellation by itself
+   proves nothing about the amount owed.
+2. Require the buyer's authoritative `releaseUnsent(ref)` for that cancelled
+   operation. Match the delegated key, seller, internal request ID, execution
+   digest and maximum against the live reservation. Commit the zero and its
+   private evidence in the same ledger write. Bare callbacks and releases that
+   could allow another attempt produce no such evidence.
+3. Restart the buyer with the same dedicated ledger. The active delegated key
+   can query the original request through the receipt-only GET. The buyer checks
+   the stored digest of the Worker ID, seller, model, original requested ceiling
+   and all rates. An omitted cache rate differs from an explicit zero. For a
+   verified release only, the internal 422 JSON contains exactly `lineId`,
+   `seller`, `model`, `prices`, `maxAtomic` and
+   `error: { gyblos_uncharged: true }`. The connector checks the response
+   headers and body. The Worker checks the same body against the stored
+   purchase. A status alone, an ordinary error, missing evidence, a 503 or any
+   mismatch leaves the hold in review.
+4. Advance the test row to recovery eligibility. Concurrent sweeps must release
+   the hold exactly once without a capture or a second generation. Replay the
+   original idempotency key and require 409 with the first request ID. Preserve
+   the cancelled delivery in Activity. A signed prefix or an uncertain channel
+   still requires its own evidence.
+
+Use one dedicated private ledger per native seller and one Gateway database
+across all its aliases. The buyer retains up to 128 approvals and 128 releases
+independently. Admission adds open holds to the larger of the capture and
+release counts since the oldest open hold, in ledger sequence order. At 128,
+pause new work for that seller until enough holds resolve. With no open hold,
+prior completions consume no admission capacity. Never discard an outstanding
+proof to admit more traffic.
+
+Older ledgers without `managedReleases` still load. Ordinary delegated keys keep
+their original format. Upgrade the dedicated buyer, connector and Worker
+together. Drain and reconcile before changing versions. Older strict readers
+cannot open a ledger containing the optional release collection. A crash before
+the atomic write, a missing ledger or a revoked key can still require manual
+reconciliation.
 
 ## Compare the five offers
 

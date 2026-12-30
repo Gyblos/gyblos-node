@@ -19,10 +19,11 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 
 import { BUYER_API_KEY_STORAGE } from './constants';
 import {
-  readManagedReceipts,
+  readManagedRecords,
   withManagedReceipt,
-  type ManagedEvidence,
+  type ManagedOutcome,
   type ManagedReceipt,
+  type ManagedRelease,
 } from './managed-receipt';
 import { bounded } from './operation';
 
@@ -58,6 +59,7 @@ export interface BuyerKeyState {
   keys: BuyerKeyRecord[];
   pending: BuyerKeyReservation[];
   managedReceipts?: ManagedReceipt[];
+  managedReleases?: ManagedRelease[];
 }
 function parseKey(value: unknown): BuyerKeyRecord {
   const row = keyObject(value, [
@@ -170,11 +172,10 @@ export function buyerKeyState(
       'scope',
       'keys',
       'pending',
-      ...(value &&
-      typeof value === 'object' &&
-      Object.hasOwn(value, 'managedReceipts')
-        ? ['managedReceipts']
-        : []),
+      ...['managedReceipts', 'managedReleases'].filter(
+        (key) =>
+          value && typeof value === 'object' && Object.hasOwn(value, key),
+      ),
     ]);
     const savedScope = parseBuyerKeyScope(row.scope);
     if (
@@ -190,19 +191,7 @@ export function buyerKeyState(
       return buyerKeyFail();
     const keys = row.keys.map(parseKey);
     const pending = row.pending.map(reservation);
-    const managedReceipts =
-      row.managedReceipts === undefined
-        ? []
-        : readManagedReceipts(row.managedReceipts);
-    const managed = pending.flatMap((item) =>
-      item.managedRequestId ? [item.keyId + '/' + item.managedRequestId] : [],
-    );
-    for (const item of managedReceipts) {
-      if (!keys.some((key) => key.id === item.keyId)) return buyerKeyFail();
-      managed.push(item.keyId + '/' + item.requestId);
-    }
     if (
-      new Set(managed).size !== managed.length ||
       new Set(keys.map((key) => key.id)).size !== keys.length ||
       new Set(keys.map((key) => key.digest)).size !== keys.length ||
       new Set(pending.map((item) => item.id)).size !== pending.length ||
@@ -223,7 +212,7 @@ export function buyerKeyState(
       scope: savedScope,
       keys,
       pending,
-      ...(managedReceipts.length && { managedReceipts }),
+      ...readManagedRecords(row, keys, pending),
     };
   } catch {
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
@@ -256,6 +245,9 @@ export function keyReservation(
 ) {
   if (
     state.managedReceipts?.some(
+      (row) => row.keyId === keyId && row.requestId === value.managedRequestId,
+    ) ||
+    state.managedReleases?.some(
       (row) => row.keyId === keyId && row.requestId === value.managedRequestId,
     ) ||
     state.pending.some(
@@ -323,7 +315,7 @@ export function withCompletedKey(
   id: string,
   charge: string,
   kind: BuyerKeyCharge,
-  evidence?: ManagedEvidence,
+  evidence?: ManagedOutcome,
 ): BuyerKeyState {
   const pending = state.pending.find((entry) => entry.id === id);
   if (

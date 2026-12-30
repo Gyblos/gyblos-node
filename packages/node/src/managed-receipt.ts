@@ -14,7 +14,7 @@ import {
 import type { FreeExecutionResult } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
-import type { BuyerKeyState } from './buyer-api-key-state';
+import type { BuyerKeyState, KeyExecutionRelease } from './buyer-api-key-state';
 import { BUYER_API_KEY_STORAGE } from './constants';
 import { sessionApproval, type SessionApproval } from './session-accounting';
 
@@ -29,6 +29,35 @@ export interface ManagedReceipt extends ManagedEvidence {
   keyId: string;
   requestId: string;
   maxAtomic: string;
+}
+export interface ManagedRelease {
+  keyId: string;
+  requestId: string;
+  bindingDigest: string;
+  executionDigest: string;
+}
+export type ManagedOutcome = ManagedEvidence | Omit<ManagedRelease, 'keyId'>;
+export type KeyCharge<Evidence extends ManagedOutcome = ManagedEvidence> = [
+  charge: string,
+  kind: BuyerKeyCharge,
+  evidence?: Evidence,
+];
+export interface ManagedAttempt {
+  requestId: string;
+  bindingDigest: string;
+  signal: AbortSignal;
+}
+
+export function releaseEvidence(
+  ref?: KeyExecutionRelease,
+  managed?: ManagedAttempt,
+) {
+  if (!ref || !managed?.signal.aborted) return;
+  return {
+    requestId: managed.requestId,
+    bindingDigest: managed.bindingDigest,
+    executionDigest: ref.executionDigest,
+  };
 }
 
 function parseUsage(value: unknown) {
@@ -95,23 +124,61 @@ function parseReceipt(value: unknown): ManagedReceipt {
     finishReason,
   };
 }
-export function readManagedReceipts(value: unknown) {
+function parseRelease(value: unknown): ManagedRelease {
+  const { keyId, requestId, bindingDigest, executionDigest } = keyObject(
+    value,
+    ['keyId', 'requestId', 'bindingDigest', 'executionDigest'],
+  );
+  if (
+    typeof keyId !== 'string' ||
+    !BUYER_API.POLICY_PATTERN.test(keyId) ||
+    typeof requestId !== 'string' ||
+    !BUYER_API.POLICY_PATTERN.test(requestId)
+  )
+    return buyerKeyFail();
+  return {
+    keyId,
+    requestId,
+    bindingDigest: controlHex(bindingDigest),
+    executionDigest: controlHex(executionDigest),
+  };
+}
+function readRows<T>(value: unknown, parse: (item: unknown) => T) {
+  if (value === undefined) return [];
   if (
     !Array.isArray(value) ||
     value.length > BUYER_API_KEY_STORAGE.MAX_RECEIPTS
   )
     return buyerKeyFail();
-  return value.map(parseReceipt);
+  return value.map(parse);
 }
-export function findReceipt(
-  { managedReceipts }: BuyerKeyState,
+export function readManagedRecords(
+  row: Record<string, unknown>,
+  keys: BuyerKeyState['keys'],
+  pending: BuyerKeyState['pending'],
+) {
+  const managedReceipts = readRows(row.managedReceipts, parseReceipt);
+  const managedReleases = readRows(row.managedReleases, parseRelease);
+  const managed = pending.flatMap((item) =>
+    item.managedRequestId ? [item.keyId + '/' + item.managedRequestId] : [],
+  );
+  for (const item of [...managedReceipts, ...managedReleases]) {
+    if (!keys.some((key) => key.id === item.keyId)) return buyerKeyFail();
+    managed.push(item.keyId + '/' + item.requestId);
+  }
+  if (new Set(managed).size !== managed.length) return buyerKeyFail();
+  return {
+    ...(managedReceipts.length && { managedReceipts }),
+    ...(managedReleases.length && { managedReleases }),
+  };
+}
+export function findManaged<T extends ManagedReceipt | ManagedRelease>(
+  rows: T[] | undefined,
   keyId: string,
   requestId: string,
 ) {
   return structuredClone(
-    managedReceipts?.find(
-      (row) => row.keyId === keyId && row.requestId === requestId,
-    ),
+    rows?.find((row) => row.keyId === keyId && row.requestId === requestId),
   );
 }
 export function withManagedReceipt(
@@ -119,9 +186,25 @@ export function withManagedReceipt(
   pending: BuyerKeyState['pending'][number],
   charge: string,
   kind: BuyerKeyCharge,
-  evidence?: ManagedEvidence,
+  evidence?: ManagedOutcome,
 ) {
   if (!evidence) return {};
+  if ('requestId' in evidence) {
+    if (
+      charge !== '0' ||
+      kind !== BUYER_KEY_CHARGE.SETTLED ||
+      !pending.executionDigest ||
+      pending.executionDigest !== evidence.executionDigest ||
+      pending.managedRequestId !== evidence.requestId
+    )
+      return buyerKeyFail();
+    const release = parseRelease({ ...evidence, keyId: pending.keyId });
+    return {
+      managedReleases: [...(state.managedReleases ?? []), release].slice(
+        -BUYER_API_KEY_STORAGE.MAX_RECEIPTS,
+      ),
+    };
+  }
   if (
     kind !== BUYER_KEY_CHARGE.APPROVED ||
     !pending.managedRequestId ||

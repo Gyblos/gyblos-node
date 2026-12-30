@@ -100,6 +100,27 @@ export function managedAdmission(
           limit.requestId,
         );
         if (!saved) {
+          const release = access.apiKeys?.managedRelease(
+            access.keyId,
+            limit.requestId,
+          );
+          if (release?.bindingDigest === managedBinding(limit)) {
+            response
+              .writeHead(HTTP_STATUS.unprocessableContent, {
+                'content-type': 'application/json',
+              })
+              .end(
+                JSON.stringify({
+                  lineId: limit.requestId,
+                  seller: limit.seller,
+                  model: limit.model,
+                  prices: limit.prices,
+                  maxAtomic: limit.requestedMaximum,
+                  error: { [BUYER_API.UNCHARGED_FIELD]: true },
+                }),
+              );
+            return false;
+          }
           response.writeHead(HTTP_STATUS.serviceUnavailable).end();
           return false;
         }

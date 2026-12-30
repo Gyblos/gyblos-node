@@ -189,6 +189,9 @@ void test(
     assert.deepEqual(data, expected(id));
     assert.doesNotMatch(buyer.saved() ?? '', /request-canary|gyb_/);
     const sweep = connect(f, () => ({ status: proof.status, data }));
+    await sweep.run();
+    assert.equal(sweep.calls.length, 0);
+    f.db.raw.prepare('UPDATE managed_calls SET review=0 WHERE id=?').run(id);
     await Promise.all([sweep.run(), sweep.run()]);
     await sweep.run();
     assert.equal(sweep.calls.length, 1);
@@ -199,6 +202,15 @@ void test(
       (await f.entries()).map((entry) => entry.kind),
       ['release', 'hold', 'topup'],
     );
+    const activity = f.db.raw
+      .prepare(
+        'SELECT r.status,m.cost,m.approved,m.cumulative FROM requests r JOIN managed_calls m USING(id) WHERE r.id=?',
+      )
+      .get(id);
+    assert.equal(activity?.status, 'cancelled');
+    assert.equal(activity?.cost, 0);
+    assert.equal(activity?.approved, null);
+    assert.equal(activity?.cumulative, null);
     const retry = await f.post(secret, paidInput, replay);
     assert.equal(retry.status, 409);
     assert.equal(retry.headers.get('x-request-id'), id);
