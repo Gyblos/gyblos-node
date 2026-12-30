@@ -141,6 +141,8 @@ void test('a command that only writes a file writes the real key', () => {
     (key: string) => `cat > .env <<'EOF'\nKEY=${key}\nEOF`,
     (key: string) => `cat >> 'my app/.env' <<'EOF'\nKEY=x${key}y\nEOF\n`,
     (key: string) => `cat <<'EOF' > .env\nKEY=${key}\nEOF`,
+    (key: string) => `cat > config/dev/.env <<'EOF'\nKEY=${key}\nEOF`,
+    (key: string) => `cd ~/dev/app && ${patch(key)}`,
     (key: string) => `mkdir -p a/b && cat > a/b/.env <<'EOF'\nKEY=${key}\nEOF`,
   ];
   for (const form of forms) {
@@ -174,6 +176,9 @@ void test('any other command with a hidden key says so and fails', () => {
     heredoc("cat > //evil.example/a <<'EOF'"),
     heredoc("cat > /./dev/stdout <<'EOF'"),
     heredoc("cat > ../../dev/stdout <<'EOF'"),
+    heredoc("cat > ~/../../dev/stdout <<'EOF'"),
+    heredoc("cat > /usr/../dev/stdout <<'EOF'"),
+    heredoc("cd .. && cd .. && cat > dev/stdout <<'EOF'"),
     heredoc("cd /dev && cat > stdout <<'EOF'"),
     heredoc("cd / && cat > 'dev/stdout' <<'EOF'"),
     heredoc("cat > /proc/self/fd/1 <<'EOF'"),
@@ -294,4 +299,18 @@ void test('a password beside a pass label is still hidden', () => {
     'pass: ykXQiPaxSkFLnK',
   ])
     assert.match(sentText(text), PLACEHOLDER, text);
+});
+
+void test('a long word beside PASS does not slow the buyer', () => {
+  for (const tail of [
+    'ABCDEFGH',
+    '01234567',
+    '_abcdefg',
+    'AaBbCc01',
+    'a/b.c-d_',
+  ]) {
+    const started = performance.now();
+    sentText(`PASS: Fuzz${tail.repeat(5_000)}!`);
+    assert.ok(performance.now() - started < 2000, tail);
+  }
 });
