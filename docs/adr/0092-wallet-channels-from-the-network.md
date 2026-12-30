@@ -41,12 +41,18 @@ the channels come from.
   twice. When they differ, the window keeps the last matching answer while it
   still explains the balance, shows no figure otherwise, and asks for a newer
   balance.
-- The search competes with a question for the same RPC, so none starts while a
-  question is being prepared or sent. The app reuses the last reading, and reads
-  once after the question ends. At other times it reuses the reading for up to
-  one minute, or for a whole opening, while the shown balance and the journal's
-  confirmed deposits stay the same. When either changed, the reading no longer
-  counts: the app reads again, or shows no figure until it can.
+- The search competes with a question for the same RPC, so none starts between
+  **Send** in Chat, its check included, and the first text of the answer. The
+  app reuses the last reading, and adds to it an opening or a recharge the
+  journal confirmed since, while the balance explains both. During the answer it
+  reads once for each changed balance, and once more after the question ends. A
+  question sent with an API key does not hold the search back: the journal
+  cannot tell one that is running from one in doubt. At other times it reuses
+  the reading for up to one minute, or for a whole opening, while the shown
+  balance and the journal's confirmed deposits stay the same. When either
+  changed otherwise, the reading no longer counts: the app reads again, or shows
+  no figure until it can. **Refresh** always reads again, unless a reading is
+  running.
 - A failed search, one that takes over five seconds, an impossible amount or
   more than 99 unfinished channels is unknown, never zero. The last answer is
   kept only while the wallet balance has not changed.
