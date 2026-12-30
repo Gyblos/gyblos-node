@@ -668,6 +668,8 @@
   "tests/lab/desktop-journey-switch-auto.test.ts": 300000000,
   "tests/lab/desktop-journey-switch-chosen.test.ts": 300000000,
   "tests/lab/desktop-journey.test.ts": 300000000,
+  "tests/lab/desktop-journey-deposit.test.ts": 300000000,
+  "tests/lab/desktop-journey-draft.test.ts": 300000000,
   "tests/lab/desktop-money-agreement.test.ts": 203000000000,
   "tests/lab/desktop-money-elsewhere.test.ts": 28000000000,
   "tests/lab/desktop-money-opening.test.ts": 40000000000,

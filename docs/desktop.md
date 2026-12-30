@@ -1053,7 +1053,7 @@ To run only one case, name it:
 
 ```sh
 GYBLOS_DESKTOP_JOURNEY=1 node --import tsx --test \
-  --test-name-pattern="one deposit once" tests/lab/desktop-journey.test.ts
+  --test-name-pattern="one deposit once" tests/lab/desktop-journey-deposit.test.ts
 ```
 
 What a stopped answer costs is read from the seller's own record, not assumed.
