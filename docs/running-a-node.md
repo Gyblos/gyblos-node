@@ -1091,10 +1091,10 @@ pnpm buyer:chat
 To serve OpenAI- and Anthropic-compatible clients instead, run one of these
 endpoints on `127.0.0.1:4031`:
 
-| Command           | What it executes                                                         | Token                | Concurrency                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One at a time; up to two on different sellers with [multi-seller sessions](payment-sessions.md#multiple-sellers-and-shared-authority) |
-| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | `api-token` required | Up to two at once, each on a different seller                                                                                         |
+| Command           | What it executes                                                         | Token                | Concurrency                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One per sequential channel, up to two across [sellers](payment-sessions.md#multiple-sellers), or the negotiated [concurrent window](payment-sessions.md#concurrent-block-sessions) |
+| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | `api-token` required | Up to two at once, each on a different seller                                                                                                                                      |
 
 Both use the same `config.toml`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,

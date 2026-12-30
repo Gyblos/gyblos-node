@@ -32,8 +32,14 @@ load and crash targets.
       `0009_gateway_analytics.sql` after `0008_gateway_byok_operation.sql` and
       `0004_credit_analytics.sql` after the credit cache migration. Preserve
       balances, outstanding reservations, permissions and historical unknowns.
-      Verify the [Worker bundle](../tests/lab/gateway-workerd.ts) and
-      [opt-in changes](../tests/analytics-consent-cutoff.test.ts). Follow the
+      Include the Analytics history through `0008_prepared_reports.sql`. Verify
+      the [Worker bundle](../tests/lab/gateway-workerd.ts) and
+      [opt-in changes](../tests/analytics-consent-cutoff.test.ts). Connect two
+      accounts to one socket. Confirm that
+      [masking history](../tests/gateway-mask-isolation.test.ts) stays separate
+      for each key and Playground, the opaque tag never appears in Activity and
+      an older connector still receives its original frame. Check the
+      [upgrade order](gateway.md#shared-buyer-masking). Follow the
       [split receipt rollout](receipts.md#rolling-out-split-receipts) before any
       writer upgrade.
 - [x] **B22-2 · Counting and settlement.** Run the
@@ -42,8 +48,16 @@ load and crash targets.
       keys, 1,000 unique operations, one buyer, one seller, one channel, 980
       full deliveries, 20 cancellations and no duplicate charges. Recover 20
       complete approvals without another generation. Reconcile all 1,000 usage
-      rows with the ledger, including known zero and unknown cache observations
-      in separate fixtures. Check
+      rows with the ledger. With 31 input and eight output tokens per request
+      require 8,000 micro-USD captured, 7,000 seller-channel units approved,
+      993,000 test units returned and no pending balance. Include the 20
+      verified charges on cancelled deliveries in spending. Exclude these
+      deliveries from the 980 successes. The
+      [controlled replay](../tests/lab/gateway-scale.ts) partitions those
+      successes into 400 and 580 on consecutive UTC days. Deduplicate 64
+      repeated events and compare source and destination fingerprints per day.
+      Compare known zero and unknown cache observations in separate fixtures.
+      Check [paid conversion](../tests/analytics-signals.test.ts),
       [funding](../tests/gateway-analytics-funding.test.ts),
       [credit isolation](../tests/gateway-promotion-isolation.test.ts),
       [economics](../tests/analytics-economy.test.ts),
@@ -64,8 +78,17 @@ load and crash targets.
       charges, no stranded verified releases and the same channel on reuse.
       Reject stale grouped proofs after the
       [buyer begins closing](../tests/batch-window-decline-native.test.ts).
-      Preserve holds without conclusive proof. Measure high concurrency
-      separately from the serial latency comparison.
+      Verify that a [proven zero charge](../tests/buyer-managed-timeout.test.ts)
+      can release the correct reservation once after a timeout and restart.
+      Preserve holds without conclusive proof. Run the
+      [16 process interruptions](../tests/lab/channel-crash.ts) with the
+      original opening verified independently before the crash. Separate channel
+      opening from the additional wait to prove ownership on restart. Measure
+      [rolling pressure](../tests/lab/channel-pressure.ts) separately with 32
+      requests in flight and the normal request budget. Reconcile all 96
+      requests and the reuse probe. Report the terminal wait even when all
+      responses and balances match. Keep C03 open until its full load and
+      latency conditions are met.
 
 The local issuer, funding entries and identities are fixtures. The local
 validator uses disposable test tokens. This evidence cannot authorize an
@@ -84,16 +107,24 @@ pnpm gateway:build
 pnpm --filter @gyblos/gateway db:check
 node --import tsx --test --test-concurrency=1 tests/gateway*.test.ts
 node --import tsx --test tests/lab/gateway-workerd.ts
+node --import tsx --test --test-concurrency=1 tests/lab/gateway-scale.ts tests/lab/gateway-cache-view.ts
+pnpm channels:check
 pnpm typecheck
 ```
+
+Follow the [shared buyer lab](managed-channel-lab.md) for the Chromium binary,
+offline engines and local validator. The scale command above uses a controlled
+engine. Enable the real engine and validator together for B22-2. Run the
+[interruption and pressure cases](channel-concurrency-lab.md) sequentially.
 
 The product tests use an in-memory database initialized from the Gateway
 migrations, a simulated GitHub issuer and ephemeral buyer identities. The
 [Worker test](../tests/lab/gateway-workerd.ts) needs the built console and a
-loopback socket. It bundles the Worker locally, applies nine Gateway, four
-promotion and seventeen discovery migrations to disposable D1 bindings, and
-checks foreign keys. Read the individual results, including the native test. A
-skipped native test leaves OPEN07 open.
+loopback socket. It bundles the Worker locally, applies all checked-in Gateway,
+promotion and discovery migrations to disposable D1 bindings and checks foreign
+keys. Compare the reported migration totals with the SQL files in each store.
+Read the individual results, including the native test. A skipped native test
+leaves OPEN07 open.
 
 - [x] **OPEN01 · Operator setup.** [Installer](../tests/gateway-init.test.ts)
       emits one private environment and volume per slot, permits an empty

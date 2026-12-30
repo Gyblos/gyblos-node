@@ -72,8 +72,12 @@ to admit an inference, spend or acknowledge a payment.
 
 ### Private report preparation
 
-Use the generated Gateway delivery-progress and prepared-reports migrations, and
-Analytics replay and prepared-reports migrations, in repository order. The
+Verify each database against the [upgrade guide](gateway.md#d1-upgrade-checks).
+The [Gateway migration](../apps/gateway/migrations/0009_gateway_analytics.sql)
+includes delivery progress and prepared reports. Analytics requires its own
+[replay counters](../apps/analytics/migrations/0007_fact_replays.sql) followed
+by [prepared reports](../apps/analytics/migrations/0008_prepared_reports.sql).
+Stop on a divergent history and preserve previously applied migrations. The
 existing report flags remain required. When the last fourteen complete days
 contain at least 50,000 request rows or facts in that store, its five-minute
 maintenance handler prepares the seven- and fourteen-day views in advance. Each
@@ -100,6 +104,19 @@ request paths alone.
 
 ### Local delivery evidence
 
+- [x] The [shared workload](../tests/lab/gateway-scale.ts) compares 1,000
+      operations with one signed channel. In the controlled UTC rollover compare
+      400 and 580 completed deliveries with independently reconstructed account
+      and completion times. Replaying 64 acknowledgements changes only the retry
+      count. Exclude 20 cancellations from successful deliveries but include all
+      20 verified approvals in revenue and seller cost. The signed channel
+      identifies the buyer used by the operator. Count people from the
+      consenting accounts. Keep raw identifiers out of report payloads.
+- [x] [Conversion evidence](../tests/analytics-signals.test.ts) requires a
+      positive capture with matching reservation and seller approval for the
+      admitted call. A BYOK request can precede a managed purchase without
+      becoming a managed charge itself. Recomputing a live projection does not
+      rewrite a historical report.
 - [x] [Lost acknowledgement and replay](../tests/analytics-health.test.ts)
       delivers 20 facts once and measures 20 retries. A missing event group
       yields 50% coverage. Moving timestamps with the same count still yields a
@@ -312,7 +329,7 @@ tool.
 With several slots, verify the [split intervals](adr/0112-split-receipts.md) on
 both signatures. Subtract the signed gaps, merge the remaining ranges from all
 requests, and require complete, disjoint coverage from zero to the voucher. For
-example, one request owns [0,35) and [105,140), the other owns [35,105). At 70
+example, one request owns (0,35] and (105,140]. The other owns (35,105]. At 70
 settled, credit 35 to each. At 121, the first has 51 and the second 70. A gap
 with no matching charge fails. Missing receipt history cannot justify an
 estimated allocation. Upgrade every reader and collector before concurrent
@@ -335,7 +352,10 @@ Declared usage can be capped and requires the buyer's signed agreement. Keep
 actual caps and exceptional completions under manual review. The transport is an
 operator-supplied label. The receipt alone cannot attest which transport was
 used. Direct traffic contributes neither a Gateway account nor a credit charge.
-Check independent network receipt ingestion separately if the buyer opted in.
+Check [network receipt ingestion](receipts.md#what-leaves-your-machine)
+separately. Release builds upload signed receipts automatically on supported
+networks. Gateway Analytics consent and the observations setting do not control
+that upload.
 
 For managed Iroh, `batch` must be null. Capture only the buyer reservation
 fields `managedRequestId`, `requestId`, `executionDigest` and `sellerNodeId` in

@@ -53,6 +53,13 @@ requires independent verification before making the associated claim.
       freshness. Reserve both periods before sharing the daily integrity read,
       check that a failed second write rolls both periods back, and verify that
       withdrawing mid-refresh leaves neither period stored.
+- [x] [One shared buyer](managed-channel-lab.md#shared-workload-and-signed-settlement)
+      serves 100 accounts on a single channel. Verify the 980 successful
+      responses, 20 cancelled deliveries with signed usage, 64 retries and zero
+      pending balances across ten batches. Count a conversion only when a
+      [positive controlled purchase](../tests/analytics-signals.test.ts) matches
+      the original hold and approval. A price-zero, promotional or BYOK request
+      alone cannot establish a paid customer.
 - [x] Exercise the SDK, both migrated SQLite stores and the private queue
       consumer with 100,000 and 1,000,000 synthetic events. Record delivery,
       report preparation and operator latency separately.
@@ -857,9 +864,12 @@ that deployment. Do not use this role for customer or tenant-specific access.
 
 **Configuration for a later approved rollout**
 
-1. Apply the generated analytics migration through
-   [landing attribution](../apps/analytics/migrations/0006_landing_attribution.sql)
-   before updating the analytics Worker. The
+1. Compare the deployed history with the
+   [supported prefixes](gateway.md#d1-upgrade-checks). Stop on any divergence.
+   Apply only the missing Analytics migrations in order through
+   [prepared reports](../apps/analytics/migrations/0008_prepared_reports.sql)
+   before updating the Analytics Worker. Delivery checks require
+   [replay counts](../apps/analytics/migrations/0007_fact_replays.sql). The
    [source runbook](gateway.md#private-reporting-options) covers the independent
    gateway and Free Credits migrations. Keep its scheduled cleanup running. Each
    read records an opaque operator alias and time in the same batch as the

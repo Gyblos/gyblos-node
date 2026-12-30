@@ -223,6 +223,19 @@ every charge and show isolation under failures before any rollout decision.
 | H150 | 1     | Resolved | C03  | The buyer retained 1,200 units after a simultaneous engine refusal and sibling approvals. Refresh the named proofs, check exact balances and publish concurrent releases atomically.                                                 |
 | H151 | 2     | Resolved | F02  | After a close began and the control read failed, a restored buyer could use stale grouped proofs to release local holds. Require an open buyer inside the same write.                                                                |
 | H152 | 1     | Resolved | C03  | A new role-specific helper broke the node kit freeze. Keep proof refresh and grouped acknowledgement in the existing seller proof module and repeat the decline cases.                                                               |
+| H153 | 4     | Resolved | G02  | A timeout after a proven zero-use refusal could strand a hold. Keep only the original bound proof across restart and reject a different request, channel or expiry.                                                                  |
+| H154 | 4     | Resolved | G02  | A cancelled JSON delivery during capture counted as successful. Preserve one verified charge and record the cancellation in all three API formats.                                                                                   |
+| H155 | 4     | Resolved | G03  | Native connectors could share secret masking across unrelated accounts. Negotiate a private scope, keep API keys and Playground separate and bound retained histories.                                                               |
+| H156 | 4     | Resolved | G04  | BYOK conversion could count unmatched managed captures. Require a positive charge tied to the same reservation and approval. Exclude unrelated events and replay.                                                                    |
+| H157 | 4     | Resolved | G04  | A final usage trailer could erase earlier cache and reasoning details. Retain omitted details only for matching totals. Distinguish explicit zero, missing and invalid reports.                                                      |
+| H158 | 4     | Resolved | G04  | An open detail panel could show a stale hold when its row left a filter. Refresh by request ID and clear details for a record outside the available history.                                                                         |
+| H159 | 4     | Resolved | G03  | A campaign-only catalog could promise a free trial. Display welcome credit requirements without offering a price-zero route.                                                                                                         |
+| H160 | 4     | Resolved | G01  | The scale lab accepted partial deliveries and depended on the UTC day. Verify entire responses in memory and compare both days after a deliberate split and replay.                                                                  |
+| H161 | 1     | Resolved | C03  | A failed engine launch could outlive a lab or mistake another service for its own. Verify an unused port and the child before accepting readiness, then await teardown.                                                              |
+| H162 | 1     | Resolved | C03  | The rolling pressure case only exercised an increased lab rate. Verify a 32-call window inside the ordinary rate and report post-generation waiting separately.                                                                      |
+| H163 | 4     | Resolved | G04  | Reporting guides omitted migration tails and conflated signed public receipts with Analytics consent. Verify all required files and both independent data flows.                                                                     |
+| H164 | 2     | Resolved | R01  | The child process lost its parent’s observation of the deposit. Validate the original opening before restart and bind its proof to that channel, amount and transaction.                                                             |
+| H165 | 4     | Resolved | G04  | Removing the last finding could preserve a continuous sequence and pass. Compare every previous finding ID with the proposed checklist.                                                                                              |
 
 ## Concurrency and cancellation
 
@@ -316,7 +329,15 @@ every charge and show isolation under failures before any rollout decision.
       within the configured limits. The checklist guard covers queue
       cancellation, model routing, shared transport bindings and the client
       loopback harness.
-- [ ] **C03** Partial.
+- [ ] **C03** Partial. [Rolling pressure](../tests/lab/channel-pressure.ts) with
+      `GYBLOS_LAB_PRESSURE_WIDTH=32` uses 96 requests at lengths 8, 32, 64 and
+      96 under the normal rate limit. Require 62,208 signed units and another
+      1,016 on reuse. Compare 936,776 returned with validator balances.
+      [Profile checks](../tests/lab/channel-pressure-profile.test.ts) keep the
+      500-call profile separate. Report the peak backlog and terminal wait even
+      when the financial assertions pass. Check
+      [startup and teardown](../tests/lab/channel-engine-cleanup.test.ts) for
+      interrupted launches, unavailable binaries and occupied ports.
       [First visible text](../tests/lab/gateway-route-benchmark.ts) compares
       direct, buyer and managed streams over Iroh and HTTPS. Separate initial
       opening from five warm turns. Compare a sequential profile with a
@@ -704,6 +725,9 @@ every charge and show isolation under failures before any rollout decision.
       per-request indices and cumulative totals. Compare the final balance and
       both payees for each schedule after reopening the buyer.
 - [x] **F03** Verified. Check that the
+      [split receipt intervals](../tests/receipt-v3-intervals.test.ts) exclude a
+      sibling's positions and reconcile separate fee deltas. Keep the same
+      request identity across retry. Check that the
       [private estimate](../tests/offer-earnings.test.ts) sums accepted fee
       deltas independently of the buyer voucher when checkpoints interleave.
       Repeat block, receipt, reservation, START and ACK. Legitimate retries must
@@ -837,17 +861,20 @@ every charge and show isolation under failures before any rollout decision.
 ## Recovery
 
 - [x] **R01** Verified. [Process loss matrix](../tests/lab/channel-crash.ts)
-      stops the child hosting both peers (`channel-interrupt.ts`) before and
-      after seller intent, buyer intent, signature request, voucher persistence,
-      send, acceptance, ACK and key ledger post. Require one llama.cpp
-      invocation per case, reopen both journals and the ledger, and never
-      regenerate. Before durable voucher storage the final charge is zero.
-      Afterwards both peers converge on 30 units from the original approval.
-      Unposted reservations remain explicitly blocked for review. A posted
-      charge survives once. Require a known refund before comparing atomic
-      balances. The post-send cut uses the local validator, the others a
-      synthetic chain. The test transport is an in-process message port. See
-      also [CLI process loss](../tests/lab/channel-apps.ts). The loopback engine
+      verifies the original deposit with the parent's observer and passes the
+      child an in-memory digest of the channel, amount and transaction. Only a
+      matching opening may start work. The matrix stops the child hosting both
+      peers (`channel-interrupt.ts`) before and after seller intent, buyer
+      intent, signature request, voucher persistence, send, acceptance, ACK and
+      key ledger post. Require one llama.cpp invocation per case, reopen both
+      journals and the ledger, and never regenerate. Before durable voucher
+      storage the final charge is zero. Afterwards both peers converge on 30
+      units from the original approval. Unposted reservations remain explicitly
+      blocked for review. A posted charge survives once. Require a known refund
+      before comparing atomic balances. The post-send cut uses the local
+      validator, the others a synthetic chain. The test transport is an
+      in-process message port. See also
+      [CLI process loss](../tests/lab/channel-apps.ts). The loopback engine
       relay holds the first real bytes after the same request has been reserved
       on both sides. Verify the same pending request ID before stopping the
       process. Require unchanged cumulative charges on restart, zero holds on
@@ -949,10 +976,14 @@ separately. H88 still applies.
 
 - [x] **G01** Verified. [One thousand calls](../tests/lab/gateway-scale.ts) use
       one buyer, one seller and one channel over ten waves of 100 accounts.
-      Confirm 100 concurrent reservations per wave, 100 distinct keys and 1,000
-      distinct request IDs. One deposit, ten batch approvals and one refund must
-      explain all signed usage. With controlled usage require 97,000 micro-USD
-      captured, 95,350 test units approved and 904,650 refunded. Repeat with
+      Compare the entire delivered text for each success with an in-memory
+      digest. Verify 400 and 580 deliveries on the two UTC days and deduplicate
+      64 replayed events without counting another generation. Separate admission
+      from the eight llama.cpp generation slots. Confirm 100 concurrent
+      reservations per wave, 100 distinct keys and 1,000 distinct request IDs.
+      One deposit, ten batch approvals and one refund must explain all signed
+      usage. With controlled usage require 97,000 micro-USD captured, 95,350
+      test units approved and 904,650 refunded. Repeat with
       [llama.cpp streams](../tests/lab/gateway-scale-engine.test.ts) and
       `GYBLOS_LAB_SCALE_VALIDATOR=1` in the shared workload. At 31 inputs and
       eight outputs per request verify 8,000 micro-USD captured, 7,000 approved,
@@ -994,6 +1025,13 @@ separately. H88 still applies.
       and streaming through two keys, one channel, two generations and two
       captures on Iroh, HTTPS and dual sellers with both engine fixtures.
 - [x] **G02** Verified.
+      [Verified refusal](../tests/buyer-managed-timeout.test.ts) exercises a
+      connected timeout, restart and concurrent sweeps. Release only the exact
+      zero-use reservation. An expired or mismatched proof retains the hold.
+      [Buffered disconnects](../tests/gateway-stream-disconnect.test.ts) during
+      capture in Chat Completions, Messages and Responses record one
+      cancellation and a single verified charge. A cancelled delivery alone
+      establishes neither a zero charge nor a successful response.
       [Native non-dispatch](../tests/buyer-managed-release.test.ts) binds a
       final cancellation to its original reservation. After a restart,
       [repeated lookups](../tests/gateway-native-release.test.ts) release only
@@ -1040,6 +1078,13 @@ separately. H88 still applies.
       preserves available evidence. It cannot restore lost volumes or resolve an
       unknown charge without a valid receipt.
 - [x] **G03** Verified. Follow the
+      [native masking rollout](gateway.md#shared-buyer-masking) and
+      [account and key isolation](../tests/gateway-mask-isolation.test.ts)
+      checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket
+      must keep separate private histories for two accounts, including the two
+      agent formats.
+      [Campaign-only catalogs](../tests/gateway-promotions-ui.test.ts) must
+      identify welcome credit offers and avoid offering a free trial. Follow the
       [connector build](gateway.md#configure-a-shared-buyer) instructions.
       Require the [path checks](../tests/docs-links.test.ts) and
       [bundle checks](../tests/gateway-connector-bundle.test.ts) to pass.
@@ -1084,7 +1129,16 @@ separately. H88 still applies.
       pool. Verify an unconfigured issuer cannot open that pool in
       [promotion isolation](../tests/gateway-promotion-isolation.test.ts).
 - [x] **G04** Verified. Check
-      [funding](../tests/gateway-analytics-funding.test.ts) and
+      [positive paid conversions](../tests/analytics-signals.test.ts) against
+      the matching hold and verified approval. Check cache and reasoning details
+      in [Messages](../tests/gateway-messages-stream.test.ts),
+      [Responses](../tests/gateway-responses-terminal.test.ts) and the
+      [Playground](../tests/gateway-client-timing.test.ts) after duplicate or
+      changed totals. Keep the
+      [selected request](../tests/lab/gateway-cache-view.ts) current even when a
+      filter hides the row. Require the
+      [complete reporting histories](../tests/docs-gateway-channels.test.ts).
+      Check [funding](../tests/gateway-analytics-funding.test.ts) and
       [per-key timing](../tests/gateway-analytics-shared.test.ts) with open and
       invited accounts. Separate missing cache coverage, zero and positive
       reads. [Reconciliation](../tests/analytics-cache-reconciliation.test.ts)

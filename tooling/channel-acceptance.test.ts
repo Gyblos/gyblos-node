@@ -56,6 +56,9 @@ function evidence(row: string) {
 }
 
 function checkChanges(before: string, after: string, files: string[]) {
+  const preserved = new Set(findingIds(after));
+  for (const id of findingIds(before))
+    assert.ok(preserved.has(id), 'Missing finding ' + id);
   const previous = cases(before);
   const current = cases(after);
   for (const file of files) {
@@ -297,6 +300,10 @@ void test('shared buyer, transport, protocol and managed ledger changes need cha
     );
   }
 });
+
+function findingIds(text: string) {
+  return [...text.matchAll(/^\|\s*(H\d{2,})\s*\|/gm)].map((entry) => entry[1]!);
+}
 
 function phaseReview(text: string) {
   const findings = [

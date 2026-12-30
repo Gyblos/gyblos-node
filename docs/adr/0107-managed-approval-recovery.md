@@ -41,9 +41,12 @@ retry inference as recovery.
 For a cancelled operation with a final `releaseUnsent` decision, commit a
 private `managedReleases` entry in the same write as the ledger update. Bind it
 to the original request and terms. Both the connector and the Worker must check
-the full response on the authenticated lookup. A matching 422 can prove
-non-dispatch. A missing journal row, a status alone or an error cannot. Preserve
-approved consumption and keep unknown outcomes in review.
+the full response on the authenticated lookup. A matching 422 proves a zero
+charge. A timeout can also follow dispatch. In that case require the seller's
+exact release proof against the original channel, expiry, request ID and
+execution digest before recording a zero. A missing journal row, a status alone
+or an error cannot prove release. Preserve approved consumption and keep unknown
+outcomes in review.
 
 Share the connector only with an explicit native capacity. The negotiated
 session window, seller admission and available balances can all reduce it.

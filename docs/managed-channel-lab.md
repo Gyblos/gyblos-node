@@ -103,6 +103,14 @@ support for a production load from these checks.
 
 ## Verify a cancelled native request
 
+Also run the [timeout recovery test](../tests/buyer-managed-timeout.test.ts).
+Keep HTTP connected while a seller times out before a billable prefix. Verify
+the authenticated release on the original open channel and check the immutable
+expiry, request ID and digest. Restart the delegated buyer and race two sweeps
+before a third lookup. Expect one release and no replay of inference. An
+unrelated digest or a different expiry must leave the hold pending. A verified
+zero-charge result does not establish whether the engine saw the input.
+
 Use the [buyer ledger tests](../tests/buyer-managed-release.test.ts) and the
 [loopback recovery tests](../tests/gateway-native-release.test.ts) with the
 existing channel [release tests](../tests/batch-window-release.test.ts). The

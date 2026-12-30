@@ -910,10 +910,12 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   and a new channel opens. A refusal from its 32-generation history limit or
   byte reserve, or from an earlier early settlement, happens before any catalog
   change, and a failure during the renewal restores its closed row.
-- At most two requests run at once, on different sellers; each channel runs one
-  request at a time. When the buyer's other request holds the chosen seller and
-  no other seller qualifies, the new request waits for that seller instead of
-  failing, until its own cancellation or deadline.
+- In sequential mode the buyer runs at most two requests on different sellers,
+  one per channel. A [negotiated block window](#concurrent-block-sessions)
+  allows overlapping requests on one channel within both peers' limits. When the
+  buyer's other request holds the chosen seller and no other seller qualifies,
+  the new request waits for that seller instead of failing, until its own
+  cancellation or deadline.
 - When the chosen seller refuses before anything is sent, because its channel
   ran out under `ask` or `stop` (`PAYMENT_SESSION_REPLACEMENT_REQUIRED`), the
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
@@ -1709,19 +1711,23 @@ its previous block before several of its siblings. See the
    over, check the chain once and, while it does not show the deposit, are never
    sent.
 3. **Reserve.** For each request the seller verifies the funded channel and
-   reserves the request's ceiling. Request identifiers are single-use, and each
-   channel runs one request at a time.
+   reserves the request's ceiling. Request identifiers are single-use. On a
+   sequential channel a single request holds the slot. On a negotiated
+   [concurrent channel](#concurrent-block-sessions), every additional request
+   needs a free slot and enough unreserved deposit for its own ceiling.
 4. **Execute and bill.** The seller measures delivered usage through the common
    execution lifecycle and saves a bill with the charge and the new cumulative
    total.
 5. **Approve.** The buyer verifies the usage and prices, persists the approved
    bill, then signs the cumulative voucher. The seller verifies and persists the
-   voucher before it acknowledges, also while it answers another buyer. Only
-   that acknowledgement allows the next request; a lost acknowledgement resends
-   the same approval, never the prompt. The buyer delivers an answer that it
-   checked and signed even when the acknowledgement does not arrive: the payment
-   stays pending with that seller only. In an answer charged in parts this
-   covers every part except a sealed last one, whose text the buyer never got.
+   voucher before it acknowledges, also while it answers another buyer.
+   Sequential mode waits for that acknowledgement before the next request. A
+   negotiated window can already have other generations in flight. A lost
+   acknowledgement resends the same approval, never the prompt. The buyer
+   delivers an answer that it checked and signed even when the acknowledgement
+   does not arrive: the payment stays pending with that seller only. In an
+   answer charged in parts this covers every part except a sealed last one,
+   whose text the buyer never got.
 6. **Close.** Admissions freeze at the highest accepted voucher. The seller's
    fee payer submits the cooperative refund, or seals a buyer-forced closing
    channel within its grace, and the unused deposit returns to the buyer. Both
