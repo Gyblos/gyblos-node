@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempDisposable } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
@@ -23,15 +26,16 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { SELLER_POLICY } from '@gyblos/protocol/constants';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
-import { asMap } from '../support/gateway';
-import { openGateway } from '../support/gateway-open';
 import { promotionIssuer } from '../support/gateway-promotion-issuer';
 import {
+  nativeListing,
   nativeSeller,
   temporaryBuyer,
   type NativeSeller,
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
+import { account, connect, object } from './gateway-workerd-client';
+import { migrate, startWorker } from './gateway-workerd-runtime';
 
 function localEngine() {
   const port = Number(process.env.GYBLOS_LAB_VLLM_PORT);
@@ -100,15 +104,10 @@ async function listings(t: test.TestContext, sellers: NativeSeller[]) {
       );
       assert.ok(seller);
       const now = Date.now();
-      seller.fixture.source.setReadiness({
-        observedAt: now,
-        validUntil: now + 20000,
-      });
       return Response.json({
         sellers: [
           {
-            catalog: seller.records.current(),
-            presence: await seller.records.presence(),
+            ...(await nativeListing(seller)),
             ...(url.searchParams.has(SELLER_POLICY.query) && {
               policy: await seller.policy(),
             }),
@@ -154,7 +153,10 @@ async function listings(t: test.TestContext, sellers: NativeSeller[]) {
   return { offers, local };
 }
 
-async function setup(t: test.TestContext) {
+async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
+  const dir = resources.use(
+    await mkdtempDisposable(join(tmpdir(), 'gateway-live-')),
+  );
   const { engine, measured } = localEngine();
   const closeHost = await temporaryBuyer(t);
   const buyerNode = await buyerIdentity('42', SOLANA_NETWORKS.MAINNET);
@@ -222,59 +224,65 @@ async function setup(t: test.TestContext) {
   closeHost(host);
   local.origin = new URL(host.url).origin;
   const model = previous.id;
-  const gateway = await openGateway(
-    t,
-    async (account, command, body, signal) => {
-      assert.equal(account.id, 'free-a');
-      if (command === 'models')
-        return Response.json({
-          buyerNode,
-          models: offers.map(({ id, trial, priceCeilings }) => ({
-            id,
-            trial,
-            ...(trial && { prices: priceCeilings }),
-          })),
-        });
-      assert.equal(command, 'chat');
-      assert.ok(record(body));
-      const send = (chat: unknown, id?: string) =>
-        host.chat.request(host.url, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            ...(id && { [BUYER_API.QUEUE_ID_HEADER]: id }),
-          },
-          body: JSON.stringify(chat),
-          signal,
-        });
-      return 'promotion' in body
-        ? grants.send(model, body.promotion, (id) => send(body.chat, id))
-        : send(body);
-    },
-    '2017-07-10T12:00:00Z',
-  );
   const freeModel = offers[0]!.id;
-  Object.assign(gateway.env, {
-    SHARED_BUYERS: JSON.stringify([
-      { ...gateway.slot, models: [freeModel], promotions: [model], buyerNode },
-    ]),
-    PROMOTION_SIGNING_KEY: issuer.signingKey,
-    PROMOTION_CREDITS: { fetch: issuer.fetch },
+  const { edge, github, slot } = await startWorker(dir.path, {
+    freeModel,
+    model,
+    buyerNode,
+    signingKey: issuer.signingKey,
+    fetch: issuer.fetch,
   });
-  return { gateway, credit: issuer.credit, model, freeModel, measured };
+  resources.defer(() => edge.dispose());
+  await migrate(edge, 'gateway', 'DB');
+  assert.equal(slot.id, 'free-a');
+  const peer = await connect(edge, slot, async (command, body, signal) => {
+    if (command === 'models')
+      return Response.json({
+        buyerNode,
+        models: offers.map(({ id, trial, priceCeilings }) => ({
+          id,
+          trial,
+          ...(trial && { prices: priceCeilings }),
+        })),
+      });
+    assert.equal(command, 'chat');
+    assert.ok(record(body));
+    const send = (chat: unknown, id?: string) =>
+      host.chat.request(host.url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(id && { [BUYER_API.QUEUE_ID_HEADER]: id }),
+        },
+        body: JSON.stringify(chat),
+        signal,
+      });
+    return 'promotion' in body
+      ? grants.send(model, body.promotion, (id) => send(body.chat, id))
+      : send(body);
+  });
+  resources.defer(() => peer.close());
+  return { edge, github, credit: issuer.credit, model, freeModel, measured };
 }
 
 void test(
   'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
-  { timeout: 120000 },
+  { timeout: 180000 },
   async (t) => {
-    const { gateway, credit, model, freeModel, measured } = await setup(t);
-    const users = [await gateway.join(911), await gateway.join(912)];
+    await using resources = new AsyncDisposableStack();
+    const { edge, github, credit, model, freeModel, measured } = await setup(
+      t,
+      resources,
+    );
+    const users = await Promise.all([
+      account(edge, github, 911),
+      account(edge, github, 912),
+    ]);
     assert.ok(users[0]!.keyId !== users[1]!.keyId);
     const balances: number[] = [];
     for (const user of users) {
-      const claim = await asMap(
-        await user.consoleCall('trial', { confirm: true, models: [model] }),
+      const claim = await object(
+        await user.call('trial', { confirm: true, models: [model] }),
       );
       assert.equal(claim.state, 'granted');
       assert.ok(typeof claim.remaining === 'number' && claim.remaining > 0);
@@ -285,20 +293,28 @@ void test(
       { index: 0, trial: true },
       { index: 1, trial: true },
       { index: 1, trial: false },
+      ...Array.from({ length: 5 }, (_, i) => ({ index: i % 2, trial: false })),
     ];
     const charges: number[] = [];
     const cached = [0, 0];
     for (const { index, trial } of calls) {
       credit.clock.now = Date.now();
-      const reply = await users[index]!.chat({
+      const reply = await users[index]!.ask({
         model: trial ? model : freeModel,
         messages: [
           { role: 'user', content: 'blue '.repeat(224) + 'Answer yes.' },
         ],
         max_tokens: 8,
       });
-      assert.equal(reply.status, 200);
-      const body = await asMap(reply);
+      assert.equal(
+        reply.status,
+        200,
+        'Gateway HTTP ' +
+          reply.status +
+          ', metered generations ' +
+          measured.length,
+      );
+      const body = await object(reply);
       assert.ok(
         Array.isArray(body.choices) &&
           body.choices[0]?.message?.content?.trim(),
@@ -323,7 +339,7 @@ void test(
       cached[index] = cached[index]! + cachedInputTokens;
       for (const [i, user] of users.entries())
         assert.equal(
-          (await asMap(await user.consoleCall('trial'))).remaining,
+          (await object(await user.call('trial'))).remaining,
           balances[i],
         );
       t.diagnostic(
@@ -351,15 +367,23 @@ void test(
       charges.sort(),
     );
     for (const [i, user] of users.entries()) {
-      const { byKey } = await asMap(await user.consoleCall('summary'));
+      const { byKey } = await object(await user.call('summary'));
       assert.ok(Array.isArray(byKey) && byKey.length === 1);
-      assert.equal(byKey[0].total, 2);
+      assert.equal(byKey[0].total, calls.filter((c) => c.index === i).length);
       assert.equal(byKey[0].cachedInputTokens, cached[i]);
     }
+    const db = await edge.getD1Database('DB');
     assert.equal(
-      gateway.db.raw.prepare('SELECT count(*) AS n FROM managed_calls').get()
-        ?.n,
+      await db.prepare('SELECT count(*) AS n FROM managed_calls').first('n'),
       0,
     );
+    github.check();
+    for (const user of users) {
+      assert.equal(
+        (await user.call('keys/revoke', { id: user.keyId })).status,
+        200,
+      );
+      assert.equal((await user.models()).status, 401);
+    }
   },
 );

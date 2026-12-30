@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { mkdtempDisposable } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { record } from '@gyblos/gateway/contract';
+
+import { sampleChat } from '../support/gateway';
+import {
+  account,
+  connect,
+  consoleRequest,
+  object,
+} from './gateway-workerd-client';
+import {
+  api,
+  consoleOrigin,
+  migrate,
+  startWorker,
+} from './gateway-workerd-runtime';
+
+async function exercise(
+  owner: Awaited<ReturnType<typeof account>>,
+  n: number,
+  reserved: string[],
+) {
+  const catalog = await object(await owner.models());
+  assert.ok(
+    Array.isArray(catalog.data) &&
+      catalog.data.some(
+        (item: unknown) =>
+          record(item) &&
+          item.id === sampleChat.model &&
+          item.funding === 'free',
+      ),
+  );
+  const result = await object(await owner.ask(sampleChat));
+  assert.ok(Array.isArray(result.choices) && result.choices.length === 1);
+  const summary = await object(await owner.call('summary'));
+  const recent: unknown = summary.recent;
+  assert.ok(Array.isArray(recent) && recent.length === 1);
+  const row: unknown = recent[0];
+  assert.ok(record(row) && row.keyId === owner.keyId);
+  assert.equal(row.input, n * 7);
+  assert.equal(row.output, n * 3);
+  assert.equal(row.heldMicros, 0);
+  assert.equal(row.costMicros, null);
+  const json = JSON.stringify(summary);
+  for (const canary of reserved) assert.ok(!json.includes(canary));
+}
+
+void test(
+  'the bundled Gateway on workerd shares one Durable Object socket across two isolated GitHub accounts',
+  { timeout: 180000 },
+  async (t) => {
+    await using dir = await mkdtempDisposable(
+      join(tmpdir(), 'gateway-worker-'),
+    );
+    const { edge, github, slot } = await startWorker(dir.path);
+    try {
+      for (const [name, binding] of [
+        ['gateway', 'DB'],
+        ['free-credits', 'Promos'],
+        ['discovery-index', 'Listings'],
+      ] as const)
+        t.diagnostic(
+          name + ' migrations: ' + (await migrate(edge, name, binding)),
+        );
+      assert.equal(
+        (await object(await edge.dispatchFetch(api + 'health'))).ok,
+        true,
+      );
+      assert.equal((await edge.dispatchFetch(api + 'models')).status, 401);
+      assert.equal((await edge.dispatchFetch(consoleOrigin + '/')).status, 200);
+      const access = await object(await consoleRequest(edge, 'device'));
+      assert.ok(access.github && access.open && !access.device);
+      const [a, b] = await Promise.all([
+        account(edge, github, 213),
+        account(edge, github, 318),
+      ]);
+      assert.ok(a.keyId !== b.keyId && a.secret !== b.secret);
+      assert.equal((await a.call('keys/revoke', { id: b.keyId })).status, 404);
+      let generations = 0;
+      const peer = await connect(edge, slot, async (command) => {
+        if (command === 'models')
+          return Response.json({
+            models: [{ id: sampleChat.model, trial: false }],
+          });
+        assert.equal(command, 'chat');
+        generations++;
+        return Response.json({
+          choices: [{ message: { content: 'answer-fixture' } }],
+          usage: {
+            prompt_tokens: generations * 7,
+            completion_tokens: generations * 3,
+          },
+        });
+      });
+      try {
+        const canaries = [
+          slot.id,
+          slot.secret,
+          a.secret,
+          b.secret,
+          sampleChat.messages[0]!.content,
+          'answer-fixture',
+        ];
+        await exercise(a, 1, [...canaries, b.keyId]);
+        await exercise(b, 2, [...canaries, a.keyId]);
+        for (const user of [a, b]) {
+          assert.equal(
+            (await user.call('keys/revoke', { id: user.keyId })).status,
+            200,
+          );
+          assert.equal((await user.models()).status, 401);
+        }
+        assert.equal(generations, 2);
+        github.check();
+      } finally {
+        peer.close();
+      }
+    } finally {
+      await edge.dispose();
+    }
+  },
+);

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type test from 'node:test';
 
+import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import type { startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -77,6 +78,18 @@ export async function temporaryBuyer(t: test.TestContext) {
 }
 
 export type NativeSeller = Awaited<ReturnType<typeof nativeSeller>>;
+const readinessMs = 20000;
+export async function nativeListing(seller: NativeSeller) {
+  const now = Date.now();
+  seller.fixture.source.setReadiness({
+    observedAt: now,
+    validUntil: now + readinessMs,
+  });
+  return {
+    catalog: await seller.records.refresh(),
+    presence: await seller.records.presence(),
+  };
+}
 export const prices = {
   inputAtomicPerMtok: '1000000',
   outputAtomicPerMtok: '2000000',
@@ -305,7 +318,7 @@ async function announce(
   const now = Date.now();
   source.context.now = Date.now;
   fixture.options.now = Date.now;
-  source.setReadiness({ observedAt: now, validUntil: now + 20000 });
+  source.setReadiness({ observedAt: now, validUntil: now + readinessMs });
   const seller = await endpoint();
 
   seller.setAlpns(
@@ -349,6 +362,7 @@ async function announce(
   let sequence = source.catalog.sequence;
   const records = await createSellerRecords({
     template: () => source.catalog,
+    renewBeforeMs: BUYER_SELECTION.snapshotMarginMs,
     signer,
     now: source.context.now,
     validUntil: () => source.context.readiness().validUntil,

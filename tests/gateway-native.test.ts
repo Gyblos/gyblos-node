@@ -23,6 +23,7 @@ import { authorizeConnector } from './support/gateway-login';
 import { openGateway } from './support/gateway-open';
 import {
   checkTrialCharge,
+  nativeListing,
   nativeSeller,
   prices,
   temporaryBuyer,
@@ -263,12 +264,7 @@ function syntheticIndex(
         });
       reads++;
       return Response.json({
-        sellers: [
-          {
-            catalog: seller.records.current(),
-            presence: await seller.records.presence(),
-          },
-        ],
+        sellers: [await nativeListing(seller)],
         next: null,
         generatedAt: Date.now(),
       });

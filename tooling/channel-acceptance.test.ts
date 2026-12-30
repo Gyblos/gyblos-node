@@ -55,13 +55,13 @@ function scope(file: string) {
     /^packages\/(?:buyer\/src\/(?:api-key-execution|managed-|paid-execution)|node\/src\/managed-receipt)/.test(
       file,
     ) ||
-    /^tests\/(?:lab\/(?:managed-channel-|gateway-cache-view|gateway-credits-local)|gateway-(?:channel-|native-|managed-|cache-)|buyer-managed-receipt)/.test(
+    /^tests\/(?:lab\/(?:managed-channel-|gateway-cache-view|gateway-credits-local|gateway-workerd)|support\/gateway-seller\.ts|gateway-(?:channel-|native\b|stream-disconnect\b|managed-|cache-)|buyer-managed-receipt)/.test(
       file,
     )
   )
     return 'G';
   if (
-    /^(?:(?:lab\/tools|tests\/lab)\/gyblos-benchmark-|tests\/lab\/multiplychain-local)/.test(
+    /^(?:(?:lab\/tools|tests\/lab)\/gyblos-benchmark-|tests\/lab\/(?:multiplychain-local|seller-session-profiles-native))/.test(
       file,
     )
   )
@@ -255,6 +255,15 @@ void test('shared buyer, transport, protocol and managed ledger changes need cha
     'packages/buyer/src/session-requirements.ts',
     'packages/node/src/seller-offer.ts',
     'tests/lab/gateway-credits-local.ts',
+    'tests/lab/gateway-workerd.ts',
+    'tests/lab/gateway-workerd-client.ts',
+    'tests/lab/gateway-workerd-runtime.ts',
+    'tests/support/gateway-seller.ts',
+    'tests/gateway-native.test.ts',
+    'tests/gateway-native-listing.test.ts',
+    'tests/gateway-stream-disconnect.test.ts',
+    'tests/lab/seller-session-profiles-native.test.ts',
+    'packages/node/src/seller-session-offer.ts',
     'tests/buyer-window-compatibility.test.ts',
     'tests/control-window-negotiation.test.ts',
     'tests/session-pool-handoff.test.ts',
