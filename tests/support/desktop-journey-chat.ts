@@ -44,6 +44,7 @@ export function journeyChat(
     await screen.type(question);
     await delay(JOURNEY_TIMES.typedMs);
     for (let press = 1; press <= TRIES; press++) {
+      const before = `"${await screen.note()}", focus on ${await screen.focused()}`;
       const pressed = Date.now();
       await screen.press('Enter');
       let readySince = Date.now();
@@ -55,7 +56,7 @@ export function journeyChat(
       if ((await screen.draft()) !== question) return pressed;
       report.add(
         'Enter did nothing: the question stayed in the box',
-        `${await screen.note()} · ${(await screen.funding()).shown}`,
+        `${await screen.note()} · ${(await screen.funding()).shown} · when Enter was pressed: ${before}`,
         'the question is sent, or the window says why not',
       );
     }
