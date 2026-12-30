@@ -5,6 +5,8 @@ import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
 import {
   DISCOVERY_ERROR_CODES,
   DISCOVERY_LIMITS,
+  HTTP_STATUS,
+  INDEX_QUERY_REJECTION,
   type DiscoveryErrorCode,
 } from './constants';
 import { DiscoveryError, discoveryFail } from './errors';
@@ -64,7 +66,12 @@ export interface DeadlineRequest {
 // Runs one request under a deadline; `read` consumes the response before the deadline ends.
 export async function withDeadline<T>(
   request: DeadlineRequest,
-  read: (response: Response, aborted: Promise<never>) => Promise<T>,
+  read: (
+    response: Response,
+    aborted: Promise<never>,
+    legacy: boolean,
+  ) => Promise<T>,
+  legacyUrl?: string,
 ): Promise<T> {
   if (typeof request.fetch !== 'function')
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
@@ -91,10 +98,39 @@ export async function withDeadline<T>(
       send(request, controller.signal),
       aborted,
     ]);
-    return await read(response, aborted);
+    if (
+      legacyUrl &&
+      request.init.method === 'GET' &&
+      response.status === HTTP_STATUS.BAD_REQUEST &&
+      (await legacyIndex(response, aborted))
+    ) {
+      if (controller.signal.aborted) return await aborted;
+      const legacy = await Promise.race([
+        send({ ...request, url: legacyUrl }, controller.signal),
+        aborted,
+      ]);
+      return await read(legacy, aborted, true);
+    }
+    return await read(response, aborted, false);
   } finally {
     clearTimeout(timer);
     request.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+async function legacyIndex(response: Response, aborted: Promise<never>) {
+  try {
+    const body = await readJson(
+      response,
+      DISCOVERY_LIMITS.maxPublishResponseBytes,
+      aborted,
+    );
+    return (
+      isPlainObject(body, ['error']) && body.error === INDEX_QUERY_REJECTION
+    );
+  } catch (error) {
+    if (isDeadlineError(error)) throw error;
+    return false;
   }
 }
 

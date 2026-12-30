@@ -136,6 +136,8 @@ export const DISCOVERY_PATHS = {
   profile: '/profile',
 } as const;
 
+export const INDEX_QUERY_REJECTION = 'INVALID_QUERY';
+
 export const REGISTRATION_FORMAT = {
   nodeId: /^[0-9a-f]{64}$/,
 } as const;
