@@ -9,6 +9,7 @@ import {
   type X402Result,
 } from '../x402-model';
 import type { PendingPayment } from './pending-payment';
+import { setQuestionPhase } from './question-phase';
 import { createRunQueue } from './run-queue';
 import type { FrameScheduler, StreamCoalescer } from './stream-coalescing';
 import { followStream } from './stream-progress';
@@ -62,7 +63,7 @@ export function useX402() {
   const [busy, setBusy] = useState(false);
   const [settled, setSettled] = useState(false);
   const runs = useRef(0);
-  const [turns] = useState(() => createRunQueue(setBusy));
+  const [turns] = useState(() => createRunQueue(setBusy, setQuestionPhase));
   const coalescers = useRef(new Map<string, StreamCoalescer>());
   const run = useCallback(
     async (
@@ -74,7 +75,13 @@ export function useX402() {
       else if (!(await turns.next(pending))) return undefined;
       runs.current++;
       const deltaId = requestId(input);
-      const follow = followed(deltaId, onDelta, pending);
+      const answered =
+        onDelta &&
+        ((text: string, arrivedAt: number) => {
+          turns.answering();
+          onDelta(text, arrivedAt);
+        });
+      const follow = followed(deltaId, answered, pending);
       if (follow && deltaId !== undefined)
         coalescers.current.set(String(deltaId), follow.coalescer);
       try {

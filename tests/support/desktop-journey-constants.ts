@@ -6,6 +6,7 @@ export const JOURNEY_ENV = {
   port: 'DESKTOP_JOURNEY_PORT',
   peers: 'DESKTOP_JOURNEY_PEERS',
   blocked: 'DESKTOP_JOURNEY_BLOCKED',
+  clock: 'DESKTOP_JOURNEY_CLOCK',
 } as const;
 
 export interface JourneyRoutes {
@@ -50,12 +51,18 @@ export type JourneyCommand =
   | { kind: typeof JOURNEY_COMMANDS.QUIT };
 
 export interface JourneyState {
-  windows: { visible: boolean; focused: boolean; url: string }[];
+  windows: {
+    visible: boolean;
+    focused: boolean;
+    url: string;
+    loading: boolean;
+  }[];
   shows: number;
   dialogs: string[];
   unexpected: string[];
   opened: string[];
   relaunched: boolean;
+  copied: string;
   paths: Record<string, string>;
 }
 
@@ -66,13 +73,23 @@ export const JOURNEY_FIGURES = {
   spent: 'Spent USDC',
 } as const;
 
+export const JOURNEY_STRATEGIES = {
+  AUTO: 'Auto',
+  CHEAPEST: 'Cheapest',
+} as const;
+export type JourneyStrategy =
+  (typeof JOURNEY_STRATEGIES)[keyof typeof JOURNEY_STRATEGIES];
+
 export const JOURNEY_DEPOSIT = 1_000_000n;
 
 export const JOURNEY_TEXT = {
   answer: 'Hello world.',
+  pending: /\b(Opening|Returning|Recharging|Ended \d+ \w+ ago|Check status)\b/,
   ready: 'Enter to send',
+  checking: /^Checking (seller listings|channel funds)…$/,
   unsure: /unknown|don't know/i,
   stopped: /stopped|interrupted/i,
+  busy: /^The seller or this buyer is busy with another request\. Your message was not sent\./,
   refused:
     /before charging you|No charge was made|before anything was charged|can't serve this request\. You were not charged/,
 } as const;
@@ -89,10 +106,12 @@ export const JOURNEY_TIMES = {
   slotMs: 1_000,
   sentMs: 30_000,
   ignoredMs: 3_000,
-  answerMs: 60_000,
+  answerMs: 180_000,
   settleMs: 25_000,
   sampleMs: 300,
   unknownMs: 5_000,
+  blankStepMs: 10_000,
+  pendingMs: 15_000,
   unsureMs: 10_000,
 } as const;
 

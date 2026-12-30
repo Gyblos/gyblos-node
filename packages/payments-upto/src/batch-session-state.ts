@@ -67,6 +67,7 @@ export interface BatchStoredSession {
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
   settledChannelIds?: string[];
+  openSlot?: number;
   recharged?: {
     depositAtomic: string;
     committedAtomic: string;
@@ -290,6 +291,9 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
     terms: record.terms,
+    ...(record.opening && {
+      openSlot: record.opening.channelConfig.openSlot,
+    }),
     lastActivity: record.lastActivity,
     ...(record.history
       ? { priorSpentAtomic: String(priorBatchSpent(record)) }

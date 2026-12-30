@@ -67,7 +67,11 @@ async function identitySnapshot(run: ReceiptScenario) {
     revoked: row.revoked,
   };
 }
-async function refusedIdentity(run: ReceiptScenario, signal: AbortSignal) {
+async function refusedIdentity(
+  run: ReceiptScenario,
+  signal: AbortSignal,
+  unread: boolean,
+) {
   const attempts = run.provider.calls();
   const dials = run.binding.dials();
   const stored = await confirmedSnapshots(run.environment);
@@ -87,11 +91,15 @@ async function refusedIdentity(run: ReceiptScenario, signal: AbortSignal) {
     'param',
     'code',
     BUYER_API.NEVER_SENT_FIELD,
+    ...(unread ? [BUYER_API.UNCHARGED_FIELD] : []),
   ]);
   acceptanceAssert(error[BUYER_API.NEVER_SENT_FIELD] === true);
   acceptanceAssert(
     response.statusCode === HTTP_STATUS.serviceUnavailable &&
-      error.code === SELLER_SELECTION_CODES.NO_CANDIDATES,
+      error.code ===
+        (unread
+          ? SELLER_SELECTION_CODES.UNVERIFIED
+          : SELLER_SELECTION_CODES.NO_CANDIDATES),
   );
   acceptanceAssert(
     run.provider.calls() === attempts &&
@@ -116,7 +124,11 @@ export async function receiptIdentityPhases(
   );
   let refusals = 0;
   const deny = async (name: ReceiptAcceptanceCase) => {
-    await refusedIdentity(run, signal);
+    await refusedIdentity(
+      run,
+      signal,
+      name === RECEIPT_ACCEPTANCE_CASES.RPC_OUTAGE,
+    );
     refusals++;
     cases.push(name);
   };

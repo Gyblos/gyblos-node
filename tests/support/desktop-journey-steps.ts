@@ -1,91 +1,41 @@
-import { join } from 'node:path';
-
 import { CLI_E2E_SLOW } from './cli-e2e-slow';
-import type { JourneyApp } from './desktop-journey-app';
+import { usdcAmount } from './desktop-journey-amount';
 import {
   chargeLedger,
   closeLedger,
   journeyBilling,
-  journeyLedger,
-  type JourneyLedger,
 } from './desktop-journey-billing';
 import { journeyChat } from './desktop-journey-chat';
 import {
   JOURNEY_DEPOSIT as DEPOSIT,
-  JOURNEY_COMMANDS,
   JOURNEY_TEXT,
   JOURNEY_TIMES,
+  type JourneyFunding,
+  type JourneyStrategy,
 } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
-import { journeyScreen, type JourneyScreen } from './desktop-journey-screen';
+import {
+  begin,
+  FIRST_COMPUTER,
+  openApp,
+  restore,
+  type Journey,
+} from './desktop-journey-setup';
 import { chunk, contractCompletion, HEADERS } from './fake-openai';
 
-const PASSWORD = 'journey recovery password';
-const FIRST_COMPUTER = 'first-computer';
-const SECOND_COMPUTER = 'second-computer';
 const REFUSAL_STATUS = 400;
 const PARTIAL = 'Half an answer';
 const { charge: CHARGE } = CLI_E2E_SLOW;
 const TOP_UP = 20_000n;
 const { FIRST, SECOND, WAITED, INTERRUPTED } = JOURNEY_MODELS;
 
-export interface Journey {
-  network: JourneyNetwork;
-  report: JourneyReport;
-  app: JourneyApp;
-  screen: JourneyScreen;
-  address: string;
-  ledger: JourneyLedger;
-}
-
-const answer = (app: JourneyApp, title: string, path?: string) =>
-  app.send({
-    kind: JOURNEY_COMMANDS.ANSWER_DIALOG,
-    answer: { title, button: 'Continue', ...(path && { path }) },
-  });
-
-async function open(journey: Journey, computer: string) {
-  journey.app = await journey.network.open(computer);
-  journey.screen = journeyScreen(journey.app);
-}
-
-async function signIn({ screen }: Journey) {
-  await screen.click('Continue with GitHub');
-  await screen.click('Link this profile');
-}
-
-const walletAddress = (app: JourneyApp) =>
-  app.evaluate(
-    "[...document.querySelectorAll('input')].map((node) => node.value).find((value) => /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(value)) ?? ''",
-  );
-
-async function setUp(journey: Journey) {
-  const { app, screen, report, network } = journey;
-  await signIn(journey);
-  await answer(app, 'Gyblos wallet');
-  await screen.click('Set up wallet');
-  await answer(app, 'Recovery file');
-  await screen.password(0, PASSWORD);
-  await screen.password(1, PASSWORD);
-  await report.capture(screen, 'recovery-file');
-  await screen.click('Save recovery file…');
-  await screen.until(async () => {
-    journey.address = String(await walletAddress(app));
-    return journey.address !== '';
-  }, JOURNEY_TIMES.findMs);
-  await network.fund(journey.address);
-  await screen.click('Open Gyblos');
-  await report.money(screen, journey.address, 'after funding');
-  await report.capture(screen, 'funded');
-  report.watch(screen, journey.address);
-}
-
-async function review(journey: Journey, name: string) {
+export async function review(journey: Journey, name: string) {
   const { network, screen, report, address, ledger } = journey;
+  await screen.open('Chat');
   await report.money(screen, address, 'chat');
   await report.capture(screen, `${name}-chat`);
-  await journeyBilling(screen, report).check(
+  await journeyBilling(screen, report, network).check(
     name,
     await network.truth(address),
     network.spent(),
@@ -93,7 +43,43 @@ async function review(journey: Journey, name: string) {
   );
 }
 
-async function pickAndAsk(journey: Journey, model: string, question: string) {
+export async function askWhileOpening(
+  { screen, report, network, address }: Journey,
+  model: string,
+  strategy: JourneyStrategy,
+  question: string,
+  deposit: bigint,
+) {
+  const { total, held } = await network.truth(address);
+  let shown: JourneyFunding | undefined;
+  let asked = false;
+  const opening = screen.until(async () => {
+    const next = await screen.funding();
+    if (next.opening > 0n) shown = next;
+    return asked || shown !== undefined;
+  }, JOURNEY_TIMES.answerMs);
+  const chat = journeyChat(screen, report, network);
+  if (!(await chat.pick(model, strategy)))
+    throw new Error(`${model} could not be chosen.`);
+  const answered = await chat.answered(model, question);
+  asked = true;
+  await opening;
+  report.expect(
+    'the money while a channel opens',
+    shown?.held === held &&
+      shown.opening === deposit &&
+      (shown.total === null || shown.total === total),
+    shown?.shown ?? 'no opening was shown',
+    `${usdcAmount(total)}, with ${usdcAmount(held)} + ${usdcAmount(deposit)} opening`,
+  );
+  return answered;
+}
+
+export async function pickAndAsk(
+  journey: Journey,
+  model: string,
+  question: string,
+) {
   const { screen, report, network, ledger, address } = journey;
   const { available } = await network.truth(address);
   const chat = journeyChat(screen, report, network);
@@ -128,20 +114,23 @@ async function refusedByTheEngine(journey: Journey) {
     chargeLedger(ledger, FIRST, CHARGE);
 }
 
-async function stopHalfway(journey: Journey) {
-  const { screen, report, network, ledger } = journey;
-  const chat = journeyChat(screen, report, network);
-  if (!(await chat.pick(SECOND)))
-    throw new Error(`${SECOND} could not be chosen.`);
-  const before = await network.sellerCharged(SECOND);
-  network.answerWith(SECOND, (response) => {
+export async function stopStreaming(
+  { screen, report, network }: Journey,
+  model: string,
+  question: string,
+) {
+  network.answerWith(model, (response) => {
     response.writeHead(200, {
       ...HEADERS,
       'content-type': 'text/event-stream',
     });
     response.write(chunk(PARTIAL));
   });
-  const stopped = await chat.stop('a question stopped halfway', PARTIAL);
+  const stopped = await journeyChat(screen, report, network).stop(
+    model,
+    question,
+    PARTIAL,
+  );
   await report.capture(screen, 'stopped-halfway');
   report.expect(
     'an answer the user stopped',
@@ -151,7 +140,16 @@ async function stopHalfway(journey: Journey) {
     stopped,
     'the part that arrived, marked as stopped',
   );
-  network.answerWith(SECOND, contractCompletion('ok'));
+  network.answerWith(model, contractCompletion('ok'));
+}
+
+async function stopHalfway(journey: Journey) {
+  const { screen, report, network, ledger } = journey;
+  const chat = journeyChat(screen, report, network);
+  if (!(await chat.pick(SECOND)))
+    throw new Error(`${SECOND} could not be chosen.`);
+  const before = await network.sellerCharged(SECOND);
+  await stopStreaming(journey, SECOND, 'a question stopped halfway');
   const answered = await chat.answered(SECOND, 'a question after stopping');
   const cost =
     (await network.sellerCharged(SECOND)) - before - (answered ? CHARGE : 0n);
@@ -178,10 +176,10 @@ async function waitWithoutAsking(journey: Journey) {
   await review(journey, 'picked-and-waited');
 }
 
-async function interruptOpening(journey: Journey) {
+export async function interruptOpening(journey: Journey, model: string) {
   const { screen, report, network, address, ledger } = journey;
   const sent = network.host.chain.sent().length;
-  await journeyChat(screen, report, network).pick(INTERRUPTED);
+  await journeyChat(screen, report, network).pick(model);
   await screen.until(
     async () => network.host.chain.sent().length > sent,
     JOURNEY_TIMES.settleMs,
@@ -189,17 +187,17 @@ async function interruptOpening(journey: Journey) {
   await report.unwatch();
   report.dialogs(await journey.app.state());
   await journey.app.kill();
-  await open(journey, FIRST_COMPUTER);
+  await openApp(journey, FIRST_COMPUTER);
   report.watch(journey.screen, address);
-  chargeLedger(ledger, INTERRUPTED, 0n);
+  chargeLedger(ledger, model, 0n);
   await review(journey, 'reopened');
-  await pickAndAsk(journey, INTERRUPTED, 'a question after the crash');
+  await pickAndAsk(journey, model, 'a question after the crash');
 }
 
 async function closeChannel(journey: Journey) {
   const { screen, report, network, address, ledger } = journey;
   const before = await network.truth(address);
-  await journeyBilling(screen, report).close(FIRST);
+  await journeyBilling(screen, report, network).close(FIRST);
   await screen.until(
     async () => (await network.truth(address)).available > before.available,
     JOURNEY_TIMES.settleMs,
@@ -219,55 +217,6 @@ async function closeChannel(journey: Journey) {
   closeLedger(ledger, FIRST);
   await screen.open('Chat');
   await review(journey, 'after-closing');
-}
-
-async function restore(journey: Journey) {
-  const { report } = journey;
-  await report.unwatch();
-  const state = await journey.app.state();
-  report.dialogs(state);
-  const saved = state.paths.documents!;
-  journey.ledger.restored = true;
-  await journey.app.quit();
-  await open(journey, SECOND_COMPUTER);
-  const { app, screen, address } = journey;
-  await signIn(journey);
-  await screen.click('I have a recovery file');
-  await answer(app, 'Gyblos wallet');
-  await answer(app, 'Recovery file');
-  await answer(
-    app,
-    'Open recovery file',
-    join(saved, 'gyblos-recovery-file.json'),
-  );
-  await screen.click('Choose recovery file…');
-  await screen.password(0, PASSWORD);
-  await report.capture(screen, 'restoring');
-  await screen.click('Restore wallet');
-  await screen.until(
-    async () => String(await walletAddress(app)) === address,
-    JOURNEY_TIMES.findMs,
-  );
-  await report.capture(screen, 'restored');
-  await screen.click('Open Gyblos');
-  report.watch(screen, address);
-  await review(journey, 'restored');
-}
-
-export async function begin(network: JourneyNetwork, report: JourneyReport) {
-  const app = await network.open(FIRST_COMPUTER);
-  const journey: Journey = {
-    network,
-    report,
-    app,
-    screen: journeyScreen(app),
-    address: '',
-    ledger: journeyLedger(),
-  };
-  const step = (name: string, run: () => Promise<void>) =>
-    report.step(name, run, () => journey.screen);
-  await step('sign in, create the wallet, fund it', () => setUp(journey));
-  return { journey, step };
 }
 
 async function moveDeposit(journey: Journey) {
@@ -357,12 +306,15 @@ export async function founderJourney(
     waitWithoutAsking(journey),
   );
   await step('close the app during an opening and reopen it', async () => {
-    await interruptOpening(journey);
+    await interruptOpening(journey, INTERRUPTED);
     await review(journey, 'after-the-crash');
   });
   await step('close a channel from the app', () => closeChannel(journey));
   await ask('choose the closed seller again', FIRST, 'question after closing');
-  await step('restore the wallet from its file', () => restore(journey));
+  await step('restore the wallet from its file', async () => {
+    await restore(journey);
+    await review(journey, 'restored');
+  });
   await report.unwatch();
   return journey.app;
 }

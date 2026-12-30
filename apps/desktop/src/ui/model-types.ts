@@ -17,6 +17,7 @@ export type ModelOption = ChatModel & {
   contextTokens?: number;
   family?: string;
   seller?: string;
+  variant?: string;
   quantization?: string;
   source?: (typeof import('./constants').MODEL_SOURCE)[keyof typeof import('./constants').MODEL_SOURCE];
 };
@@ -25,7 +26,6 @@ export type CatalogModel = ModelOption & {
   family: string;
   category: (typeof import('./constants').MODEL_CATEGORY)[keyof typeof import('./constants').MODEL_CATEGORY];
   context: string;
-  variant?: string;
   providers: number;
 };
 export type View =

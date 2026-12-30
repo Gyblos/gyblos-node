@@ -64,6 +64,7 @@ type Props = {
   onDefaultModel?: () => void;
   autoModels?: readonly string[];
   onAutoModel?: (name: string) => void;
+  checking?: string;
   onBrowseModels: () => void;
   onAuthorize: () => DemoAuthorizationStatus;
   paymentControl: ReactNode;
@@ -90,6 +91,7 @@ export function Chat({
   onDefaultModel,
   autoModels,
   onAutoModel,
+  checking,
   onBrowseModels,
   onAuthorize,
   paymentControl,
@@ -123,6 +125,7 @@ export function Chat({
     model,
     models,
     confirmedPolicy,
+    checking,
     funding,
     loading,
     reasoning,

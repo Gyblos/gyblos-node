@@ -216,8 +216,11 @@ void test('Billing → Overview shows balances, paid models and payment methods 
 void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   assert.equal(payments.match(/useChannels\(/g)?.length, 1);
-  assert.match(payments, /<BillingBalance[^>]*channels=\{channels\}/);
-  assert.match(payments, /<ChannelsSummary[^>]*channels=\{channels\}/);
+  assert.equal(payments.match(/useBuyerFunding\(/g)?.length, 1);
+  assert.match(payments, /const money = \{ observation, channels \};/);
+  assert.match(payments, /<BillingBalance[^>]*\{\.\.\.money\}/);
+  assert.match(payments, /<ChannelsSummary[^>]*\{\.\.\.money\}/);
+  assert.match(payments, /<PaidModels[^>]*channels=\{channels\.list\}/);
   assert.match(payments, /<ChannelsSummary[^>]*onTab=\{setTab\}/);
   assert.match(payments, /<BillingChannels[^>]*channels=\{channels\}/);
   const balance = await readFile(

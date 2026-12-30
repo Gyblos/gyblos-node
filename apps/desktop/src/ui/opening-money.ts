@@ -32,6 +32,7 @@ type State = {
   changedAt: number;
   listedAt: number;
   doubted: number | null;
+  beside?: string;
 };
 
 const DEPOSIT = 'deposit ';
@@ -80,7 +81,12 @@ function distinct(stories: readonly Story[]) {
   ];
 }
 
-function explain({ base, due, done }: State, reading: Reading): Known {
+function explain({ base, due, done, beside }: State, reading: Reading): Known {
+  if (beside === String(reading.atomic))
+    return {
+      reading,
+      stories: [new Set([...due.keys()].filter((key) => !done.has(key)))],
+    };
   const waits = (story: Story) =>
     [...story].every((key) => (done.get(key) ?? Infinity) >= reading.since);
   const told = (base?.stories ?? []).flatMap((story) => {
@@ -100,12 +106,16 @@ function explain({ base, due, done }: State, reading: Reading): Known {
   };
 }
 
-function rowsOf(list: readonly Row[], before: Rows | null): Rows {
+function rowsOf(
+  list: readonly Row[],
+  before: Rows | null,
+  read: boolean,
+): Rows {
   const own = list.filter(
     (row) => row.state !== BUYER_CHANNEL_STATES.CLOSED && !row.refundSettled,
   );
   const isOpening = (row: Row) =>
-    row.depositPending && !before?.held.has(row.channelId);
+    row.depositPending && (read || !before?.held.has(row.channelId));
   const opening = own.filter(isOpening);
   const held = own.filter((row) => !isOpening(row));
   return {
@@ -135,7 +145,7 @@ function compare(before: Rows | null, rows: Rows, list: readonly Row[]) {
   for (const [id, old] of before?.held ?? [])
     if (!rows.held.has(id)) {
       const last = list.find((row) => row.channelId === id) ?? old;
-      ended.set(REFUND + id, refundOf(last));
+      if (!last.depositPending) ended.set(REFUND + id, refundOf(last));
     }
   return { waiting, ended };
 }
@@ -143,9 +153,10 @@ function compare(before: Rows | null, rows: Rows, list: readonly Row[]) {
 export function listChannels(
   state: State,
   list: readonly Row[],
-  { seen, at, now }: { seen?: number; at: number; now: number },
+  read: { seen?: number; at: number; now: number; beside?: string },
 ): State {
-  const rows = rowsOf(list, state.rows);
+  const { seen, at, now, beside } = read;
+  const rows = rowsOf(list, state.rows, beside !== undefined);
   const { waiting, ended } = compare(state.rows, rows, list);
   const done = new Map(state.done);
   for (const key of ended.keys()) done.set(key, at);
@@ -165,6 +176,7 @@ export function listChannels(
     rows,
     due,
     done,
+    beside,
     base: base && {
       reading: base.reading,
       stories: distinct(
@@ -267,6 +279,13 @@ export type OpeningMoney = ReturnType<typeof openingView> & {
 const changeOf = ({ changedAt, listedAt, due, done }: State) =>
   [changedAt, listedAt, ...due.keys(), ...done.keys()].join();
 
+type Listed = (
+  rows: readonly Row[] | null,
+  at: number,
+  now?: number,
+  beside?: string,
+) => void;
+
 export function createOpeningMoney() {
   const listeners = new Set<() => void>();
   let state = NO_OPENING;
@@ -304,12 +323,12 @@ export function createOpeningMoney() {
       if (owner !== payer) start(payer);
     },
     followsAnother: (payer: string) => owner !== '' && owner !== payer,
-    listing() {
+    listing(): Listed {
       const wallet = wallets;
       const seen = state.now?.reading.order;
-      return (rows: readonly Row[] | null, at: number, now = Date.now()) => {
+      return (rows, at, now = Date.now(), beside) => {
         if (wallet !== wallets) return;
-        if (rows) change(listChannels(state, rows, { seen, at, now }));
+        if (rows) change(listChannels(state, rows, { seen, at, now, beside }));
         else change({ ...state, unlisted: true });
       };
     },

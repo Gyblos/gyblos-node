@@ -35,8 +35,8 @@ import {
   openingCases,
   reopenedWith,
 } from './desktop-money-opening';
-import { refundCases } from './desktop-money-refund';
-import { watchCases, WatchedWallet } from './desktop-money-watch';
+import { returnedCases, returnedStart } from './desktop-money-returned';
+import { asksWith, watchCases, WatchedWallet } from './desktop-money-watch';
 
 type ReactPorts = {
   createElement(
@@ -55,7 +55,7 @@ let setActive: (active: boolean) => void = () => {};
 let setPreparedAt: (at: number) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
-  setBusy = change;
+  setBusy = asksWith(change);
   const [payer, changePayer] = useState(wallet.payer);
   setPayer = changePayer;
   const [active, changeActive] = useState(true);
@@ -134,8 +134,8 @@ async function openLong() {
 }
 
 const cases: Record<string, () => Promise<void>> = {
-  ...refundCases(listAgain, (active) => setActive(active)),
   ...elsewhereCases(listAgain, (payer) => setPayer(payer)),
+  ...returnedCases(listAgain, (busy) => setBusy(busy)),
   ...openingCases(
     (busy) => setBusy(busy),
     (active) => setActive(active),
@@ -348,11 +348,9 @@ export async function startMoneyPage(react: ReactPorts) {
   const name = location.hash.slice(1);
   const outage = name === MONEY_CASE.OUTAGE;
   const slowStart = name === MONEY_CASE.SLOW_START;
-  if (outage) wallet.atomic = null;
   if (slowStart) wallet.readMs = SETTLE_MS;
-  if (name === MONEY_CASE.UNSEEN_REFUND)
-    wallet.channels = [channel(false, '200000')];
   reopenedWith(name);
+  returnedStart(name);
   if (name === MONEY_CASE.ELSEWHERE_FIRST_FAILS) firstSearchFails();
   installHost();
   const root = document.createElement('div');

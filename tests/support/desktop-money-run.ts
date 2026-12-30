@@ -14,6 +14,9 @@ const PAGE_WIDTH = 1024;
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
 const page = fileURLToPath(new URL('./desktop-money-page.ts', import.meta.url));
+const askPage = fileURLToPath(
+  new URL('./desktop-ask-page.ts', import.meta.url),
+);
 const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
 
 export function moneyRuns() {
@@ -27,7 +30,10 @@ export function moneyRuns() {
           "import { createElement, useState } from 'react';",
           "import { createRoot } from 'react-dom/client';",
           'import { startMoneyPage } from ' + JSON.stringify(page) + ';',
-          'void startMoneyPage({ createElement, useState, createRoot });',
+          'import { startAskPage } from ' + JSON.stringify(askPage) + ';',
+          'const react = { createElement, useState, createRoot };',
+          `const asks = location.hash.startsWith('#${MONEY_PAGE.ASK}');`,
+          'void (asks ? startAskPage : startMoneyPage)(react);',
         ].join('\n'),
         resolveDir: desktop,
       },

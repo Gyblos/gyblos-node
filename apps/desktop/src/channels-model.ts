@@ -28,6 +28,15 @@ export const DESKTOP_CHANNELS = {
   MAX_ELSEWHERE: BATCH_SESSION_DEFAULTS.maxWalletChannels,
   NODE_ID_BYTES: 32,
 } as const;
+export const CHANNEL_SCAN = {
+  JOURNAL: 'journal',
+  REUSE: 'reuse',
+  CHANGED: 'changed',
+  USUAL: 'usual',
+  FRESH: 'fresh',
+} as const;
+export type ChannelScan = (typeof CHANNEL_SCAN)[keyof typeof CHANNEL_SCAN];
+export type ChannelRead = { scan: ChannelScan; shown: string | null };
 export type DesktopChannel = {
   sellerNodeId: string;
   seller: string;
@@ -52,6 +61,9 @@ export type DesktopChannelList = {
   elsewhere?: ElsewhereChannel[];
   wallet?: { payer: string; balanceAtomic: string } | null;
   solLamports: string | null;
+  reused?: true;
+  waits?: true;
+  inferred?: true;
 };
 const KEYS = [
   'sellerNodeId',
@@ -150,16 +162,21 @@ export function parseDesktopChannels(
       value !== null &&
       typeof value === 'object' &&
       Object.hasOwn(value, 'elsewhere');
+    const reused =
+      value !== null && typeof value === 'object' && 'reused' in value;
     const list = controlObject(value, [
       'channels',
       'solLamports',
       ...(read ? ['elsewhere', 'wallet'] : []),
+      ...(reused ? ['reused'] : []),
     ]);
+    if (reused && list.reused !== true) return null;
     return {
       channels: controlArray(list.channels, DESKTOP_CHANNELS.MAX_CHANNELS).map(
         parseChannel,
       ),
       ...(read && parseElsewhere(list)),
+      ...(reused && { reused }),
       solLamports:
         list.solLamports === null ? null : controlAtomic(list.solLamports),
     };
@@ -232,7 +249,7 @@ export function parseDesktopChannelClose(
 declare global {
   interface Window {
     desktopChannels?: {
-      list(): Promise<DesktopChannelList | null>;
+      list(read?: ChannelRead): Promise<DesktopChannelList | null>;
       close(nodeId: string): Promise<DesktopChannelClose | null>;
       retry(nodeId: string): Promise<boolean>;
     };

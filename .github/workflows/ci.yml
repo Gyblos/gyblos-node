@@ -212,6 +212,20 @@ jobs:
             *tests/lab/cli-e2e-coding-agents-*|*tests/lab/cli-e2e-real-agents*) echo 'coding_agents=true' >> "$GITHUB_OUTPUT" ;;
             *) echo 'coding_agents=false' >> "$GITHUB_OUTPUT" ;;
           esac
+          case "$selected" in
+            *tests/lab/desktop-journey*) echo 'desktop_journey=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'desktop_journey=false' >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Install Electron with its sandbox for the desktop journeys
+        if: steps.selection.outputs.desktop_journey == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          node apps/desktop/node_modules/electron/install.js
+          sandbox=apps/desktop/node_modules/electron/dist/chrome-sandbox
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+          echo 'GYBLOS_DESKTOP_JOURNEY=1' >> "$GITHUB_ENV"
       - name: Restore the pinned coding agents
         id: agents
         if: steps.selection.outputs.coding_agents == 'true'
@@ -232,7 +246,7 @@ jobs:
         run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts"
+      - run: ${{ steps.selection.outputs.desktop_journey == 'true' && 'xvfb-run -a' || '' }} node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
 

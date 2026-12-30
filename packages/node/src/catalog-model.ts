@@ -39,6 +39,13 @@ export interface AnnouncedModel {
   inputAtomicPerMtok: string;
   outputAtomicPerMtok: string;
 }
+export function catalogRouteName(
+  model: Pick<AnnouncedModel, 'modelId' | 'variant' | 'quantization'>,
+): string {
+  const variant = model.variant ? ':' + model.variant : '';
+  const quantization = model.quantization ? '@' + model.quantization : '';
+  return model.modelId + variant + quantization;
+}
 export interface NetworkCatalog {
   state: CatalogState;
   query: string;
