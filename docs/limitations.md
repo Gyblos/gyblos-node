@@ -365,9 +365,10 @@ For seller fees and channel closure, see
   heredoc and does nothing else, except a `cd` before it. A tool that writes
   files only with `cat` or `echo` cannot write a hidden key. The buyer replaces
   any other command that holds a hidden key with one that says why and fails,
-  and the model still reads its own command in the next request. It finds the
-  command in fields such as `command`, `cmd` or `script`; a tool that uses
-  another field, or that types into a running program, receives the
+  and the model reads its own command in the next request, unless it is longer
+  than 8,192 bytes, the tool changed an earlier message or the buyer restarted.
+  It finds the command in fields such as `command`, `cmd` or `script`; a tool
+  that uses another field, or that types into a running program, receives the
   `GYBLOS_SECRET_` name.
 - The buyer remembers the last 1,024 keys it gave back to each API key so that
   they stay hidden, and forgets them when it stops. A value that the model
