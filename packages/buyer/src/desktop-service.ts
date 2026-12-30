@@ -141,9 +141,11 @@ export async function runBuyerSidecar(
     try {
       const reason =
         error instanceof Error && 'reason' in error ? error.reason : undefined;
-      const kind = isBuyerSessionConfigFailure(reason)
-        ? reason
-        : BUYER_SIDECAR.ERROR;
+      const kind =
+        isBuyerSessionConfigFailure(reason) ||
+        reason === BUYER_SIDECAR.LOGIN_REQUIRED
+          ? reason
+          : BUYER_SIDECAR.ERROR;
       port.postMessage({ kind });
     } catch {
       /* Parent already exited. */

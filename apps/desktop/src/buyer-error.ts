@@ -51,6 +51,8 @@ export class BuyerSessionRequired extends Error {
   }
 }
 
+export class BuyerLoginRequired extends Error {}
+
 type BuyerCode =
   | typeof CHAT_FAILURE.NOT_SENT
   | ChannelBlocker

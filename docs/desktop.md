@@ -771,6 +771,11 @@ wallet is **locked**: no address, backup-verification claim or balance is
 exposed. Passive status, opening **Billing** and quitting with an unused wallet
 never consult OS encryption.
 
+**Starting the buyer.** A buyer start that never became ready is asked for again
+for about 15 seconds, unless sign-in or a setting is needed, spending needs
+review or the app is closing; a buyer that was ready and ended is never started
+again by itself.
+
 **Automatic unlock.** When a protected wallet already exists and this app has
 finished its onboarding for it, the app unlocks it once at startup, without the
 native explanation below, and the wallet view updates when that finishes. A
