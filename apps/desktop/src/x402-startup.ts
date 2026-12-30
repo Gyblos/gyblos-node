@@ -120,8 +120,6 @@ function assertConfigurableBudget(
 }
 interface ManagedPorts extends Asks {
   service: Service;
-  client: X402Client;
-  budget: X402Budget;
   check: () => void;
 }
 async function connectManaged(
@@ -286,8 +284,9 @@ export function automaticBuyer(
   const check = () => {
     if (closed) throw new Error('Local buyer is stopping');
   };
-  const ask = patientStart(client, budget, () => !closed && !change, waits);
-  const ports = { service, client, budget, check, ask };
+  const own = { service, client, budget, check };
+  const ask = patientStart(own, () => !closed && !change, waits);
+  const ports = { ...own, ask };
   const reconnect = async (
     maxAtomic?: string,
     autoPrices?: TokenPricesV2 | null,

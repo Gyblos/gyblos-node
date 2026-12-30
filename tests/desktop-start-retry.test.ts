@@ -51,6 +51,7 @@ class Worker extends EventEmitter {
   constructor(
     start: () => Promise<{ close(): Promise<void> }>,
     refused?: (error: unknown) => Promise<void>,
+    leavesAfter = 0,
   ) {
     super();
     setImmediate(() => {
@@ -62,7 +63,7 @@ class Worker extends EventEmitter {
         },
         async () => ({ url: URL_, ...(await start()) }),
         async () => 'synthetic-private-token',
-        (code) => setImmediate(() => this.emit('exit', code)),
+        (code) => setTimeout(() => this.emit('exit', code), leavesAfter),
         undefined,
         refused,
       );
@@ -81,6 +82,7 @@ async function desktop(
     environment: HomeEnvironment,
   ) => Promise<{ close(): Promise<void> }>,
   waits: readonly number[] = WAITS,
+  leavesAfter = 0,
 ) {
   const directory = await realpath(
     await mkdtemp(join(tmpdir(), 'gyb-start-retry-')),
@@ -101,6 +103,7 @@ async function desktop(
       const worker = new Worker(
         () => start(attempt, environment),
         (error) => recordStartRefusal(environment, error),
+        leavesAfter,
       );
       workers.push(worker);
       return worker;
@@ -198,6 +201,18 @@ void test('a home that stays in use is asked for once per wait and no more', asy
   await delay(100);
   assert.equal(app.workers.length, WAITS.length + 1);
   assert.equal((await app.codes()).length, WAITS.length + 1);
+});
+
+void test('a refused buyer that leaves after the wait does not end the asking', async (t) => {
+  const app = await desktop(
+    t,
+    async (attempt) => (attempt === 1 ? inUse() : { close: async () => {} }),
+    WAITS,
+    200,
+  );
+  await app.buyer.start();
+  assert.equal(app.workers.length, 2);
+  assert.equal(app.client.policy()?.policyId, POLICY.policyId);
 });
 
 for (const reason of [

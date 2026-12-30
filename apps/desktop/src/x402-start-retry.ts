@@ -7,7 +7,12 @@ import { DESKTOP_X402 } from './x402/constants';
 
 export type StartWaits = readonly number[];
 
-export interface Asks {
+interface Ports {
+  service: { stop(): Promise<void> };
+  client: X402Client;
+  budget: X402Budget;
+}
+export interface Asks extends Ports {
   ask: <T>(start: () => Promise<T>) => Promise<T>;
 }
 
@@ -18,8 +23,7 @@ async function pause(ms: number, idle: () => boolean) {
 }
 
 export function patientStart(
-  client: X402Client,
-  budget: X402Budget,
+  { service, client, budget }: Ports,
   idle: () => boolean,
   waits: StartWaits = DESKTOP_X402.START_WAITS_MS,
 ): Asks['ask'] {
@@ -36,6 +40,7 @@ export function patientStart(
         if (!(error instanceof BuyerHomeInUse) || !(await wanted()))
           throw error;
         await pause(ms, idle);
+        await service.stop();
         if (!(await wanted())) throw error;
       }
     }
