@@ -14,14 +14,19 @@ const PAYMENT_FILES: readonly string[] = [
   BATCH_SESSION_FILES.state,
 ];
 
-const linkedBy = (role: string | undefined) => `linked ${role}`;
+const linkedBy = (role: string | undefined, file: string) =>
+  `linked ${role} ${file}`;
 
 export function killAtWrite(plan: string, write: number) {
   writeFileSync(plan, String(write));
 }
 
-export function killAfterLink(plan: string, role: P2PRole = P2P_ROLES.BUYER) {
-  writeFileSync(plan, linkedBy(role));
+export function killAfterLink(
+  plan: string,
+  role: P2PRole = P2P_ROLES.BUYER,
+  file: string = BATCH_SESSION_FILES.state,
+) {
+  writeFileSync(plan, linkedBy(role, file));
 }
 
 function planned(plan: string) {
@@ -41,11 +46,8 @@ export function installKillAtWrite(plan: string) {
   const { link, rename } = filesystem;
   filesystem.link = async (...args) => {
     await link(...args);
-    if (
-      planned(plan) !== linkedBy(process.argv[2]) ||
-      !PAYMENT_FILES.includes(basename(String(args[1])))
-    )
-      return;
+    const file = basename(String(args[1]));
+    if (planned(plan) !== linkedBy(process.argv[2], file)) return;
     rmSync(plan);
     process.kill(process.pid, 'SIGKILL');
     return new Promise(() => {});

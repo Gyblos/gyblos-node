@@ -531,7 +531,7 @@
   "packages/buyer/src/chat-route-input.ts": 7,
   "packages/buyer/src/chat-stop.ts": 13,
   "packages/buyer/src/chat-tools.ts": 11,
-  "packages/buyer/src/constants.ts": 48,
+  "packages/buyer/src/constants.ts": 47,
   "packages/buyer/src/context-full.ts": 4,
   "packages/buyer/src/control.ts": 5,
   "packages/buyer/src/desktop-api.ts": 2,
