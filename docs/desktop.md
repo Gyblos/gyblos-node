@@ -1046,8 +1046,9 @@ some reads, and while the first seller answers another buyer; a channel that the
 network refunded while the app was closed; a second computer that opens a
 channel beside the one of the first; a wallet under the smallest deposit, and a
 seller that is gone; a free answer stopped halfway; an app killed during an
-opening; and an API key that asks two models. The journeys are run by hand and
-CI skips them. Run one at a time.
+opening; and an API key that asks two models. CI runs them in the `lab` job, on
+Linux under a virtual display with the Electron sandbox on, and a skipped
+journey fails its shard. By hand, run one at a time.
 
 To run only one case, name it:
 
