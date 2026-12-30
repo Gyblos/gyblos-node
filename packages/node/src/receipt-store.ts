@@ -174,6 +174,21 @@ async function updateReceipt(
   }, signal);
 }
 
+function pendingCursor(entry: UploadEntry): ReceiptUploadCursor {
+  const record = entry.receipt.seller.record;
+  return {
+    key: {
+      executionRequestId: record.requestId,
+      requestDigest: record.requestDigest,
+      buyerNodeId: record.buyerNodeId,
+      sellerNodeId: record.sellerNodeId,
+    },
+    fingerprint: receiptFingerprint(entry.receipt),
+    storedAt: entry.storedAt,
+    receipt: structuredClone(entry.receipt),
+  };
+}
+
 function uploadCursor(
   journal: ReturnType<typeof receiptJournal>,
 ): Pick<
@@ -197,20 +212,7 @@ function uploadCursor(
               entry.receipt.seller.record.version !== RECEIPT_V3.version),
         )
         .slice(0, count)
-        .map((entry) => {
-          const record = entry.receipt.seller.record;
-          return {
-            key: {
-              executionRequestId: record.requestId,
-              requestDigest: record.requestDigest,
-              buyerNodeId: record.buyerNodeId,
-              sellerNodeId: record.sellerNodeId,
-            },
-            fingerprint: receiptFingerprint(entry.receipt),
-            storedAt: entry.storedAt,
-            receipt: structuredClone(entry.receipt),
-          };
-        });
+        .map(pendingCursor);
     },
     async markUploaded(cursor, confirmedAt, signal) {
       const key = lookupKey(cursor.key);

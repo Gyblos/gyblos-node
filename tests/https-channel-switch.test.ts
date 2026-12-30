@@ -3,7 +3,9 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 
 import { BUYER_TRANSPORT } from '@gyblos/config/network';
+import { buildPaidSellerReceipt } from '@gyblos/core/receipts';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { receiptIntervals } from '@gyblos/protocol/receipt-v3';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { windowEndpoint } from '@gyblos/transport-iroh/batch-client';
 
@@ -184,7 +186,7 @@ for (const route of [IROH, HTTPS] as const)
   for (const split of [false, true])
     void test(
       (split
-        ? 'T02 receipt v2 refuses a fictitious interval for an interleaved request over '
+        ? 'T02 receipt v3 attributes each interleaved charge exactly once over '
         : 'T02 overlapping calls with contiguous approvals retain every receipt over ') +
         route,
       { ...(route === IROH ? NATIVE_TEST_OPTIONS : {}), timeout: 60000 },
@@ -228,30 +230,42 @@ for (const route of [IROH, HTTPS] as const)
           chargedAtomic: '240',
           refundedAtomic: '9760',
         });
-        const contiguous = (split ? [1, 3] : [1, 3, 2]).map((id) =>
-          id.toString(16).padStart(32, '0'),
-        );
+        const ids = [1, 3, 2].map((id) => id.toString(16).padStart(32, '0'));
         assert.deepEqual(
           f.buyer.map((row) => row.context.requestId),
-          contiguous,
+          ids,
         );
         assert.deepEqual(
           f.seller.map((row) => row.record.requestId),
-          contiguous,
+          ids,
         );
         assert.deepEqual(
           f.buyer.map((row) => row.payment),
           f.seller.map((row) => row.payment),
         );
+        const records = f.seller.map((entry) => buildPaidSellerReceipt(entry));
         assert.deepEqual(
-          f.buyer.map(({ payment }) => [
-            payment?.channel?.baseAtomic,
-            payment?.channel?.cumulativeAtomic,
-          ]),
+          records.map((record) => record.version),
+          [2, 2, split ? 3 : 2],
+        );
+        assert.deepEqual(
+          records.map((record) => record.amountAtomic),
+          ['80', '80', '80'],
+        );
+        assert.deepEqual(
+          records
+            .flatMap((record) => receiptIntervals(record.channel))
+            .sort((a, b) => Number(BigInt(a.baseAtomic) - BigInt(b.baseAtomic)))
+            .map(({ baseAtomic, cumulativeAtomic }) => [
+              baseAtomic,
+              cumulativeAtomic,
+            ]),
           split
             ? [
                 ['0', '80'],
+                ['80', '112'],
                 ['112', '192'],
+                ['192', '240'],
               ]
             : [
                 ['0', '80'],
