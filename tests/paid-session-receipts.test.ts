@@ -293,7 +293,7 @@ void test('a paid request binds its session channel and cumulative interval into
 for (const interleaved of [false, true])
   void test(
     interleaved
-      ? 'receipt/v2 cannot represent two signed intervals separated by another charge'
+      ? 'both peers attest separated charges once and exclude a concurrent sibling’s fee'
       : 'concurrent contiguous receipts start at each stream’s first authorization',
     { timeout: 20000 },
     async (t) => {
@@ -357,8 +357,7 @@ for (const interleaved of [false, true])
       }
       assert.equal(f.offers.generations(), 3);
       assert.equal((await f.buyer.close()).chargedAtomic, '270');
-      const expected = interleaved ? 2 : 3;
-      assert.deepEqual([buyer.length, seller.length], [expected, expected]);
+      assert.deepEqual([buyer.length, seller.length], [3, 3]);
       assert.deepEqual(
         seller
           .map((row) => [
@@ -369,17 +368,23 @@ for (const interleaved of [false, true])
           ])
           .slice(1),
         interleaved
-          ? [[b.offer.requestId, '126', '216', '4']]
+          ? [
+              [b.offer.requestId, '126', '216', '4'],
+              [a.offer.requestId, '90', '270', '3'],
+            ]
           : [
               [b.offer.requestId, '90', '180', '3'],
               [a.offer.requestId, '180', '270', '4'],
             ],
       );
       if (interleaved) {
-        const fee = (n: string) =>
-          BigInt(settlementShares(n, f.f.terms.protocolFeeBps).feeAtomic);
-        assert.equal(fee('126') - fee('90') + fee('270') - fee('216'), 3n);
-        assert.equal(fee('270') - fee('180'), 4n);
+        const channel = seller[2]!.payment.channel;
+        assert.ok('gaps' in channel);
+        assert.deepEqual(channel.gaps, [['126', '216']]);
+        assert.equal(
+          seller.reduce((sum, row) => sum + BigInt(row.payment.feeAtomic), 0n),
+          BigInt(settlementShares('270', f.f.terms.protocolFeeBps).feeAtomic),
+        );
       }
       for (const entry of seller) {
         const signed = buildPaidSellerReceipt(entry);
