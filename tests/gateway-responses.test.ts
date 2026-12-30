@@ -20,6 +20,13 @@ import {
   shell,
 } from './support/gateway-responses';
 
+const historyCall = (call_id: string) => ({
+  type: 'function_call',
+  call_id,
+  name: 'shell',
+  arguments: '{}',
+});
+
 void test('Responses streams split UTF-8, text and cached usage through one terminal event', () => {
   const frames = events(
     ': ping\n' +
@@ -107,18 +114,8 @@ void test('Responses translates Codex function calls and outputs in a stateless 
         role: 'assistant',
         content: [{ type: 'output_text', text: 'using tool' }],
       },
-      {
-        type: 'function_call',
-        call_id: 'call_1',
-        name: 'shell',
-        arguments: '{}',
-      },
-      {
-        type: 'function_call',
-        call_id: 'call_2',
-        name: 'shell',
-        arguments: '{}',
-      },
+      historyCall('call_1'),
+      historyCall('call_2'),
       {
         type: 'function_call_output',
         call_id: 'call_2',
@@ -216,7 +213,7 @@ void test('Responses preserves requested schemas and ignores only stateless Code
   const resumed = responsesChat({
     model,
     input: [
-      { type: 'function_call', call_id: 'abc', name: 'shell', arguments: '{}' },
+      historyCall('abc'),
       {
         type: 'function_call_output',
         call_id: 'abc',
@@ -240,14 +237,13 @@ void test('Responses refuses invalid options, tool history and bounds before dis
     {
       input: [{ type: 'function_call_output', call_id: 'orphan', output: '' }],
     },
+    { input: [historyCall('pending')] },
     {
       input: [
-        {
-          type: 'function_call',
-          call_id: 'pending',
-          name: 'shell',
-          arguments: '{}',
-        },
+        historyCall('pending'),
+        { role: 'assistant', content: '' },
+        historyCall('answered'),
+        { type: 'function_call_output', call_id: 'answered', output: 'yes' },
       ],
     },
     { max_output_tokens: 4097 },

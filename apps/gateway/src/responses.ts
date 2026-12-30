@@ -11,7 +11,7 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { compatSse } from './compat-sse';
-import { ERRORS, LIMITS } from './constants';
+import { ERRORS, LIMITS, RESPONSE_STOP } from './constants';
 import { invalid, record } from './contract';
 import { responseTools } from './responses-input';
 import { usage } from './usage';
@@ -175,6 +175,22 @@ function content(reasoning: boolean, output_index: number, event?: Event) {
     },
   };
 }
+function emitCall(
+  event: Event,
+  output_index: number,
+  item: { id: string; arguments: string },
+) {
+  event(added, {
+    output_index,
+    item: { ...item, status: progress, arguments: '' },
+  });
+  event('response.function_call_arguments.done', {
+    output_index,
+    item_id: item.id,
+    arguments: item.arguments,
+  });
+  event(finished, { output_index, item });
+}
 function answer(chat: Row, event?: Event) {
   const tools = calls(chat);
   const parts = new Map<string, ReturnType<typeof content>>();
@@ -235,18 +251,8 @@ function answer(chat: Row, event?: Event) {
       parts.set(message, content(false, 0, event));
     const output: Row[] = Array.from(parts.values(), (part) => part.close());
     for (const item of items) {
-      const output_index = output.length;
+      if (event) emitCall(event, output.length, item);
       output.push(item);
-      event?.(added, {
-        output_index,
-        item: { ...item, status: progress, arguments: '' },
-      });
-      event?.('response.function_call_arguments.done', {
-        output_index,
-        item_id: item.id,
-        arguments: item.arguments,
-      });
-      event?.(finished, { output_index, item });
     }
     return {
       status: cut ? incomplete : complete,
@@ -298,7 +304,7 @@ export function responsesStream(chat: Row) {
           status: 'failed',
           output: [],
           error: {
-            code: 'invalid_prompt',
+            code: RESPONSE_STOP,
             message: ERRORS.UPSTREAM,
             [BUYER_API.ERROR_CODE_FIELD]: ERRORS.UPSTREAM,
           },

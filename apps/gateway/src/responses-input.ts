@@ -95,6 +95,22 @@ function toChat(message: ToolChatMessage) {
     return { role, content, tool_call_id: message.toolCallId };
   return { role, content };
 }
+function historyCall(row: Row) {
+  only(row, [
+    'type',
+    'id',
+    'status',
+    'name',
+    'arguments',
+    'call_id',
+    'namespace',
+  ]);
+  return {
+    id: row.call_id,
+    name: row.name,
+    arguments: row.arguments === '' ? '{}' : row.arguments,
+  };
+}
 function conversation(input: unknown, instructions: unknown) {
   const rows =
     typeof input === 'string' ? [{ role: USER, content: input }] : input;
@@ -105,7 +121,9 @@ function conversation(input: unknown, instructions: unknown) {
   const flush = () => {
     if (!calls.length) return;
     const previous = messages.at(-1);
-    const content = previous?.role === ASSISTANT ? messages.pop()!.content : '';
+    if (previous && 'toolCalls' in previous) return invalid();
+    const content = previous?.role === ASSISTANT ? previous.content : '';
+    if (previous?.role === ASSISTANT) messages.pop();
     messages.push({
       role: ASSISTANT,
       content,
@@ -118,20 +136,7 @@ function conversation(input: unknown, instructions: unknown) {
     const type = row.type ?? 'message';
     if (type === 'reasoning' || type === 'web_search_call') continue;
     if (type === 'function_call') {
-      only(row, [
-        'type',
-        'id',
-        'status',
-        'name',
-        'arguments',
-        'call_id',
-        'namespace',
-      ]);
-      calls.push({
-        id: row.call_id,
-        name: row.name,
-        arguments: row.arguments === '' ? '{}' : row.arguments,
-      });
+      calls.push(historyCall(row));
       continue;
     }
     flush();
