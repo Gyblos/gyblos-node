@@ -92,6 +92,13 @@ export async function blockProduct(
     blockTargetTokens?: number;
     depositAtomic?: string;
     maxInFlight?: number;
+    managed?: Pick<
+      Parameters<typeof createBuyerBatchSession>[0],
+      'credentialId' | 'beforeInference'
+    > & {
+      network: string;
+      mint: string;
+    };
     onUndelivered?: (nodeId: string) => void;
     onOverbilled?: (nodeId: string, kind: OverbilledKind) => void;
     stopping?: (requestId: string) => BuyerStopping | undefined;
@@ -103,6 +110,8 @@ export async function blockProduct(
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     transaction: 'SyntheticClose',
+    network: options.managed?.network,
+    mint: options.managed?.mint,
     depositAtomic: options.depositAtomic,
     maxInFlight: options.maxInFlight,
   });
@@ -188,6 +197,8 @@ export async function blockProduct(
     onUndelivered: options.onUndelivered,
     onOverbilled: options.onOverbilled,
     stopping: options.stopping,
+    credentialId: options.managed?.credentialId,
+    beforeInference: options.managed?.beforeInference,
   });
   setup.defer(() => buyer.settled());
   setup.defer(() => buyer.disconnect());
