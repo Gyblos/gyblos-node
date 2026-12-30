@@ -3,7 +3,7 @@ title: Use Hermes Agent with Gyblos
 description: Add Gyblos to Hermes Agent as a custom provider, and choose a paid model with the 64,000 tokens of context that Hermes needs.
 ---
 
-Gyblos works in Hermes Agent as a custom provider that speaks the OpenAI API, but **only with paid models for now**. Hermes needs a model with at least 64,000 tokens of context. When a free seller offers a model, or your welcome credit would pay for it, Gyblos carries at most 52,428, so Hermes refuses to start with it. To start with free models, use [OpenClaw](/en/buyers/openclaw) or [OpenCode](/en/buyers/opencode).
+Gyblos works in Hermes Agent as a custom provider that speaks the OpenAI API, but **only with paid models for now**. Hermes needs a model with at least 64,000 tokens of context. When a free seller offers a model, or your welcome credit would pay for it, Gyblos carries at most 52,428, so Hermes refuses to start with it. If you have welcome credit, choose **Billing → Switch to USDC… → Use USDC** in the app to pay with your wallet instead. To start with free models, use [OpenClaw](/en/buyers/openclaw) or [OpenCode](/en/buyers/opencode).
 
 The seller that answers a request can read it. With Hermes that can include your chat messages, files and
 command output. Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
@@ -44,9 +44,10 @@ hermes config set providers.gyblos.key_env GYBLOS_API_KEY
 hermes config set providers.gyblos.transport chat_completions
 hermes config set model.provider gyblos
 hermes config set model.default <model>
+hermes config set agent.api_max_retries 1
 ```
 
-This changes your default model. Your other Hermes providers stay as they are.
+This changes your default model and makes Hermes send each request once, with every provider. Otherwise it sends a failed request up to 3 times, and a paid request that failed may already have been charged.
 
 3. Check that it answers:
 
@@ -69,6 +70,8 @@ providers:
 model:
   provider: gyblos
   default: <model>
+agent:
+  api_max_retries: 1
 ```
 
 Hermes reads the model's context size from Gyblos. Don't set `context_length` to a higher number to get past the
@@ -99,6 +102,7 @@ Remove the provider and the key, then choose another model:
 ```sh
 hermes config unset providers.gyblos
 hermes config unset GYBLOS_API_KEY
+hermes config unset agent.api_max_retries
 hermes model
 ```
 

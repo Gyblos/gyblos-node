@@ -37,11 +37,11 @@ Elige uno y anota su `id`, `context_length` y `max_output_tokens`.
 
 ```sh
 mkdir -p -m 700 ~/.openclaw
-echo "GYBLOS_API_KEY=$GYBLOS_API_KEY" >> ~/.openclaw/.env
+printf '\nGYBLOS_API_KEY=%s\n' "$GYBLOS_API_KEY" >> ~/.openclaw/.env
 chmod 600 ~/.openclaw/.env
 ```
 
-3. Agrega el proveedor y deja el modelo como predeterminado. Reemplaza `qwen3.6-35b-a3b` en los tres lugares, `contextWindow` por el `context_length` de tu modelo y `maxTokens` por su `max_output_tokens`. Si la lista no muestra `context_length`, usa `8192` o elige otro modelo:
+3. Agrega el proveedor y deja el modelo como predeterminado. Reemplaza `qwen3.6-35b-a3b` en los tres lugares, `contextWindow` por el `context_length` de tu modelo y `maxTokens` por su `max_output_tokens`. Elige un modelo con un `context_length` de 32.000 o más: solo las instrucciones de OpenClaw ocupan unos 10.000. Si la lista no muestra `context_length`, elige otro modelo:
 
 ```sh
 openclaw config set models.providers.gyblos --strict-json '{
@@ -68,7 +68,16 @@ openclaw config set models.providers.gyblos --strict-json '{
 openclaw models set gyblos/qwen3.6-35b-a3b
 ```
 
-4. Comprueba que responde:
+4. Desactiva los reintentos automáticos. OpenClaw repite hasta 8 veces una solicitud que falla, y una solicitud pagada que falló puede haberse cobrado ya. Si este archivo ya existe, agrégale la parte `retry`. Si tu agente no se llama `main`, cambia esa parte de la ruta:
+
+```sh
+mkdir -p -m 700 ~/.openclaw/agents/main/agent
+echo '{ "retry": { "provider": { "maxRetries": 0 } } }' > ~/.openclaw/agents/main/agent/settings.json
+```
+
+Esto se aplica a todos los proveedores que usa ese agente.
+
+5. Comprueba que responde:
 
 ```sh
 openclaw agent --local --agent main -m "Reply with the word ready."
@@ -94,16 +103,17 @@ El límite de la key es lo máximo que puede gastar en total. Para usar modelos 
 [las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
 [un máximo por respuesta y los precios más altos que aceptas](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
 
-Con esta configuración OpenClaw pide razonamiento `medium`. Usa `--thinking off` en `openclaw agent` para tareas simples. Un nivel más bajo puede abaratar la respuesta.
+Con esta configuración OpenClaw pide razonamiento `medium`. Usa `--thinking off` en `openclaw agent` para tareas simples. OpenClaw mantiene ese nivel durante el resto de la sesión. Un nivel más bajo puede abaratar la respuesta.
 
 ## Errores comunes [#errors]
 
-| Qué ves                              | Qué hacer                                                                                                                        |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `Couldn't sign in to the AI service` | La key de `~/.openclaw/.env` está mal, fue revocada o es de otro comprador. Crea otra, reemplaza esa línea y reinicia el gateway |
-| Conexión rechazada                   | Inicia Gyblos. Si OpenClaw corre en Docker o en otro computador, `127.0.0.1` no es el computador donde corre Gyblos              |
-| Un 404 para el modelo                | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Vuelve a ver la lista de modelos                              |
-| Un 503                               | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                                                |
+| Qué ves                                           | Qué hacer                                                                                                                                                                                                                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Couldn't sign in to the AI service`              | Comprueba que tu sesión de Gyblos siga iniciada. Si lo está, la key de `~/.openclaw/.env` está mal, fue revocada o es de otro comprador: crea otra, reemplaza esa línea y reinicia el gateway. OpenClaw puede seguir rechazando cerca de un minuto después de corregirlo |
+| `request budget still exceeds the … model window` | `contextWindow` es muy pequeño para OpenClaw. Elige un modelo con un `context_length` mayor                                                                                                                                                                              |
+| `Couldn't connect to the AI service`              | Inicia Gyblos. Si OpenClaw corre en Docker o en otro computador, `127.0.0.1` no es el computador donde corre Gyblos                                                                                                                                                      |
+| `This model was not found`                        | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Vuelve a ver la lista de modelos                                                                                                                                                                      |
+| `The AI service is having trouble` o un 503       | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                                                                                                                                                                                        |
 
 Para los demás, consulta [Opciones y errores](/es/buyers/use-from-code#opciones-y-errores).
 

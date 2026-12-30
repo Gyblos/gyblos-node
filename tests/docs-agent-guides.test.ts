@@ -164,8 +164,12 @@ void test(
 );
 
 const MANUAL_GUIDES = [
-  ['openclaw', 'gyblos buyer keys create openclaw\n'],
-  ['hermes', 'gyblos buyer keys create hermes --limit 5\n'],
+  ['openclaw', 'gyblos buyer keys create openclaw\n', '"maxRetries": 0'],
+  [
+    'hermes',
+    'gyblos buyer keys create hermes --limit 5\n',
+    'hermes config set agent.api_max_retries 1\n',
+  ],
 ] as const;
 const HERMES_MINIMUM_CONTEXT = 64_000;
 
@@ -175,7 +179,7 @@ void test('docs: the OpenClaw and Hermes guides use a limited key and the same c
     'utf8',
   );
   assert.ok(labels.includes("other: 'Other tools'"));
-  for (const [slug, createKey] of MANUAL_GUIDES) {
+  for (const [slug, createKey, noRetries] of MANUAL_GUIDES) {
     const [english, spanish] = await Promise.all(
       ['', '.es'].map((suffix) =>
         readFile(
@@ -189,6 +193,8 @@ void test('docs: the OpenClaw and Hermes guides use a limited key and the same c
       assert.deepEqual(blocks(spanish, language), blocks(english, language));
     for (const text of [english, spanish]) {
       assert.ok(text.includes(createKey), `${slug}: key`);
+      assert.ok(text.includes(noRetries), `${slug}: retries`);
+      assert.doesNotMatch(text, /8192/, `${slug}: context fallback`);
       assert.ok(text.includes('**Other tools**'), `${slug}: app label`);
       assert.ok(text.includes(ENDPOINT.origin), `${slug}: address`);
       assert.doesNotMatch(text, OPERATOR_TOKEN, `${slug}: operator token`);
