@@ -78,7 +78,10 @@ export async function restore(journey: Journey) {
   const state = await journey.app.state();
   report.dialogs(state);
   const saved = state.paths.documents!;
-  journey.ledger.restored = true;
+  const { ledger, network } = journey;
+  ledger.restored = true;
+  for (const { charged } of ledger.open.values()) network.uncollected(charged);
+  ledger.open.clear();
   await journey.app.quit();
   await openApp(journey, SECOND_COMPUTER);
   const { app, screen, address } = journey;

@@ -33,11 +33,14 @@ export const journeyLedger = (): JourneyLedger => ({
 });
 
 export function chargeLedger(
-  { open }: JourneyLedger,
+  ledger: JourneyLedger,
   model: string,
   charge: bigint,
   deposit = JOURNEY_DEPOSIT,
 ) {
+  const { open, returned } = ledger;
+  if (!open.has(model))
+    ledger.returned = returned.filter((row) => !row.startsWith(`${model} `));
   const channel = open.get(model) ?? { charged: 0n, deposit };
   open.set(model, { ...channel, charged: channel.charged + charge });
 }

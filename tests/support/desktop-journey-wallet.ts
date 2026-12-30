@@ -60,8 +60,6 @@ export async function anotherComputerJourney(
   );
   await step('restore the wallet on a second computer', async () => {
     await restore(journey);
-    journey.ledger.open.clear();
-    network.uncollected(network.cost(FIRST));
     await network.topUp(journey.address, SECOND_DEPOSIT);
     await journey.screen.open('Chat');
     await report.money(journey.screen, journey.address, 'after restoring');
