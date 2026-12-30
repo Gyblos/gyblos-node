@@ -19,10 +19,10 @@ seller is asked, for every request to the local endpoint and without a setting.
 - **Recognition favors few false matches.** A key needs a known format or start,
   a checked Solana key pair, or a secret's label beside a value that looks
   random. A password's label accepts a shorter value than a key's label. A
-  labelled value is then replaced everywhere in the conversation, except a short
-  one that reads like an identifier, such as `test12`. A random value with no
-  label stays, because Solana addresses, transaction signatures and hashes look
-  the same.
+  labelled value is then replaced everywhere in the conversation, except one
+  shorter than 8 characters or one that reads like an identifier, such as
+  `test12`. A random value with no label stays, because Solana addresses,
+  transaction signatures and hashes look the same.
 - **The user can declare values.** `hidden-values.txt` in the buyer home holds
   one value per line. The buyer hides each one in the messages and tool calls of
   a request, also in JSON-escaped, URL-encoded and Base64 form. A declared value

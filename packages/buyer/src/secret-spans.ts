@@ -1,4 +1,8 @@
-import { SECRET_PEM, SECRET_PLACEHOLDER } from './secret-constants';
+import {
+  SECRET_LIMITS,
+  SECRET_PEM,
+  SECRET_PLACEHOLDER,
+} from './secret-constants';
 import type { Rewrite } from './secret-json';
 
 export const SECRET_NAME = `${SECRET_PLACEHOLDER.prefix}[0-9a-f]{${SECRET_PLACEHOLDER.hexCharacters}}`;
@@ -21,19 +25,28 @@ function encodings(value: string): readonly string[] {
   ];
 }
 
-export function anyOf(values: readonly string[]): string {
-  return [...new Set(values)]
-    .sort((left, right) => right.length - left.length)
-    .map((value) => value.replace(PATTERN_SPECIALS, '\\$&'))
-    .join('|');
+export function patternGroups(values: readonly string[]): readonly string[] {
+  const groups: string[] = [];
+  let size = Infinity;
+  const sorted = [...new Set(values)].sort(
+    (left, right) => right.length - left.length,
+  );
+  for (const value of sorted) {
+    const source = value.replace(PATTERN_SPECIALS, '\\$&');
+    size += source.length;
+    if (size > SECRET_LIMITS.patternCharacters) {
+      groups.push(source);
+      size = source.length;
+    } else groups.push(`${groups.pop()}|${source}`);
+  }
+  return groups;
 }
 
-export function declaredPattern(values: readonly string[]): RegExp | undefined {
-  if (!values.length) return undefined;
+export function declaredPatterns(values: readonly string[]): readonly RegExp[] {
   const forms = values.flatMap((value) =>
     [value, value.normalize('NFC'), value.normalize('NFD')].flatMap(encodings),
   );
-  return new RegExp(anyOf(forms), 'gu');
+  return patternGroups(forms).map((source) => new RegExp(source, 'gu'));
 }
 
 interface Span {
@@ -42,12 +55,17 @@ interface Span {
   readonly name?: string;
 }
 
-export function declaredSpans(text: string, declared: RegExp): Span[] {
+export function declaredSpans(
+  text: string,
+  declared: readonly RegExp[],
+): Span[] {
   const spans: Span[] = [];
-  const pattern = new RegExp(declared.source, declared.flags);
-  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-    spans.push({ start: match.index, end: match.index + match[0].length });
-    pattern.lastIndex = match.index + 1;
+  for (const { source, flags } of declared) {
+    const pattern = new RegExp(source, flags);
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+      spans.push({ start: match.index, end: match.index + match[0].length });
+      pattern.lastIndex = match.index + 1;
+    }
   }
   return spans;
 }
@@ -77,10 +95,18 @@ export function recognizedSpans(
     const secret = known.get(name);
     const literal = secret === undefined || text.startsWith(name, at);
     const length = literal ? name.length : secretLength(text, at, secret);
+    if (!length) return [...spans, { start: at, end: text.length }];
     if (!literal) spans.push({ start: at, end: at + length, name });
     at += length;
   }
   return spans;
+}
+
+export function unwrapped(
+  text: string,
+  known: ReadonlyMap<string, string>,
+): string {
+  return text.replace(PLACEHOLDER, (name) => known.get(name) ?? name);
 }
 
 export function replaceSpans(

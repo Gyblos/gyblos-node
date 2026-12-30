@@ -8,7 +8,7 @@ const EDGE_MARKS = /^[!?.,:]+|[!?.,:]+$/gu;
 const IDENTIFIER = /^[a-z][A-Za-z_-]*\d{0,3}$/u;
 const FILE_START = /^(?:~?\/|\.{1,2}\/)/u;
 const VARIABLE =
-  /\$\{|\{\{|^\$|^%\w+%?$|[<>]|[*•]{3}|^process\.|^:|%\(|^@\w+\/|\($/u;
+  /\$\{|\{\{|^\$|^%\w+%?$|<[^<>]*>|[*•]{3}|^process\.|^:|%\(|^@\w+\/|\($/u;
 
 export function entropyBits(text: string): number {
   const counts = new Map<string, number>();

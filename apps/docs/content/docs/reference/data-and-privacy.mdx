@@ -142,8 +142,7 @@ You can list values for the buyer to hide, such as a password it does not recogn
 - **desktop app:** in `gyblos-desktop/mainnet/buyer`, or `gyblos-desktop/buyer` on devnet, inside
   [the system's application-data folder](/en/buyers/desktop-app#data).
 
-On macOS and Linux, make the file private with `chmod 600 hidden-values.txt`. Then restart the buyer or the app. Each value
-needs at least 6 characters, and the file can hold 256 values. The buyer does not start if the file breaks these rules.
+On macOS and Linux, make the file private with `chmod 600 hidden-values.txt`. Then restart the buyer or the app. Each value needs 6 to 1,024 characters, and the file can hold 256 values. The buyer does not start if the file breaks these rules.
 
 The buyer hides each value in your messages and in tool calls, exactly as you wrote it and also in its JSON, URL-encoded and
 Base64 forms. It does not find a value that is split, written in another encoding or part of a tool's definition. The file is not encrypted:

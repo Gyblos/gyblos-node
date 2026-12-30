@@ -20,7 +20,7 @@ import {
 } from './secret-constants';
 import { secretFinder } from './secret-finder';
 import { inStrings, isJson, type Rewrite } from './secret-json';
-import { declaredPattern, SECRET_NAME } from './secret-spans';
+import { declaredPatterns, SECRET_NAME } from './secret-spans';
 
 const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
 const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
@@ -92,7 +92,7 @@ function heldLength(text: string): number {
 function secretMask(
   key: Buffer,
   personal: PersonalMask,
-  declared: RegExp | undefined,
+  declared: readonly RegExp[],
 ): PersonalMask {
   const known = new Map<string, string>();
   const restored = (text: string) =>
@@ -174,6 +174,6 @@ export function secretMasks(
 ): () => PersonalMask {
   const personal = personalMask(identity);
   const key = randomBytes(SECRET_LIMITS.keyBytes);
-  const declared = declaredPattern(declaredValues);
+  const declared = declaredPatterns(declaredValues);
   return () => secretMask(key, personal, declared);
 }

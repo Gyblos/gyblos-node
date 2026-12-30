@@ -10,7 +10,11 @@ export async function hiddenValues(path: string): Promise<readonly string[]> {
     .filter((line) => line.length > 0);
   if (
     values.length > HIDDEN_VALUES.maxValues ||
-    values.some((value) => value.length < HIDDEN_VALUES.minCharacters)
+    values.some(
+      (value) =>
+        value.length < HIDDEN_VALUES.minCharacters ||
+        value.length > HIDDEN_VALUES.maxCharacters,
+    )
   )
     throw new Error('hidden values invalid');
   return values;

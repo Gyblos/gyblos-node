@@ -13,11 +13,13 @@ export const SECRET_LIMITS = {
   repeatedValues: 256,
   minRepeatedCharacters: 8,
   minRandomCharacters: 12,
+  patternCharacters: 8192,
   keypairChecks: 512,
 } as const;
 
 export const HIDDEN_VALUES = {
   minCharacters: 6,
+  maxCharacters: 1024,
   maxValues: 256,
   maxBytes: 65_536,
 } as const;

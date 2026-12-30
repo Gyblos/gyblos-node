@@ -149,8 +149,7 @@ llamado `hidden-values.txt` con un valor por línea:
 - **app de escritorio:** en `gyblos-desktop/mainnet/buyer`, o `gyblos-desktop/buyer` en devnet, dentro de
   [la carpeta de datos de aplicaciones del sistema](/es/buyers/desktop-app#datos).
 
-En macOS y Linux, haz privado el archivo con `chmod 600 hidden-values.txt`. Luego reinicia el comprador o la app. Cada valor
-necesita al menos 6 caracteres y el archivo admite 256 valores. El comprador no arranca si el archivo no cumple estas reglas.
+En macOS y Linux, haz privado el archivo con `chmod 600 hidden-values.txt`. Luego reinicia el comprador o la app. Cada valor necesita entre 6 y 1.024 caracteres y el archivo admite 256 valores. El comprador no arranca si el archivo no cumple estas reglas.
 
 El comprador oculta cada valor en tus mensajes y en las llamadas a herramientas, tal como lo escribiste y también en su forma
 JSON, codificado para URL y en Base64. No encuentra un valor partido, escrito en otra codificación o que esté en la definición

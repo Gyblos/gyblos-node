@@ -16,11 +16,12 @@ import {
 } from './secret-constants';
 import { inJson, type Rewrite } from './secret-json';
 import {
-  anyOf,
   declaredSpans,
+  patternGroups,
   recognizedSpans,
   replaceSpans,
   SECRET_NAME,
+  unwrapped,
 } from './secret-spans';
 import {
   AWS_SECRET,
@@ -89,7 +90,8 @@ function plainPem(text: string): string {
 function secretHider(key: Buffer, known: Map<string, string>) {
   const anywhere = new Set<string>();
   const asWord = new Set<string>();
-  const hide = (secret: string) => {
+  const hide = (text: string) => {
+    const secret = unwrapped(text, known);
     const digest = createHmac('sha256', key).update(secret).digest('hex');
     const placeholder = `${PREFIX}${digest.slice(0, HEX)}`;
     known.set(placeholder, secret);
@@ -105,16 +107,26 @@ function secretHider(key: Buffer, known: Map<string, string>) {
     return hide(secret);
   };
   const repeated = (): Rewrite => {
+    const long = [...anywhere, ...asWord].filter(
+      (value) => value.length > SECRET_LIMITS.patternCharacters,
+    );
+    const short = (values: ReadonlySet<string>) =>
+      patternGroups([...values].filter((value) => !long.includes(value)));
     const rules = [
-      ...(anywhere.size ? [anyOf([...anywhere])] : []),
-      ...(asWord.size
-        ? [`${WORD_START}(?:${anyOf([...asWord])})(?![A-Za-z0-9])`]
-        : []),
-    ];
-    if (!rules.length) return (text) => text;
-    const pattern = new RegExp(`(${SECRET_NAME})|${rules.join('|')}`, 'gu');
+      ...short(anywhere),
+      ...short(asWord).map(
+        (group) => `${WORD_START}(?:${group})(?![A-Za-z0-9])`,
+      ),
+    ].map((rule) => new RegExp(`(${SECRET_NAME})|${rule}`, 'gu'));
     return (text) =>
-      text.replace(pattern, (match, name?: string) => name ?? hide(match));
+      rules.reduce(
+        (result, rule) =>
+          result.replace(rule, (match, name?: string) => name ?? hide(match)),
+        long.reduce(
+          (result, value) => result.replaceAll(value, () => hide(value)),
+          text,
+        ),
+      );
   };
   return { hide, hideLabelled, repeated };
 }
@@ -180,13 +192,13 @@ function recognizer({
 export function secretFinder(
   key: Buffer,
   known: Map<string, string>,
-  declared: RegExp | undefined,
+  declared: readonly RegExp[],
 ) {
   const { hide, hideLabelled, repeated } = secretHider(key, known);
   const recognized = recognizer({ hide, hideLabelled });
   const found = (text: string) => {
     const result = recognized(text);
-    const listed = declared ? declaredSpans(text, declared) : [];
+    const listed = declaredSpans(text, declared);
     if (!listed.length) return result;
     const spans = [...listed, ...recognizedSpans(text, result, known)];
     return replaceSpans(text, spans, hide);
@@ -200,9 +212,7 @@ export function secretFinder(
         text: found,
         field,
         number: (text) =>
-          declared
-            ? replaceSpans(text, declaredSpans(text, declared), hide)
-            : text,
+          replaceSpans(text, declaredSpans(text, declared), hide),
       }),
     repeated: () => {
       const text = repeated();

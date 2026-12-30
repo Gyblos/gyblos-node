@@ -1329,7 +1329,8 @@ is invalid or unsafe. It must be a private 0600 regular file with one link,
 owned by you and holding a valid token. The buyer never repairs that file
 because the token might have been exposed. `BUYER_HIDDEN_VALUES_INVALID` means
 `hidden-values.txt` is not a private 0600 file you own, or holds more than 256
-values or one shorter than 6 characters. No path or file content is printed.
+values or one with fewer than 6 or more than 1,024 characters. No path or file
+content is printed.
 
 #### Endpoint behavior
 

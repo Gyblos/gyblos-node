@@ -343,11 +343,11 @@ For seller fees and channel closure, see
   shorter than 12 characters or with fewer than two digits; a value shaped like
   a variable (`$name1`) or holding spaces; the part of a value after a bracket,
   comma, semicolon, quote or backslash, except in a quoted password without that
-  same quote or in a `PASSWORD=` line; other places where a short password that
-  reads like an identifier (`test12`) appears; a URL password made only of
-  letters; a recovery phrase; split or encoded keys; and anything in a tool
-  definition. It can also hide a public value that carries a secret's label,
-  such as an address after `token:`.
+  same quote or in a `PASSWORD=` line; other places where a password shorter
+  than 8 characters, or one that reads like an identifier (`test12`), appears; a
+  URL password made only of letters; a recovery phrase; split or encoded keys;
+  and anything in a tool definition. It can also hide a public value that
+  carries a secret's label, such as an address after `token:`.
 - Values listed in `hidden-values.txt` are matched exactly, with the same
   capital letters, or in JSON-escaped, URL-encoded or Base64 form. A listed
   value that is split, written in another encoding such as HTML entities,
