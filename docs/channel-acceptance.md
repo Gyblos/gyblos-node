@@ -205,6 +205,7 @@ every charge and show isolation under failures before any rollout decision.
 | H132 | 3     | Resolved | T02  | A dual seller could report a startup cleanup failure before the other listener finished closing. Await both and preserve the failure.                                                                                                |
 | H133 | 3     | Resolved | T03  | A custom llama.cpp offer could remain pending with Qwen3 and a short startup prompt. Configure the template switch in the local fixture and check it with Qwen2.5 and Qwen3.                                                         |
 | H134 | 1     | Resolved | C02  | An unpinned reroute or a remote busy retry could restore a paid ceiling after a free quote. Keep the zero limit for the request across all retries unless the buyer permits a higher price.                                          |
+| H135 | 2     | Resolved | R01  | An interrupted first journal write could stop either role from restarting. Recover only the matching temporary link under the store lock and carry the negotiated width into the buyer journal.                                      |
 
 ## Concurrency and cancellation
 
@@ -791,7 +792,16 @@ every charge and show isolation under failures before any rollout decision.
       release digest with an excess seller reserve, and
       [reopened journals](../tests/batch-block-window.test.ts). When
       [compacted evidence](../tests/channel-folded-window.test.ts) lacks the
-      signed total, keep the reference unresolved across restart.
+      signed total, keep the reference unresolved across restart. Interrupt
+      [journal publication](../tests/batch-journal-publication.test.ts) after
+      linking the temporary name. Across two restarts, the buyer must retain the
+      four-slot journal byte for byte. The seller returns the unused slot for an
+      empty, never-funded preparation. Reject foreign links. In the
+      [CLI interruption test](../tests/lab/cli-e2e-cut-journal-link.test.ts)
+      stop the buyer and then the seller at that boundary with a recounted
+      model. Neither interruption may move the simulated balance. On explicit
+      retry, require one opening, the same channel ID and four-slot width at
+      both ends, and equal positive cumulative totals.
 - [x] **R02** Verified. [Lost B acknowledgement](../tests/channel-loss.test.ts)
       suspends A at a verified prefix. Disconnect B after the seller accepts its
       signed voucher and before the buyer gets the ACK. With A live, a status
