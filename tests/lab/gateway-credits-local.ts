@@ -20,10 +20,10 @@ import {
   offersFrom,
   sharedPromotions,
 } from '@gyblos/gateway/host';
-import { usage, type Counts } from '@gyblos/gateway/usage';
+import type { Counts } from '@gyblos/gateway/usage';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { SELLER_POLICY } from '@gyblos/protocol/constants';
+import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
 import { promotionIssuer } from '../support/gateway-promotion-issuer';
@@ -34,7 +34,12 @@ import {
   type NativeSeller,
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
-import { account, connect, object } from './gateway-workerd-client';
+import {
+  account,
+  connect,
+  meterRequest,
+  object,
+} from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
 
 function localEngine() {
@@ -96,8 +101,11 @@ async function listings(t: test.TestContext, sellers: NativeSeller[]) {
       if (url.origin === local.origin)
         return get(input, { ...init, redirect: 'error' });
       assert.ok(url.origin === new URL(baseUrl).origin);
-      if (url.pathname.endsWith('/models'))
-        return Response.json({ models, generatedAt: Date.now() });
+      if (url.pathname.endsWith('/models')) {
+        const transport = url.searchParams.get(SELLER_HTTPS.transport);
+        assert.equal(transport, SELLER_HTTPS.auto);
+        return Response.json({ transport, models, generatedAt: Date.now() });
+      }
       const seller = sellers.find(
         (s) =>
           s.config.request.selection.modelId === url.searchParams.get('model'),
@@ -158,6 +166,7 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
     await mkdtempDisposable(join(tmpdir(), 'gateway-live-')),
   );
   const { engine, measured } = localEngine();
+  const progress = { forwarded: 0, selected: 0, connected: 0 };
   const closeHost = await temporaryBuyer(t);
   const buyerNode = await buyerIdentity('42', SOLANA_NETWORKS.MAINNET);
   const original = Object.getOwnPropertyDescriptor(BUYER_AUTH_KEYS, 0);
@@ -201,7 +210,9 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
           (s) => s.address.id().toString() === remote.id().toString(),
         );
         assert.ok(seller);
-        return connect(seller.address, alpn);
+        const link = await connect(seller.address, alpn);
+        progress.connected++;
+        return link;
       };
       return client;
     },
@@ -218,6 +229,7 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
           return { ok: true, source: IDENTITY_TRUST_SOURCES.REGISTRY };
         },
       };
+      progress.selected++;
       return policy(ctx);
     },
   });
@@ -246,6 +258,7 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
         })),
       });
     assert.equal(command, 'chat');
+    progress.forwarded++;
     assert.ok(record(body));
     const send = (chat: unknown, id?: string) =>
       host.chat.request(host.url, {
@@ -262,7 +275,15 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
       : send(body);
   });
   resources.defer(() => peer.close());
-  return { edge, github, credit: issuer.credit, model, freeModel, measured };
+  return {
+    edge,
+    github,
+    credit: issuer.credit,
+    model,
+    freeModel,
+    measured,
+    progress,
+  };
 }
 
 void test(
@@ -270,10 +291,8 @@ void test(
   { timeout: 180000 },
   async (t) => {
     await using resources = new AsyncDisposableStack();
-    const { edge, github, credit, model, freeModel, measured } = await setup(
-      t,
-      resources,
-    );
+    const { edge, github, credit, model, freeModel, measured, progress } =
+      await setup(t, resources);
     const users = await Promise.all([
       account(edge, github, 911),
       account(edge, github, 912),
@@ -297,30 +316,17 @@ void test(
     ];
     const charges: number[] = [];
     const cached = [0, 0];
-    for (const { index, trial } of calls) {
+    for (const [turn, { index, trial }] of calls.entries()) {
       credit.clock.now = Date.now();
-      const reply = await users[index]!.ask({
-        model: trial ? model : freeModel,
-        messages: [
-          { role: 'user', content: 'blue '.repeat(224) + 'Answer yes.' },
-        ],
-        max_tokens: 8,
-      });
-      assert.equal(
-        reply.status,
-        200,
-        'Gateway HTTP ' +
-          reply.status +
-          ', metered generations ' +
-          measured.length,
+      const format =
+        turn === 7 ? 'messages' : turn === 8 ? 'responses' : undefined;
+      const counts = await meterRequest(
+        users[index]!,
+        trial ? model : freeModel,
+        'blue '.repeat(224) + 'Answer yes.',
+        () => ({ ...progress, turn, generations: measured.length }),
+        format,
       );
-      const body = await object(reply);
-      assert.ok(
-        Array.isArray(body.choices) &&
-          body.choices[0]?.message?.content?.trim(),
-      );
-      const counts = usage(body);
-      assert.ok(counts);
       const actual = measured.shift();
       assert.ok(actual);
       const { input, output, cachedInputTokens = 0 } = counts;
@@ -345,6 +351,7 @@ void test(
       t.diagnostic(
         JSON.stringify({
           account: index + 1,
+          format: format ?? 'chat',
           trial,
           input,
           output,

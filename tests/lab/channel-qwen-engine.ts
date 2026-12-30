@@ -92,6 +92,10 @@ async function stage(home: string) {
   return { target, file: join(target, blob(weights.digest)) };
 }
 
+export function qwenBase(ollama: boolean) {
+  return 'http://127.0.0.1:' + (ollama ? '18570' : '18571');
+}
+
 export async function launch(
   t: TestContext,
   ollama: boolean,
@@ -103,8 +107,8 @@ export async function launch(
     await rm(home, { recursive: true, force: true });
     throw error;
   });
-  const port = ollama ? '18570' : '18571';
-  const base = 'http://127.0.0.1:' + port;
+  const base = qwenBase(ollama);
+  const port = new URL(base).port;
   const child = spawn(
     ollama ? 'ollama' : 'llama-server',
     ollama

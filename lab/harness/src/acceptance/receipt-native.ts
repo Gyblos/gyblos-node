@@ -11,6 +11,7 @@ import {
   RECEIPT_CHANNEL,
 } from '@gyblos/protocol/constants';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+import { IROH_RELAY_COUNTERS } from '@gyblos/transport-iroh/constants';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { ACCEPTANCE_CODES } from './constants';
@@ -25,6 +26,19 @@ type AcceptanceAlpn =
   | typeof FREE_STREAM.alpn
   | typeof GYBLOS_ALPN
   | typeof RECEIPT_CHANNEL.alpn;
+export function markLoopbackReady(endpoint: Endpoint) {
+  endpoint.watchHomeRelay = (announce) => {
+    announce(['https://relay.example.com']);
+    return { async stop() {} };
+  };
+  const stats = endpoint.stats.bind(endpoint);
+  endpoint.stats = () => ({
+    ...stats(),
+    [IROH_RELAY_COUNTERS.connected]: { value: 1, description: '' },
+    [IROH_RELAY_COUNTERS.closed]: { value: 0, description: '' },
+  });
+}
+
 export function receiptNativeBinding(provider: Pick<ReceiptProvider, 'calls'>) {
   let dials = 0;
   let controlDials = 0;
@@ -55,7 +69,7 @@ export function receiptNativeBinding(provider: Pick<ReceiptProvider, 'calls'>) {
       bound.push(endpoint);
       if (options.control) seller = endpoint;
       // There are no relays whose readiness could be awaited; binding and the encrypted dial prove local readiness.
-      endpoint.online = async () => {};
+      markLoopbackReady(endpoint);
       const connect = endpoint.connect.bind(endpoint);
       endpoint.connect = async (...args) => {
         if (Buffer.from(args[1]).toString() === CONTROL_ALPN) controlDials++;

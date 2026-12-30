@@ -4,6 +4,7 @@ import type { Response as EdgeResponse, Miniflare } from 'miniflare';
 
 import { record } from '@gyblos/gateway/contract';
 import { receiver } from '@gyblos/gateway/host';
+import { usage } from '@gyblos/gateway/usage';
 
 import {
   api,
@@ -12,6 +13,54 @@ import {
 } from './gateway-workerd-runtime';
 
 type Runtime = Awaited<ReturnType<typeof startWorker>>;
+type Format = 'responses' | 'messages';
+
+export function agentCounts(format: Format, reply: Record<string, unknown>) {
+  assert.ok(record(reply.usage));
+  const { input_tokens: input, output_tokens: output } = reply.usage;
+  assert.ok(typeof input === 'number' && typeof output === 'number');
+  if (format === 'responses') {
+    assert.equal(reply.object, 'response');
+    assert.ok(Array.isArray(reply.output) && reply.output.length);
+    const details = reply.usage.input_tokens_details;
+    assert.ok(record(details) && typeof details.cached_tokens === 'number');
+    return { input, output, cachedInputTokens: details.cached_tokens };
+  }
+  assert.equal(reply.type, 'message');
+  assert.ok(Array.isArray(reply.content) && reply.content.length);
+  const cached = reply.usage.cache_read_input_tokens;
+  assert.ok(typeof cached === 'number');
+  return { input: input + cached, output, cachedInputTokens: cached };
+}
+
+export async function meterRequest(
+  owner: Awaited<ReturnType<typeof account>>,
+  target: string,
+  content: string,
+  progress: () => Readonly<Record<string, number>>,
+  format?: Format,
+) {
+  const reply = format
+    ? await owner.agent(format, target, content)
+    : await owner.ask({
+        model: target,
+        messages: [{ role: 'user', content }],
+        max_tokens: 8,
+      });
+  assert.equal(
+    reply.status,
+    200,
+    'Gateway HTTP ' + reply.status + ' ' + JSON.stringify(progress()),
+  );
+  const body = await object(reply);
+  if (format) return agentCounts(format, body);
+  assert.ok(
+    Array.isArray(body.choices) && body.choices[0]?.message?.content?.trim(),
+  );
+  const counts = usage(body);
+  assert.ok(counts);
+  return counts;
+}
 
 export async function object(response: EdgeResponse, status = 200) {
   assert.equal(response.status, status);
@@ -88,7 +137,20 @@ export async function account(
       method: 'POST',
       body: JSON.stringify(input),
     });
-  return { call, models, ask, secret, keyId };
+  const agent = (format: Format, model: string, input: string) => {
+    const messages = format === 'messages';
+    const body = messages
+      ? { model, messages: [{ role: 'user', content: input }], max_tokens: 8 }
+      : { model, input, store: false, max_output_tokens: 8 };
+    return edge.dispatchFetch(api + format, {
+      method: 'POST',
+      headers: messages
+        ? { 'content-type': 'application/json', 'x-api-key': secret }
+        : headers,
+      body: JSON.stringify(body),
+    });
+  };
+  return { call, models, ask, agent, secret, keyId };
 }
 
 export async function connect(

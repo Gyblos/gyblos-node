@@ -9,6 +9,7 @@ import { record } from '@gyblos/gateway/contract';
 import { sampleChat } from '../support/gateway';
 import {
   account,
+  agentCounts,
   connect,
   consoleRequest,
   object,
@@ -90,9 +91,15 @@ void test(
         assert.equal(command, 'chat');
         generations++;
         return Response.json({
-          choices: [{ message: { content: 'answer-fixture' } }],
+          choices: [
+            {
+              message: { role: 'assistant', content: 'answer-fixture' },
+              finish_reason: 'stop',
+            },
+          ],
           usage: {
             prompt_tokens: generations * 7,
+            prompt_tokens_details: { cached_tokens: 2 },
             completion_tokens: generations * 3,
           },
         });
@@ -108,6 +115,33 @@ void test(
         ];
         await exercise(a, 1, [...canaries, b.keyId]);
         await exercise(b, 2, [...canaries, a.keyId]);
+        for (const [user, format, expected] of [
+          [a, 'messages', 3],
+          [b, 'responses', 4],
+        ] as const) {
+          const result = await user.agent(
+            format,
+            sampleChat.model,
+            'agent-canary',
+          );
+          assert.ok(result.headers.get('x-request-id'));
+          const counts = agentCounts(format, await object(result));
+          assert.deepEqual(counts, {
+            input: expected * 7,
+            output: expected * 3,
+            cachedInputTokens: 2,
+          });
+          const summary = await object(await user.call('summary'));
+          assert.ok(
+            Array.isArray(summary.recent) && summary.recent.length === 2,
+          );
+          for (const row of summary.recent) {
+            assert.equal(row.keyId, user.keyId);
+            assert.equal(row.cachedInputTokens, 2);
+          }
+          for (const secret of [...canaries, 'agent-canary'])
+            assert.ok(!JSON.stringify(summary).includes(secret));
+        }
         for (const user of [a, b]) {
           assert.equal(
             (await user.call('keys/revoke', { id: user.keyId })).status,
@@ -115,7 +149,7 @@ void test(
           );
           assert.equal((await user.models()).status, 401);
         }
-        assert.equal(generations, 2);
+        assert.equal(generations, 4);
         github.check();
       } finally {
         peer.close();

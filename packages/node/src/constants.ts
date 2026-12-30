@@ -517,7 +517,7 @@ export const RECEIPT_UPLOADER_RETRYABLE: ReadonlySet<number> = new Set([
 ]);
 
 export const RECEIPT_WORK = {
-  sellerMs: 500,
+  sellerSlotMs: 500,
   buyerMs: 2000,
   retryMs: 40,
   attempts: 3,

@@ -44,9 +44,12 @@ stay private. A measured read still counts once toward input totals.
    (`gyblos/receipt/1`, methods `receipt.get` and `receipt.confirm`). It checks
    the receipt against its own view of the execution, signs its observation and
    sends the pair back. Both roles store the countersigned pair. The seller
-   stores its receipt in the background after the answer; a lookup that arrives
-   while that store is still running is answered when it finishes, within the
-   seller's 500 ms budget, instead of with `RECEIPT_NOT_FOUND`.
+   stores its receipt in the background after the answer. A lookup arriving
+   during that write can wait for it within its own deadline. The background
+   write budget is the larger of the buyer's two-second exchange budget and 500
+   ms per seller request slot. An expired write remains counted against the
+   concurrency limit until the underlying work stops. Persistence failure cannot
+   withdraw an answer, repeat the request or change the signed charge.
 3. **Upload.** In release builds, each role's uploader sends its pending
    receipts in signed batches to its Solana network's metrics collector
    (`COLLECTOR_URLS` in `@gyblos/config/collector`):

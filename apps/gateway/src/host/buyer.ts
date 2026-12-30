@@ -40,8 +40,9 @@ export async function buyer(
   nodes: FreeNode[],
   welcome: boolean,
 ) {
+  const list = catalog(nodes, welcome);
   const node = await buyerIdentity(account, SOLANA_NETWORKS.MAINNET);
-  return connector(credentials(account, node), nodes, {
+  return connector(credentials(account, node), nodes, list, {
     shared: false,
     welcome,
   });
@@ -55,7 +56,8 @@ export async function sharedHost() {
     (flag !== undefined && flag !== HOST.zero && !promotions)
   )
     throw Error(ERRORS.CONFIG);
-  return connector(await operatorCredentials(false), nodes, {
+  const list = catalog(nodes, promotions);
+  return connector(await operatorCredentials(false), nodes, list, {
     shared: true,
     welcome: false,
     promotions,
@@ -64,6 +66,7 @@ export async function sharedHost() {
 async function connector(
   { account, node, profile, request }: ReturnType<typeof credentials>,
   nodes: FreeNode[],
+  list: ReturnType<typeof catalog>,
   {
     shared,
     welcome,
@@ -75,7 +78,6 @@ async function connector(
   const login = shared
     ? undefined
     : buyerLogin(account, node, profile, request);
-  const list = catalog(nodes, welcome || promotions);
   const grants = shared ? sharedPromotions(node) : undefined;
   const trial = sponsored(profile, request, account, welcome, list);
   if (shared && (await trial.access()) !== STATUS.OK) throw Error(ERRORS.AUTH);

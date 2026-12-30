@@ -135,7 +135,7 @@ export async function nativeFreeReceiptFixture(
   if (holdBudgets) {
     const { publisher } = sellerReceipts;
     publisher.publish = withoutBudget(
-      RECEIPT_WORK.sellerMs,
+      RECEIPT_WORK.buyerMs,
       publisher.publish,
       held,
     );
