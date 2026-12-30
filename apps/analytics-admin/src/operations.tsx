@@ -134,7 +134,12 @@ function Traffic({
             <TableBody>
               {rows.map((row) => (
                 <TableRow key={row.provider}>
-                  <TableCell>{row.provider}</TableCell>
+                  <TableCell>
+                    {row.provider}
+                    {row.funding && (
+                      <div>{`Free ${row.funding.free} · Welcome ${row.funding.welcome} · Unknown ${row.funding.unknown}`}</div>
+                    )}
+                  </TableCell>
                   <TableCell>{row.accounts}</TableCell>
                   <TableCell>{row.requests}</TableCell>
                   <TableCell>{row.successes}</TableCell>

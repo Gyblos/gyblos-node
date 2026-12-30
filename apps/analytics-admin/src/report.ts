@@ -37,9 +37,10 @@ export const stages = {
   ordered: 'Top-ups started',
   credited: 'Credited top-ups',
 } as const;
+const networkProvider = 'gyblos';
 export const providers = [
   'all',
-  'gyblos',
+  networkProvider,
   'managed',
   'openrouter',
   'openai',
@@ -226,8 +227,22 @@ const keys = z.strictObject({
   active: count,
   revoked: count,
 });
+const fundingCount = z.union([z.literal(0), eligible]);
 const route = z.strictObject({
-  provider: z.enum(['gyblos', 'managed', 'openrouter', 'openai', 'anthropic']),
+  funding: z.optional(
+    z.strictObject({
+      free: fundingCount,
+      welcome: fundingCount,
+      unknown: fundingCount,
+    }),
+  ),
+  provider: z.enum([
+    networkProvider,
+    'managed',
+    'openrouter',
+    'openai',
+    'anthropic',
+  ]),
   accounts: eligible,
   requests: eligible,
   successes: count,
@@ -311,6 +326,12 @@ export const gateway = z
         new Set(routes.map((row) => row.provider)).size === routes.length &&
         routes.every(
           (row) =>
+            (!row.funding ||
+              (row.provider === networkProvider &&
+                row.requests ===
+                  row.funding.free +
+                    row.funding.welcome +
+                    row.funding.unknown)) &&
             row.requests >= row.accounts &&
             row.requests >=
               row.successes + row.cancelled + row.interrupted + row.errors,

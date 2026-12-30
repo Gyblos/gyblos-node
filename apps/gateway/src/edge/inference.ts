@@ -5,6 +5,7 @@ import {
   BUS,
   COMMANDS,
   ERRORS,
+  FUNDING,
   JSON_TYPE,
   LIMITS,
   MANAGED_POLICY,
@@ -89,18 +90,26 @@ async function route(
   const { provider, model } = selectModel(chat.model);
   if (provider === PROVIDERS.GYBLOS) {
     const { account } = actor;
-    if ('shared' in account)
+    if ('shared' in account) {
+      const promotion = promotionChat(
+        context.env,
+        ports,
+        account.id,
+        chat,
+        signal,
+      );
       return {
         provider,
         model,
-        send:
-          promotionChat(context.env, ports, account.id, chat, signal) ??
-          sharedChat(context.env, ports, chat, signal),
+        funding: promotion ? FUNDING.WELCOME : FUNDING.FREE,
+        send: promotion ?? sharedChat(context.env, ports, chat, signal),
       };
+    }
     if (!('secret' in account)) return reject(ERRORS.MODEL, STATUS.MISSING);
     return {
       provider,
       model,
+      funding: null,
       send: () => ports.bridge(account, COMMANDS.CHAT, chat, signal),
     };
   }
@@ -123,6 +132,7 @@ async function route(
   return {
     provider,
     model,
+    funding: FUNDING.EXTERNAL,
     operation: context.req.raw.headers.has(MANAGED_POLICY.idempotency)
       ? await operationId(context.req.raw, actor)
       : null,
@@ -347,6 +357,7 @@ async function admit(
     destination.provider,
     destination.model,
     operation,
+    destination.funding,
   );
   const [inserted, current] = operation
     ? await db.batch([slot, byokRequest(db, actor, operation)])

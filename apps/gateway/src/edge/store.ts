@@ -2,16 +2,18 @@ import type { D1Database } from '@gyblos/worker/d1';
 
 import {
   CREDITS,
+  FUNDING,
   LIMITS,
   OBSERVATION,
   PLAYGROUND,
   PROVIDERS,
   RESULT,
+  type Funding,
   type Outcome,
   type Provider,
 } from '../constants';
 import type { Counts } from '../usage';
-import { performanceFor } from './performance';
+import { cachedInput, performanceFor } from './performance';
 import { accountName, promotionSlots } from './shared';
 import type { GatewayEnv, Principal } from './types';
 
@@ -29,10 +31,8 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
   const month = requestHistoryStart(now);
   const usageRows =
     ' FROM requests r LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id ';
-  const cached =
-    'CASE WHEN m.id IS NULL THEN r.cached_input ELSE m.cached_input END';
   const measures =
-    `SUM(${cached}) AS cachedInputTokens, SUM(COALESCE(m.input,r.input)) FILTER (WHERE ${cached} IS NOT NULL) AS cacheReportedInputTokens, COUNT(${cached}) AS cacheReportedRequests, ` +
+    `SUM(${cachedInput}) AS cachedInputTokens, SUM(COALESCE(m.input,r.input)) FILTER (WHERE ${cachedInput} IS NOT NULL) AS cacheReportedInputTokens, COUNT(${cachedInput}) AS cacheReportedRequests, ` +
     'COUNT(*) AS total, SUM(status=?) AS success, SUM(COALESCE(m.input,r.input)) AS input, SUM(COALESCE(m.output,r.output)) AS output, COUNT(COALESCE(m.input,r.input)) AS metered, ROUND(AVG(latency) FILTER (WHERE status=?)) AS latency, ROUND(AVG(first_token) FILTER (WHERE status=?)) AS ttft';
   const successful = [RESULT.OK, RESULT.OK, RESULT.OK];
   const [keys, connections, recent, days, byModel, byKey] = await DB.batch([
@@ -43,7 +43,7 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
       'SELECT provider,model,tail,updated FROM connections WHERE owner=? ORDER BY provider',
     ).bind(owner),
     DB.prepare(
-      `SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.status,r.code,r.started,r.latency,r.first_token AS ttft,COALESCE(m.input,r.input) AS input,${cached} AS cachedInputTokens,COALESCE(m.output,r.output) AS output,m.cost AS costMicros, CASE WHEN m.resolved IS NULL THEN COALESCE(m.ceiling,0) ELSE 0 END AS heldMicros` +
+      `SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.funding,r.status,r.code,r.started,r.latency,r.first_token AS ttft,COALESCE(m.input,r.input) AS input,${cachedInput} AS cachedInputTokens,COALESCE(m.output,r.output) AS output,m.cost AS costMicros, CASE WHEN m.resolved IS NULL THEN COALESCE(m.ceiling,0) ELSE 0 END AS heldMicros` +
         usageRows +
         'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner WHERE r.owner=? AND r.started>=? ORDER BY r.started DESC LIMIT ?',
     ).bind(owner, month, LIMITS.history),
@@ -105,13 +105,14 @@ export function requestSlot(
   provider: Provider,
   model: string,
   operation: string | null = null,
+  funding: Funding | null = null,
 ) {
   const { owner, keyId, daily } = actor;
   const { id, started } = entry;
   const today = day(started);
   return db
     .prepare(
-      'INSERT INTO requests (id,owner,key_id,provider,model,status,started,byok_operation) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM managed_calls WHERE operation=?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND ' +
+      'INSERT INTO requests (id,owner,key_id,provider,model,status,started,byok_operation,funding) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM managed_calls WHERE operation=?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND ' +
         enabledKey +
         ' ON CONFLICT(byok_operation) WHERE byok_operation IS NOT NULL DO NOTHING',
     )
@@ -124,6 +125,7 @@ export function requestSlot(
       RESULT.RUNNING,
       started,
       provider === PROVIDERS.MANAGED ? null : operation,
+      provider === PROVIDERS.MANAGED ? FUNDING.CREDITS : funding,
       provider === PROVIDERS.MANAGED ? operation : null,
       owner,
       today,

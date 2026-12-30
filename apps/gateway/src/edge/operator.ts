@@ -1,9 +1,10 @@
-import type { D1Database } from '@gyblos/worker/d1';
+import type { D1Database, D1Row } from '@gyblos/worker/d1';
 import { preparedReport, prepareReports } from '@gyblos/worker/prepared';
 import { snapshot } from '@gyblos/worker/snapshot';
 
 import {
   CREDIT_EVENT,
+  FUNDING,
   LIMITS,
   OBSERVATION,
   PLAYGROUND,
@@ -44,10 +45,29 @@ const money = `SELECT * FROM (WITH ledger AS (
  FROM checked GROUP BY owner)
  SELECT sum(orders>0) payers,sum(orders) orders,sum(credited) credited,sum(consumed) consumed,sum(available) available,sum(held) held
  FROM owners HAVING sum(orders>0)>=? AND min(valid)=1 AND min(credited=consumed+available+held)=1)`;
+function requestCount(condition: string) {
+  const where = `FILTER(WHERE r.provider='${PROVIDERS.GYBLOS}' AND (${condition}))`;
+  return `CASE WHEN count(DISTINCT r.owner) ${where} BETWEEN 1 AND ${REPORT_MINIMUM - 1}
+ THEN NULL ELSE count(*) ${where} END`;
+}
+function withFunding({ free, welcome, unidentified, ...route }: D1Row): D1Row {
+  if (
+    route.provider !== PROVIDERS.GYBLOS ||
+    typeof free !== 'number' ||
+    typeof welcome !== 'number' ||
+    typeof unidentified !== 'number' ||
+    free + welcome + unidentified !== route.requests
+  )
+    return route;
+  return { ...route, funding: { free, welcome, unknown: unidentified } };
+}
 const routes = `SELECT r.provider,count(*) requests,count(DISTINCT r.owner) accounts,
  count(*) FILTER(WHERE r.status=?) successes,count(*) FILTER(WHERE r.status=?) interrupted,
  count(*) FILTER(WHERE r.status=?) cancelled,
  count(*) FILTER(WHERE r.status=?) errors,
+ ${requestCount(`r.funding='${FUNDING.FREE}'`)} free,
+ ${requestCount(`r.funding='${FUNDING.WELCOME}'`)} welcome,
+ ${requestCount('r.funding IS NULL')} unidentified,
  count(DISTINCT r.model) models,count(DISTINCT m.seller) sellers
  FROM requests r LEFT JOIN managed_calls m ON r.id=m.id AND r.owner=m.owner AND r.key_id=m.key_id
  WHERE r.started>=? AND r.started<? AND r.key_id<>? AND (r.provider<>? OR m.id IS NOT NULL)
@@ -211,6 +231,6 @@ async function historical(
   return {
     ...(metrics ?? (await dailyMetrics(db, settings, through))),
     friction: await friction(db, settings, since, through),
-    routes: usage.results,
+    routes: usage.results.map(withFunding),
   };
 }

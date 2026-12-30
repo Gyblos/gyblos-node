@@ -12,6 +12,7 @@ import { LIMITS, PRODUCT } from '../constants';
 import { accounts } from './consent';
 import type { Settings } from './friction';
 import { postedCredit } from './posted-credit';
+import { githubId, scope } from './product-sources';
 
 const { capacity, minimum } = ATTRIBUTION;
 const time = z.int().check(z.nonnegative());
@@ -48,12 +49,12 @@ const result = z
   })
   .check(z.refine((data) => !!(data.exhaustion || data.subsidy)));
 
-const audience = `SELECT u.name account,u.created_at signup,coalesce(min(p.byok,p.network),p.byok,p.network) first,
+const audience = `SELECT ${githubId} account,u.created_at signup,coalesce(min(p.byok,p.network),p.byok,p.network) first,
  (SELECT min(l.created) FROM credit_ledger l JOIN credit_orders o ON o.owner=l.owner AND o.id=l.ref
  WHERE l.owner=m.owner AND ${postedCredit} AND o.created>=u.created_at AND l.created<?) paid
  FROM product_members m JOIN user u ON u.id=m.owner LEFT JOIN product_paths p ON p.owner=m.owner
  WHERE m.since>=? AND m.since<=u.created_at AND u.created_at>=? AND u.created_at<?
- AND u.email='github-'||u.name||'@accounts.invalid' AND u.name IN (SELECT value FROM json_each(?)) AND u.name>? ORDER BY u.name LIMIT ?`;
+ AND u.email='github-'||u.name||'@accounts.invalid' AND ${scope} AND ${githubId}>? ORDER BY account LIMIT ?`;
 const identity = z.strictObject({
   account: z.string().check(z.regex(/^[1-9][0-9]*$/u)),
   signup: time,

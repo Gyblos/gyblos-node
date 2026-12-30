@@ -385,7 +385,7 @@ void test('shared buyer setup rejects invalid slots, unsafe plans and oversized 
 
 void test('gateway pilot generation preserves login throttling and keeps optional analytics bindings separate and off', (t) => {
   for (const analyticsService of [undefined, 'gyblos-analytics-sandbox']) {
-    const { file, run, read } = fixture(t, { ...setup, analyticsService });
+    const { run, read } = fixture(t, { ...setup, analyticsService });
     const output = run();
     assert.equal(output.status, 0);
     const worker = JSON.parse(read('wrangler.private.jsonc'));
@@ -421,7 +421,7 @@ void test('gateway pilot generation preserves login throttling and keeps optiona
   }
 });
 void test('credit attribution needs an explicit source and does not turn on with the service binding', (t) => {
-  const { file, read, run } = fixture(t, {
+  const { read, run } = fixture(t, {
     ...setup,
     analyticsService: 'analytics-private',
     grantService: 'grants-private',

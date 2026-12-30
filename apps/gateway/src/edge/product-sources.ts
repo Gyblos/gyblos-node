@@ -1,6 +1,6 @@
 import { EVENT } from '@gyblos/sdk-analytics';
 
-import { PLAYGROUND, RESULT } from '../constants';
+import { PLAYGROUND, RESULT, SHARED } from '../constants';
 import { postedCredit } from './posted-credit';
 
 export const sources = [
@@ -49,8 +49,9 @@ export const sources = [
   ],
 ] as const;
 
-export const scope =
-  "u.name IN (SELECT value FROM json_each(?) WHERE type='text')";
+const prefix = SHARED.ownerPrefix;
+export const githubId = `CASE WHEN substr(u.name,1,${prefix.length})='${prefix}' THEN substr(u.name,${prefix.length + 1}) ELSE u.name END`;
+export const scope = `${githubId} IN (SELECT value FROM json_each(?) WHERE type='text')`;
 export const usage = {
   name: `CASE WHEN r.key_id='${PLAYGROUND}' THEN '${EVENT.PLAYED}' ELSE '${EVENT.EXTERNAL}' END`,
   time: 'r.started+r.latency',

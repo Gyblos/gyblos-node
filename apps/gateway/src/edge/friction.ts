@@ -12,6 +12,7 @@ import {
   STATUS,
 } from '../constants';
 import { accounts } from './consent';
+import { scope } from './product-sources';
 import { knownModels } from './signals';
 import type { GatewayEnv } from './types';
 
@@ -33,7 +34,7 @@ const week = LIMITS.week * day;
 const month = LIMITS.month * day;
 const minimum = REPORT_MINIMUM;
 export const members = `members AS (SELECT m.owner,m.since,u.created_at signup FROM product_members m JOIN user u ON m.owner=u.id
- WHERE u.name IN (SELECT value FROM json_each(?)))`;
+ WHERE ${scope})`;
 const success = `r.status='${RESULT.OK}' AND r.latency>=0`;
 const external = `r.key_id<>'${PLAYGROUND}'`;
 const completed = 'r.started+r.latency';

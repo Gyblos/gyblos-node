@@ -13,6 +13,7 @@ import {
 import { parseJson } from '../contract';
 import { accounts } from './consent';
 import { rows, type Settings } from './friction';
+import { scope } from './product-sources';
 import { knownModels } from './signals';
 
 const node = z.string().check(z.regex(/^[a-f0-9]{64}$/u));
@@ -135,7 +136,7 @@ export const financialGroups = `SELECT * FROM (${captures}, grouped AS (
 const alternatives = `SELECT * FROM (${captures}
  SELECT count(*) calls,count(DISTINCT r.owner) accounts,sum(revenue) revenue,sum(approved) approved
  FROM records r JOIN product_choices c ON c.id=r.ref AND c.owner=r.owner JOIN user u ON u.id=r.owner
- WHERE c.alternate=1 AND u.name IN (SELECT value FROM json_each(?))
+ WHERE c.alternate=1 AND ${scope}
  HAVING count(DISTINCT r.owner)>=${minimum} AND min(valid)=1 AND count(DISTINCT r.ref)=count(*))`;
 export const discrepancy = `SELECT * FROM (${captures}
  SELECT EXISTS(SELECT 1 FROM records WHERE valid=0) OR EXISTS (

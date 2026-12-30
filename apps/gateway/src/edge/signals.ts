@@ -18,6 +18,7 @@ import {
 import { parseJson } from '../contract';
 import { available, eligible } from './consent';
 import { postedCredit } from './posted-credit';
+import { scope } from './product-sources';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
 const models = z
@@ -53,8 +54,7 @@ export function backgroundSignal(
     return;
   }
 }
-const permitted =
-  'SELECT m.owner FROM product_members m JOIN user u ON m.owner=u.id WHERE u.name IN (SELECT value FROM json_each(?)) AND m.since<=?';
+const permitted = `SELECT m.owner FROM product_members m JOIN user u ON m.owner=u.id WHERE ${scope} AND m.since<=?`;
 export function checkoutSignal(
   bindings: GatewayEnv,
   id: string,

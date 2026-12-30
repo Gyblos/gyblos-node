@@ -138,18 +138,21 @@ async function trial(context: Scope, ports: GatewayPorts, claim: boolean) {
   const user = await browser(context);
   const confirmation = claim ? await payload(context.req.raw) : undefined;
   if (claim && confirmation?.confirm !== true) return reject();
-  if ('shared' in user.account)
-    return promotionTrial(
-      context.env,
-      ports,
-      user.account.id,
-      confirmation,
-      context.req.raw.signal,
-    ).catch(responseError);
-  if (!('secret' in user.account))
+  if (!('shared' in user.account || 'secret' in user.account))
     return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
   let result: Activity = ACTIVITY.unavailable;
   try {
+    if ('shared' in user.account) {
+      const { body, existing } = await promotionTrial(
+        context.env,
+        ports,
+        user.account.id,
+        confirmation,
+        context.req.raw.signal,
+      );
+      result = claimResult(body.state, existing);
+      return context.json(body);
+    }
     const response = await ports.bridge(
       user.account,
       claim ? COMMANDS.CLAIM : COMMANDS.TRIAL,

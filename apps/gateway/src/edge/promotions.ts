@@ -200,14 +200,17 @@ export async function promotionTrial(
     claim && initial.state === W.OTHER
       ? await balance(bindings, member, slot, false, signal)
       : initial;
-  return Response.json({
-    state: info.state,
-    models,
-    ...(info.promotion && {
-      remaining: info.promotion.valueUsdMicros,
-      expires: info.expires,
-    }),
-  });
+  return {
+    existing: initial.state === W.OTHER,
+    body: {
+      state: info.state,
+      models,
+      ...(info.promotion && {
+        remaining: info.promotion.valueUsdMicros,
+        expires: info.expires,
+      }),
+    },
+  };
 }
 
 export function promotionChat(

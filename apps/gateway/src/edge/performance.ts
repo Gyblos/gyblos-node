@@ -1,6 +1,7 @@
 import { z } from 'zod/mini';
 
 import {
+  FUNDING,
   LIMITS,
   OBSERVATION,
   PLAYGROUND,
@@ -15,11 +16,14 @@ import {
 } from '../performance';
 import type { GatewayEnv } from './types';
 
+export const cachedInput =
+  'CASE WHEN m.id IS NULL THEN r.cached_input ELSE m.cached_input END';
 const maybe = z.nullable(z.number());
 const sample = z.object({
   id: z.string(),
   started: z.number(),
   provider: z.string(),
+  funding: z.nullable(z.enum(FUNDING)),
   model: z.string(),
   keyId: z.string(),
   name: z.nullable(z.string()),
@@ -144,7 +148,10 @@ function segments() {
       row.provider === PROVIDERS.MANAGED
         ? 'Credits'
         : row.provider === PROVIDERS.GYBLOS
-          ? 'Network · free or welcome'
+          ? 'Network · ' +
+            (row.funding === FUNDING.FREE || row.funding === FUNDING.WELCOME
+              ? row.funding
+              : 'unknown')
           : 'BYOK',
       row,
     );
@@ -172,10 +179,10 @@ export async function performanceFor(
   const grouped = segments();
   const timings: { started: number; first: number | null }[] = [];
   const page = bindings.DB.prepare(
-    `SELECT r.id,r.started,r.provider,r.model,r.key_id AS keyId,k.name,m.seller,m.transport,
+    `SELECT r.id,r.started,r.provider,r.funding,r.model,r.key_id AS keyId,k.name,m.seller,m.transport,
  CASE WHEN m.review<=? AND m.resolved IS NULL THEN 1 ELSE 0 END AS review,
  r.status,t.streamed,t.finalized,t.duration,t.first_output AS first,t.first_text AS text,
- t.first_reasoning AS reasoning,t.first_tool AS tool,t.milli_tps/1000.0 AS tps,t.cached,t.reasoning_tokens AS reasoningTokens
+ t.first_reasoning AS reasoning,t.first_tool AS tool,t.milli_tps/1000.0 AS tps,${cachedInput} AS cached,t.reasoning_tokens AS reasoningTokens
  FROM requests r LEFT JOIN inference_timings t ON t.id=r.id AND t.version=?
  LEFT JOIN apikey k ON k.reference_id=r.owner AND k.id=r.key_id
  LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id
