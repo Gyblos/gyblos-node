@@ -222,6 +222,7 @@ every charge and show isolation under failures before any rollout decision.
 | H149 | 4     | Resolved | G03  | The HTTPS-only connector command used a working-directory-relative path that failed the repository link check. Link the tracked script, show the working directory and verify the build without Iroh.                                |
 | H150 | 1     | Resolved | C03  | The buyer retained 1,200 units after a simultaneous engine refusal and sibling approvals. Refresh the named proofs, check exact balances and publish concurrent releases atomically.                                                 |
 | H151 | 2     | Resolved | F02  | After a close began and the control read failed, a restored buyer could use stale grouped proofs to release local holds. Require an open buyer inside the same write.                                                                |
+| H152 | 1     | Resolved | C03  | A new role-specific helper broke the node kit freeze. Keep proof refresh and grouped acknowledgement in the existing seller proof module and repeat the decline cases.                                                               |
 
 ## Concurrency and cancellation
 
@@ -484,7 +485,9 @@ every charge and show isolation under failures before any rollout decision.
       released request even when they share one durable write. The
       [three simultaneous unbilled failures](channel-concurrency-lab.md#h150-simultaneous-unbilled-releases)
       held zero after recovery with each engine. The next request used the same
-      channel and closed for 376 with 999,624 returned.
+      channel and closed for 376 with 999,624 returned. Keep the proof reader
+      and grouped release in one module, run `pnpm node-kit:check` and repeat
+      the decline cases after changes to that module.
       [Channel cost measurements](channel-concurrency-lab.md#where-channel-time-goes)
       separate voucher signing, verification, local RPC reads, journal work and
       durable writes. The [profiler tests](../tests/lab/channel-cost.test.ts)

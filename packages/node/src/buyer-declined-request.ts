@@ -19,9 +19,12 @@ import { isBlockBuyer } from './batch-block-ports';
 import { closeBatchChannel, finishBatchClose } from './batch-buyer-close';
 import { releaseWindowKey } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { sellerProof, stoppedWindowRelease } from './batch-seller-proof';
+import {
+  releaseWindowDecline,
+  sellerProof,
+  stoppedWindowRelease,
+} from './batch-seller-proof';
 import { rejectUnreached } from './buyer-channel-prepare';
-import { releaseWindowDecline } from './buyer-declined-request-window';
 import {
   ExpiredFundedQuoteError,
   openingProgress,
