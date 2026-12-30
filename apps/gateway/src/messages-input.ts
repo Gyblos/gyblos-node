@@ -46,6 +46,8 @@ const fields = new Set([
   'context_management',
 ]);
 const encoder = new TextEncoder();
+const stopLimits = { sequences: 4, bytes: 256 } as const;
+const budgetLevels = { low: 1024, medium: 2048 } as const;
 
 function only(row: Row, allowed: readonly string[]) {
   if (Object.keys(row).some((key) => !allowed.includes(key))) invalid();
@@ -93,7 +95,7 @@ function turn(entry: unknown, system: string[]): ToolChatMessage[] {
     return [];
   }
   if (role !== ROLE.USER && role !== ROLE.ASSISTANT) return invalid();
-  if (typeof content === 'string') return [{ role, content }];
+  if (typeof content === 'string') return content ? [{ role, content }] : [];
   if (!Array.isArray(content) || !content.length) return invalid();
   const texts: string[] = [];
   const calls: unknown[] = [];
@@ -121,7 +123,6 @@ function turn(entry: unknown, system: string[]): ToolChatMessage[] {
       { role: ROLE.ASSISTANT, content: body, toolCalls: parseToolCalls(calls) },
     ];
   if (body) results.push({ role, content: body });
-  if (!results.length) return invalid();
   return results;
 }
 
@@ -155,9 +156,13 @@ function conversation(input: Row) {
       turns.push(item);
     }
   }
-  if (system.length)
-    turns.unshift({ role: ROLE.SYSTEM, content: system.join('\n\n') });
-  if (turns.length > FREE_EXECUTION.maxMessages || !isToolConversation(turns))
+  const instructions = system.filter(Boolean).join('\n\n');
+  if (instructions) turns.unshift({ role: ROLE.SYSTEM, content: instructions });
+  if (
+    turns.length > FREE_EXECUTION.maxMessages ||
+    !isToolConversation(turns) ||
+    turns.some((turn) => /[\uD800-\uDFFF]/u.test(turn.content))
+  )
     return invalid();
   return turns.map((item) => {
     const { role, content } = item;
@@ -190,6 +195,12 @@ function choice(value: unknown): ToolChoice | undefined {
   return invalid();
 }
 
+function shortened(value: string) {
+  const target = new Uint8Array(TOOL_LIMITS.descriptionBytes);
+  const { read } = encoder.encodeInto(value, target);
+  return value.slice(0, read);
+}
+
 function definition(value: unknown) {
   if (!record(value) || (value.type != null && value.type !== 'custom'))
     return invalid();
@@ -213,7 +224,7 @@ function definition(value: unknown) {
   return {
     name: value.name,
     parameters: objectJson(value.input_schema),
-    ...(description && { description }),
+    ...(description && { description: shortened(description) }),
   };
 }
 
@@ -279,7 +290,8 @@ function effort(thinking: unknown, requested: unknown) {
     if (requested === 'minimal') return REASONING_LEVELS.LOW;
     if (requested === 'none') return REASONING_LEVELS.OFF;
     return (
-      Object.values(REASONING_LEVELS).find((v) => v === requested) ?? invalid()
+      Object.values(REASONING_LEVELS).find((level) => level === requested) ??
+      invalid()
     );
   }
   if (!thinking) return;
@@ -291,9 +303,9 @@ function effort(thinking: unknown, requested: unknown) {
     budget <= 0
   )
     return invalid();
-  return budget <= 1024
+  return budget <= budgetLevels.low
     ? REASONING_LEVELS.LOW
-    : budget <= 2048
+    : budget <= budgetLevels.medium
       ? REASONING_LEVELS.MEDIUM
       : REASONING_LEVELS.HIGH;
 }
@@ -323,12 +335,12 @@ function stops(value: unknown) {
   if (value == null) return;
   if (
     !Array.isArray(value) ||
-    value.length > 4 ||
+    value.length > stopLimits.sequences ||
     value.some(
       (part: unknown) =>
         typeof part !== 'string' ||
         !part ||
-        encoder.encode(part).byteLength > 256,
+        encoder.encode(part).byteLength > stopLimits.bytes,
     )
   )
     return invalid();

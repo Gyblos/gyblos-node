@@ -266,3 +266,62 @@ void test('Messages errors distinguish authorization, validation, capacity and u
       error: { type, message: 'request_failed' },
     });
 });
+
+void test('Messages follows the buyer byte limit for long Claude Code tool descriptions without splitting Unicode', () => {
+  const prefix = 'x'.repeat(TOOL_LIMITS.descriptionBytes - 1);
+  const chat = messagesChat({
+    ...request,
+    tools: [{ ...tool, description: prefix + '🦜' }],
+  });
+  assert.deepEqual(chat.tools, [
+    {
+      type: 'function',
+      function: { name: 'Read', parameters: schema, description: prefix },
+    },
+  ]);
+});
+
+void test('Messages accepts only requested stop sequences and avoids exposing upstream metadata', () => {
+  const response = {
+    id: 'upstream_private',
+    choices: [
+      {
+        message: { content: 'done' },
+        finish_reason: 'stop',
+        stop_sequence: 'END',
+      },
+    ],
+  };
+  const allowed = messagesReply(response, {
+    ...request,
+    stop_sequences: ['END'],
+  });
+  assert.equal(allowed.stop_reason, 'stop_sequence');
+  assert.equal(allowed.stop_sequence, 'END');
+  assert.doesNotMatch(JSON.stringify(allowed), /upstream_private/);
+  assert.throws(() => messagesReply(response, request));
+});
+
+void test('Messages keeps adjacent user turns together after excluding prior thinking and empty text', () => {
+  const chat = messagesChat({
+    ...request,
+    system: '',
+    messages: [
+      user,
+      {
+        role: 'assistant',
+        content: [{ type: 'thinking', thinking: 'private' }],
+      },
+      { role: 'user', content: [text('continue')] },
+    ],
+  });
+  assert.deepEqual(chat.messages, [
+    { role: 'user', content: 'start\n\ncontinue' },
+  ]);
+  assert.throws(() =>
+    messagesChat({
+      ...request,
+      messages: [{ role: 'user', content: '\ud800' }],
+    }),
+  );
+});
