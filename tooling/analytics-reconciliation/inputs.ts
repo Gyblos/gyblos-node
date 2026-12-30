@@ -7,6 +7,7 @@ import {
 } from '@solana/kit';
 import { encodeVoucherMessageBytes } from '@x402/svm';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 import { ANALYSIS, LIMITS } from '@gyblos/gateway/reconciliation';
 import {
@@ -64,12 +65,15 @@ function pins(value: unknown) {
 export type Pin = ReturnType<typeof pins>;
 
 function parseChannel(value: unknown) {
+  const limited =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'maxInFlight');
   const data = controlObject(value, [
     'source',
     'pin',
     'voucher',
     'expected',
     'items',
+    ...(limited ? ['maxInFlight'] : []),
   ]);
   const { source, voucher } = data;
   if (
@@ -78,8 +82,16 @@ function parseChannel(value: unknown) {
     source !== PATH.NATIVE
   )
     return controlFail();
+  if (limited && source === PATH.GATEWAY) return controlFail();
   return {
     source,
+    maxInFlight: limited
+      ? controlInteger(
+          data.maxInFlight,
+          1,
+          BATCH_SESSION_DEFAULTS.maxActiveRequests,
+        )
+      : 1,
     pin: pins(data.pin),
     voucher,
     expected: controlInteger(data.expected, 1, ANALYSIS.maxAuditRows),

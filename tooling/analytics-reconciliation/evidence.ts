@@ -17,7 +17,8 @@ import {
   controlFail,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
+import { verifyReceiptByVersion } from '@gyblos/protocol/receipt';
+import { receiptIntervals } from '@gyblos/protocol/receipt-v3';
 
 import { PATH, PROOF } from './constants';
 import { verifyVoucher, type Channel, type Pin } from './inputs';
@@ -31,6 +32,7 @@ export interface Line {
   approved: bigint;
   base: bigint;
   end: bigint;
+  parts?: { base: bigint; end: bigint }[];
   capture: Capture | null;
   timing: {
     started: number;
@@ -48,10 +50,11 @@ async function direct(
   now: number,
   link?: Record<string, unknown>,
 ): Promise<Line> {
-  const { seller, buyer } = await verifyReceiptV2(item);
+  const { seller, buyer } = await verifyReceiptByVersion(item);
   if (!buyer || buyer.record.verdict !== RECEIPT_VERDICTS.AGREED)
     return controlFail();
   const { record } = seller;
+  if (!('channel' in record)) return controlFail();
   if (
     link &&
     (link.requestId !== record.requestId ||
@@ -104,6 +107,14 @@ async function direct(
     approved,
     base: BigInt(channel.baseAtomic),
     end: BigInt(channel.cumulativeAtomic),
+    ...('gaps' in channel && {
+      parts: receiptIntervals(channel).map(
+        ({ baseAtomic, cumulativeAtomic }) => ({
+          base: BigInt(baseAtomic),
+          end: BigInt(cumulativeAtomic),
+        }),
+      ),
+    }),
     capture: null,
     proof: PROOF.RECEIPT,
     timing: {
@@ -234,18 +245,32 @@ function merchant(
   });
 }
 
-function ordered(lines: Line[]) {
+function ordered(lines: Line[], maxInFlight: number) {
   const timed = lines
     .flatMap((row) => (row.timing ? [row.timing] : []))
     .sort((a, b) => a.started - b.started);
-  let free = 0;
+  let active: number[] = [];
   for (const run of timed) {
-    if (run.started < free) controlFail();
-    free = run.started + run.duration;
+    active = active.filter((end) => end > run.started);
+    if (active.length >= maxInFlight) controlFail();
+    active.push(run.started + run.duration);
   }
-  const sorted = lines.sort((a, b) =>
-    a.base < b.base ? -1 : a.base === b.base ? 0 : 1,
-  );
+  const byBase = (a: { base: bigint }, b: { base: bigint }) =>
+    a.base < b.base ? -1 : a.base === b.base ? 0 : 1;
+  const sorted = lines.sort(byBase);
+  if (lines.some((row) => row.parts)) {
+    if (maxInFlight === 1) return controlFail();
+    const parts = lines
+      .flatMap((row) => row.parts ?? [{ base: row.base, end: row.end }])
+      .sort(byBase);
+    let next = 0n;
+    for (const part of parts) {
+      if (part.base !== next) return controlFail();
+      next = part.end;
+    }
+    if (lines.some((row) => row.end > next)) return controlFail();
+    return next;
+  }
   let current = 0n;
   let previous: Line | undefined;
   for (const row of sorted) {
@@ -273,9 +298,15 @@ async function collect(channel: Channel, now: number) {
     if (lines.length > channel.expected) controlFail();
   }
   if (lines.length !== channel.expected) controlFail();
-  const amount = ordered(lines);
+  const amount = ordered(lines, channel.maxInFlight);
   await verifyVoucher(channel, amount);
-  return { pin: channel.pin, source: channel.source, lines, amount };
+  return {
+    pin: channel.pin,
+    source: channel.source,
+    maxInFlight: channel.maxInFlight,
+    lines,
+    amount,
+  };
 }
 export type Evidence = Awaited<ReturnType<typeof collect>>;
 export async function collectEvidence(channels: Channel[], now: number) {

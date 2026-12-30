@@ -18,6 +18,14 @@ function ranks(samples: number[]) {
 function covered(row: Line, state: Finality | null) {
   if (!state) return null;
   if (state.settled >= row.end) return row.approved;
+  if (row.parts) {
+    let settled = 0n;
+    for (const { base, end } of row.parts) {
+      if (state.settled <= base) break;
+      settled += (state.settled < end ? state.settled : end) - base;
+    }
+    return settled;
+  }
   return state.settled > row.base ? state.settled - row.base : 0n;
 }
 function summary(evidence: Evidence, state: Finality | null) {
@@ -41,6 +49,7 @@ function summary(evidence: Evidence, state: Finality | null) {
   }));
   return {
     source,
+    maxInFlight: source === PATH.GATEWAY ? null : evidence.maxInFlight,
     requests,
     approvedAtomic: String(amount),
     capturedMicros: source !== PATH.DIRECT ? captured : null,
