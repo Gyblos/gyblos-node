@@ -443,6 +443,13 @@ entry. The response format does not select a provider or a funding source. Use a
 distinct key for each client and verify the exact model ID and permissions
 through `GET /v1/models`.
 
+- Managed Chat Completions accepts a string or a nonempty list of strict
+  `{"type":"text","text":"..."}` objects in `content`. Preserve part order on
+  the bridge. Reject mixed media and extra part fields before reserving credits.
+  Check instructions and tools against the context limit even for a short
+  prompt.
+  [Exercise the four clients](gateway-free-acceptance.md#gateway-clients-and-seller-routes)
+  with an isolated buyer and seller.
 - Use `max_tokens` for Messages and `max_output_tokens` for Responses. Use an
   explicit limit no greater than 4,096 for coding clients and respect lower
   model limits. Set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` or lower when needed.
@@ -460,11 +467,11 @@ through `GET /v1/models`.
   `error.code=invalid_prompt` to stop a replay. Inspect `error.gyblos_code` and
   the `x-request-id` header. For `payment_pending_review`, reconcile the
   original reservation before submitting another paid request.
-- The buyer may already have approved measured usage before delivery fails.
-  If conversion to the client format fails afterward, Activity shows an error
-  with the verified cost. A completed charge releases the original hold.
-  Invalid or missing approval stays under review. Use the original request ID
-  for support. Never replay an uncertain request automatically.
+- The buyer may already have approved measured usage before delivery fails. If
+  conversion to the client format fails afterward, Activity shows an error with
+  the verified cost. A completed charge releases the original hold. Invalid or
+  missing approval stays under review. Use the original request ID for support.
+  Never replay an uncertain request automatically.
 - When a provider returns complete JSON to a streaming Messages or Responses
   call, the Gateway emits the requested event format after receiving the full
   reply. Streaming Responses needs an explicit finish reason, indexed tool

@@ -84,7 +84,15 @@ Para limitar la salida, envía un entero positivo de hasta 4096 en `max_tokens` 
 
 ## Conecta un agente de programación [#agent-clients]
 
-Usa en los ejemplos un modelo disponible para tu clave. Confirma con el operador del gateway que la versión instalada incluye estas rutas.
+Usa un modelo que aparezca en `/v1/models` para tu clave. Confirma que la versión desplegada del Gateway incluye la ruta que necesita tu agente.
+
+| Cliente       | Ruta de la API         |
+| ------------- | ---------------------- |
+| Codex         | `/v1/responses`        |
+| Claude Code   | `/v1/messages`         |
+| OpenCode y Pi | `/v1/chat/completions` |
+
+Para un modelo gestionado, revisa `maxInputTokens` y `maxOutputTokens` antes de configurar el cliente. Una pregunta breve puede incluir miles de tokens de instrucciones y definiciones de herramientas. Configura la salida sin superar el máximo anunciado. Si tu cliente envía el texto por partes, Chat Completions admite una lista no vacía como `[{"type":"text","text":"Hola"}]` en `content`. Usa solo texto en cada parte. El Gateway rechaza imágenes y contenido mixto antes de reservar créditos.
 
 Para un cliente que usa **Responses**, configura `https://api.gyblos.com/v1` como URL base de OpenAI. Envía el historial completo en cada turno. Usa `store: false` y omite `previous_response_id`.
 

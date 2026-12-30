@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { test } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 
 import { agentVersion } from '../support/coding-agents/tools';
 import { asMap, sampleChat } from '../support/gateway';
-import { clients, runClient } from '../support/gateway-coding-clients';
+import { throughGateway } from '../support/gateway-client-loopback';
+import { clients } from '../support/gateway-coding-clients';
 import { openGateway } from '../support/gateway-open';
 
 const question = 'Reply in plain text. Do not run tools or commands.';
@@ -49,12 +48,6 @@ for (const { agent, binary } of clients()) {
     'Gateway with ' + tool + ' ' + agentVersion(agent),
     { timeout: 65_000 },
     async (t) => {
-      const endpoint =
-        tool === 'claude'
-          ? '/v1/messages'
-          : tool === 'codex'
-            ? '/v1/responses'
-            : '/v1/chat/completions';
       const counts: number[] = [];
       const f = await openGateway(t, async (account, command, body) => {
         assert.equal(account.id, 'free-a');
@@ -67,89 +60,17 @@ for (const { agent, binary } of clients()) {
         return stream();
       });
       const actor = await f.join(790);
-      const statuses: number[] = [];
-      const server = createServer(async (req, res) => {
-        try {
-          const path = req.url ?? '';
-          if (req.method !== 'POST' || path.split('?')[0] !== endpoint) {
-            res.writeHead(404).end();
-            return;
-          }
-          if (
-            req.headers.authorization !== 'Bearer ' + actor.secret &&
-            req.headers['x-api-key'] !== actor.secret
-          ) {
-            res.writeHead(401).end();
-            return;
-          }
-          const headers = new Headers();
-          for (const name of [
-            'authorization',
-            'x-api-key',
-            'accept',
-            'content-type',
-          ]) {
-            const value = req.headers[name];
-            if (typeof value === 'string') headers.set(name, value);
-          }
-          const parts: Buffer[] = [];
-          let bytes = 0;
-          for await (const part of req) {
-            bytes += part.length;
-            if (bytes > 512 * 1024) {
-              res.writeHead(413).end();
-              return;
-            }
-            parts.push(part);
-          }
-          const reply = await f.app.request(
-            f.env.API_ORIGIN + path,
-            {
-              method: 'POST',
-              headers,
-              body: Buffer.concat(parts),
-            },
-            f.env,
-          );
-          statuses.push(reply.status);
-          res.writeHead(reply.status, Object.fromEntries(reply.headers));
-          if (reply.body) for await (const part of reply.body) res.write(part);
-          res.end();
-        } catch {
-          statuses.push(500);
-          res.destroy();
-        }
-      });
-      try {
-        server.listen(0, '127.0.0.1');
-        await once(server, 'listening');
-        const address = server.address();
-        assert.ok(address && typeof address === 'object');
-        const result = await runClient({
-          agent,
-          binary,
-          port: address.port,
-          key: actor.secret,
-          model,
-          question,
-          signal: t.signal,
-        });
-        t.diagnostic(
-          JSON.stringify({ endpoint, statuses, toolCounts: counts }),
-        );
-        assert.equal(result.code, 0);
-        assert.ok(result.stdout.includes(answer));
-        assert.ok(!result.stdout.includes(actor.secret));
-        if (tool === 'codex') {
-          assert.ok(result.stdout.includes('turn.completed'));
-          assert.ok(result.stdout.includes('"cached_input_tokens":4'));
-        }
-      } finally {
-        const closed = new Promise<void>((resolve) =>
-          server.close(() => resolve()),
-        );
-        server.closeAllConnections();
-        await closed;
+      const { result, statuses, endpoint } = await throughGateway(
+        { agent, binary, key: actor.secret, model, question, signal: t.signal },
+        (path, init) => f.app.request(f.env.API_ORIGIN + path, init, f.env),
+      );
+      t.diagnostic(JSON.stringify({ endpoint, statuses, toolCounts: counts }));
+      assert.equal(result.code, 0);
+      assert.ok(result.stdout.includes(answer));
+      assert.ok(!result.stdout.includes(actor.secret));
+      if (tool === 'codex') {
+        assert.ok(result.stdout.includes('turn.completed'));
+        assert.ok(result.stdout.includes('"cached_input_tokens":4'));
       }
       assert.deepEqual(statuses, [200]);
       assert.equal(counts.length, 1);

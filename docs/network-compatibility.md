@@ -227,6 +227,10 @@ open for packaged peers and deployed services.
       [buffered responses and capture](../tests/gateway-clients-fallback.test.ts)
       separately from
       [stream termination](../tests/gateway-responses-terminal.test.ts).
+- [x] Exercise [all four coding clients](../tests/lab/gateway-agent-engine.ts)
+      over a signed sequential Iroh channel, llama.cpp and LiteSVM. Match the
+      Activity charge to the request and ledger entry. Require one generation
+      and check key revocation on each client's route.
 - [x] Reconcile
       [concurrent managed usage](../tests/lab/managed-channel-local.ts) with
       three approvals, one deposit, cancellation isolation, recovery and no

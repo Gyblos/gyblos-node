@@ -99,9 +99,10 @@ export function qwenBase(ollama: boolean) {
 export async function launch(
   t: TestContext,
   ollama: boolean,
-  benchmark?: { slots: number; timeoutMs: number },
+  benchmark?: { slots: number; timeoutMs: number; context?: number },
 ) {
   const slots = benchmark?.slots ?? 2;
+  const context = benchmark?.context ?? contextTokens;
   const home = await mkdtemp(join(tmpdir(), 'gyb-qwen3-'));
   const { target, file } = await stage(home).catch(async (error: unknown) => {
     await rm(home, { recursive: true, force: true });
@@ -125,7 +126,7 @@ export async function launch(
           '--parallel',
           String(slots),
           '--ctx-size',
-          String(contextTokens * slots),
+          String(context * slots),
           ...(benchmark ? ['--temp', '0', '--seed', '42'] : []),
           '--jinja',
           '--chat-template-kwargs',
@@ -152,11 +153,11 @@ export async function launch(
     await rm(home, { recursive: true, force: true });
   });
   const engine = ollama
-    ? createOllamaEngine(base, fetch, { contextTokens })
+    ? createOllamaEngine(base, fetch, { contextTokens: context })
     : createOpenAiEngine({
         base: base + '/v1',
         model: modelId,
-        contextTokens,
+        contextTokens: context,
         recountable: true,
         thinking: OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE,
       });
@@ -164,7 +165,7 @@ export async function launch(
     assert.equal(child.exitCode, null);
     const description = await engine.describe().catch(() => undefined);
     if (description) {
-      assert.equal(description.contextTokens, contextTokens);
+      assert.equal(description.contextTokens, context);
       if (ollama) assert.equal(description.digest, MODEL.digest);
       return engine;
     }

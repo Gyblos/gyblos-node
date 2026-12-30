@@ -48,6 +48,7 @@ export async function managedTransport(
     local,
     concurrent,
   );
+  const maxTokens = local?.maxOutputTokens ?? 64;
   const selector: BuyerSelectionConfig = {
     sellers: [target],
     pinnedNodeId: target.nodeId,
@@ -66,8 +67,8 @@ export async function managedTransport(
       lowestReasoning: null,
       network: MAINNET,
       asset: MAINNET_USDC,
-      maxTokens: 64,
-      maxAtomic: '10000',
+      maxTokens,
+      maxAtomic: local?.maxOutputTokens ? '50000' : '10000',
       priceCeilings: {
         inputAtomicPerMtok: '2000000',
         outputAtomicPerMtok: '3000000',
@@ -117,8 +118,8 @@ export async function managedTransport(
           model: model.modelId,
           inputAtomicPerMtok: '1000000',
           outputAtomicPerMtok: '2000000',
-          maxInputTokens: 2048,
-          maxOutputTokens: 64,
+          maxInputTokens: local?.contextTokens ?? 2048,
+          maxOutputTokens: maxTokens,
         },
       ],
     },

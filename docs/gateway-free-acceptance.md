@@ -135,6 +135,9 @@ skipped native test leaves OPEN07 open.
       [Terminal events](../tests/gateway-responses-terminal.test.ts) require an
       explicit finish reason matching the content. Reject a bare stream
       terminator, missing tool indices and partial tool arguments.
+      [Managed Chat Completions](../tests/gateway-managed-contract.test.ts)
+      passes Pi's ordered text parts to the buyer. Reject an empty array, extra
+      fields or mixed media without a hold or dispatch.
 - [x] **CLIENT03 · Pinned discovery.**
       [Hosted catalog](../tests/gateway-https-host.test.ts) verifies automatic,
       relay-only and explicit selection, limits pagination and follows a signed
@@ -184,10 +187,40 @@ temporary directory. Set `GYBLOS_SMOKE_CODEX`, `GYBLOS_SMOKE_OPENCODE` and
 all four for acceptance. A partial run covers only its chosen clients. Do not
 pass provider credentials.
 
+For the [end-to-end engine test](../tests/lab/gateway-agent-engine.ts), also
+prepare the
+[local model and tokenizer](managed-channel-lab.md#local-engine-routes) and put
+`llama-server` on PATH. Use one fresh LiteSVM buyer and one native Iroh seller
+per client. Select the sequential profile for clients that advertise tools. The
+test requests a one-word answer and runs no tools. Use a 32,768-token context
+and a 4,096-token output ceiling. The small transport fixture's 2,048-token
+context or 64-token output limit can prevent admission before opening. Keep the
+client request unchanged.
+
 ```sh
 node --import tsx --test --test-concurrency=1 tests/lab/gateway-coding-clients.ts
+node --import tsx --test --test-concurrency=1 tests/lab/gateway-agent-engine.ts
 node --import tsx --test --test-concurrency=1 tests/gateway-{buyer,free}-transport.test.ts
 ```
+
+Example with Qwen3-0.6B on llama.cpp and synthetic credit balances. Require one
+HTTP 200, one generation, one signed channel increment, one matching Activity
+charge and no hold. Revoke the key and require HTTP 401 on its route without a
+second generation.
+
+| Client              | API              | Input | Output | Credit charge in microdollars |
+| ------------------- | ---------------- | ----: | -----: | ----------------------------: |
+| Codex 0.180.0       | Responses        | 5,483 |      7 |                         5,817 |
+| OpenCode 2.6.7      | Chat Completions | 6,094 |      7 |                         6,464 |
+| Claude Code 2.1.357 | Messages         |   107 |      1 |                           116 |
+| Pi 1.11.0           | Chat Completions |   633 |      7 |                           685 |
+
+Recompute both amounts from actual token counts with the
+[route formulas](managed-channel-lab.md#local-engine-routes). Client
+instructions can change between invocations. The table illustrates context needs
+with the specific sandbox settings. These are local measurements with a
+simulated identity issuer. They do not exercise external accounts or a full
+coding task.
 
 ## Per-model offers and shared welcome credit
 

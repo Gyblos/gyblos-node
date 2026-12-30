@@ -197,6 +197,9 @@ every charge and show isolation under failures before any rollout decision.
 | H124 | 1     | Resolved | C02  | An initial HTTP queue could remain at two callers after a wider negotiation. Recheck its fair queue at paid dispatch and keep key, account and byte limits.                                                                          |
 | H125 | 3     | Resolved | T03  | Qwen3 could give no usable answer within a short text budget. Explicitly disable thinking on the local llama.cpp and vLLM fixtures and test visible output.                                                                          |
 | H126 | 3     | Resolved | T02  | A local Iroh fixture omitted the negotiated window protocol. Bind the production protocol set and check the actual route so dual fallback cannot mask a missing protocol.                                                            |
+| H127 | 4     | Resolved | G04  | Managed Chat Completions rejected Pi text parts before admission. Pass ordered strict text arrays. Refuse mixed or malformed inputs before dispatch or reservation.                                                                  |
+| H128 | 4     | Resolved | G04  | A tiny test offer cannot admit large client instructions or output requests. Use a 32,768-token context and advertise 4,096 output tokens for the local coding check. Keep seller limits in force.                                   |
+| H129 | 1     | Resolved | C02  | Checklist enforcement missed the client harness, queue cancellation, model routes and the native protocol fixture. Require related evidence and test each path.                                                                      |
 
 ## Concurrency and cancellation
 
@@ -274,7 +277,8 @@ every charge and show isolation under failures before any rollout decision.
       capture per call and zero outstanding account holds. Check both waiting
       policies in the [router](../tests/buyer-routing.test.ts). The first
       dispatch wakes eligible waiters. A cold channel with no negotiated width
-      remains exclusive.
+      remains exclusive. The checklist guard covers queue cancellation, model
+      routing, shared transport bindings and the client loopback harness.
 - [ ] **C03** Partial. [Seller bursts](../tests/lab/channel-capacity.ts) submit
       N+1 twice. Omission defaults to one for a single offer. At default, 1, 2,
       8 and 16, hold N llama.cpp adapter calls in flight, reject overflow
@@ -962,6 +966,15 @@ separately. H88 still applies.
       in two isolated accounts across three API styles.
       [CLI clients](../tests/lab/gateway-coding-clients.ts) check SSE, cached
       input, summary privacy and rejection after revocation.
+      [Managed text parts](../tests/gateway-managed-contract.test.ts) must
+      survive in order. Mixed media and unexpected fields leave the ledger
+      untouched. Run the
+      [four actual clients](../tests/lab/gateway-agent-engine.ts) with a
+      32,768-token llama.cpp context, LiteSVM and direct Iroh. For each route
+      check a visible answer, one dispatch and one signed charge.
+      [Reconcile the usage](gateway-free-acceptance.md#gateway-clients-and-seller-routes)
+      with Activity and the credit ledger. Revoke the key and forbid any second
+      generation.
       [Mark prompts, tool payloads, keys, answers and errors](../tests/gateway-channel-routing.test.ts)
       and
       [inspect actual failure diagnostics](../tests/lab/managed-channel-local.ts),
@@ -1079,7 +1092,9 @@ separately. H88 still applies.
       Qwen2.5 and Qwen3. Set the template switch before comparing a single
       engine with the three-engine recovery test.
       [Qwen3 native metering](../tests/lab/channel-qwen.ts) loads independent
-      pinned tokenizers for buyer and seller with `channel-qwen-engine.ts`. The
+      pinned tokenizers for buyer and seller with the `channel-qwen-engine.ts`
+      helper. Only the coding client fixture raises the context for its system
+      and tool definitions. The
       [native benchmark](../tests/lab/channel-benchmark.ts) shares
       `channel-qwen-session.ts` with that test and keeps the production
       checkpoint target for timing. Compare the uniform target against the

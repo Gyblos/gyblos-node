@@ -55,6 +55,7 @@ export interface LocalEngine {
   base: string;
   served: string;
   contextTokens: number;
+  maxOutputTokens?: number;
   buyerMeter: ChatTokenizer;
   sellerMeter: ChatTokenizer;
 }

@@ -84,7 +84,15 @@ To cap output, set either `max_tokens` or `max_completion_tokens` to a positive 
 
 ## Connect a coding agent [#agent-clients]
 
-In the responses below, use a model that appears for your key. Ask your gateway operator whether the running version includes these routes.
+Use a model returned by `/v1/models` for your key. Check whether the deployed Gateway includes the route your agent needs.
+
+| Client          | API route              |
+| --------------- | ---------------------- |
+| Codex           | `/v1/responses`        |
+| Claude Code     | `/v1/messages`         |
+| OpenCode and Pi | `/v1/chat/completions` |
+
+For a managed model, check `maxInputTokens` and `maxOutputTokens` before configuring your client. A short question can still carry thousands of tokens of instructions and tool definitions. Set the output limit at or below the advertised maximum. If your client sends text in parts, managed Chat Completions accepts a nonempty list such as `[{"type":"text","text":"Hello"}]` in `content`. Use plain text for each part. Images and mixed content are rejected before credits are reserved.
 
 For a client that uses **Responses**, set the OpenAI base URL to `https://api.gyblos.com/v1`. Send the full history with each turn. Use `store: false` and omit `previous_response_id`.
 

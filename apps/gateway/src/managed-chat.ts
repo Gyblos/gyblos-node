@@ -13,6 +13,7 @@ const call = z.object({
   type: z.literal('function'),
   function: z.object({ name, arguments: z.string() }),
 });
+const text = z.strictObject({ type: z.literal('text'), text: z.string() });
 const message = z
   .strictObject({
     role: z.union([
@@ -21,7 +22,7 @@ const message = z
       z.literal('developer'),
     ]),
     name: z.string().optional(),
-    content: z.string().nullish(),
+    content: z.union([z.string(), z.array(text).min(1)]).nullish(),
     reasoning: z.string().nullish(),
     reasoning_content: z.string().nullish(),
     tool_calls: z.array(call).min(1).max(TOOL_LIMITS.maxCallsPerTurn).nullish(),
@@ -31,7 +32,7 @@ const message = z
     (row) =>
       (row.role === TOOL_ROLE) === (row.tool_call_id !== undefined) &&
       (!row.tool_calls || row.role === FREE_CHAT_ROLES.ASSISTANT) &&
-      (typeof row.content === 'string' || !!row.tool_calls),
+      (row.content != null || !!row.tool_calls),
   );
 const tool = z.object({
   type: z.literal('function'),

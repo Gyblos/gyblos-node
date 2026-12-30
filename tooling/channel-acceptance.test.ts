@@ -44,12 +44,14 @@ function scope(file: string) {
     /^apps\/gateway\/src\/(?:edge\/clients|host\/catalog|messages|responses|compat-sse)\b/.test(
       file,
     ) ||
-    /^tests\/(?:lab\/gateway-(?:coding-clients|engine-transports)|(?:support\/)?gateway-(?:clients|responses|messages|(?:buyer|free|seller|https)-transport|https-host))\b/.test(
+    /^tests\/(?:lab\/gateway-(?:coding-clients|agent-engine|engine-transports)|support\/gateway-(?:coding-clients|client-loopback)|(?:support\/)?gateway-(?:clients|responses|messages|(?:buyer|free|seller|https)-transport|https-host))\b/.test(
       file,
     )
   )
     return 'G';
   if (
+    file === 'lab/harness/src/acceptance/receipt-native.ts' ||
+    file === 'packages/transport-iroh/src/peer-connections.ts' ||
     /^packages\/(?:transport-https\/src\/|(?:node\/src\/peer|buyer\/src\/(?:discovery-route|session-destination)|protocol\/src\/https-route))/.test(
       file,
     ) ||
@@ -99,7 +101,7 @@ function scope(file: string) {
   )
     return 'T';
   if (
-    /^packages\/(?:buyer\/src\/(?:question-line|paid-stop|free-(?:http|startup)|chat-route-input|channel-(?:eligibility|pool-request|recharge)|session-(?:routing|startup|requirements))|config\/src\/batch-session|node\/src\/(?:node-config-limits|session-backend|stopped-generation|batch-|buyer-(?:api-key|channel|pool|session|routing|declined-request)|control-startup|prepared-channel|seller(?:\.ts|-(?:transport|session|offer|long-requests))|session-pool))/.test(
+    /^packages\/(?:buyer\/src\/(?:question-line|queued-cancellation|model-routes|paid-stop|free-(?:http|startup)|chat-route-input|channel-(?:eligibility|pool-request|recharge)|session-(?:routing|startup|requirements))|config\/src\/batch-session|node\/src\/(?:node-config-limits|session-backend|stopped-generation|batch-|buyer-(?:api-key|channel|pool|session|routing|declined-request)|control-startup|prepared-channel|seller(?:\.ts|-(?:transport|session|offer|long-requests))|session-pool))/.test(
       file,
     )
   )
@@ -240,6 +242,14 @@ const guardedEvidence = [
   'apps/gateway/src/host/catalog.ts',
   'tests/gateway-clients.test.ts',
   'tests/lab/gateway-coding-clients.ts',
+  'tests/support/gateway-client-loopback.ts',
+  'tests/support/gateway-coding-clients.ts',
+  'tests/lab/gateway-agent-engine.ts',
+  'packages/buyer/src/model-routes.ts',
+  'packages/buyer/src/queued-cancellation.ts',
+  'packages/node/src/buyer-routing-queue.ts',
+  'packages/transport-iroh/src/peer-connections.ts',
+  'lab/harness/src/acceptance/receipt-native.ts',
   'tests/gateway-buyer-transport.test.ts',
   'tests/gateway-free-transport.test.ts',
   'tests/lab/model-switch-session.ts',
