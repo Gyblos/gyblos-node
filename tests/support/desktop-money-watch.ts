@@ -25,6 +25,8 @@ const WATCHED = [
   MONEY_CASE.WATCH_CROSSED_LIST,
 ] as const;
 
+const SETTLE_WINDOWS = 5;
+
 export function WatchedWallet({ payer }: { payer: string }) {
   const name = location.hash.slice(1);
   useBalanceWatch(
@@ -66,6 +68,15 @@ async function hide() {
 async function comeBack() {
   show(true);
   await sleep(SETTLE_MS);
+}
+
+async function untilListsSettle() {
+  for (let left = SETTLE_WINDOWS; left > 0; left--) {
+    const before = seen.lists;
+    await sleep(2 * SETTLE_MS);
+    seen.quiet = seen.lists - before;
+    if (seen.quiet === 0) return;
+  }
 }
 
 export const watchCases = (
@@ -136,6 +147,6 @@ export const watchCases = (
     wallet.channels = [moneyChannel(false)];
     show(false);
     await comeBack();
-    await sleep(2 * SETTLE_MS);
+    await untilListsSettle();
   },
 });

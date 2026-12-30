@@ -250,7 +250,10 @@ void test('Total settles when listing the channels takes longer than the next ba
 });
 
 void test('the channels are listed again when a balance read crossed a list in progress', async () => {
-  const { frames, listsAfter } = await run(MONEY_CASE.WATCH_CROSSED_LIST);
+  const { frames, listsAfter, quiet } = await run(
+    MONEY_CASE.WATCH_CROSSED_LIST,
+  );
   assert.match(frames.at(-1)!, /Total USDC 2\.99 .*in open channels 0\.99/);
+  assert.equal(quiet, 0, 'the lists settled');
   assert.equal(listsAfter, 0);
 });

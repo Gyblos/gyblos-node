@@ -8,9 +8,7 @@ import {
   autoTwiceJourney,
   heldQuestionJourney,
   JOURNEY_SWITCH_MODELS,
-  longBusyJourney,
   refusedReadsJourney,
-  shortlyBusyJourney,
 } from '../support/desktop-journey-switch';
 import { JOURNEY_SKIP, walk } from '../support/desktop-journey-walk';
 
