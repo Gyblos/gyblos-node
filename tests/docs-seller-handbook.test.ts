@@ -211,13 +211,9 @@ void test('docs handbook: English and Spanish preserve identical executable exam
   }
 });
 
-void test('docs handbook: each transport guide separates the public origin and local listener, with a buyer check and privacy notice', async () => {
+void test('docs handbook: both transport examples resolve the public origin and local listener', async () => {
   for (const locale of ['en', 'es']) {
     const seller = await page('sellers/transports', locale);
-    const buyer = await page('buyers/command-line', locale);
-    const privacy = await page('reference/data-and-privacy', locale);
-    for (const mode of ['iroh', 'https', 'both'])
-      assert.ok(seller.includes('`' + mode + '`'), mode);
     const block = /```toml\n(\[transport\][\s\S]*?)```/.exec(seller)?.[1];
     assert.ok(block);
     const parsed = parseNodeConfig(BASE + FREE_SELLER_OFFER + block);
@@ -229,10 +225,25 @@ void test('docs handbook: each transport guide separates the public origin and l
       host: '127.0.0.1',
       port: 8443,
     });
+  }
+});
+
+void test('docs handbook: each transport guide covers TLS, shared capacity, buyer checks and route privacy', async () => {
+  for (const locale of ['en', 'es']) {
+    const seller = await page('sellers/transports', locale);
+    const buyer = await page('buyers/command-line', locale);
+    const privacy = await page('reference/data-and-privacy', locale);
+    for (const mode of ['iroh', 'https', 'both'])
+      assert.ok(seller.includes('`' + mode + '`'), mode);
+    assert.match(seller, /TLS 1\.3/);
+    assert.match(seller, /session_window/);
     assert.match(seller, /tls-cert\.pem/);
     assert.match(seller, /tls-key\.pem/);
     assert.match(seller, /max_concurrent_requests/);
     const cli = await page('reference/cli', locale);
+    assert.match(cli, /--https-origin/);
+    assert.match(cli, /--https-bind/);
+    assert.match(cli, /--max-concurrent-requests/);
     assert.match(cli, /data\.daemon\.configuredTransportMode/);
     assert.match(cli, /data\.daemon\.degraded/);
     assert.match(buyer, /GYBLOS_BUYER_TRANSPORT=https/);

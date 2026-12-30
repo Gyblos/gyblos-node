@@ -34,7 +34,8 @@ between a buyer and a seller, and where local data lives.
 | `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                                                                                                    |
 | `packages/payments-upto`     | adapter    | Payment sessions over the x402 SDK's batch-settlement scheme: buyer and seller channels, renewal, recovery and their durable journals, and the payer's withdrawal through `x402-upto-metered`. See [payments.md](payments.md).                                                                   |
 | `packages/x402-upto-metered` | standalone | Reads and withdrawal for x402 payment channels on Solana (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                                                                                       |
-| `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                                                                                                  |
+| `packages/transport-iroh`    | adapter    | Iroh direct and relay endpoints. The control, free and payment channel clients and servers operate on the protocol's peer interfaces.                                                                                                                                                            |
+| `packages/transport-https`   | adapter    | Authenticated HTTP/2 streams, TLS channel binding and peer endpoints for HTTPS sellers and buyers.                                                                                                                                                                                               |
 | `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                                                                                                            |
 | `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                                                                                                       |
 | `packages/telemetry-file`    | adapter    | Content-free telemetry to the private rotating log ([telemetry.md](telemetry.md)).                                                                                                                                                                                                               |
@@ -230,18 +231,20 @@ generated code behind it.
 
 ```text
 buyer machine                                  seller machine
-packages/buyer (endpoint, loopback)   ── Iroh ──▶ apps/node → packages/node seller
-  via apps/buyer or apps/desktop         direct     ├─ control and free execution (Iroh ALPNs)
-                                         or relay   ├─ paid execution via payment sessions (whole response or blocks)
-                                                    └─ the seller's own engine (from config.toml)
+packages/buyer (endpoint, loopback) ── Iroh or HTTPS ──▶ apps/node → packages/node seller
+  via apps/buyer or apps/desktop                        ├─ shared control and free execution
+                                                        ├─ paid execution via payment sessions (whole response or blocks)
+                                                        └─ the seller's own engine (from config.toml)
 
                 both sides ──HTTPS──▶ discovery.gyblos.com or discovery-mainnet.gyblos.com (signed public records)
                 both sides ──HTTPS──▶ collector.gyblos.com or collector-mainnet.gyblos.com (signed receipts and observations, release builds)
 ```
 
-Everything except the Iroh endpoint listens on loopback only. The seller runs
-its engine itself; the daemon never starts one. See
-[running-a-node.md](running-a-node.md).
+The local buyer API listens on loopback. A seller can accept Iroh, authenticated
+HTTPS or both in the same process. The two listeners share offer admission,
+identity, usage ceilings and financial state. The operator runs the engine
+separately and keeps its API private. See [peer transports](transports.md) and
+[running a node](running-a-node.md).
 
 A request flows like this:
 
@@ -336,7 +339,7 @@ from explicit buyer policy (`packages/buyer/src/session-startup.ts`).
 | ------------------------------- | ----------------------------------------------------------------------- |
 | Payment port                    | `@gyblos/protocol/payment-session`                                      |
 | Channel wire, parsing, digests  | `@gyblos/protocol` batch channel and session blocks                     |
-| Iroh I/O and admission          | `transport-iroh` batch client and server                                |
+| Peer I/O and admission          | `transport-iroh` batch I/O over Iroh or `transport-https` peers         |
 | Financial session               | `@gyblos/payments-upto/batch-session`                                   |
 | Recharge policy                 | `packages/buyer/src/channel-recharge.ts`                                |
 | Metering policy                 | `@gyblos/core/session-input`                                            |
@@ -358,7 +361,7 @@ Lifecycle, private persistence, defaults and failure exposure are in
 
 `@gyblos/node/receipts` owns local receipt orchestration and bounded
 persistence. The protocol owns wire records, core owns receipt policy, and the
-node owns signers, lifecycle and private files. The Iroh adapter stays
+node owns signers, lifecycle and private files. The peer transports stay
 storage-agnostic. The receipt uploader (`receipt-uploader*.ts`) sends a release
 build's receipts to the metrics collector; an upload failure only delays the
 upload and never blocks serving. Receipt failures and metadata calls never enter

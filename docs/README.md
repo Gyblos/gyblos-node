@@ -24,8 +24,10 @@ is [apps/docs](../apps/docs/README.md).
   [request reconciliation](gateway.md#charge-a-request-and-reconcile-the-seller).
 - [Verify open signup and free inference](gateway-free-acceptance.md) before
   inviting users to a deployment.
-- [Connect an HTTPS seller](managed-merchant.md) to an operator-funded payment
-  channel.
+- [Run a seller over Iroh, HTTPS or both](transports.md) with the standard buyer
+  and reusable channels.
+- [Connect a managed HTTPS merchant](managed-merchant.md) to an operator-funded
+  payment channel.
 - [Running a node from a checkout](running-a-node.md): a seller or buyer from a
   checkout, the Docker seller, the install script and the packaged seller.
 - [Configuration](configuration.md): the `config.toml` file, its validation and

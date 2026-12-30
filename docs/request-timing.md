@@ -18,8 +18,8 @@ checks only the token syntax of `transport`:
   delivered one. It is the time to first text. The total minus the `generation`
   and `close` steps gives it again, to within two milliseconds: each step is
   floored to whole milliseconds, and the derived value subtracts two of them.
-- `transport`: `iroh-direct`, `iroh-relay` or `unknown`; `relay` (`na1`, `na2`
-  or `other`) only with `iroh-relay`.
+- `transport` records the execution path as `iroh-direct`, `iroh-relay`, `https`
+  or `unknown`. Only `iroh-relay` carries `relay` (`na1`, `na2` or `other`).
 - `steps`: each entry has `phase`, `code`, `durationMs`, and optionally `index`
   (the quote candidate, from 1) and `count` (calls summed into one step, such as
   RPC reads).
@@ -29,6 +29,8 @@ Step codes are `STEP_OK`, `STEP_FAILED`, `STEP_ABORTED` and `STEP_TIMEOUT`.
 | Phase           | Measures                                                                                                   |
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
 | `catalog`       | the discovery index read, when the request reads one                                                       |
+| `connect-iroh`  | one new Iroh connection attempt, with its own duration and step code                                       |
+| `connect-https` | one new authenticated HTTPS connection attempt, with its own duration and step code                        |
 | `quote`         | one quote per candidate seller (`index`)                                                                   |
 | `quote-winner`  | the whole quote race, until a winner is chosen or none is                                                  |
 | `channel-check` | the channel status reads of the buyer's observer                                                           |
@@ -38,6 +40,14 @@ Step codes are `STEP_OK`, `STEP_FAILED`, `STEP_ABORTED` and `STEP_TIMEOUT`.
 | `first-byte`    | from dispatch to the first byte of the answer, or to its last when the answer has no text                  |
 | `generation`    | from the first byte to the last                                                                            |
 | `close`         | from the latest boundary to the seal; on a failure it locates where it failed                              |
+
+A reused connection has no new connection step. These steps share the 24-step
+limit and can overlap a quote or dispatch. Do not add them to the total. Two
+connection attempts can precede one execution. Their codes describe the
+connection, never the number of answers or charges. Only local buyer diagnostics
+and `--timing` distinguish the attempts.
+[Public route metrics](metrics-collector.md) group HTTPS under `unknown`,
+alongside requests without a known route.
 
 A non-streamed answer arrives whole, so its first byte is its last. Block mode
 marks its first and last text the same way as a whole-response answer.
@@ -67,7 +77,8 @@ answer's time to first text, read with `RequestTimer.elapsedTo`, is the
 - A large `quote-winner` with `quote` steps of similar length means the slowest
   candidates set the pace.
 - A long `dispatch` includes `channel-open` when the request opened a channel.
-  Subtract it to see the transport's share.
+  Check `connect-iroh` and `connect-https` separately. Dispatch also includes
+  other local preparation and cannot isolate transport latency by itself.
 - `first-byte` is the wait for the first byte of the answer after dispatch,
   including the seller's work before it streams. An answer with no text ends it
   at its last byte. `generation` is the streaming time from the first byte to

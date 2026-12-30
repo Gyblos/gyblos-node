@@ -48,6 +48,10 @@ Expect `OK`. Otherwise, fix each reported issue code at its key path. `config va
 and the environment. `gyblos doctor` also checks that the seller can start with this file and probes its
 engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configuration).
 
+If you set `transport.mode` or `limits.max_concurrent_requests`, validation shows these as
+`transportMode` and `maxConcurrentRequests` in text and JSON. With HTTPS only, the summary omits
+unused seller relay settings. Check [seller status](/en/sellers/transports) for live listeners.
+
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required: `"mainnet"` for [mainnet](/en/sellers/get-paid#mainnet),
@@ -64,11 +68,14 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 | `discovery.url`           | HTTPS, or loopback HTTP, base URL; default: the index of `node.network` (below)                                                                |
 | `relays.urls`             | 1 to 8 HTTPS origins; default `["https://na1.relay.gyblos.com/", "https://na2.relay.gyblos.tech/"]`; no path, query, credentials or duplicates |
 | `relays.relay_token_env`  | Name of the variable holding a relay token; default `"GYBLOS_RELAY_TOKEN"`. Only for a relay that requires a token                             |
-| `transport.relay_only`    | Boolean; default `false`. Reach buyers only through a relay; don't combine with `external_addr`                                                |
+| `transport.mode`          | `"iroh"` by default, `"https"` or `"both"`. See [Connect buyers](/en/sellers/transports)                                                       |
+| `transport.https_origin`  | Required for HTTPS and both. Lowercase public DNS name with `https://`, without a port, trailing slash, path or credentials                    |
+| `transport.https_bind`    | Only with HTTPS enabled. Literal IP and port 1 to 65535, bracketed IPv6. Defaults to `127.0.0.1:8443`                                          |
+| `transport.relay_only`    | Boolean, default `false`. Requires Iroh only. Incompatible with HTTPS or `external_addr`                                                       |
 | `transport.bind`          | Optional literal `ip:port` to bind; IPv6 in brackets; port may be `0`                                                                          |
 | `transport.external_addr` | Optional `ip:port` to advertise; port 1 to 65535                                                                                               |
 | `telemetry.file`          | Boolean; default `false`. Writes private, content-free telemetry files on this machine; sends nothing                                          |
-| `diagnostics.enabled`     | Boolean; default `true`. Write local diagnostics for the buyer and for failed seller payment-channel attempts                                  |
+| `diagnostics.enabled`     | Boolean; default `true`. Record buyer diagnostics and seller channel or listener failures                                                      |
 | `diagnostics.level`       | `debug`, `info`, `warn` or `error`; default `warn`                                                                                             |
 | `buyer.relay_only`        | Boolean; default `false`. A buyer setting; the seller ignores it                                                                               |
 
@@ -256,6 +263,7 @@ doesn't reach the container. The native service also reads only its `seller.env`
 | `GYBLOS_OBSERVATIONS`       | `off` stops uploading telemetry observations; receipts still upload                                                                                                                                                                   |
 | `GYBLOS_COLLECTOR_URL`      | Another metrics collector (HTTPS, or HTTP on loopback); any other value turns uploading off                                                                                                                                           |
 | `GYBLOS_UPDATE_CHECK`       | `0` stops the `gyblos seller` and `gyblos buyer` commands and the seller from checking for a newer release                                                                                                                            |
+| `GYBLOS_BUYER_TRANSPORT`    | [Buyer choice](/en/buyers/command-line#transport). `auto` by default, `iroh` or `https`                                                                                                                                               |
 | `GYBLOS_BUYER_RELAY_ONLY`   | A buyer setting; the seller ignores it                                                                                                                                                                                                |
 | `GYBLOS_RPC_URL`            | Must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`. Ignored by the running seller, whose role file sets the RPC; read by the installer's first run and by [`gyblos seller rpc set`](/en/sellers/beta-guide#change-rpc) |
 

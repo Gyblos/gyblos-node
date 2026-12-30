@@ -18,8 +18,7 @@ charging (step 10).
   default. The first command below checks it.
 - **An ordinary user account** on that machine, not `root`. Use the same account for every command here.
 - **Node.js with npm**, only to install the command. The seller brings its own runtime.
-- **Outbound internet access** over HTTPS and UDP port 7842. The seller opens no listening port, so you change
-  nothing in your router or firewall for incoming traffic.
+- **Outbound HTTPS and UDP 7842** for the default Iroh setup in this guide. To run without UDP, check the [HTTPS requirements](/en/sellers/transports) before changing your firewall.
 - **About 0.02 SOL**, Solana's currency, to register once. You can buy it on an exchange and send it in step 7.
 - **A model whose license lets you sell access to it.**
 - **vLLM 0.35.0 or later.** Keep it up to date: new versions include security fixes.
@@ -75,6 +74,8 @@ gyblos --version
 
 ## 3. Configure [#configure]
 
+This command uses Iroh. If your build supports `--transport`, you can [add HTTPS](/en/sellers/transports#https) when writing the configuration. Keep `--url` pointing to vLLM on loopback. Install the TLS files after creating keys in step 4 and before running `gyblos doctor`.
+
 This command writes your seller's settings to `~/.gyblos/config.toml`, with a free offer that stays unpublished:
 
 ```sh
@@ -89,6 +90,12 @@ gyblos seller init \
   --per-buyer-cap 50000 \
   --no-publish
 ```
+
+For a first trial, add `--max-concurrent-requests 1` if your build lists it in
+`gyblos --help`. That gives the seller one shared slot across all routes. The
+Qwen3.6 model above turns thinking off automatically. For a different model
+that needs the chat template switch below, use `--thinking chat_template`
+during setup if available. Check the exact upstream ID, including case and any prefix.
 
 Change these values to match your server before you run it:
 
@@ -346,6 +353,8 @@ Expect `listed in the index` within about two minutes. The other possible answer
 [Check the listing](/en/sellers/register-publish#confirm-the-listing).
 
 ## 9. Test it as a buyer [#test]
+
+With `both`, [check each transport](/en/buyers/command-line#transport) with the same free model and NodeId. Automatic chat can use either route.
 
 Use another computer, so that you test the same path a buyer uses. The simplest way is the
 [desktop app](/en/buyers/desktop-app): choose your model and ask something.

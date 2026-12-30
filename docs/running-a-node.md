@@ -27,8 +27,8 @@ On this page:
 - [Buyer](#buyer): [`config.toml`](#optional-buyer-config-toml-and-discovery),
   [free endpoint](#free-v2-buyer-endpoint),
   [paid endpoint](#paid-v2-buyer-endpoint)
-- [Control queries](#control-queries), [Relays](#relays),
-  [Relay-only and privacy](#relay-only-and-privacy),
+- [Control queries](#control-queries), [Peer transports](transports.md),
+  [Relays](#relays), [Relay-only and privacy](#relay-only-and-privacy),
   [Free execution on the seller](#free-v2-seller-execution),
   [Receipts](#private-free-inference-receipts),
   [Environment variables](#other-settings)
@@ -256,20 +256,37 @@ for an offer, see [Get paid](https://docs.gyblos.com/en/sellers/get-paid).
 
 ### `seller init`
 
+When supported by the engine, `--thinking chat_template` writes the thinking
+switch for a vLLM chat template and `--thinking enable_thinking` writes the
+top-level OpenAI-compatible switch. Both apply to `--engine openai` only. Set
+`--max-concurrent-requests 1` to accept one generation at a time across all
+offers and [transports](transports.md). Omitting either option keeps the
+original defaults. Check `gyblos --help` on the installed build.
+
 Without a terminal, `seller init` takes flags and defaults: `--engine`, `--url`,
 `--model`, `--upstream-model`, `--context-tokens`, `--api-key-env <NAME>|none`,
-`--daily-cap`, `--per-buyer-cap`, `--network mainnet|devnet`, `--publish` or
-`--no-publish`, and `--force`. Without `--network`, a home whose `config.toml`
-or seller role (`seller/role.json` in the home, which is `GYBLOS_HOME` or the
-default `.local/gyblos` folder of a source checkout) is on devnet, or cannot be
-read, is left as it was: the command stops and writes nothing, even with
-`--force`. Pass `--network` with that home's network to continue it. It writes
-the file with mode 0600, because an engine URL may carry a key in its path. It
-replaces an existing file only with `--force` and never writes through a
-symlink. It writes nothing when the file format or startup's offer rules would
-refuse the values. It handles no secret: API keys and the optional relay token
-stay in the environment or `seller.env`, and it prints only their variable
-names. `examples/seller-daemon.toml` is an equivalent file to copy instead.
+`--thinking`, `--max-concurrent-requests`, `--daily-cap`, `--per-buyer-cap`,
+`--transport iroh|https|both`, `--https-origin`, `--https-bind`,
+`--network mainnet|devnet`, `--publish` or `--no-publish`, and `--force`.
+Without `--network`, a home whose `config.toml` or seller role
+(`seller/role.json` in the home, which is `GYBLOS_HOME` or the default
+`.local/gyblos` folder of a source checkout) is on devnet, or cannot be read, is
+left as it was: the command stops and writes nothing, even with `--force`. Pass
+`--network` with that home's network to continue it. It writes the file with
+mode 0600, because an engine URL may carry a key in its path. It replaces an
+existing file only with `--force` and never writes through a symlink. It writes
+nothing when the file format or startup's offer rules would refuse the values.
+It handles no secret: API keys and the optional relay token stay in the
+environment or `seller.env`, and it prints only their variable names.
+`examples/seller-daemon.toml` is an equivalent file to copy instead.
+
+See [peer transports](transports.md) before enabling HTTPS. An HTTPS or
+dual-mode initialization can report `data.transportMode` in `--json`. The
+default and explicit Iroh modes keep the legacy configuration format. In an
+interactive run without transport or publication flags, the listing question
+also accepts `https` or `both` to set up the origin and listener before a
+separate publication decision. Choosing HTTPS grants no consent to publish the
+hostname.
 
 ### Engine on the same machine
 
@@ -426,6 +443,14 @@ script. Running your own index is described in
 pnpm gyblos seller status
 pnpm gyblos seller status --online
 ```
+
+A ready daemon can report `data.daemon.transportMode` in JSON for HTTPS or dual
+mode. The mode does not include the origin, listener or TLS credentials. The
+online lookup uses `transport=https` for an HTTPS-only seller, `transport=auto`
+for both and the legacy query for Iroh. If a dual seller starts on only one
+route, `data.daemon.configuredTransportMode` stays `both`,
+`data.daemon.degraded` is true and `data.daemon.transportMode` names the working
+listener. The lookup follows the active mode.
 
 `seller status` is read-only and uses the same `GYBLOS_HOME` and `config.toml`
 as `node:start`. `--online` also looks this NodeId up in the discovery index,
@@ -1103,6 +1128,11 @@ The automatic buyer can also issue bounded API keys
 
 ### Optional buyer config.toml and discovery
 
+The buyer defaults to `GYBLOS_BUYER_TRANSPORT=auto`. See the
+[routing rules](transports.md#buyer-routing-and-discovery) for verified origins,
+explicit `iroh` or `https` modes, manual `[[sellers]]` settings (`https_origin`,
+`iroh_available`) and limits on fallback.
+
 `config.toml` in the buyer home (`$GYBLOS_HOME/buyer`, default
 `.local/gyblos/buyer`) is the buyer's whole policy, in TOML (schema
 `version = 1`). `buyer:init` writes a valid one; edit it by hand only for
@@ -1688,14 +1718,14 @@ engine that never finishes keeps the offer out of selection indefinitely. See
 [discovery.md](discovery.md#model-readiness) for timing and cancellation limits.
 
 The programmatic `@gyblos/buyer/control` client connects to one chosen seller
-with a caller-owned Iroh endpoint and independently confirmed owner, NodeId and
+with a caller-owned peer endpoint and independently confirmed owner, NodeId and
 relay policy. `getCatalog`, `getPresence` and `requestOffer` verify request
 correlation, signatures and exact quote terms. It does not choose a seller. Call
 `close()` when finished; the endpoint stays owned by the caller. There is no
 control CLI.
 
 A seller that requests proof of a buyer session receives a short-lived
-credential bound to the buyer's Iroh node. The buyer waits for a matching
+credential bound to the buyer's node identity. The buyer waits for a matching
 control challenge before presenting it. The seller verifies it locally. Keep the
 credential private. The signed quote records only that access was verified and
 expires no later than the proof.
@@ -1720,6 +1750,9 @@ bypass verification.
 
 ## Relays
 
+The following settings apply to Iroh. [HTTPS-only peers](transports.md) do not
+require relays.
+
 - Default relays: `https://na1.relay.gyblos.com/` and
   `https://na2.relay.gyblos.tech/`, with QUIC address discovery on UDP 7842.
   Each endpoint keeps the lowest-latency relay as its home relay and moves to
@@ -1742,7 +1775,10 @@ bypass verification.
 
 ## Relay-only and privacy
 
-A direct connection shows each peer's IP address to the other.
+A direct connection can expose each peer's IP address to the other. Requiring
+relay-only on the seller excludes HTTPS and dual mode. Requiring it on the buyer
+restricts `auto` to Iroh relays and conflicts with
+`GYBLOS_BUYER_TRANSPORT=https`.
 
 - `GYBLOS_RELAY_ONLY=1` (seller): binds loopback only, advertises no direct
   addresses and rejects an observed non-loopback direct path.
@@ -1926,6 +1962,7 @@ page but not listed there:
 | `GYBLOS_UPDATE_CHECK`     | `0` turns off the update check of the seller and buyer commands and daemon. |
 | `GYBLOS_COLLECTOR_URL`    | Collector base URL; https, or http on loopback only.                        |
 | `GYBLOS_OBSERVATIONS`     | `off` stops uploading telemetry observations.                               |
+| `GYBLOS_BUYER_TRANSPORT`  | [Peer transport](transports.md), `auto` (default), `iroh` or `https`.       |
 | `GYBLOS_BUYER_RELAY_ONLY` | Buyer relay-only mode ([Relay-only and privacy](#relay-only-and-privacy)).  |
 
 Ports: the buyer endpoint listens on `127.0.0.1:4031`; the seller reaches its

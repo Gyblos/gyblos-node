@@ -38,10 +38,11 @@ consulta encuentra al vendedor (`listed in the index`). Consulta
 
 ## Conexiones y relays [#conexiones-y-relays]
 
-Comprador y vendedor se comunican de igual a igual, con cifrado de extremo a extremo. Los relays de
-Gyblos, como `na1.relay.gyblos.com`, ayudan a que ambos lados se encuentren y transportan el tráfico
-cuando no es posible una conexión directa. El vendedor solo abre conexiones salientes, así que no abre
-ningún puerto en tu router.
+El comprador y el vendedor usan una conexión cifrada. Con Iroh, la opción predeterminada para los vendedores
+existentes, pueden conectarse directamente o mediante un relay de Gyblos. El vendedor no necesita abrir un
+puerto web de entrada. Con versiones compatibles también puede [aceptar HTTPS](/es/sellers/transports) por
+TCP 443. El comprador puede usar cualquiera de las dos conexiones al mismo vendedor sin cambiar el modelo,
+la dirección de API ni el canal de pago.
 
 ## Ofertas y precios [#ofertas-y-precios]
 
@@ -62,7 +63,7 @@ verifica el cobro. No puede inspeccionar la caché del motor.
 
 1. El comprador busca en el índice de descubrimiento los vendedores que ofrecen el modelo.
 2. Comprueba el NodeId y el dueño del vendedor en el registro de agentes 8004 antes de enviar nada.
-3. Se conecta al vendedor a través de los relays y pide una cotización.
+3. Usa una ruta permitida y le pide al vendedor una cotización firmada.
 4. Con una cotización gratuita, el vendedor ejecuta el modelo y devuelve la respuesta a medida que se
    genera.
 5. Con una cotización con precio, el comprador paga desde un **canal de pago** en Solana. Usa su canal abierto con

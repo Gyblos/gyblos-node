@@ -76,7 +76,7 @@ El gateway registra identificadores de solicitud, referencias a claves, proveedo
 
 ## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 
-- **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la
+- **Llaves privadas.** Las llaves de dueño, de nodo, de TLS y de pago de un vendedor, la llave del comprador y la
   billetera de escritorio se quedan en tu equipo. En la app de escritorio, la llave que paga también está
   en la memoria de su comprador local mientras la app está abierta. Nada las envía a ninguna parte. La
   app muestra la llave privada de la billetera solo después de mantener pulsado **Hold to show key** y
@@ -169,6 +169,7 @@ proveedor de su motor.
 
 ## Recibos [#recibos]
 
+Las mismas reglas de recibos se aplican a [Iroh y HTTPS](/es/sellers/transports).
 El vendedor puede firmar un recibo por solicitud y el comprador puede añadir su veredicto firmado.
 Un solo canal puede tener muchos recibos. Si entre dos aprobaciones de tu respuesta se cobra otra
 solicitud, el formato actual no puede representar los cobros separados. Ambas partes omiten ese
@@ -255,6 +256,11 @@ identificador de solicitud, el modelo, los tiempos y, cuando se conocen, el núm
 y el monto cobrado. Por eso las observaciones muestran a qué vendedores intentó llegar un comprador y
 cuándo, incluidos los intentos que no generaron recibo.
 
+Las métricas públicas agrupan HTTPS en `unknown` para que no cuente como tráfico directo de Iroh.
+Esa categoría también incluye solicitudes cuya ruta se desconoce, así que su total no indica cuántas
+usaron HTTPS. El detalle por transporte de cada intento de conexión que ves con
+[`--timing`](/es/buyers/command-line#transport) queda en el comprador.
+
 El recolector publica solo totales diarios de estos eventos, salvo el tiempo de extremo a extremo hasta el
 primer token descrito arriba, que también se publica por hora UTC. Para la demanda no atendida lista hasta 20
 modelos por día, primero los más pedidos, y además el número de modelos y de solicitudes detrás de esa lista.
@@ -324,9 +330,27 @@ Un vendedor listado publica registros públicos firmados en el índice de descub
 dirección de su dueño, cada modelo que ofrece (nombre, variante, cuantización, tamaño de contexto y niveles de razonamiento) con su
 precio, que es cero en una oferta gratis, y su política de retención de datos. Mientras funciona renueva
 un registro de presencia, y publica un retiro cuando se detiene o lo despublicas. Cualquiera puede leer
-estos registros. No contienen direcciones IP. Un release también publica su número de versión; cualquiera puede
+estos registros. Un release también publica su número de versión; cualquiera puede
 leerlo en `GET /v1/versions?node=<NodeId>` mientras el vendedor está activo. Pon `publish = false` para dejar de publicar (consulta
 [Registra y publica](/es/sellers/register-publish)).
+
+Si publicas una [ruta HTTPS](/es/sellers/transports) activa, el índice recibe además una declaración firmada
+vinculada a tu presencia actual. Indica el dominio público de `https_origin` y si también ofreces Iroh.
+Ese dominio puede revelar tu proveedor de alojamiento o apuntar a tu IP. La declaración excluye la dirección
+de escucha local, la dirección del motor, la API key y la clave privada TLS. Si solo arranca una ruta, el vendedor solo anuncia esa ruta.
+Desactivar la publicación no impide conectarse a un servicio accesible.
+
+El comprador guarda hasta 1024 registros en tu dispositivo para reconocer una
+ruta verificada tras un reinicio mientras se actualiza el índice. Cada registro
+contiene el número de secuencia del índice y tres hashes. Identifican la
+actualización de presencia recibida directamente, el anuncio verificado y la
+ruta. Esta caché no contiene nombres de host, solicitudes ni respuestas. El
+comprador vuelve a comprobar el anuncio firmado y el precio actual.
+
+En un índice compatible, `GET /v1/sellers` y `GET /v1/models` muestran por defecto los vendedores compatibles
+con Iroh. Agrega `transport=https` para los que ofrecen HTTPS o `transport=auto` para todas las rutas. Un
+vendedor que ofrece ambas cuenta una sola vez. Estas consultas son del índice. Las aplicaciones que usan
+la API del comprador no necesitan ese parámetro.
 
 Cada modelo de un catálogo firmado de la versión 2 puede incluir `profiles`, una lista ordenada de los
 perfiles de ejecución que admite. Los nombres incluyen la versión y son públicos. La lista no contiene
@@ -637,10 +661,12 @@ escritorio (como con las observaciones), o en la terminal que ejecuta los comand
 
 ## Metadatos de red [#red]
 
-Vendedores y compradores se conectan de par a par. Una conexión directa muestra la dirección IP de cada
-par al otro. Cuando no hay camino directo, un relay transporta el tráfico cifrado y ve ambas direcciones
-IP. El modo solo relay (`transport.relay_only`) oculta la dirección del vendedor a los compradores, pero
-no al relay. El índice de descubrimiento, el recolector de métricas, el RPC de Solana y, para un comprador
+En una conexión Iroh directa, cada par ve la dirección IP del otro. Un relay Iroh ve ambas IP y lleva el
+tráfico cifrado. Un vendedor que exige `transport.relay_only` debe usar solo Iroh. El servidor HTTPS o
+su proxy TCP puede ver la IP de origen del comprador. Para limitarse a relays, el comprador puede poner
+`GYBLOS_BUYER_RELAY_ONLY=1` y excluir HTTPS.
+
+El índice de descubrimiento, el recolector de métricas, el RPC de Solana y, para un comprador
 de mainnet con sesión iniciada, el [proxy RPC de Gyblos](#proxy-rpc) ven la dirección IP desde la que te
 conectas.
 

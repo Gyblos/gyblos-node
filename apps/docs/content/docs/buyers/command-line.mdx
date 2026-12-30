@@ -109,6 +109,43 @@ The catalog lists input and output rates. The seller can offer a
 [cache read discount](/en/sellers/get-paid#cache-reads) in a signed quote for a
 specific request. Check the amount approved for the request to see its effect.
 
+## Let the buyer choose a connection [#transport]
+
+On compatible builds the default is `GYBLOS_BUYER_TRANSPORT=auto`. Keep using the same model and
+API address. The buyer chooses an eligible route to the seller, who can offer [Iroh, HTTPS or both](/en/sellers/transports).
+The seller appears once. A choice of transport does not change the quote or spending limit.
+
+For a connection test on macOS or Linux, replace `NODE_ID` with the independently verified NodeId of
+a seller offering the same free model on both routes. Sign in and keep the maximum per response at zero.
+Run one command at a time. Each opens a new chat. On Windows, set `$env:GYBLOS_BUYER_TRANSPORT` in
+PowerShell before launching the buyer.
+
+```sh
+GYBLOS_BUYER_TRANSPORT=iroh gyblos buyer chat --seller NODE_ID
+GYBLOS_BUYER_TRANSPORT=https gyblos buyer chat --seller NODE_ID
+```
+
+- `iroh` allows Iroh direct or relay connections. `GYBLOS_BUYER_RELAY_ONLY=1` restricts the buyer to Iroh
+  over a relay, including in `auto`.
+- `https` requires a compatible seller with a verified HTTPS origin. Remove Iroh bind or external address
+  overrides before choosing it. Combining it with relay-only is invalid.
+- `auto` reuses a verified connection. With two new eligible routes it tries Iroh first. It can remember
+  an HTTPS success for the same NodeId and origin while the buyer runs. It can switch routes on a
+  connection failure **only before sending application data**. A busy seller, an identity mismatch or
+  an uncertain outcome never triggers a replay on the other route. Check a stopped stream and its
+  channel state before submitting a new request.
+
+Add `--timing` to `gyblos buyer chat` for a local connection breakdown. When a request opens a
+connection, `connect-iroh` or `connect-https` records each attempt and its outcome. A reused connection
+needs no new step. The execution route can be `https`, `iroh-direct`, `iroh-relay` or `unknown`.
+[Public statistics](/en/reference/data-and-privacy#observations) group HTTPS under `unknown`.
+
+For a manually configured seller, keep its verified `owner`, `node_id` and trust settings in the same
+`[[sellers]]` entry. Add `https_origin = "https://infer.example.com"` only after independently confirming
+the seller's origin. An origin alone selects HTTPS. To allow both routes, keep a `relay_url` or nonempty
+`direct_addresses`, or add `iroh_available = true` for default Iroh settings. An older manual pin
+without an origin stays on Iroh. Keep any private engine URL out of this file.
+
 ## Chat in the terminal [#chat]
 
 ```sh

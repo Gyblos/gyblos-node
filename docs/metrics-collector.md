@@ -403,7 +403,10 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
   Buyer-experienced latency comes from the buyer's own `first_token` and
   `completed` observations and is kept apart.
 - **Network route:** the seller's `completed` and `failed` observations by
-  `path.route`: direct, relay, or unknown (no path or `unknown`).
+  `path.route` groups Iroh direct, Iroh relay and unknown. HTTPS peer traffic
+  uses `unknown` alongside absent or unrecognized paths. Its count cannot be
+  inferred from the total. Per-transport connection attempts remain in
+  [local buyer timing](request-timing.md).
 - **Unserved demand:** from buyer observations, per requested model, in three
   disjoint counts: `unserved`, refused before a seller was chosen (except
   connect failures), and connect failures. A refusal by a chosen seller is not

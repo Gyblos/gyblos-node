@@ -143,6 +143,12 @@ docker compose exec seller gyblos seller verify github USER
 docker compose exec seller gyblos seller name "NAME"
 ```
 
+For a ready seller using `https` or `both`, `seller status --json` can include `data.daemon.transportMode`.
+When only one of the two listeners started, `data.daemon.configuredTransportMode` is `both`,
+`data.daemon.degraded` is `true` and `data.daemon.transportMode` identifies the working route.
+It omits the origin, listener and TLS files. An online lookup uses the matching discovery view. Test the
+[actual connection](/en/sellers/transports#check) with a buyer.
+
 `seller status` is read-only. `--online` also looks up the seller's NodeId in the discovery index. While
 the index refuses or fails this seller's publication, the discovery line adds `publishing refused:` and a
 static code. While a model is served, an `uptime` line shows how often the index accepted this seller's
@@ -246,11 +252,16 @@ instead: the container mounts the configuration read-only.
 
 | Flag                                 | Meaning and default                                                                                                                                      |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--transport iroh\|https\|both`      | [Seller connection](/en/sellers/transports). Defaults to `iroh`                                                                                          |
+| `--https-origin ORIGIN`              | Required with `https` or `both`. Use the public HTTPS origin of the seller                                                                               |
+| `--https-bind IP:PORT`               | Local HTTPS listener. Defaults to `127.0.0.1:8443`. Omit both HTTPS flags for Iroh                                                                       |
 | `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                                                            |
 | `--url URL`                          | Default Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` on Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
 | `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                                                                  |
 | `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                                                           |
 | `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                                                            |
+| `--thinking SWITCH`                  | Optional with `openai`. Use `chat_template` for vLLM chat templates or `enable_thinking` for a provider's top-level switch                               |
+| `--max-concurrent-requests N`        | Shared request limit across all routes and offers. Use `1` to start with one slot                                                                        |
 | `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                                                           |
 | `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
 | `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |
@@ -258,6 +269,9 @@ instead: the container mounts the configuration read-only.
 | `--network mainnet\|devnet`          | The seller's network; default `mainnet`. A devnet home (its config or seller role) stops unless you pass this flag; pass `devnet` to keep it on devnet   |
 | `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                                                           |
 | `--force`                            | Replace an existing regular file; never follows a symlink                                                                                                |
+
+For `https` or `both`, `seller init --json` can include `data.transportMode`. Install the certificate
+and key separately before starting. The default and explicit `iroh` settings keep the original file format.
 
 On a terminal, and without `--json`, it asks for missing choices; a script gets the flags and defaults. Without `--force` it
 refuses to replace an existing file. It checks the settings with a placeholder credential, so it doesn't

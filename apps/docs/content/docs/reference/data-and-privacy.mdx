@@ -73,7 +73,7 @@ The gateway stores request identifiers, key references, provider, model, times, 
 
 ## What stays on a local buyer or seller [#never-sent]
 
-- **Private keys.** The owner, node and payment keys of a seller, the buyer key and the desktop wallet
+- **Private keys.** The owner, node, TLS and payment keys of a seller, the buyer key and the desktop wallet
   stay on your machine. In the desktop app, the wallet's paying key is also held in the memory of its
   local buyer while the app runs. Nothing sends them anywhere. The app shows the wallet's private key
   only after you hold **Hold to show key** and confirm **Show key** in the system dialog, and copies
@@ -160,6 +160,7 @@ engine provider.
 
 ## Receipts [#receipts]
 
+The same receipt rules apply over [Iroh and HTTPS](/en/sellers/transports).
 A seller can sign a receipt for an individual request. The buyer can add its own signed verdict.
 One channel can have many receipts. If another request spends between two approvals for your
 answer, the current format cannot represent your separate charges. Both sides skip that receipt.
@@ -239,6 +240,11 @@ Each event names the buyer's NodeId and, once one is chosen, the seller's NodeId
 model, the timing and, when known, token counts, sizes and any amount charged. Observations therefore
 show which sellers a buyer tried and when, including attempts that produced no receipt.
 
+Public route counts group HTTPS under `unknown` so it is never counted as direct Iroh traffic.
+Other requests without a known path also count there. You cannot infer the number of HTTPS requests
+from that total. The per-transport connection attempts shown by [`--timing`](/en/buyers/command-line#transport)
+stay on the buyer.
+
 The collector publishes only daily totals of these events, except the end-to-end time to first token described
 above, which is also published per UTC hour. For unserved demand it lists up to 20 models a
 day, the most requested first, and also the number of models and requests behind that list. A day with
@@ -306,9 +312,24 @@ index of the network it pays on.
 A listed seller publishes signed public records to the discovery index: its NodeId, its owner address,
 each offered model (name, variant, quantization, context size and reasoning levels) with its price, which is zero for a
 free offer, and its data-retention policy. While it runs it renews a presence record, and it publishes
-a withdrawal when it stops or you unpublish it. Anyone can read these records. They contain no IP
-address. A release build also publishes its version; anyone can read it at `GET /v1/versions?node=<NodeId>` while the
+a withdrawal when it stops or you unpublish it. Anyone can read these records. A release build also publishes its version; anyone can read it at `GET /v1/versions?node=<NodeId>` while the
 seller is active. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
+
+If you publish an active [HTTPS route](/en/sellers/transports), the index also receives a separate signed
+statement tied to your current presence. It names the public hostname in `https_origin` and indicates
+whether Iroh is also available. The hostname can reveal your hosting provider or resolve to your IP.
+The statement excludes your local listener, engine address, API key and TLS private key. If only one route starts, the seller advertises only that route.
+Turning off publication does not close a reachable listener.
+
+The buyer saves up to 1,024 records on your device to recognize a verified route
+after a restart while the index catches up. Each record contains the index
+sequence number and three hashes. They identify the direct presence update, the
+verified listing and the route. This cache contains no hostname, prompt or
+response. The buyer still checks the signed listing and the current price.
+
+On a compatible discovery index, `GET /v1/sellers` and `GET /v1/models` default to the Iroh-compatible view.
+Add `transport=https` for sellers reachable over HTTPS or `transport=auto` for all routes. A seller on both
+routes counts once. These are discovery queries. Applications using the buyer API do not need this parameter.
 
 Each model in a signed v2 catalog can include `profiles`, an ordered list of the execution profiles
 it supports. The names include a version and are public. The list contains no request data, prices or
@@ -605,10 +626,12 @@ environment.
 
 ## Network metadata [#network]
 
-Sellers and buyers connect peer to peer. A direct connection shows each peer's IP address to the other.
-A relay carries encrypted traffic when a direct path fails, and sees both IP addresses. Relay-only mode
-(`transport.relay_only`) keeps a seller's address from buyers, but not from the relay. The discovery
-index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
+A direct Iroh connection exposes each peer's IP address to the other. An Iroh relay sees both IP
+addresses and carries encrypted traffic. A seller that requires `transport.relay_only` must use Iroh
+alone. An HTTPS listener or its TCP proxy can see the buyer's source IP. Buyers who require relay-only
+can set `GYBLOS_BUYER_RELAY_ONLY=1` to exclude HTTPS.
+
+The discovery index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
 [Gyblos RPC proxy](#rpc-proxy) see the IP address you connect from.
 
 ## Where data stays on your machine [#local-data]

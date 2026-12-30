@@ -26,8 +26,8 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records failures in payment channels, rent sweeps, cached-input writes and
-  local earnings estimates (see [Coverage](#coverage)).
+  records failures in payment channels, listeners, rent sweeps, cached-input
+  writes and local earnings estimates (see [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
@@ -65,6 +65,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - lab: `<GYBLOS_LAB_HOME>/diagnostics/`, only when the caller composes it.
 
 ## Coverage
+
+- **Seller transport.** Component `seller-transport`, operation `listen`. Phase
+  `startup` records a dual seller starting with one route. Phase `runtime`
+  records a listener ending while the seller is running. Codes are
+  `SELLER_RELAY_OFFLINE` and `SELLER_HTTPS_OFFLINE`. Phase `cleanup` records
+  `SELLER_LISTENER_CLEANUP_FAILED` if the Iroh relay watcher or a listener
+  cannot be released during startup. These records omit the origin, addresses,
+  certificate and exception. A DNS outage alone does not close a listener.
 
 - **Buyer HTTP boundary.** Admission refusals, invalid input, execution
   failures, request deadlines and client disconnects. Each admitted chat request

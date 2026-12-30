@@ -17,6 +17,8 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 
 ## What the setting does [#what-it-does]
 
+If you [enable both routes](/en/sellers/transports) and choose 5, you can serve three buyers over Iroh and two over HTTPS at once. A sixth waits or gets a busy response on either route.
+
 - The limit under `[limits]` applies to all offers together, from 1 to 500. Free, paid and welcome-credit
   requests share it.
 - A standard payment channel handles one request at a time. To run several on the same channel,

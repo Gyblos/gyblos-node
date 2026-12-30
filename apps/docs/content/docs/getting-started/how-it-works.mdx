@@ -36,9 +36,10 @@ for what each result proves.
 
 ## Connections and relays [#connections-and-relays]
 
-Buyer and seller talk peer to peer, end-to-end encrypted. Gyblos relays, such as `na1.relay.gyblos.com`,
-help the two sides reach each other and carry the traffic when a direct connection is not possible. The
-seller only makes outbound connections, so it opens no port on your router.
+Buyer and seller use an encrypted connection. With Iroh, the default for existing sellers, the peers can
+connect directly or use a Gyblos relay. The seller needs no inbound web port. On compatible builds a seller
+can also [accept HTTPS](/en/sellers/transports) on TCP 443. A buyer can use either connection to the same
+seller without changing the model, the API address or the payment channel.
 
 ## Offers and prices [#offers-and-prices]
 
@@ -58,7 +59,7 @@ The buyer checks the count against the total input and verifies the charge. It c
 
 1. The buyer looks up sellers that offer the model in the discovery index.
 2. It checks the seller's NodeId and owner in the 8004 agent registry before sending anything.
-3. It connects to the seller through the relays and asks for a quote.
+3. It connects over an allowed route and asks the seller for a signed quote.
 4. For a free quote, the seller runs the model and streams the answer back.
 5. For a priced quote, the buyer pays from a **payment channel** on Solana. It uses its open channel with that
    seller, or opens one with a deposit that covers many answers. When the channel closes, the seller's owner
