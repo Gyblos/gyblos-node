@@ -220,6 +220,7 @@ void test('a declared value never uncovers the secret around it', () => {
     ['acme-admin', 'postgres://acme-admin:S3cretPw99x@db.example/a', 'S3cret'],
     ['horse42', 'DB_PASSWORD=horse42-Extra99Zqq', 'Extra99Zqq'],
     ['acme-corp', `API_TOKEN=acme-corp-${HEX}`, HEX],
+    ['🐴horse', 'my 🐴horse here', 'horse'],
     ['DB_PASSWORD', 'DB_PASSWORD=Extra99Zqq77', 'Extra99Zqq77'],
     ['hors3-9! by night', 'password=hors3-9! by night', 'by night'],
   ] as const) {
@@ -378,4 +379,14 @@ void test('nested shapes keep every secret hidden and restore exactly', () => {
     assert.ok(!sent.text.includes('Zq8'), source);
     assert.equal(sent.mask.shown(sent.text), source);
   }
+});
+
+void test('many small values in a tool call do not slow declared values down', () => {
+  const declared = Array.from({ length: 60 }, (_, index) =>
+    `${index}+x/`.repeat(200).slice(0, 1000),
+  );
+  const json = JSON.stringify(Array.from({ length: 30_000 }, (_, at) => at));
+  const started = performance.now();
+  assert.equal(callJson(sentCall(json, '', declared)), json);
+  assert.ok(performance.now() - started < 3000);
 });
