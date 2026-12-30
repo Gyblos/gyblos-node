@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { existsSync, rmSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ const BUILDS = join(DESKTOP, 'node_modules/.cache/gyblos-desktop-journey');
 const BUILD_LOCK = join(tmpdir(), 'gyblos-desktop-journey-build');
 const BUILD_MS = 300_000;
 const REPLY_MS = 30_000;
+const REPEAT_MS = 5_000;
 const OUTPUT = 2_000;
 const QUIT_MS = 30_000;
 const WINDOW_MS = 120_000;
@@ -198,6 +199,21 @@ function channel(child: ChildProcess) {
     });
 }
 
+async function evaluateIn(send: ReturnType<typeof channel>, code: string) {
+  const command = { kind: JOURNEY_COMMANDS.EVALUATE, code };
+  const began = Date.now();
+  const first = send(command).then((value) => ({ value, repeated: false }));
+  const waited = delay(REPEAT_MS, undefined, { ref: false });
+  const early = await Promise.race([first, waited]);
+  if (early) return early.value;
+  const second = send(command).then((value) => ({ value, repeated: true }));
+  const reply = await Promise.any([first, second]).catch(() => first);
+  process.stdout.write(
+    `# page: no reply for ${REPEAT_MS} ms, then ${reply.repeated ? 'only the second' : 'the first'} request was answered at ${Date.now() - began} ms, machine load ${Math.round(loadavg()[0]!)}\n`,
+  );
+  return reply.value;
+}
+
 async function windowReady(
   child: ChildProcess,
   send: ReturnType<typeof channel>,
@@ -214,7 +230,9 @@ async function windowReady(
     await delay(JOURNEY_TIMES.pollMs);
   }
   const state = await send({ kind: JOURNEY_COMMANDS.STATE }).catch(String);
-  throw new Error(`${last}, ${JSON.stringify(state)}`);
+  throw new Error(
+    `${last}, machine load ${Math.round(loadavg()[0]!)}, ${JSON.stringify(state)}`,
+  );
 }
 
 export async function launchJourneyApp(options: JourneyLaunch) {
@@ -266,7 +284,7 @@ export async function launchJourneyApp(options: JourneyLaunch) {
     send,
     output: () => output,
     running: () => child.exitCode === null && child.signalCode === null,
-    evaluate: (code: string) => send({ kind: JOURNEY_COMMANDS.EVALUATE, code }),
+    evaluate: (code: string) => evaluateIn(send, code),
     state: async () =>
       (await send({ kind: JOURNEY_COMMANDS.STATE })) as JourneyState,
     blocked: () => readFile(blocked, 'utf8').catch(() => ''),

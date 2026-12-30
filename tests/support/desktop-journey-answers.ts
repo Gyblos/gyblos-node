@@ -14,14 +14,13 @@ import type { JourneyReport } from './desktop-journey-report';
 import { begin, type Journey } from './desktop-journey-setup';
 import {
   interruptOpening,
-  pickAndAsk,
   review,
   stopStreaming,
 } from './desktop-journey-steps';
 import { CONTRACT_TEXT } from './engine-contract';
 
 const { FIRST, SECOND } = JOURNEY_MODELS;
-const SLOW_WRITE_MS = 4_000;
+const SLOW_WRITE_MS = 6_000;
 
 export async function stoppedFreeJourney(
   network: JourneyNetwork,
@@ -73,9 +72,24 @@ export async function openingWrittenJourney(
   const { journey, step } = await begin(network, report);
   await step('ask while the opening is written', async () => {
     await network.slowJournal(journey.computer, SLOW_WRITE_MS);
+    const { screen, ledger, computer } = journey;
+    const chat = journeyChat(screen, report, network);
+    if (!(await chat.pick(FIRST)))
+      throw new Error(`${FIRST} could not be chosen.`);
+    const writing = await screen.until(
+      async () => network.journalWriting(computer),
+      JOURNEY_TIMES.settleMs,
+    );
+    report.expect(
+      'the opening is being written when the question is sent',
+      writing,
+      'nothing was being written',
+      'the opening of the channel',
+    );
     const question = 'a question while the opening is written';
-    await pickAndAsk(journey, FIRST, question);
-    await network.slowJournal(journey.computer, 0);
+    if (await chat.answered(FIRST, question))
+      chargeLedger(ledger, FIRST, network.cost(FIRST));
+    await network.slowJournal(computer, 0);
     await review(journey, 'opening-written');
   });
   await report.unwatch();
