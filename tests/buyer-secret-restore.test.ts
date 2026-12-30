@@ -153,6 +153,16 @@ void test('a file tool gets the key in its content and never in its path', () =>
     shown('Write', { content: `copy t from '${name}'\n--- pw ${name}` }),
     { content: `copy t from '${GITHUB}'\n--- pw ${GITHUB}` },
   );
+  const patch = (path: string, key: string) =>
+    `Index: ${path}\n*** Add File: ${path}\n copy t from '${key}'\n+${key}`;
+  for (const [tool, field] of [
+    ['apply_patch', 'content'],
+    ['Patch', 'text'],
+    ['edit', 'diff'],
+  ] as const)
+    assert.deepEqual(shown(tool, { [field]: patch(name, name) }), {
+      [field]: patch(name, GITHUB),
+    });
   const pem = maskedPair(PEM);
   const [call] = pem.mask.shownCalls([
     {
