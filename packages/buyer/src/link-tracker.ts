@@ -2,6 +2,7 @@ const RECENT_CHARACTERS = 4;
 const DESTINATION_LINES = 2;
 const WORD_END = /[ \t\n\r\f]/u;
 const TAG_START = /<[a-z!/?]$/iu;
+const RAW_TAG_START = /<(?:scr|sty)$/iu;
 const TAG_WITH_VALUES = /[=:&"'\\]/u;
 const TAGS = { CLOSED: 0, OPEN: 1, WITH_VALUES: 2 } as const;
 
@@ -18,7 +19,10 @@ export function linkTracker(): LinkTracker {
   const passTag = (character: string) => {
     if (tag === TAGS.CLOSED && TAG_START.test(recent)) tag = TAGS.OPEN;
     else if (tag === TAGS.OPEN && character === '>') tag = TAGS.CLOSED;
-    else if (tag === TAGS.OPEN && TAG_WITH_VALUES.test(character))
+    else if (
+      tag === TAGS.OPEN &&
+      (TAG_WITH_VALUES.test(character) || RAW_TAG_START.test(recent))
+    )
       tag = TAGS.WITH_VALUES;
   };
   const passCharacter = (character: string) => {

@@ -136,8 +136,11 @@ function userRules(user: string, placeholder: string): NameRules {
   };
 }
 
-const withoutTrailingSeparator = (folder: string) =>
-  folder.replace(/[/\\]+$/u, '');
+function withoutTrailingSeparator(folder: string): string {
+  let end = folder.length;
+  while (end > 0 && '/\\'.includes(folder.charAt(end - 1))) end -= 1;
+  return folder.slice(0, end);
+}
 
 function identityRules(identity: PersonalIdentity): Rules {
   const real = withoutTrailingSeparator(identity.home);

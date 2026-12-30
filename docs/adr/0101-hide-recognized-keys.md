@@ -45,8 +45,8 @@ seller is asked, for every request to the local endpoint and without a setting.
   `GYBLOS_SECRET_` name instead of the key.
 - Unrecognized keys still reach the seller, so public text says that the buyer
   hides the keys it recognizes, never that keys stay on the machine.
-- An answer that shows an HTML tag with attributes keeps the `GYBLOS_SECRET_`
-  name after it.
+- An answer that shows an HTML tag with attributes, or code that looks like one
+  such as `cat <<EOF`, keeps the `GYBLOS_SECRET_` name after it.
 - A malicious seller can still return tool calls that read a file and send it,
   or that write a script holding the key and run it. This decision does not
   address that; the coding tool's own permissions do.

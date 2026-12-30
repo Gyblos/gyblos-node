@@ -120,7 +120,8 @@ definition.
 The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
 similar writes to a file. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
 
-- a web address, a link or an image of an answer, and the lines or text that follow some links and HTML tags;
+- an address with `//` or `www.`, a link or an image of an answer, and the text that follows some links, HTML tags and code
+  with `<`, such as `cat <<EOF`;
 - any other tool call, such as a shell command. A command that needs the key fails with that name in its place: read
   the key from a file or an environment variable instead.
 

@@ -18,6 +18,7 @@ import {
   SECRET_LIMITS,
   SECRET_LOGIN,
   SECRET_NAMED,
+  SECRET_PATCH_FIELDS,
   SECRET_PEM,
   SECRET_PLACEHOLDER,
 } from './secret-constants';
@@ -34,7 +35,7 @@ const DOTTED_NAME = /^[A-Za-z_$][\w$]{0,23}(?:\??\.[A-Za-z_$][\w$]{0,23})+$/u;
 const AWS_SECRET = /^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{40}$/u;
 const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
 const CODE_AFTER = /^[<([{]/u;
-const PATCH_PATH = /^(?:\*\*\* |--- |\+\+\+ |diff |rename |copy )/u;
+const PATCH_PATH = /^\s*(?:\*\*\* |--- |\+\+\+ |diff |rename |copy )/u;
 const LINE_PREFIXES = [/^\s*\d+(?:\t|→|\||: ?) ?/u, /^[-+]/u] as const;
 
 function entropyBits(text: string): number {
@@ -85,15 +86,22 @@ function inContentFields(json: string, rewrite: Rewrite): string {
     (whole, name: string, colon?: string, literal?: string) => {
       if (!colon || !literal || !SECRET_CONTENT_FIELDS.has(name.slice(1, -1)))
         return whole;
-      return `${name}${colon}${inStrings(literal, rewrite)}`;
+      const inField = SECRET_PATCH_FIELDS.has(name.slice(1, -1))
+        ? (text: string) => inPatch(text, rewrite)
+        : rewrite;
+      return `${name}${colon}${inStrings(literal, inField)}`;
     },
   );
 }
 
-function outsidePatchPaths(text: string, rewrite: Rewrite): string {
+function inPatch(text: string, rewrite: Rewrite): string {
   return text
     .split('\n')
-    .map((line) => (PATCH_PATH.test(line) ? line : rewrite(line)))
+    .map((line) => {
+      if (PATCH_PATH.test(line)) return line;
+      const mark = /^[-+ ]/u.exec(line)?.[0] ?? '';
+      return rewrite(line).replaceAll('\n', `\n${mark}`);
+    })
     .join('\n');
 }
 
@@ -266,9 +274,7 @@ function secretMask(key: Buffer, personal: PersonalMask): PersonalMask {
         SECRET_FILE_TOOLS.has(call.name.toLowerCase())
           ? {
               ...call,
-              arguments: inContentFields(call.arguments, (text) =>
-                outsidePatchPaths(text, restored),
-              ),
+              arguments: inContentFields(call.arguments, restored),
             }
           : call,
       ),

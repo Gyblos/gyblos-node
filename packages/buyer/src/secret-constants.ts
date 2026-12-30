@@ -51,9 +51,16 @@ export const SECRET_CONTENT_FIELDS: ReadonlySet<string> = new Set([
   'text',
 ]);
 
+export const SECRET_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  'diff',
+  'input',
+  'patch',
+  'patchText',
+]);
+
 export const SECRET_PEM: readonly RegExp[] = [
   /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:(?!-----(?:BEGIN|END))[\s\S]){20,16384}-----END [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/gu,
-  /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:(?:\s|\\[nr]){1,4}[A-Za-z0-9+/=]{40,80})+/gu,
+  /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:(?:\s|\\[nr]){1,12}(?:\d{1,6}[\t→|:] ?|[-+])?[A-Za-z0-9+/=]{40,80})+/gu,
 ];
 
 export const SECRET_FORMATS: readonly RegExp[] = [

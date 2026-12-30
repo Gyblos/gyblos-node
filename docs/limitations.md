@@ -343,9 +343,9 @@ For seller fees and channel closure, see
   key without a label; split or encoded keys; and anything in a tool definition.
   It can also hide a public value that carries a secret's label, such as an
   address after `token:`.
-- A hidden key is not put back in a shell command, a file path or a web address,
-  nor after an HTML tag with attributes in an answer. A command that needs it
-  fails.
+- A hidden key is not put back in a shell command, a file path or an address
+  with `//` or `www.`, nor after an HTML tag with attributes or code that looks
+  like one (`cat <<EOF`, `i<n;`) in an answer. A command that needs it fails.
 - A seller can still ask a coding tool to read a key from a file and send it, or
   to write a script that holds the key and then run it. Only the tool's own
   permissions stop that.
