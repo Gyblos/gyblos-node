@@ -84,7 +84,7 @@ export async function openGateway(
       .find((line) => line.includes('session_token='))
       ?.split(';')[0];
   }
-  async function join(id: number, limit = 10) {
+  async function join(id: number, limit = 10, managed = false) {
     const cookie = await signIn(id);
     assert.ok(cookie);
     const { workspace: current } = await asMap(
@@ -108,6 +108,7 @@ export async function openGateway(
       name: 'key-' + id,
       limit,
       external: false,
+      ...(managed && { managed }),
     });
     assert.equal(key.status, 201);
     const { id: keyId, secret } = await asMap(key);

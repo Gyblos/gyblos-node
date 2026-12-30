@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import type { TestContext } from 'node:test';
+
+import { readDashboard } from '@gyblos/analytics/app';
+import { gatewayTotals } from '@gyblos/gateway/operator';
+import { EVENT } from '@gyblos/sdk-analytics';
+
+import { day } from '../support/analytics-market';
+import { journey } from '../support/gateway-journey';
+import type { openGateway } from '../support/gateway-open';
+
+type Gateway = Awaited<ReturnType<typeof openGateway>>;
+
+function verifyLedger(f: Gateway) {
+  const ledger = f.db.raw
+    .prepare(
+      "SELECT COUNT(DISTINCT m.seller) AS sellers, COUNT(DISTINCT m.batch_id) AS batches, COUNT(*) AS lines, SUM(m.approved) AS approved, SUM(m.cost) AS spending, SUM(m.input) AS input, SUM(m.output) AS output, SUM(m.cached_input) AS cached, COUNT(m.cached_input) AS measured FROM managed_calls m JOIN credit_ledger l ON l.ref=m.id AND l.owner=m.owner AND l.kind='capture' AND l.amount=m.cost WHERE m.resolved IS NOT NULL",
+    )
+    .get();
+  assert.deepEqual(
+    { ...ledger },
+    {
+      sellers: 1,
+      batches: 10,
+      lines: 1000,
+      approved: 95_350,
+      spending: 97_000,
+      input: 25_000,
+      output: 149_500,
+      cached: 11_810,
+      measured: 980,
+    },
+  );
+
+  const row = f.db.raw
+    .prepare(
+      "SELECT count(DISTINCT owner) AS owners, count(DISTINCT key_id) AS keys, count(*) AS total, sum(status='ok') AS ok, sum(status='cancelled') AS stopped FROM requests",
+    )
+    .get();
+  assert.deepEqual(
+    { ...row },
+    { owners: 100, keys: 100, total: 1000, ok: 980, stopped: 20 },
+  );
+}
+
+function timings(f: Gateway) {
+  const counts = f.db.raw
+    .prepare(
+      "SELECT count(*) AS rows, sum(t.outcome='ok') AS ok, sum(t.outcome='cancelled') AS stopped, count(t.first_output) AS begun, count(t.cached) AS cacheReports, sum(t.cached) AS cached FROM inference_timings t JOIN requests r ON r.id=t.id AND r.status=t.outcome JOIN managed_calls m ON m.id=t.id AND m.cached_input IS t.cached WHERE t.finalized=1 AND t.streamed=1",
+    )
+    .get();
+  assert.deepEqual(
+    { ...counts },
+    {
+      rows: 1000,
+      ok: 980,
+      stopped: 20,
+      begun: 1000,
+      cacheReports: 980,
+      cached: 11_810,
+    },
+  );
+}
+
+export async function analyticsFor(
+  t: TestContext,
+  f: Gateway,
+  seller: string,
+  accounts: string[],
+) {
+  const receiver = await journey(t);
+  const env = Object.assign(receiver.enable(f.env), {
+    INFERENCE_METRICS: '1',
+    ANALYTICS_ACCOUNTS: JSON.stringify(accounts),
+    ANALYTICS_MODELS: '["managed/first"]',
+    ANALYTICS_SUPPLY: JSON.stringify([
+      {
+        seller,
+        label: 'seller-01',
+        provider: 'provider-22',
+        buyer: 'buyer-16',
+      },
+    ]),
+  });
+  async function verify() {
+    verifyLedger(f);
+    timings(f);
+    receiver.lose(true);
+    await receiver.cron(f.env);
+    const lost = receiver.facts().filter((row) => row.name === EVENT.EXTERNAL);
+    assert.ok(lost.length > 0);
+    receiver.lose(false);
+    await receiver.cron(f.env);
+    await receiver.cron(f.env);
+    const facts = receiver.facts().filter((row) => row.name === EVENT.EXTERNAL);
+    assert.equal(facts.length, 980);
+    assert.equal(new Set(facts.map((row) => row.owner)).size, 100);
+    const sent = f.db.raw
+      .prepare(
+        "SELECT d.operation, d.person owner FROM product_deliveries d JOIN product_members m ON m.person=d.person JOIN requests r ON r.owner=m.owner AND r.id=d.source WHERE r.status='ok' AND d.name=? AND d.sent IS NOT NULL",
+      )
+      .all(EVENT.EXTERNAL);
+    const owners = new Map(sent.map((row) => [row.operation, row.owner]));
+    assert.equal(owners.size, 980);
+    for (const fact of facts)
+      assert.equal(owners.get(fact.operation), fact.owner);
+    t.mock.timers.tick(day);
+    const gateway = await gatewayTotals(f.db, Date.now(), 7, env);
+    const analytics = await readDashboard(
+      { ...receiver.source, REPORTS_ENABLED: '1' },
+      'reader-42',
+      Date.now(),
+    );
+    assert.equal(gateway.health?.volume?.total, 980);
+    assert.equal(gateway.health.volume.staged, 980);
+    assert.equal(gateway.health.volume.acknowledged, 980);
+    assert.equal(analytics?.delivery?.total, 980);
+    assert.equal(analytics.delivery.duplicates, lost.length);
+    assert.equal(
+      analytics.delivery.fingerprint,
+      gateway.health.volume.fingerprint,
+    );
+    assert.deepEqual(
+      gateway.routes.map((row) => ({ ...row })),
+      [
+        {
+          provider: 'managed',
+          accounts: 100,
+          requests: 1000,
+          successes: 980,
+          cancelled: 20,
+          interrupted: 0,
+          errors: 0,
+          models: 1,
+          sellers: 1,
+        },
+      ],
+    );
+    assert.deepEqual(
+      { ...gateway.money },
+      {
+        payers: 100,
+        orders: 100,
+        credited: 149_500_000,
+        consumed: 97_000,
+        available: 149_403_000,
+        held: 0,
+      },
+    );
+    assert.equal(gateway.economics?.mismatch, false);
+    assert.deepEqual(gateway.economics.groups.map((row) => row.label).sort(), [
+      'buyer-16',
+      'managed/first',
+      'provider-22',
+      'seller-01',
+    ]);
+    for (const row of gateway.economics.groups) {
+      assert.equal(row.accounts, 100);
+      assert.equal(row.calls, 1000);
+      assert.equal(row.revenue, 97_000);
+      assert.equal(row.approved, 95_350);
+      assert.equal(row.spread, 1650);
+    }
+    t.diagnostic(
+      [
+        analytics.delivery.total + ' completed deliveries',
+        analytics.delivery.duplicates + ' deduplicated on replay',
+        gateway.money?.consumed + ' micro-USD captured',
+        gateway.money?.held + ' held',
+      ].join(', '),
+    );
+  }
+  return { verify, prime: () => receiver.cron(f.env) };
+}

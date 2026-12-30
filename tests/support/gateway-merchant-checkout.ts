@@ -12,25 +12,38 @@ import { merchantFlow } from './gateway-merchant-flow';
 
 type Console = Awaited<ReturnType<typeof setupConsole>>;
 type Flow = Awaited<ReturnType<typeof merchantFlow>>;
-function connections(flow: Flow) {
+export function connections(flow: Flow, admit?: () => Promise<void>) {
   const commands: string[] = [];
+  const cancelled = new Set<string>();
+  const receipts: string[] = [];
   function getByName(name: string) {
     assert.equal(name, 'managed-' + flow.settings.sellerNodeId);
     return {
       fetch: async () => {
         const socket = new EventTarget();
+        const stop = new AbortController();
+        let request: string | undefined;
         function send(raw: string) {
           const data = parseJson(raw);
           assert.ok(record(data) && typeof data.id === 'string');
+          if (data.type === 'cancel') {
+            assert.ok(request);
+            cancelled.add(request);
+            stop.abort();
+            return;
+          }
           const { command, body } = data;
           assert.ok(command === 'chat' || command === 'receipt');
+          assert.ok(record(body) && typeof body.requestId === 'string');
+          request = body.requestId;
+          if (command === 'receipt') receipts.push(request);
           commands.push(command);
           void dispatchFrame(
             data.id,
-            () =>
-              flow
-                .service()
-                .operator.run(command, body, new AbortController().signal),
+            async () => {
+              if (command === 'chat' && admit) await admit();
+              return flow.service().operator.run(command, body, stop.signal);
+            },
             (event) => {
               socket.dispatchEvent(
                 new MessageEvent('message', { data: JSON.stringify(event) }),
@@ -45,7 +58,7 @@ function connections(flow: Flow) {
       },
     };
   }
-  return { commands, HOSTS: { getByName } };
+  return { commands, cancelled, receipts, HOSTS: { getByName } };
 }
 export async function proveCheckout(
   t: TestContext,
