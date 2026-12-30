@@ -12,7 +12,7 @@ import {
 } from '../constants';
 import { parseJson } from '../contract';
 import { captureTotals, readCaptures } from '../reconciliation';
-import { discrepancy } from './economy';
+import { discrepancy, paidCapture } from './economy';
 import { rows, type Settings } from './friction';
 
 const count = z.int().check(z.nonnegative());
@@ -38,8 +38,9 @@ const audit = z
           (!row.mismatch && row.settledAtomic === row.approvedAtomic)),
     ),
   );
-const query = `SELECT * FROM (WITH scoped AS (SELECT ref,owner,amount,created FROM credit_ledger c WHERE kind='${CREDIT_EVENT.CAPTURE}' AND created>=? AND created<?
- AND NOT (c.amount=0 AND EXISTS (SELECT 1 FROM managed_calls z WHERE z.id=c.ref AND z.owner=c.owner AND z.cost=0 AND z.approved='0')))
+const query = `SELECT * FROM (WITH scoped AS (SELECT l.ref,l.owner,l.amount,l.created FROM credit_ledger l
+ JOIN managed_calls m ON m.id=l.ref AND m.owner=l.owner
+ WHERE l.kind='${CREDIT_EVENT.CAPTURE}' AND l.created>=? AND l.created<? AND ${paidCapture})
  SELECT l.ref id,m.batch_id batch,m.seller,m.model,m.input_rate inputRate,m.output_rate outputRate,m.cached_input_rate cachedInputRate,m.cached_input cachedInputTokens,m.input,m.output,l.amount cost,m.approved,m.cumulative,m.deposit,l.created resolved,
  CASE WHEN r.provider='${PROVIDERS.MANAGED}' AND r.model=m.alias AND r.started=m.created AND r.input=m.input AND r.output=m.output AND r.cached_input IS m.cached_input
  AND m.cost=l.amount AND m.resolved=l.created AND m.cost<=m.ceiling AND m.input<=m.max_input AND m.output<=m.max_output

@@ -111,14 +111,17 @@ function atomic(field: string) {
  AND CAST(CAST(m.${field} AS INTEGER) AS TEXT)=m.${field})`;
 }
 export const validAmount = `typeof(l.amount)='integer' AND l.amount BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}`;
-const valid = `${validAmount} AND typeof(h.amount)='integer' AND h.amount<=${Number.MAX_SAFE_INTEGER}
+const measured = `${validAmount} AND ${atomic('approved')}`;
+export const paidCapture = `(${measured} AND l.amount>0 AND CAST(m.approved AS INTEGER)>0)`;
+const valid = `${measured} AND (l.amount=0)=(m.approved='0')
+ AND typeof(h.amount)='integer' AND h.amount<=${Number.MAX_SAFE_INTEGER}
  AND h.created=m.created AND h.created<=l.created AND h.seq<l.seq
  AND m.resolved=l.created AND m.cost=l.amount AND m.owner=l.owner AND m.ceiling>=l.amount
  AND l.operation='end/' || m.id AND h.ref=m.id AND h.owner=m.owner AND h.kind='${CREDIT_EVENT.HOLD}' AND h.amount=m.ceiling
- AND ${atomic('approved')} AND ${atomic('cumulative')} AND ${atomic('deposit')}
+ AND ${atomic('cumulative')} AND ${atomic('deposit')}
  AND CAST(m.approved AS INTEGER)<=CAST(m.cumulative AS INTEGER) AND CAST(m.cumulative AS INTEGER)<=CAST(m.deposit AS INTEGER)`;
 const captures = `WITH ${mapping}, records AS (
- SELECT l.owner,l.ref,l.amount revenue,CAST(m.approved AS INTEGER) approved,coalesce(${valid},0) valid,
+ SELECT l.owner,l.ref,l.amount revenue,CAST(m.approved AS INTEGER) approved,${paidCapture} paid,coalesce(${valid},0) valid,
  '${PROVIDERS.MANAGED}/' || m.alias model,s.label,s.provider,s.buyer
  FROM credit_ledger l LEFT JOIN managed_calls m ON m.id=l.ref
  LEFT JOIN credit_ledger h ON h.operation='${CREDIT_EVENT.HOLD}/' || m.id
@@ -131,12 +134,12 @@ export const financialGroups = `SELECT * FROM (${captures}, grouped AS (
  UNION ALL SELECT 'buyer',buyer,* FROM records WHERE buyer IS NOT NULL)
  SELECT dimension,name label,count(DISTINCT owner) accounts,count(*) calls,
  sum(revenue) revenue,sum(approved) approved,sum(revenue-approved) spread
- FROM grouped GROUP BY dimension,name HAVING count(DISTINCT owner)>=${minimum} AND min(valid)=1 AND count(DISTINCT ref)=count(*)
+ FROM grouped WHERE paid GROUP BY dimension,name HAVING count(DISTINCT owner)>=${minimum} AND min(valid)=1 AND count(DISTINCT ref)=count(*)
  ORDER BY dimension,name)`;
 const alternatives = `SELECT * FROM (${captures}
  SELECT count(*) calls,count(DISTINCT r.owner) accounts,sum(revenue) revenue,sum(approved) approved
  FROM records r JOIN product_choices c ON c.id=r.ref AND c.owner=r.owner JOIN user u ON u.id=r.owner
- WHERE c.alternate=1 AND ${scope}
+ WHERE r.paid AND c.alternate=1 AND ${scope}
  HAVING count(DISTINCT r.owner)>=${minimum} AND min(valid)=1 AND count(DISTINCT r.ref)=count(*))`;
 export const discrepancy = `SELECT * FROM (${captures}
  SELECT EXISTS(SELECT 1 FROM records WHERE valid=0) OR EXISTS (

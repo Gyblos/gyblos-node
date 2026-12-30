@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import { gatewayTotals } from '@gyblos/gateway/operator';
 
@@ -175,6 +175,105 @@ for (const fault of ['late hold', 'fractional amounts']) {
       assert.equal(data.economics?.mismatch, true);
       assert.deepEqual(data.economics?.groups, []);
       assert.equal(data.money, null);
+    },
+  );
+}
+
+function mixedCaptures(t: TestContext, amount: number, approved: number) {
+  const f = market(t);
+  const hours = f.sql.prepare('INSERT INTO product_coverage VALUES(?,1,1)');
+  for (let at = monday - 2 * week; at < monday; at += hour) hours.run(at);
+  const add = (i: number, amount = 1250, approved = 1000) => {
+    const id = capture(f, f.member(i, monday - 2 * week), monday - hour, {
+      alternate: true,
+      amount,
+      approved,
+    });
+    f.sql
+      .prepare('UPDATE managed_calls SET batch_id=? WHERE id=?')
+      .run('ab'.repeat(16), id);
+    return id;
+  };
+  for (let i = 1; i <= 9; i++) add(i);
+  const unusual = add(10, amount, approved);
+  if (!amount && !approved) {
+    f.sql
+      .prepare('UPDATE managed_calls SET input=0,output=0 WHERE id=?')
+      .run(unusual);
+    f.sql
+      .prepare('UPDATE requests SET input=0,output=0 WHERE id=?')
+      .run(unusual);
+  }
+  return { ...f, unusual, tenth: () => add(11) };
+}
+
+void test('zero captures remain operational without qualifying paid cohorts, alternates or weekly margins', async (t) => {
+  const f = mixedCaptures(t, 0, 0);
+  const small = await f.report();
+  assert.equal(small.economics.mismatch, false);
+  assert.equal(small.economics.occupancy[0]?.accounts, 10);
+  assert.equal(small.economics.occupancy[0]?.calls, 10);
+  assert.equal(small.routes[0]?.requests, 10);
+  assert.equal(small.comparison?.latest.capacity[0]?.attempts, 10);
+  assert.equal(small.comparison?.latest.latency[0]?.calls, 10);
+  assert.deepEqual(small.economics.groups, []);
+  assert.equal(small.economics.alternates, null);
+  assert.deepEqual(small.comparison?.margin, []);
+  assert.equal(small.settlement, null);
+  f.tenth();
+  const full = await f.report();
+  assert.equal(full.economics.mismatch, false);
+  assert.equal(full.economics.occupancy[0]?.calls, 11);
+  assert.equal(full.economics.groups.length, 4);
+  assert.equal(full.comparison?.margin.length, 1);
+  assert.equal(full.settlement?.requests, 10);
+  assert.equal(full.settlement?.mismatch, false);
+  const expected = { accounts: 10, calls: 10, revenue: 12500, approved: 10000 };
+  assert.deepEqual({ ...full.economics.alternates }, expected);
+  for (const row of [
+    ...full.economics.groups,
+    ...(full.comparison?.margin ?? []),
+  ]) {
+    const { accounts, calls, revenue, approved } = row;
+    assert.deepEqual({ accounts, calls, revenue, approved }, expected);
+    assert.equal(row.spread, 2500);
+  }
+  f.sql
+    .prepare("UPDATE managed_calls SET cumulative='invalid' WHERE id=?")
+    .run(f.unusual);
+  const broken = await f.report();
+  assert.equal(broken.economics.mismatch, true);
+  assert.equal(broken.settlement?.mismatch, true);
+  assert.deepEqual(broken.comparison?.margin, []);
+});
+
+for (const [amount, approved] of [
+  [0, 1],
+  [1, 0],
+] as const) {
+  void test(
+    'unbalanced capture and approval ' +
+      amount +
+      '/' +
+      approved +
+      ' never contributes a paid owner or amount',
+    async (t) => {
+      const f = mixedCaptures(t, amount, approved);
+      const small = await f.report();
+      assert.equal(small.settlement, null);
+      assert.equal(small.economics.mismatch, true);
+      f.tenth();
+      const report = await f.report();
+      assert.equal(report.economics.mismatch, true);
+      assert.deepEqual(report.economics.groups, []);
+      assert.equal(report.economics.alternates, null);
+      assert.deepEqual(report.comparison?.margin, []);
+      assert.equal(report.economics.occupancy[0]?.calls, 11);
+      assert.equal(report.settlement?.mismatch, true);
+      assert.equal(report.settlement?.requests, 10);
+      assert.equal(report.settlement?.capturedMicros, 12500);
+      assert.equal(report.settlement?.approvedAtomic, 10000);
+      assert.equal(report.settlement?.settledAtomic, null);
     },
   );
 }
