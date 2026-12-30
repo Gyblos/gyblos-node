@@ -340,6 +340,14 @@ function phaseReview(text: string) {
         assert.ok(status.get(proof)?.startsWith('- [x]'), proof);
   }
 }
+void test('removing the last finding still fails even when the remaining sequence has no gaps', () => {
+  const last = [...documentText.matchAll(/^\| H\d+\s+\|.*$/gm)].at(-1)?.[0];
+  assert.ok(last);
+  assert.throws(
+    () => checkChanges(documentText, documentText.replace(last, ''), []),
+    /Missing finding/,
+  );
+});
 void test('a phase cannot close over an unresolved finding or an incomplete prerequisite', () => {
   phaseReview(documentText);
   assert.throws(() => phaseReview(documentText.replace('H01', 'H02')));

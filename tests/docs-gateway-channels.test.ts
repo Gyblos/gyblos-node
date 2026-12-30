@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -11,6 +11,42 @@ const read = (path: string) =>
 
 const page = (slug: string, suffix: string) =>
   read('apps/docs/content/docs/' + slug + suffix + '.mdx');
+
+void test('docs: private reporting requires both complete D1 histories', async () => {
+  const plan = await read('docs/gateway-analytics-plan.md');
+  const rollout =
+    plan
+      .split('**Configuration for a later approved rollout**')[1]
+      ?.split('2. ')[0] ?? '';
+  const health = await read('docs/analytics-data-health.md');
+  for (const app of ['analytics', 'gateway']) {
+    const dir = 'apps/' + app + '/migrations';
+    const files = await readdir(join(import.meta.dirname, '..', dir));
+    const latest = files
+      .filter((entry) => entry.endsWith('.sql'))
+      .sort()
+      .at(-1);
+    assert.ok(latest);
+    const path = dir + '/' + latest;
+    if (app === 'analytics') assert.ok(rollout.includes(path), path);
+    assert.ok(health.includes(path), path);
+  }
+});
+
+void test('docs: source evidence is independent of optional Gateway Analytics', async () => {
+  const health = await read('docs/analytics-data-health.md');
+  assert.ok(health.includes('receipts.md#what-leaves-your-machine'));
+  assert.doesNotMatch(
+    health,
+    /receipt ingestion separately if the buyer opted in/i,
+  );
+  const steps = await read('docs/running-a-node.md');
+  assert.ok(steps.includes('payment-sessions.md#concurrent-block-sessions'));
+  assert.doesNotMatch(
+    steps,
+    /payment-sessions.md#multiple-sellers-and-shared-authority/,
+  );
+});
 
 void test('docs: managed native admission has a matched host capacity and a separate receipt lookup', async () => {
   const guide = await read('docs/gateway.md');
