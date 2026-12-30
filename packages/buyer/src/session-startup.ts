@@ -19,6 +19,7 @@ import { openingChannels } from './opening-channels';
 import { questionContext } from './option-refusals';
 import { fundedQuestion, refusedByOlder } from './paid-answer';
 import { stopAnswers } from './paid-stop';
+import { pinnedFallback } from './pinned-policy';
 import { delegatedFreeResends } from './quote-selection';
 import { rememberedFor } from './selection-cache';
 import { classifyPaidError } from './session-errors';
@@ -68,6 +69,9 @@ async function prepareChosen(
   await manager.prepareChoice(signal, chosen.modelId);
   recordChosenListing(options.recordListing, chosen);
 }
+
+const fixedSeller = (config: Context['prepared']['config'], chosen: boolean) =>
+  chosen || (config.pinnedNodeId !== undefined && !pinnedFallback(config));
 
 type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 interface Asking {
@@ -155,7 +159,7 @@ function sessionExecutor(
       select,
       listingGuard,
       renewal,
-      asked: { ended, limited: permission !== undefined },
+      asked: { ended, limited: !!permission && !fixedSeller(config, chosen) },
     });
     const relist = long.relisting(renewal.turn);
     Object.assign(ports, waiting.ports, { relist });

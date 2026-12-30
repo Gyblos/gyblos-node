@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { BUYER_IDLE_CLOSES } from '@gyblos/config/batch-session';
 import type { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
@@ -103,3 +104,12 @@ export async function idleMarket(
     duringRelease,
   };
 }
+
+export const switchingMarket = (t: TestContext) =>
+  idleMarket(
+    t,
+    1,
+    Array.from({ length: BUYER_IDLE_CLOSES.maxCloses + 3 }, (_, index) =>
+      (0x34 + index).toString(16),
+    ),
+  );

@@ -27,7 +27,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import { idleMarket } from './support/idle-market';
+import { idleMarket, switchingMarket } from './support/idle-market';
 import { none, POOL, prices } from './support/session-retirement';
 
 type Market = Awaited<ReturnType<typeof idleMarket>>;
@@ -289,17 +289,9 @@ void test('a question that the key cannot pay closes no channel', async (t) => {
 });
 
 const { maxCloses, windowMs } = BUYER_IDLE_CLOSES;
-const switching = (t: TestContext) =>
-  idleMarket(
-    t,
-    1,
-    Array.from({ length: maxCloses + 3 }, (_, index) =>
-      (0x34 + index).toString(16),
-    ),
-  );
 
 void test('questions with an API key close a limited number of idle channels in a time window, and the person is not limited', async (t) => {
-  const rig = await switching(t);
+  const rig = await switchingMarket(t);
   const { f, sent } = rig;
   let at = f.options.now();
   const policy = { ...f.options.policy };
@@ -324,8 +316,8 @@ void test('questions with an API key close a limited number of idle channels in 
   assert.deepEqual(moved(rig), [eleventh + 2, eleventh + 1]);
 });
 
-void test('the switches of a person have no limit and use none of the limit of the API keys', async (t) => {
-  const rig = await switching(t);
+void test('questions without the limit switch any number of times and use none of it', async (t) => {
+  const rig = await switchingMarket(t);
   const ask = rig.asking(poolOf(t, rig));
   const last = maxCloses + 2;
   for (let index = 0; index <= last; index++) {

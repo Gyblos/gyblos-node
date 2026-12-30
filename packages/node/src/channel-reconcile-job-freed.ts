@@ -169,16 +169,27 @@ export function idleCloser<Remote extends BatchDestination>(
       if (askedAt !== undefined && releases.unsettledSince(channelId, askedAt))
         return undefined;
       const used = permitted.splice(0, 1);
+      let mayLand = false;
+      let cancelled = false;
+      const giveBack = () => {
+        if (!mayLand) closes.giveBack(used);
+      };
       const { settlement } = await closeSeller(
         ports,
         terms.sellerNodeId,
         signal,
         (error) => {
           refused = error;
+          mayLand = closeMayLand(error);
+          if (cancelled) giveBack();
         },
-      );
+      ).catch((error: unknown) => {
+        cancelled = true;
+        giveBack();
+        throw error;
+      });
       const settled = settlement !== undefined;
-      if (!settled && !closeMayLand(refused)) closes.giveBack(used);
+      if (!settled) giveBack();
       releases.closed(channelId, settled, nodeId);
       return settlement;
     },

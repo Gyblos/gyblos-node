@@ -161,8 +161,9 @@ async function landedClose(
 async function settleInTurn(
   host: SummaryHost,
   signal: AbortSignal,
-  byOwner: boolean,
+  onTried?: (error?: unknown) => void,
 ) {
+  const byOwner = onTried === undefined;
   const patience = byOwner
     ? signal
     : AbortSignal.any([
@@ -176,8 +177,10 @@ async function settleInTurn(
   );
   for (;;)
     try {
+      onTried?.();
       return await host.settle(signal, BATCH_SESSION_DEFAULTS.closeMs, byOwner);
     } catch (error) {
+      onTried?.(error);
       if (!remoteBusy(error)) throw error;
       await pause().catch(() => {
         throw error;
@@ -189,7 +192,7 @@ export function closeSeller(
   ports: SummaryPorts,
   nodeId: string,
   signal: AbortSignal,
-  onRefused?: (error: unknown) => void,
+  onTried?: (error?: unknown) => void,
 ): Promise<BuyerChannelClose> {
   const close = async () => {
     const pool = await ports.pool();
@@ -219,12 +222,12 @@ export function closeSeller(
     let settled: SummaryResult | undefined;
     try {
       settled = await bounded(
-        settleInTurn(ports.host(entry), peer, onRefused === undefined),
+        settleInTurn(ports.host(entry), peer, onTried),
         peer,
       );
     } catch (error) {
       signal.throwIfAborted();
-      onRefused?.(error);
+      onTried?.(error);
       settled = await landedClose(pool, ports.host(entry), nodeId, peer).catch(
         () => undefined,
       );
