@@ -119,7 +119,7 @@ de comandos que agrega una herramienta de código. Reemplaza cada una por un nom
 
 **No encuentra todas las llaves.** En una prueba pública con llaves inventadas encontró cerca de 3 de cada 4, y cerca de 6 de
 cada 10 contraseñas. Estas siguen llegando al vendedor y al proveedor de su motor: un valor aleatorio sin etiqueta ni comienzo
-conocido, la mayoría de las contraseñas en una frase normal, una contraseña formada por palabras comunes, una frase de
+conocido, la mayoría de las contraseñas en una frase normal, una contraseña formada por palabras comunes, una contraseña sin comillas formada por palabras con mayúscula, una frase de
 recuperación, un valor más corto que los límites de arriba, una contraseña de URL formada solo por letras, una contraseña con
 espacios, una llave partida o codificada y una llave en la definición de una herramienta. Una contraseña sin comillas que
 contiene paréntesis, comas o punto y coma, y una que contiene una comilla o una barra invertida, puede llegar en parte al
@@ -131,19 +131,25 @@ o `cat` con un heredoc entre comillas. Así edita archivos Codex. Un vendedor de
 que el nombre `GYBLOS_SECRET_` se queda en:
 
 - una dirección con `//` o `www.`, un enlace o una imagen de una respuesta, y el texto que sigue a algunos enlaces, etiquetas
-  HTML y código con `<`, como `cat <<EOF`;
+  HTML y código con `<`, como `cat <<EOF`. Una dirección de base de datos como `postgres://` sí recibe la llave;
 - un lugar de la respuesta donde el nombre tiene pegada una letra, un dígito o `_`;
+- un archivo en una ruta de red;
 - cualquier otra llamada a herramientas, salvo un comando de terminal.
+
+Aider y Cline pueden leer archivos desde la respuesta. En el código que leen, la llave siempre se devuelve.
 
 Cualquier otro comando de terminal que contiene una llave oculta no se ejecuta. El comprador lo reemplaza por uno que falla y
 muestra `Gyblos did not run this command because it holds a hidden key`. Lee la llave desde un archivo o una variable de entorno.
+Una herramienta de terminal con un formato poco común puede recibir el nombre `GYBLOS_SECRET_`: revisa lo que escribió.
 
 **Ocultar llaves no impide que un vendedor deshonesto ataque a través de tu herramienta de código.** Puede pedirle que lea un
 archivo y lo envíe, o que escriba un script con la llave y luego lo ejecute. Revisa lo que tu herramienta pide escribir y ejecutar.
 
 Esto se aplica a los mismos pedidos que el reemplazo de carpetas de arriba y no tiene ajuste. Las llaves reales quedan solo en la memoria
 del comprador en ejecución, que recuerda las últimas 64 que devolvió para seguir ocultándolas. Después de un reinicio, una
-contraseña que la conversación muestra sin su etiqueta puede llegar al vendedor. Las llaves nunca llegan a un recibo, una observación, un journal ni un registro de diagnóstico.
+llave o contraseña puede llegar al vendedor si la conversación la muestra solo sin su etiqueta o pegada a otro texto. Una
+contraseña de menos de 8 caracteres, o una que parece un nombre, como `test12`, también puede llegar al vendedor cuando ya está
+de vuelta en un archivo. Las llaves nunca llegan a un recibo, una observación, un journal ni un registro de diagnóstico.
 
 ### Oculta tus propios valores [#valores-ocultos]
 

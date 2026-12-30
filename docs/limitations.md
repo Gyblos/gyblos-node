@@ -354,19 +354,29 @@ For seller fees and channel closure, see
   encoded together with other text, or present in a tool definition still
   reaches the seller. The file holds the values unencrypted, and the buyer reads
   it only when it starts.
-- A hidden key is not put back in a file path or an address with `//` or `www.`,
-  nor in an answer where text is joined to it or after an HTML tag with
-  attributes or code that looks like one (`cat <<EOF`, `i<n;`).
+- A hidden key is not put back in a file path, in a file on a network path or in
+  an address with `//` or `www.`, except a database address such as
+  `postgres://`. In an answer it is also not put back where text is joined to it
+  or after an HTML tag with attributes or code that looks like one (`cat <<EOF`,
+  `i<n;`). Code that Aider or Cline reads from an answer does get it back.
 - A shell command gets the key back only when it is `apply_patch` or `cat` with
   a quoted heredoc and does nothing else. The buyer replaces any other command
-  that holds a hidden key with one that says why and fails. Tools with another
-  name or field, such as one that types into a running program, receive the
-  `GYBLOS_SECRET_` name.
+  that holds a hidden key with one that says why and fails. It finds the command
+  in fields such as `command`, `cmd` or `script`; a tool that uses another
+  field, or that types into a running program, receives the `GYBLOS_SECRET_`
+  name.
 - The buyer remembers the last 64 keys it gave back so that they stay hidden,
-  and forgets them when it stops. After a restart, a password that the
-  conversation shows only without its label can reach the seller. So can a
-  password that is not random, after a tool writes it to a file joined to other
-  text and reads it back.
+  and forgets them when it stops. After a restart, a key or password can reach
+  the seller when the conversation shows it only without its label or with text
+  joined to it, and the original message is gone. A returned value longer than
+  8,192 characters is not remembered. One shorter than 8 characters, or one that
+  reads like an identifier, can reach the seller from a file or a command's
+  output.
+- A type or variable name without quotes after a password label is not hidden,
+  so an unquoted password made of capitalized words, such as `RedFoxJump`, and
+  one shaped like a test name after `PASS:` reach the seller.
+- A seller can test whether a guess is one of the hidden passwords, because a
+  right guess in its answer comes back as a name.
 - A seller can still ask a coding tool to read a key from a file and send it, or
   to write a script that holds the key and then run it. Only the tool's own
   permissions stop that.
