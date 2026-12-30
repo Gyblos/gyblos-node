@@ -52,15 +52,17 @@ export async function askWhileOpening(
 ) {
   const { total, held } = await network.truth(address);
   let shown: JourneyFunding | undefined;
+  let asked = false;
   const opening = screen.until(async () => {
     const next = await screen.funding();
     if (next.opening > 0n) shown = next;
-    return shown !== undefined;
+    return asked || shown !== undefined;
   }, JOURNEY_TIMES.answerMs);
   const chat = journeyChat(screen, report, network);
   if (!(await chat.pick(model, strategy)))
     throw new Error(`${model} could not be chosen.`);
   const answered = await chat.answered(model, question);
+  asked = true;
   await opening;
   report.expect(
     'the money while a channel opens',
