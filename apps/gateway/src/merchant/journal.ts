@@ -155,7 +155,7 @@ function lineState(db: DatabaseSync, batchId: string, requestId: string) {
   if (!uuid(requestId)) invalid();
   const row = db
     .prepare(
-      'SELECT phase,l.* FROM lines l JOIN batches b ON b.batch=l.batch WHERE l.batch=? AND request=?',
+      'SELECT phase,started,unsent,input,output,charge,model,reason,maximum FROM lines l JOIN batches b ON b.batch=l.batch WHERE l.batch=? AND request=?',
     )
     .get(batchId, requestId);
   return row ?? invalid();
@@ -222,8 +222,9 @@ function record(db: DatabaseSync, batchId: string, value: JournalResult) {
     return false;
   }
   if (row.phase !== PHASE.RESERVED || (!unsent && row.started !== 1)) invalid();
+  const cached = value.cachedInputTokens;
   db.prepare(
-    'UPDATE lines SET unsent=?,input=?,output=?,charge=?,model=?,reason=? WHERE request=?',
+    'UPDATE lines SET unsent=?,input=?,output=?,charge=?,model=?,reason=?,cached_input=? WHERE request=?',
   ).run(
     Number(unsent),
     input,
@@ -231,6 +232,13 @@ function record(db: DatabaseSync, batchId: string, value: JournalResult) {
     chargedAtomic,
     value.model ?? null,
     value.finishReason ?? null,
+    !unsent &&
+      cached !== undefined &&
+      Number.isSafeInteger(cached) &&
+      cached >= 0 &&
+      cached <= input
+      ? cached
+      : null,
     requestId,
   );
   db.prepare(
@@ -244,6 +252,7 @@ function unsent(requestId: string): JournalResult {
 function measured({
   requestId,
   input,
+  cachedInputTokens,
   output,
   chargedAtomic,
   model,
@@ -252,6 +261,7 @@ function measured({
   return {
     requestId,
     input,
+    cachedInputTokens,
     output,
     chargedAtomic,
     model,
