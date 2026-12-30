@@ -13,6 +13,7 @@ import {
 const CLICKABLE =
   'button,a,input,textarea,[role=button],[role=tab],[role=menuitemradio]';
 const MODEL_BUTTON = "button[aria-label^='Choose composer model']";
+const MODEL_LABEL = 'Choose composer model: ';
 const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
 const BAR = '.chat-root:not([hidden]) .pk-composer-tab';
@@ -29,6 +30,17 @@ const position = (selector: string, label: string, exact: boolean) => `(() => {
   found.scrollIntoView({ block: 'nearest' });
   const box = found.getBoundingClientRect();
   return JSON.stringify([Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]);
+})()`;
+
+const WATCH_CLICKS = `(() => {
+  if (!window.journeyClicks)
+    document.addEventListener('click', ({ target }) => {
+      const item = target.closest('[data-model-row],[data-strategy],button');
+      const menu = item?.closest('[role=menu]')?.getAttribute('aria-label');
+      const name = item?.dataset.modelRow ?? item?.innerText ?? target.tagName;
+      window.journeyClicks.push([menu, name.split('\\n')[0]].filter(Boolean).join(': '));
+    }, true);
+  window.journeyClicks = [];
 })()`;
 
 function atomic(value: string | undefined) {
@@ -165,6 +177,14 @@ export function journeyScreen(app: JourneyApp) {
       read("document.querySelector('.composer-note')?.innerText ?? ''"),
     model: () =>
       read(`document.querySelector("${MODEL_BUTTON}")?.innerText ?? ''`),
+    composerModel: async () =>
+      (
+        await read(
+          `document.querySelector("${MODEL_BUTTON}")?.getAttribute('aria-label') ?? ''`,
+        )
+      ).replace(MODEL_LABEL, ''),
+    watchClicks: () => app.evaluate(WATCH_CLICKS),
+    clicks: () => read("(window.journeyClicks ?? []).join(', ')"),
     async rowAction(model: string) {
       let label = '';
       await until(async () => {

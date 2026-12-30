@@ -215,6 +215,21 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       process.stdout.write(`# split: ${split}\n`);
       this.note(split);
     },
+    route(
+      question: string,
+      route: {
+        asked: string;
+        composer: string;
+        after: string;
+        received: readonly string[];
+        shown: string;
+      },
+    ) {
+      const { asked, composer, after, received, shown } = route;
+      const line = `"${question}" was for ${asked}; the composer named ${composer} at Enter and ${after} after the answer; the question reached ${received.join(' and ') || 'no seller'}; the chat shows "${shown}"`;
+      process.stdout.write(`# model: ${line}\n`);
+      this.note(line);
+    },
     async bar(screen: JourneyScreen, address: string) {
       await screen.open('Chat');
       const before = await network.truth(address);

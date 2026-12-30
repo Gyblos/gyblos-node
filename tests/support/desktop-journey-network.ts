@@ -201,6 +201,8 @@ async function journeyWorld(
     rpc,
     arrived: (model: string, since: number) =>
       arrivals.find((entry) => entry.model === model && entry.at >= since)?.at,
+    receivers: (since: number) =>
+      arrivals.filter(({ at }) => at >= since).map(({ model }) => model),
     listed: async (model: string) =>
       (
         await host.index.storage.list({

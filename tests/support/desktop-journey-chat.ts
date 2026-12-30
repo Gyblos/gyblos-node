@@ -105,6 +105,7 @@ export function journeyChat(
   }
   async function ask(model: string, question: string) {
     const before = network.generations(model);
+    const composer = await screen.composerModel();
     const sent = await send(question);
     let first: number | undefined;
     const shown = await reply(question, (next) => {
@@ -112,12 +113,48 @@ export function journeyChat(
     });
     report.timing(question, sent, network.arrived(model, sent), first);
     const generated = network.generations(model) - before;
+    report.route(question, {
+      asked: model,
+      composer,
+      after: await screen.composerModel(),
+      received: network.receivers(sent),
+      shown,
+    });
+    report.expect(
+      `the model of the composer when "${question}" is sent`,
+      composer === model,
+      composer,
+      model,
+    );
     return { shown, generated };
   }
   async function choose(
     model: string,
     strategy: JourneyStrategy = JOURNEY_STRATEGIES.CHEAPEST,
-  ) {
+  ): Promise<string> {
+    for (let turn = 1; turn <= TRIES; turn++) {
+      await screen.watchClicks();
+      const left = await chooseOnce(model, strategy);
+      if (left !== '') return left;
+      const named = async () => (await screen.composerModel()) === model;
+      const taken = await screen.until(named, JOURNEY_TIMES.ignoredMs);
+      const clicks = await screen.clicks();
+      const composer = await screen.composerModel();
+      report.note(
+        `chose ${model}, ${strategy}: the page got the clicks "${clicks}" and the composer names ${composer}`,
+      );
+      if (taken) return '';
+      const picked = `Seller for ${modelTitle(model)}: ${strategy}`;
+      report.expect(
+        `the composer after choosing ${model}`,
+        !clicks.split(', ').some((click) => click === picked),
+        composer,
+        model,
+      );
+    }
+    throw new Error(`The composer never named ${model}.`);
+  }
+  async function chooseOnce(model: string, strategy: JourneyStrategy) {
     await screen.open('Chat');
     await screen.menu();
     const listed = async () => (await screen.rows()).includes(model);
