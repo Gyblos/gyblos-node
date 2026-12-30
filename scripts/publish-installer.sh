@@ -118,12 +118,11 @@ matter.
   another Gyblos app or on another computer. Before, the app left those out and showed less than you have.
   **Billing → Channels** still lists only the channels opened by that app.
 - Changing model with your USDC in a channel now works. When a new channel needs that money, Gyblos closes a channel
-  you are not using, waits for its refund and asks your question. It never closes one that is answering or has a
-  payment in doubt. This also works when Gyblos picks the seller, in the app, in the CLI and with API keys. An API key
-  that leaves the seller to Gyblos can close at most ten idle channels in ten minutes.
-- When a payment channel is opening, or a seller's answers are all in use, your question waits longer before it gives
-  up. If network reads fail while Gyblos checks a seller, it tries again, and then says that nothing was sent or
-  charged.
+  you are not using, waits for its refund and asks your question. If the seller of that channel is busy, it tries
+  again for up to 30 seconds. It never closes a channel that is answering or has a payment in doubt. This also works when Gyblos picks the seller, in the app, in the CLI and with API keys. API
+  keys that leave the seller to Gyblos can together close at most ten idle channels in ten minutes.
+- A question now waits while its own payment channel is opening. If network reads fail while Gyblos checks a seller,
+  it tries again, and then says that nothing was sent or charged.
 - The totals no longer count money twice while a channel is closing. When a figure cannot be confirmed, the app
   shows a placeholder instead of a number.
 - A question no longer goes to the previous model while the app is still checking the one you just picked.
@@ -135,14 +134,19 @@ matter.
 
 **Sellers**
 
-- You can limit each model: put \`max_concurrent_requests\`, from 1 to 16, under its \`[[offers]]\` line. Offers
-  without a limit still answer one request at a time each, and together they share 16 places.
+- You can limit each model: put \`max_concurrent_requests\`, from 1 to 16, under its \`[[offers]]\` line. Without
+  a model or seller limit, each offer answers one request at a time, up to 16 in total. A seller limit still
+  applies to all offers together.
 - You can charge less for input read from your engine's cache with \`cached_input_per_mtok\` in the price. Without it,
   all input costs the regular price.
 - If Gyblos designated your seller for welcome credits, it accepts none after this update until you add
   \`[offers.promotions]\` to each paid model that takes part. See
   [Welcome credits](https://docs.gyblos.com/en/sellers/get-paid#welcome-credits).
 - Update before adding any of these three settings: beta.20 refuses a configuration that has them.
+
+Beta.20 can't read the new cache counts in stored receipts. If you ever have to go back to it, first follow the steps
+for [sellers](https://docs.gyblos.com/en/sellers/operate#go-back-to-beta-20) or for
+[the buyer command line](https://docs.gyblos.com/en/buyers/command-line#install).
 
 - Sellers can offer hosted models that always think and stream their thinking as parts of the answer, such as
   the GLM models on Mistral's API. Before, every answer from them failed with \`ENGINE_INVALID_RESPONSE\`.

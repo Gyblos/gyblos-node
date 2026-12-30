@@ -180,7 +180,9 @@ void test('the beta.21 notes ask nothing of a beta.20 node and keep the beta.20 
     'max_concurrent_requests',
     'cached_input_per_mtok',
     '[offers.promotions]',
-    'share 16 places',
+    'up to 16 in total',
+    '/en/sellers/operate#go-back-to-beta-20',
+    '/en/buyers/command-line#install',
     'beta.20 refuses',
   ])
     assert.ok(current.includes(expected), expected);
