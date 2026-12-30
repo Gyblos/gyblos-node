@@ -17,7 +17,7 @@ import {
 } from '../constants';
 import { parseJson } from '../contract';
 import { available, eligible } from './consent';
-import { postedCredit } from './posted-credit';
+import { postedCredit, validCapture } from './posted-credit';
 import { scope } from './product-sources';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
@@ -149,7 +149,11 @@ const earliest = (field: string) =>
 const statement = `INSERT INTO product_paths(owner,byok,network,managed)
  SELECT p.owner,min(r.started+r.latency) FILTER(WHERE r.provider IN (?,?,?)),
  min(r.started+r.latency) FILTER(WHERE r.provider IN (?,?)),
- min(r.started+r.latency) FILTER(WHERE r.provider=? AND EXISTS (SELECT 1 FROM credit_ledger l WHERE l.owner=r.owner AND l.kind=? AND l.ref=r.id AND l.amount>0))
+ min(r.started+r.latency) FILTER(WHERE r.provider=? AND EXISTS (
+ SELECT 1 FROM managed_calls m JOIN credit_ledger l ON l.ref=m.id
+ JOIN credit_ledger h ON h.operation='${CREDIT_EVENT.HOLD}/'||m.id
+ WHERE m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id AND m.alias=r.model AND m.created=r.started
+ AND l.kind=? AND l.amount>0 AND ${validCapture}))
  FROM product_members p JOIN requests r ON r.owner=p.owner
  WHERE p.since>=? AND r.started>=? AND r.started>=p.since AND r.status=? AND r.key_id<>? AND r.latency>=0 AND r.started+r.latency<=?
  AND p.owner IN (${permitted}) GROUP BY p.owner ON CONFLICT(owner) DO UPDATE SET ${['byok', 'network', 'managed'].map(earliest).join(',')}
