@@ -10,6 +10,7 @@ import {
   REQUEST_TIMING_PHASES,
 } from '@gyblos/runtime/constants';
 
+import { blockTestMeter } from '../support/batch-block-product';
 import { batchOfferFixture } from '../support/batch-iroh-offer';
 import { sessionRig } from '../support/batch-session';
 import {
@@ -229,4 +230,24 @@ void test('route timing requires one buyer record with one opening and a measure
   ]) {
     assert.throws(() => takeBuyerTiming(wrong));
   }
+});
+
+void test('a window timing requires a certified prefix and distinguishes its separating space from metered output', async () => {
+  const prefix = '12345678 ';
+  const tail = 'abc';
+  const frame = (content: string) => output.replace('ab', content);
+  const finish = usage.replace('tokens":2', 'tokens":12') + done;
+  const sample = (chunks: string[]) =>
+    measureRoute(
+      () => streamReply([...chunks.map(frame), finish]),
+      blockTestMeter.count,
+      undefined,
+      blockTestMeter,
+    );
+  await assert.rejects(sample([prefix + tail]));
+  await assert.rejects(sample([prefix.trimEnd(), ' ' + tail]));
+  const early = await sample([prefix, tail]);
+  assert.equal(early.prefixTokens, 8);
+  assert.equal(early.firstChunkTokens, 9);
+  assert.equal(early.tokens, 12);
 });

@@ -35,25 +35,34 @@ type Session = Awaited<ReturnType<typeof managedTransport>>;
 async function paidRoute(
   session: Session,
   key: string | undefined,
-  count: (text: string) => number,
+  meter: ChatTokenizer,
   timings: DiagnosticTiming[],
+  width?: number,
 ) {
   const sample = await measureRoute(
     () =>
       key
         ? session.gateway.post(key, { ...input, model: paidInput.model })
         : session.postBuyer(input),
-    count,
+    (text) => meter.count(text),
+    undefined,
+    width ? meter : undefined,
   );
   const timing = takeBuyerTiming(timings);
   return { sample, timing };
 }
 
-async function reconcile(session: Session, requests: number, expected: number) {
+async function reconcile(
+  session: Session,
+  requests: number,
+  expected: number,
+  width?: number,
+) {
   assert.equal(session.sent(), 1);
   assert.equal(session.generationCount(), requests);
   const entries = await inspectBatchPool(batchPoolPathsIn(process.env));
   assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.stored?.blockWindow, width);
   const state = entries[0]?.stored?.snapshot;
   assert.ok(state?.channelId);
   assert.equal(state.reservedAtomic, '0');
@@ -80,18 +89,13 @@ for (const mode of transports)
       const first = await paidRoute(
         session,
         undefined,
-        paidAcceptanceMeter.count,
+        paidAcceptanceMeter,
         timings,
       );
       assert.equal(first.sample.tokens, 2);
       assert.equal(first.sample.inputTokens, 5);
       const channel = await reconcile(session, 1, 10);
-      const next = await paidRoute(
-        session,
-        key,
-        paidAcceptanceMeter.count,
-        timings,
-      );
+      const next = await paidRoute(session, key, paidAcceptanceMeter, timings);
       assert.equal(next.sample.tokens, first.sample.tokens);
       assert.ok((await reconcile(session, 2, 20)) === channel);
       const captures = (await session.gateway.entries()).filter(
@@ -113,6 +117,7 @@ async function direct(
   const inputTokens = meter.chat(input.messages);
   let first: number | undefined;
   let text = '';
+  let fragment = '';
   const start = performance.now();
   const reply = await engine.generate({
     messages: input.messages,
@@ -122,6 +127,7 @@ async function direct(
     signal,
     async onText(chunk) {
       if (chunk) first ??= performance.now() - start;
+      fragment ||= chunk;
       text += chunk;
     },
   });
@@ -129,7 +135,7 @@ async function direct(
   assert.ok(first !== undefined && text === reply.text);
   const tokens = meter.count(text);
   assert.equal(tokens, input.max_tokens);
-  return { first, end, tokens };
+  return { first, end, tokens, firstChunkTokens: meter.count(fragment) };
 }
 
 const rounds = 5;
@@ -167,6 +173,7 @@ async function compare(
   name: EngineName,
   mode: (typeof transports)[number],
   gateway: boolean,
+  width?: number,
 ) {
   const { engine, base, served } = await local(t, name);
   const meter = await tokenizer();
@@ -187,13 +194,12 @@ async function compare(
       buyerMeter: meter,
       sellerMeter: await tokenizer(),
     },
-    undefined,
+    width ? { width, enter: async () => {} } : undefined,
     (timing) => timings.push(timing),
   );
   const key = gateway ? await session.gateway.spend() : undefined;
   const reference = () => direct(engine, meter, t.signal);
-  const route = () =>
-    paidRoute(session, key, (text) => meter.count(text), timings);
+  const route = () => paidRoute(session, key, meter, timings, width);
   await reference();
   assert.equal(session.sent(), 0);
   let channel: string | undefined;
@@ -204,7 +210,9 @@ async function compare(
     const baseline = before ?? (await reference());
     assert.equal(sample.inputTokens, inputTokens);
     assert.equal(sample.tokens, baseline.tokens);
-    const id = await reconcile(session, round + 1, atomic * (round + 1));
+    if (width) assert.ok(sample.firstChunkTokens < sample.tokens);
+    else assert.equal(sample.firstChunkTokens, sample.tokens);
+    const id = await reconcile(session, round + 1, atomic * (round + 1), width);
     channel ??= id;
     assert.ok(id === channel);
     runs.push({ baseline, sample, timing });
@@ -229,6 +237,7 @@ async function compare(
       name,
       mode,
       gateway,
+      window: width ?? null,
       inputTokens,
       outputTokens: input.max_tokens,
       opens: session.sent(),
@@ -248,6 +257,8 @@ async function compare(
           Math.round(sample.end),
         ],
         firstChunkTokens: sample.firstChunkTokens,
+        directFirstChunkTokens: baseline.firstChunkTokens,
+        prefixTokens: sample.prefixTokens,
         buyerMs: [timing.firstTextMs, timing.totalMs],
         phases: timing.steps.map((step) => [
           step.phase,
@@ -259,16 +270,20 @@ async function compare(
   );
 }
 
+const requested = process.env.GYBLOS_LAB_ROUTE_WINDOW;
+if (requested !== undefined) assert.equal(requested, '2');
 for (const name of engines)
   for (const mode of transports)
     for (const gateway of [false, true])
-      void test(
-        'direct vs ' +
-          (gateway ? 'Gateway' : 'buyer') +
-          ' over ' +
-          mode +
-          ' with ' +
-          name,
-        { timeout: timeoutMs },
-        async (t) => compare(t, name, mode, gateway),
-      );
+      for (const width of requested ? [undefined, 2] : [undefined])
+        void test(
+          'direct vs ' +
+            (gateway ? 'Gateway' : 'buyer') +
+            ' over ' +
+            mode +
+            ' with ' +
+            name +
+            (width ? ' (window ' + width + ')' : ''),
+          { timeout: timeoutMs },
+          async (t) => compare(t, name, mode, gateway, width),
+        );

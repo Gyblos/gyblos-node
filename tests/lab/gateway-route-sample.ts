@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { record } from '@gyblos/gateway/contract';
 import { StreamMeter } from '@gyblos/gateway/usage';
+import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import {
   DIAGNOSTIC_STEP_CODES,
   REQUEST_TIMING_PHASES,
@@ -12,6 +14,7 @@ export async function measureRoute(
   send: () => Response | Promise<Response>,
   count: (content: string) => number,
   now = () => performance.now(),
+  prefixMeter?: ChatTokenizer,
 ) {
   const start = now();
   const response = await send();
@@ -51,12 +54,22 @@ export async function measureRoute(
   assert.ok(first !== undefined && first >= headersMs && end >= first);
   const tokens = count(text);
   assert.equal(tokens, meter.tokens.output);
+  let prefixTokens: number | undefined;
+  if (prefixMeter) {
+    const target = BATCH_SESSION_DEFAULTS.firstWindowBlockTargetTokens;
+    const stable = prefixMeter.stablePrefix?.(text, target);
+    assert.ok(stable && stable.tokens >= target);
+    assert.ok(text[stable.characters] === ' ' && fragment.length < text.length);
+    assert.ok(text.slice(0, stable.characters + 1) === fragment);
+    prefixTokens = stable.tokens;
+  }
   return {
     headersMs,
     first,
     end,
     tokens,
     firstChunkTokens: count(fragment),
+    ...(prefixTokens !== undefined && { prefixTokens }),
     inputTokens: meter.tokens.input,
   };
 }
