@@ -21,6 +21,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { sampleChat } from './gateway';
 import { managedRig, pair } from './gateway-merchant-runtime';
+import { within } from './test-deadline';
 
 export const offer = {
   model: sampleChat.model,
@@ -147,8 +148,16 @@ export async function merchantFlow(
       engine,
     });
     setup.defer(() => handler.drain());
+    let unacceptedSockets = 0;
+    const waiting: (() => void)[] = [];
+    function receive(request: Request) {
+      const next = waiting.shift();
+      if (next) next();
+      else unacceptedSockets--;
+      return handler(request);
+    }
     const server = opts.actualHttp
-      ? await merchantServer({ port: 0, token }, handler)
+      ? await merchantServer({ port: 0, token }, receive)
       : undefined;
     if (server) setup.defer(() => server.close());
     const client = merchantClient(
@@ -159,6 +168,14 @@ export async function merchantFlow(
         paths.push(path);
         if (path === MERCHANT_PATHS.RESERVE && behavior.dropReserve)
           throw Error('test disconnect');
+        if (server) {
+          if (unacceptedSockets < 64) unacceptedSockets++;
+          else
+            await within(
+              new Promise<void>((resume) => waiting.push(resume)),
+              15_000,
+            );
+        }
         const res = server
           ? await fetch('http://127.0.0.1:' + server.port + path, {
               method: 'POST',
