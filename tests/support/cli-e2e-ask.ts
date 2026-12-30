@@ -115,6 +115,14 @@ export function cliE2eQuestions(
         return stalled(error, buyer, answerMs, choice?.nodeId);
       }
     },
+    async refusal(content: string, choice?: BuyerSellerChoice) {
+      const response = await post(content, choice, false);
+      const { error }: { error?: Record<string, unknown> } = JSON.parse(
+        await response.text(),
+      );
+      assert.ok(error);
+      return { status: response.status, error };
+    },
     async readUntil(
       content: string,
       shown: string,

@@ -5,6 +5,7 @@ import { sellerWaitMs } from '@gyblos/transport-iroh/control-refusal';
 import { SELLER_FAILURE_PHASES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import type { ListingRenewal } from './listing-renewal';
+import type { BuyerSelectionConfig } from './selection-config';
 import {
   reportSellerFailure,
   type SellerFailure,
@@ -27,9 +28,30 @@ export function reportedLimit(
   return true;
 }
 
+function unverifiedRefusal(
+  { code }: FreeSelectionFailure['decision'],
+  { pinnedNodeId, sellers }: BuyerSelectionConfig,
+  unanswered: ReadonlySet<string>,
+  retryAt: number | undefined,
+) {
+  const unverified = pinnedNodeId
+    ? unanswered.has(pinnedNodeId)
+    : unanswered.size > 0 &&
+      retryAt === undefined &&
+      (code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
+        sellers.every(({ nodeId }) => unanswered.has(nodeId)));
+  return unverified
+    ? new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.UNVERIFIED,
+      })
+    : undefined;
+}
+
 export function limitedSellers(
   { onSellerFailure: report }: { onSellerFailure?: SellerFailureReporter },
   now: () => number,
+  { renewal }: { renewal?: ListingRenewal },
 ) {
   const freeAt = new Map<string, number>();
   let busy = false;
@@ -45,8 +67,16 @@ export function limitedSellers(
     refused(
       decision: FreeSelectionFailure['decision'],
       retryAt: number | undefined,
-      renewal: ListingRenewal | undefined,
+      config: BuyerSelectionConfig,
+      { unanswered }: { unanswered: ReadonlySet<string> },
     ) {
+      const unverified = unverifiedRefusal(
+        decision,
+        config,
+        unanswered,
+        retryAt,
+      );
+      if (unverified) return unverified;
       if (busy || freeAt.size === 0)
         return new FreeSelectionFailure(
           decision,

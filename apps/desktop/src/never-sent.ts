@@ -2,7 +2,10 @@ import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
-import { stoppedSellerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  stoppedSellerMessage,
+  UNVERIFIED_SELLER_MESSAGE,
+} from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -18,6 +21,7 @@ const REASON = {
   DEPOSIT_PENDING: 'never-sent-deposit-pending',
   FEE_PAYER_RENT: 'never-sent-fee-payer-rent',
   SELLER_UNAVAILABLE: 'never-sent-seller-unavailable',
+  SELLER_UNVERIFIED: 'never-sent-seller-unverified',
   NOT_PREPARED: 'never-sent-payment-not-prepared',
   SELLER_PRICE: 'never-sent-seller-price',
   BUSY: 'never-sent-busy',
@@ -61,6 +65,7 @@ const COPY: Record<FixedReason, string> = {
     'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
   [REASON.SELLER_UNAVAILABLE]:
     'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
+  [REASON.SELLER_UNVERIFIED]: UNVERIFIED_SELLER_MESSAGE,
   [REASON.NOT_PREPARED]: MONEY_COPY.notPrepared,
   [REASON.SELLER_PRICE]:
     'No seller fits your price limits right now. Your message was not sent. Choose another model or review your budget.',
@@ -126,6 +131,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [BUYER_ROUTING_CODES.INVALID, REASON.REQUEST_REFUSED],
   [SELLER_SELECTION_CODES.INVALID, REASON.REQUEST_REFUSED],
   [SELLER_SELECTION_CODES.NO_CANDIDATES, REASON.SELLER_UNAVAILABLE],
+  [SELLER_SELECTION_CODES.UNVERIFIED, REASON.SELLER_UNVERIFIED],
   [SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET, REASON.SELLER_PRICE],
   [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED, REASON.SELLER_UNAVAILABLE],
   [SELLER_SELECTION_CODES.PINNED_REJECTED, REASON.SELLER_UNAVAILABLE],

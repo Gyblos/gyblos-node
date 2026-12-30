@@ -259,3 +259,26 @@ void test('the turn of a question that was cut or could not be served, proven un
   );
   assert.match(declined, /Edit question/);
 });
+
+void test('a seller the network could not verify shows only its approved sentence, and the question can be sent again', () => {
+  const failure = reported(
+    desktopBuyerFailure(
+      {
+        code: SELLER_SELECTION_CODES.UNVERIFIED,
+        [BUYER_API.NEVER_SENT_FIELD]: true,
+        [BUYER_API.UNCHARGED_FIELD]: true,
+      },
+      policy,
+    ),
+  );
+  assert.equal(failure.failureReason, NEVER_SENT_REASON.SELLER_UNVERIFIED);
+  assert.deepEqual(shown(failure), {
+    text: 'Gyblos could not verify this seller on the network. Nothing was sent or charged. Try again in a moment.',
+    actions: [EDIT],
+  });
+  const page = rendered(failure.failureReason);
+  assert.ok(
+    page.includes('Nothing was sent or charged. Try again in a moment.<'),
+  );
+  assert.doesNotMatch(page, /No charge was made/u);
+});
