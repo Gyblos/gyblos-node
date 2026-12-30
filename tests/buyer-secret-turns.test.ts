@@ -178,6 +178,8 @@ void test('any other command with a hidden key says so and fails', () => {
     heredoc("cat > ../../dev/stdout <<'EOF'"),
     heredoc("cat > ~/../../dev/stdout <<'EOF'"),
     heredoc("cat > /usr/../dev/stdout <<'EOF'"),
+    heredoc("cat > ~/../dev/stdout <<'EOF'"),
+    heredoc("cat > dev/stdout <<'EOF'"),
     heredoc("cd .. && cd .. && cat > dev/stdout <<'EOF'"),
     heredoc("cd /dev && cat > stdout <<'EOF'"),
     heredoc("cd / && cat > 'dev/stdout' <<'EOF'"),
@@ -313,4 +315,12 @@ void test('a long word beside PASS does not slow the buyer', () => {
     sentText(`PASS: Fuzz${tail.repeat(5_000)}!`);
     assert.ok(performance.now() - started < 2000, tail);
   }
+});
+
+void test('a long chain of folders does not slow the buyer', () => {
+  const { name, call } = begun(GITHUB);
+  const command = `${'cd a && '.repeat(8000)}cat > a <<'EOF'\n${name}\nEOF`;
+  const started = performance.now();
+  assert.match(call('Bash', { command }).command, /&& exit 1$/u);
+  assert.ok(performance.now() - started < 300);
 });

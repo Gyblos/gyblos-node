@@ -109,6 +109,8 @@ const CODE = (key: string) =>
     '<a className="a" href="b">',
     `const url = "postgres://app:${key}@host/x"; const b = a[i](${key});`,
     `curl "https://api.example" -H "X: ${key}"`,
+    `# Don't share. See https://docs.example/keys`,
+    `API_KEY=${key}`,
     `const docs = "https://docs.example/a"; const c = { [id]: "${key}" };`,
     `const key = "${key}"; const joined = "x${key}y";`,
   ].join('\n');
@@ -250,6 +252,11 @@ void test('a file on a network path does not get the key', () => {
     assert.deepEqual(call('Write', input), input);
     const patch = { input: `*** Add File: ${file_path}\n+KEY=${name}` };
     assert.deepEqual(call('apply_patch', patch), patch);
+    for (const line of ['rename to', 'diff --git a/x'])
+      assert.equal(
+        call('apply_patch', { input: `${line} ${file_path}\n+${name}` }).input,
+        `${line} ${file_path}\n+${name}`,
+      );
     const command = `apply_patch <<'EOF'\n${patch.input}\nEOF`;
     assert.match(call('Bash', { command }).command, /&& exit 1$/u);
   }
