@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import {
   SECRET_AFTER_AWS_ID,
+  SECRET_FIELDS,
   SECRET_FORMATS,
   SECRET_KEYPAIR,
   SECRET_LIMITS,
@@ -13,10 +14,19 @@ import {
   SECRET_PLACEHOLDER,
   SECRET_STARTS,
 } from './secret-constants';
-import { inNumbers, inStrings, type Rewrite } from './secret-json';
+import { inJson, type Rewrite } from './secret-json';
+import {
+  anyOf,
+  declaredSpans,
+  recognizedSpans,
+  replaceSpans,
+  SECRET_NAME,
+} from './secret-spans';
 import {
   AWS_SECRET,
   entropyBits,
+  isRandomKey,
+  isRepeatable,
   looksPassword,
   looksRandom,
   looksSecret,
@@ -25,13 +35,12 @@ import {
 import { isSolanaKeypair } from './solana-keypair';
 
 const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
-const PATTERN_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
+const WORD_START = '(?<![A-Za-z0-9](?<!\\\\[nrt]))';
 const CODE_AFTER = /^(?:[([{]|<(?!\/))/u;
 const LINE_PREFIXES = [/^\s*\d+(?:\t|→|\||: ?) ?/u, /^[-+]/u] as const;
 
 function hideLabels(
   text: string,
-  quoted: boolean,
   hide: Rewrite,
   rules: readonly RegExp[],
   accepts: (value: string) => boolean,
@@ -40,7 +49,6 @@ function hideLabels(
     (result, rule) =>
       result.replace(rule, (match, head: string, value: string, at: number) =>
         accepts(value) &&
-        (!quoted || head.endsWith('"')) &&
         !CODE_AFTER.test(result.slice(at + match.length, at + match.length + 2))
           ? `${head}${hide(value)}`
           : match,
@@ -54,26 +62,18 @@ const LABELS = [
   [SECRET_NAMED, looksSecret],
 ] as const;
 
-export function declaredPattern(values: readonly string[]): RegExp | undefined {
-  const forms = values.flatMap((value) => {
-    const bytes = Buffer.from(value);
-    return [
-      value,
-      encodeURIComponent(value),
-      bytes.toString('base64'),
-      bytes.toString('base64url'),
-    ];
-  });
-  return forms.length ? anyOf(forms) : undefined;
-}
-
-function anyOf(values: readonly string[]): RegExp {
-  return new RegExp(
-    [...new Set(values)]
-      .sort((left, right) => right.length - left.length)
-      .map((value) => value.replace(PATTERN_SPECIALS, '\\$&'))
-      .join('|'),
-    'gu',
+function isLabelled(name: string, value: string): boolean {
+  if (/\s/u.test(value)) return false;
+  if (
+    SECRET_FIELDS.password.test(name) &&
+    value.length >= SECRET_FIELDS.passwordCharacters &&
+    (looksPassword(value) || (/passphrase/iu.test(name) && WORDS.test(value)))
+  )
+    return true;
+  return (
+    SECRET_FIELDS.key.test(name) &&
+    value.length >= SECRET_FIELDS.keyCharacters &&
+    looksSecret(value)
   );
 }
 
@@ -86,24 +86,42 @@ function plainPem(text: string): string {
   return [first, ...rest.map((line) => line.replace(prefix, ''))].join('\n');
 }
 
-export function secretFinder(
-  key: Buffer,
-  known: Map<string, string>,
-  declared: RegExp | undefined,
-) {
-  const labelled = new Set<string>();
-  const checked = new Map<string, boolean>();
+function secretHider(key: Buffer, known: Map<string, string>) {
+  const anywhere = new Set<string>();
+  const asWord = new Set<string>();
   const hide = (secret: string) => {
     const digest = createHmac('sha256', key).update(secret).digest('hex');
     const placeholder = `${PREFIX}${digest.slice(0, HEX)}`;
     known.set(placeholder, secret);
     return placeholder;
   };
-  const hideLabelled = (secret: string) => {
-    if (labelled.size < SECRET_LIMITS.repeatedValues) labelled.add(secret);
+  const hideLabelled = (secret: string, always = isRandomKey(secret)) => {
+    const values = always ? anywhere : asWord;
+    if (
+      (always || isRepeatable(secret)) &&
+      values.size < SECRET_LIMITS.repeatedValues
+    )
+      values.add(secret);
     return hide(secret);
   };
-  const keypair = (text: string) => {
+  const repeated = (): Rewrite => {
+    const rules = [
+      ...(anywhere.size ? [anyOf([...anywhere])] : []),
+      ...(asWord.size
+        ? [`${WORD_START}(?:${anyOf([...asWord])})(?![A-Za-z0-9])`]
+        : []),
+    ];
+    if (!rules.length) return (text) => text;
+    const pattern = new RegExp(`(${SECRET_NAME})|${rules.join('|')}`, 'gu');
+    return (text) =>
+      text.replace(pattern, (match, name?: string) => name ?? hide(match));
+  };
+  return { hide, hideLabelled, repeated };
+}
+
+function keypairCheck() {
+  const checked = new Map<string, boolean>();
+  return (text: string) => {
     const seen = checked.get(text);
     if (seen !== undefined) return seen;
     if (checked.size >= SECRET_LIMITS.keypairChecks) return true;
@@ -111,16 +129,21 @@ export function secretFinder(
     checked.set(text, result);
     return result;
   };
-  const named = (text: string, quoted = false) =>
+}
+
+function recognizer({
+  hide,
+  hideLabelled,
+}: Pick<ReturnType<typeof secretHider>, 'hide' | 'hideLabelled'>): Rewrite {
+  const keypair = keypairCheck();
+  const named = (text: string) =>
     LABELS.reduce(
       (result, [rules, accepts]) =>
-        hideLabels(result, quoted, hideLabelled, rules, accepts),
+        hideLabels(result, (value) => hideLabelled(value), rules, accepts),
       text,
     );
-  const listed = (text: string) =>
-    declared ? text.replace(declared, (secret) => hide(secret)) : text;
-  const found = (text: string) => {
-    let result = listed(text);
+  return (text: string) => {
+    let result = text;
     for (const rule of SECRET_PEM)
       result = result.replace(rule, (secret) => hide(plainPem(secret)));
     result = result.replace(
@@ -128,7 +151,7 @@ export function secretFinder(
       (match, head: string, login: string) =>
         login.includes(PREFIX) || login.includes('${')
           ? match
-          : `${head}${hideLabelled(login)}`,
+          : `${head}${hideLabelled(login, true)}`,
     );
     result = named(result);
     result = result.replace(
@@ -152,15 +175,42 @@ export function secretFinder(
       );
     return result;
   };
-  const repeated = (): Rewrite => {
-    if (!labelled.size) return (text) => text;
-    const pattern = anyOf([...labelled]);
-    return (text) => text.replace(pattern, (secret) => hide(secret));
+}
+
+export function secretFinder(
+  key: Buffer,
+  known: Map<string, string>,
+  declared: RegExp | undefined,
+) {
+  const { hide, hideLabelled, repeated } = secretHider(key, known);
+  const recognized = recognizer({ hide, hideLabelled });
+  const found = (text: string) => {
+    const result = recognized(text);
+    const listed = declared ? declaredSpans(text, declared) : [];
+    if (!listed.length) return result;
+    const spans = [...listed, ...recognizedSpans(text, result, known)];
+    return replaceSpans(text, spans, hide);
   };
+  const field = (name: string, value: string) =>
+    isLabelled(name, value) ? hideLabelled(value) : found(value);
   return {
     found,
     foundJson: (json: string) =>
-      named(inStrings(inNumbers(json, listed), found), true),
-    repeated,
+      inJson(json, {
+        text: found,
+        field,
+        number: (text) =>
+          declared
+            ? replaceSpans(text, declaredSpans(text, declared), hide)
+            : text,
+      }),
+    repeated: () => {
+      const text = repeated();
+      return {
+        text,
+        json: (json: string) =>
+          inJson(json, { text, field: (_name, value) => text(value) }),
+      };
+    },
   };
 }

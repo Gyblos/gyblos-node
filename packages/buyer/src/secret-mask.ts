@@ -18,11 +18,12 @@ import {
   SECRET_PATCH_TOOLS,
   SECRET_PLACEHOLDER,
 } from './secret-constants';
-import { declaredPattern, secretFinder } from './secret-finder';
+import { secretFinder } from './secret-finder';
 import { inStrings, isJson, type Rewrite } from './secret-json';
+import { declaredPattern, SECRET_NAME } from './secret-spans';
 
 const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
-const PLACEHOLDER = new RegExp(`${PREFIX}[0-9a-f]{${HEX}}`, 'gu');
+const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
 const JSON_FIELD = /("(?:[^"\\]|\\.)*")(?:(\s*:\s*)("(?:[^"\\]|\\.)*")?)?/gu;
 const PATCH_PATH =
   /^(?:\s*(?:\*\*\* |--- |\+\+\+ |Index: )|diff |rename |copy )/u;
@@ -142,7 +143,7 @@ function secretMask(
       return personal.sent({
         ...input,
         messages: messages.map((message) =>
-          rewritten(message, repeated, repeated),
+          rewritten(message, repeated.text, repeated.json),
         ),
       });
     },

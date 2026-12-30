@@ -4,8 +4,11 @@ const DOTTED_NAME = /^[A-Za-z_$][\w$]{0,23}(?:\??\.[A-Za-z_$][\w$]{0,23})+$/u;
 export const AWS_SECRET = /^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{40}$/u;
 const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
 export const WORDS = /^[a-z]{3,16}(?:[-_.][a-z]{3,16}){2,9}$/u;
+const EDGE_MARKS = /^[!?.,:]+|[!?.,:]+$/gu;
+const IDENTIFIER = /^[a-z][A-Za-z_-]*\d{0,3}$/u;
 const FILE_START = /^(?:~?\/|\.{1,2}\/)/u;
-const VARIABLE = /\$\{|\{\{|^\$|^%\w+%?$|[<>]|[*•]{3}|^process\.|\($/u;
+const VARIABLE =
+  /\$\{|\{\{|^\$|^%\w+%?$|[<>]|[*•]{3}|^process\.|^:|%\(|^@\w+\/|\($/u;
 
 export function entropyBits(text: string): number {
   const counts = new Map<string, number>();
@@ -55,7 +58,21 @@ export function looksPassword(value: string): boolean {
     !VARIABLE.test(value) &&
     !FILE_START.test(value) &&
     (!DOTTED_NAME.test(value) || /\d$/u.test(value)) &&
-    (/[\d!@#%^&*?+=~]/u.test(value) || mixesCase(value)) &&
+    (/[\d!@#%^&*?+=~]/u.test(value.replace(EDGE_MARKS, '')) ||
+      mixesCase(value)) &&
     entropyBits(value) >= SECRET_LIMITS.minPasswordEntropyBits
+  );
+}
+
+export function isRandomKey(value: string): boolean {
+  return (
+    value.length >= SECRET_LIMITS.minRandomCharacters && looksRandom(value)
+  );
+}
+
+export function isRepeatable(value: string): boolean {
+  return (
+    value.length >= SECRET_LIMITS.minRepeatedCharacters &&
+    !IDENTIFIER.test(value)
   );
 }

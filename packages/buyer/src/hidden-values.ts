@@ -5,7 +5,7 @@ import { HIDDEN_VALUES } from './secret-constants';
 export async function hiddenValues(path: string): Promise<readonly string[]> {
   const text = await readPrivateFile(path, HIDDEN_VALUES.maxBytes);
   const values = (text ?? '')
-    .split('\n')
+    .split(/[\r\n]/u)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   if (

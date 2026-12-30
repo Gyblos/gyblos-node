@@ -19,14 +19,17 @@ seller is asked, for every request to the local endpoint and without a setting.
 - **Recognition favors few false matches.** A key needs a known format or start,
   a checked Solana key pair, or a secret's label beside a value that looks
   random. A password's label accepts a shorter value than a key's label. A
-  labelled value is then replaced everywhere in the conversation. A random value
-  with no label stays, because Solana addresses, transaction signatures and
-  hashes look the same.
+  labelled value is then replaced everywhere in the conversation, except a short
+  one that reads like an identifier, such as `test12`. A random value with no
+  label stays, because Solana addresses, transaction signatures and hashes look
+  the same.
 - **The user can declare values.** `hidden-values.txt` in the buyer home holds
-  one value per line. The buyer hides each one wherever it appears, also in
-  URL-encoded and Base64 form. It reads the file when it starts, and it refuses
-  to start when the file is not private or not valid, because the user expects
-  those values to be hidden.
+  one value per line. The buyer hides each one in the messages and tool calls of
+  a request, also in JSON-escaped, URL-encoded and Base64 form. A declared value
+  that touches a recognized key is hidden together with it, so that declaring a
+  user name never uncovers the password beside it. It reads the file when it
+  starts, and it refuses to start when the file is not private or not valid,
+  because the user expects those values to be hidden.
 - **The name is keyed.** It is an HMAC of the key under a random value that
   lives only while the buyer runs. The same key keeps one name between turns,
   which preserves the seller's prompt cache, and a seller cannot test guesses.
@@ -51,14 +54,14 @@ development texts only. On its 4,511 test texts, with 4,996 secrets:
 
 | Measure                                       | First rules | Current rules |
 | --------------------------------------------- | ----------- | ------------- |
-| Secrets found                                 | 47.9%       | 74.7%         |
-| Replaced values that the data marks as secret | 70.5%       | 79.2%         |
+| Secrets found                                 | 47.9%       | 74.4%         |
+| Replaced values that the data marks as secret | 70.5%       | 79.1%         |
 | Texts without a secret that were changed      | 23.8%       | 22.9%         |
 
 Most of the replaced values that the data does not mark are AWS access key IDs,
 which the buyer hides on purpose. By kind, the current rules find every PEM
 private key and certificate store, 99% of JSON Web Tokens, 91% of database
-logins, 73% of API keys and 59% of passwords. They find 22% of the cases that
+logins, 73% of API keys and 58% of passwords. They find 20% of the cases that
 the data marks as hard, such as a password in a sentence. Real conversations can
 differ.
 
@@ -66,6 +69,9 @@ The starts of the provider keys were selected from the rules of Betterleaks
 (MIT, commit `3364b2f25368756eba154fd46ff6d68b8d1bd6a1`).
 
 ## Consequences
+
+- Recognition takes about 0.14 seconds for each million characters of a request
+  on a development machine, about twice the time of the first rules.
 
 - A command that needs a key from the conversation fails and must read it from a
   file or an environment variable.

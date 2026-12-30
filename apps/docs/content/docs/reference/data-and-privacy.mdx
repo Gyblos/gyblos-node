@@ -116,7 +116,8 @@ that a coding tool adds to it. It replaces each one with a name such as `GYBLOS_
 **It does not find every key.** In a public test with made-up keys it found about 3 of every 4, and about 6 of every 10
 passwords. These still reach the seller and its engine provider: a random value with no label or known start, most passwords
 in an ordinary sentence, a password made of common words, a recovery phrase, a value shorter than the limits above, a URL
-password made only of letters, a password with spaces, a key split in parts or encoded, and a key in a tool's definition.
+password made only of letters, a password with spaces, a key split in parts or encoded, and a key in a tool's definition. A password without quotes that
+contains brackets, commas or semicolons, and one that contains a quote or a backslash, can reach the seller in part.
 
 The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
 similar writes to a file. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
@@ -134,7 +135,7 @@ running buyer while it answers. They never reach a receipt, an observation, a jo
 
 ### Hide your own values [#hidden-values]
 
-You can list values that the buyer must always hide, such as a password it does not recognize. Create a text file named
+You can list values for the buyer to hide, such as a password it does not recognize. Create a text file named
 `hidden-values.txt` with one value per line:
 
 - **command-line buyer:** in `~/.gyblos/buyer`;
@@ -144,7 +145,8 @@ You can list values that the buyer must always hide, such as a password it does 
 On macOS and Linux, make the file private with `chmod 600 hidden-values.txt`. Then restart the buyer or the app. Each value
 needs at least 6 characters, and the file can hold 256 values. The buyer does not start if the file breaks these rules.
 
-The buyer hides each value exactly as you wrote it, and also in its URL-encoded and Base64 forms. The file is not encrypted:
+The buyer hides each value in your messages and in tool calls, exactly as you wrote it and also in its JSON, URL-encoded and
+Base64 forms. It does not find a value that is split, written in another encoding or part of a tool's definition. The file is not encrypted:
 protect it like any other file with passwords. The app has no screen for this list yet.
 
 ## Receipts [#receipts]

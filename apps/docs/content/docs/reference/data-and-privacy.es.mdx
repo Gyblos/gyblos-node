@@ -121,7 +121,9 @@ de comandos que agrega una herramienta de código. Reemplaza cada una por un nom
 cada 10 contraseñas. Estas siguen llegando al vendedor y al proveedor de su motor: un valor aleatorio sin etiqueta ni comienzo
 conocido, la mayoría de las contraseñas en una frase normal, una contraseña formada por palabras comunes, una frase de
 recuperación, un valor más corto que los límites de arriba, una contraseña de URL formada solo por letras, una contraseña con
-espacios, una llave partida o codificada y una llave en la definición de una herramienta.
+espacios, una llave partida o codificada y una llave en la definición de una herramienta. Una contraseña sin comillas que
+contiene paréntesis, comas o punto y coma, y una que contiene una comilla o una barra invertida, puede llegar en parte al
+vendedor.
 
 El comprador devuelve la llave real en la respuesta que lees y en el contenido que una herramienta llamada `write`, `edit`,
 `apply_patch` o similar escribe en un archivo. Un vendedor deshonesto podría usar un enlace o un comando para obtener la llave, así
@@ -140,7 +142,7 @@ del comprador mientras responde. Nunca llegan a un recibo, una observación, un 
 
 ### Oculta tus propios valores [#valores-ocultos]
 
-Puedes listar valores que el comprador debe ocultar siempre, como una contraseña que no reconoce. Crea un archivo de texto
+Puedes listar valores para que el comprador los oculte, como una contraseña que no reconoce. Crea un archivo de texto
 llamado `hidden-values.txt` con un valor por línea:
 
 - **comprador de línea de comandos:** en `~/.gyblos/buyer`;
@@ -150,7 +152,9 @@ llamado `hidden-values.txt` con un valor por línea:
 En macOS y Linux, haz privado el archivo con `chmod 600 hidden-values.txt`. Luego reinicia el comprador o la app. Cada valor
 necesita al menos 6 caracteres y el archivo admite 256 valores. El comprador no arranca si el archivo no cumple estas reglas.
 
-El comprador oculta cada valor tal como lo escribiste, y también codificado para URL y en Base64. El archivo no está cifrado:
+El comprador oculta cada valor en tus mensajes y en las llamadas a herramientas, tal como lo escribiste y también en su forma
+JSON, codificado para URL y en Base64. No encuentra un valor partido, escrito en otra codificación o que esté en la definición
+de una herramienta. El archivo no está cifrado:
 protégelo como cualquier otro archivo con contraseñas. La app todavía no tiene una pantalla para esta lista.
 
 ## Recibos [#recibos]
