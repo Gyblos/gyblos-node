@@ -4,7 +4,7 @@ import { type HomeEnvironment } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { discoveryFeed, type SolanaNetwork } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
@@ -26,6 +26,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { BUYER_COMMANDS } from './command-constants';
 import { BUYER_SETTINGS_MESSAGES, isFreeAtomic } from './constants';
+import { withBuyerTransport } from './discovery-config';
 import {
   BUYER_DOCTOR_CHECKS,
   DAMAGED_BUYER_ROLE,
@@ -188,6 +189,7 @@ async function discoveryCheck(
   const model = config.request.selection.modelId;
   const listed = await fetchSellers({
     baseUrl: config.discovery.baseUrl,
+    ...discoveryFeed(config.discovery),
     model,
     fetch: probes.fetch,
     now: probes.now,
@@ -254,7 +256,13 @@ async function readConfig(
   try {
     await assertRoleHome(P2P_ROLES.BUYER, environment);
     const current = await readBuyerConfigFile(environment);
-    if (current) return { value: parseBuyerSelectionConfig(current.value) };
+    if (current)
+      return {
+        value: withBuyerTransport(
+          parseBuyerSelectionConfig(current.value),
+          environment,
+        ),
+      };
   } catch {
     return invalid;
   }

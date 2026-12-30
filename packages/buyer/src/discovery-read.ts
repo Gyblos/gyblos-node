@@ -1,10 +1,11 @@
 import { randomInt } from 'node:crypto';
 
+import { discoveryFeed } from '@gyblos/config/network';
 import { fetchSellers, type DiscoveredSeller } from '@gyblos/discovery-http';
 
 import { BUYER_DISCOVERY, BUYER_SELECTION } from './constants';
 import type { DiscoverOptions } from './discovery';
-import type { BuyerDiscoveryConfig } from './discovery-config';
+import { discoveryScope, type BuyerDiscoveryConfig } from './discovery-config';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerSelectionConfig } from './selection-config';
 
@@ -35,6 +36,7 @@ export async function readAllPages(
       kept = false;
       return fetchSellers({
         baseUrl: config.discovery.baseUrl,
+        ...discoveryFeed(config.discovery),
         model: config.request.selection.modelId,
         fetch: options.fetch,
         now,
@@ -44,7 +46,20 @@ export async function readAllPages(
         cursor,
       });
     };
-    const found = options.page?.(`${limit} ${cursor ?? ''}`, page) ?? page();
+    const key = `${limit} ${cursor ?? ''}`;
+    const scope =
+      discoveryScope(config.discovery, config.request.selection.modelId) +
+      ' ' +
+      key;
+    const found = await (options.page?.(scope, page) ?? page());
+    if (
+      kept &&
+      found.sellers.some(
+        ({ catalog, presence }) =>
+          catalog.expiresAt <= now() || presence.expiresAt <= now(),
+      )
+    )
+      return page();
     if (kept) fetched = false;
     return found;
   };

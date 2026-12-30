@@ -3,6 +3,11 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { HomeEnvironment } from '@gyblos/config';
 import {
+  BUYER_TRANSPORT,
+  BUYER_TRANSPORT_ENV,
+  buyerTransport,
+} from '@gyblos/config/network';
+import {
   buyerConfigPaths,
   readBuyerConfigFile,
   readBuyerLegacyConfigText,
@@ -188,11 +193,46 @@ export async function readBuyerConfigDocument(
   return migrateBuyerConfig(environment, options);
 }
 
+export function buyerTransportConfig(
+  config: BuyerSelectionConfig,
+  environment: HomeEnvironment,
+): BuyerSelectionConfig {
+  const mode = transportMode(environment);
+  const { discovery, sellers } = config;
+  if (
+    (mode === BUYER_TRANSPORT.HTTPS &&
+      sellers.some(
+        (seller) => !seller.httpsOrigin && (!discovery || seller.manualTrust),
+      )) ||
+    (mode === BUYER_TRANSPORT.IROH &&
+      sellers.some((seller) => seller.httpsOrigin && !seller.irohAvailable))
+  )
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  if (
+    !discovery ||
+    (mode === BUYER_TRANSPORT.AUTO &&
+      environment[BUYER_TRANSPORT_ENV] === undefined)
+  )
+    return config;
+  return { ...config, discovery: { ...discovery, transport: mode } };
+}
+
+function transportMode(environment: HomeEnvironment) {
+  try {
+    return buyerTransport(environment);
+  } catch {
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  }
+}
+
 export async function loadBuyerSelectionConfig(
   environment: HomeEnvironment,
 ): Promise<BuyerSelectionConfig | undefined> {
   await assertRoleHome(P2P_ROLES.BUYER, environment);
   const document = await readBuyerConfigDocument(environment);
   if (!document) return undefined;
-  return parseBuyerSelectionConfig(document.value);
+  return buyerTransportConfig(
+    parseBuyerSelectionConfig(document.value),
+    environment,
+  );
 }

@@ -1,4 +1,5 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
+import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import { lowestPrices } from '@gyblos/core/buyer-routing';
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
 import {
@@ -47,12 +48,17 @@ export function prepareChosenSeller(
   const seller = known ?? {
     owner: choice.owner,
     nodeId: choice.nodeId,
-    relayUrl: primaryRelayUrl(),
+    relayUrl:
+      config.discovery?.transport &&
+      config.discovery.transport !== BUYER_TRANSPORT.IROH
+        ? null
+        : primaryRelayUrl(),
     directAddresses: [],
     manualTrust: false,
   };
   return {
-    seller,
+    attach: (winner: FreeWinner) =>
+      winner.seller ? winner : { ...winner, seller },
     prepared: {
       ...prepared,
       config: { ...config, sellers: [seller], pinnedNodeId: seller.nodeId },

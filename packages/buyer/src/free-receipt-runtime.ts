@@ -8,29 +8,22 @@ import {
   openReceiptStore,
 } from '@gyblos/node/receipts';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import {
-  assertConfiguredRelay,
-  type bindEndpoint,
-} from '@gyblos/transport-iroh/endpoint';
+import type { BuyerEndpoint } from '@gyblos/protocol/peer';
+import type { Signer } from '@gyblos/protocol/signing';
+import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 
 export function buyerReceipts(
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
+  endpoint: BuyerEndpoint,
   nodeId: string,
+  signer: Signer,
   relayOnly: boolean,
   uploads: { caip2: string; observations?: ObservationBuffer },
 ) {
   const store = openReceiptStore({
     environment: process.env,
     role: P2P_ROLES.BUYER,
-    nodeId: nodeId,
+    nodeId,
   });
-  const signer = async (bytes: Uint8Array<ArrayBuffer>) =>
-    Uint8Array.from(
-      endpoint
-        .secretKey()
-        .sign([...bytes])
-        .toBytes(),
-    );
   const runtime = createBuyerReceiptRuntime({
     endpoint,
     slots: BUYER_LIMITS.maxConcurrent,

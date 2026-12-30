@@ -1,9 +1,8 @@
 // Reuses verified discovery/selection for zero-price quotes without trusted-v1 authorization.
 // The configured identity map remains the trust source, and replay metadata is checked before execution.
-import type { Endpoint } from '@number0/iroh';
-
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
+import type { BuyerEndpoint as Endpoint } from '@gyblos/protocol/peer';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
@@ -361,11 +360,11 @@ export async function selectWinner(
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
   if (!result.ok) throw limits.refused(result, retryAt, config, verification);
-  const found = configured.has(result.winner.candidate.nodeId)
-    ? undefined
-    : config.sellers.find(
-        (seller) => seller.nodeId === result.winner.candidate.nodeId,
-      );
+  const found = config.sellers.find(
+    (seller) =>
+      seller.nodeId === result.winner.candidate.nodeId &&
+      !policy.sellers.includes(seller),
+  );
   const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);

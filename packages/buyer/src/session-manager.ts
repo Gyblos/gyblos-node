@@ -23,6 +23,7 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { pinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import type { PeerAddress } from '@gyblos/protocol/peer';
 
 import { reserveApiKey } from './api-key-execution';
 import type { KeyReviewState } from './api-key-follow-up';
@@ -48,12 +49,7 @@ import {
   type ReleaseOpening,
 } from './channel-reconcile-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
-import {
-  admitsWinner,
-  relayAllowed,
-  selectWinner,
-  sellerAddress,
-} from './free-selection';
+import { admitsWinner, relayAllowed, selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite } from './model-routes';
@@ -61,7 +57,7 @@ import { selectionPorts, waitingPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
-import { restoredSellerAddress } from './seller-address';
+import { sessionDestination } from './session-destination';
 import { keyCharges } from './session-key-proof';
 import { prepareChosenMeter, sessionMeter } from './session-meters';
 import {
@@ -74,10 +70,9 @@ import {
 } from './session-requirements';
 import * as retiring from './session-retirement';
 
+export { sessionDestination };
 type Context = Parameters<BuyerExecutionFactory>[0];
-export type BuyerSession = BuyerSessionOptions<
-  ReturnType<typeof sellerAddress>
->;
+export type BuyerSession = BuyerSessionOptions<PeerAddress>;
 type Transport = NonNullable<BuyerSession['transport']>;
 export type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
@@ -135,28 +130,6 @@ function sessionReceipts(
         evidence,
         new AbortController().signal,
       );
-  };
-}
-function sessionDestination(
-  context: Context,
-  state: SessionState,
-): BuyerSession['destination'] {
-  const { prepared, relayOnly } = context;
-  return (terms) => {
-    const seller = prepared.config.sellers.find(
-      (candidate) =>
-        candidate.nodeId === terms.sellerNodeId &&
-        candidate.owner === terms.owner,
-    );
-    const selected = [...state.selections.values()].find(
-      (winner) =>
-        winner.seller?.nodeId === terms.sellerNodeId &&
-        winner.seller.owner === terms.owner,
-    )?.seller;
-    const known = seller ?? selected;
-    return known
-      ? sellerAddress(known, relayOnly)
-      : restoredSellerAddress(terms.sellerNodeId, terms.owner, relayOnly);
   };
 }
 function inspectPool() {

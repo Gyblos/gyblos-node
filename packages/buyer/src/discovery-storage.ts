@@ -31,6 +31,7 @@ import {
   matchesDiscovery,
   type DiscoveryAdmission,
 } from './discovery-admission';
+import { routeHistory, type IndexRead } from './discovery-route-history';
 import {
   discoveryObservation,
   mergeDiscoveryRow,
@@ -253,11 +254,11 @@ function latestRows(session: DiscoverySession) {
 async function observeDiscoveryRows(
   session: DiscoverySession,
   sellers: readonly KnownSeller[],
-  options: { allowOwnerChange?: boolean },
+  options: IndexRead,
+  history: Pick<ReturnType<typeof routeHistory>, 'advance' | 'indexed'>,
+  direct = false,
 ) {
-  const incoming = await Promise.all(
-    sellers.map((seller) => discoveryObservation(seller)),
-  );
+  const incoming = await Promise.all(sellers.map(discoveryObservation));
   const pending = session.previous;
   let release = () => {};
   session.previous = new Promise<void>((resolve) => {
@@ -275,6 +276,7 @@ async function observeDiscoveryRows(
       [...current].some(
         ([nodeId, row]) => !sameDiscoveryRow(session.rows.get(nodeId), row),
       );
+    const previous = direct ? current.get(incoming[0]!.nodeId) : undefined;
     const { accepted, changed } = mergeObservations(
       current,
       incoming,
@@ -291,6 +293,9 @@ async function observeDiscoveryRows(
     else if (foreign)
       await (session.access.syncDirectory ?? syncDirectory)(session.directory);
     session.rows = current;
+    if (!direct) await history.indexed(incoming, accepted, options.listings);
+    else if (accepted[0] && changed)
+      await history.advance(previous, current.get(incoming[0]!.nodeId)!);
     return accepted;
   } catch {
     session.failed = true;
@@ -338,7 +343,10 @@ export async function buyerDiscoveryState(
     session.rows = await latestRows(session);
     return matchesDiscovery(session.rows, { owner, nodeId }, now);
   };
+  const history = routeHistory(() => session.rows, environment);
   return {
+    currentRoute: history.currentRoute,
+    knownIroh: history.knownIroh,
     eligible(
       identities: readonly { owner: string; nodeId: string }[],
       now: number,
@@ -359,13 +367,15 @@ export async function buyerDiscoveryState(
       seller: KnownSeller,
       options: { allowOwnerChange?: boolean } = {},
     ) {
-      return (await observeDiscoveryRows(session, [seller], options))[0]!;
+      return (
+        await observeDiscoveryRows(session, [seller], options, history, true)
+      )[0]!;
     },
     async observeMany(
       sellers: readonly KnownSeller[],
-      options: { allowOwnerChange?: boolean } = {},
+      options: IndexRead = {},
     ) {
-      await observeDiscoveryRows(session, sellers, options);
+      await observeDiscoveryRows(session, sellers, options, history);
     },
   };
 }
