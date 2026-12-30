@@ -91,6 +91,7 @@ void test('scale lab preserves raw SSE and waits after the first visible delta, 
     output: 8,
     cached: null,
     first: 'á',
+    text: 'áb',
   });
   assert.equal((await reader.read()).done, true);
 });
@@ -125,6 +126,7 @@ void test('scale lab preserves split UTF-8 and distinguishes reported cache hits
       output: 8,
       cached,
       first: 'á',
+      text: 'áb',
     });
   }
 });
