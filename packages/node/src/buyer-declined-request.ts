@@ -224,7 +224,7 @@ async function interruptedWindow<Remote extends BatchDestination>(
       (await stoppedWindowRelease(context, { channelId, ...request }, limit));
     if (proof && buyer.releaseDeclined) {
       await releaseWindowDecline(context, request, proof.snapshot, limit);
-      await release?.();
+      await release?.(proof);
     }
   } catch {
     throw failure;

@@ -12,6 +12,7 @@ import {
   controlInteger,
 } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionResult } from '@gyblos/protocol/free-execution';
+import type { SessionDeclineProof } from '@gyblos/protocol/session-blocks';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import type { BuyerKeyState, KeyExecutionRelease } from './buyer-api-key-state';
@@ -53,11 +54,31 @@ export interface ManagedAttempt {
   signal: AbortSignal;
 }
 
+const confirmedReleases = new WeakSet<KeyExecutionRelease>();
+
+export function confirmedWindowRelease(
+  ref: KeyExecutionRelease,
+  proof: Pick<SessionDeclineProof, 'absentRequestId' | 'releasedDigest'>,
+) {
+  if (
+    ref.requestId !== proof.absentRequestId ||
+    ref.executionDigest !== proof.releasedDigest
+  )
+    return buyerKeyFail();
+  confirmedReleases.add(Object.freeze(ref));
+  return ref;
+}
+
 export function releaseEvidence(
   ref?: KeyExecutionRelease,
   managed?: ManagedAttempt,
 ) {
-  if (!ref || !managed?.signal.aborted) return;
+  if (
+    !ref ||
+    !managed ||
+    (!confirmedReleases.delete(ref) && !managed.signal.aborted)
+  )
+    return;
   return {
     requestId: managed.requestId,
     bindingDigest: managed.bindingDigest,
