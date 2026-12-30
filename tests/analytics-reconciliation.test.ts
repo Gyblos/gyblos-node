@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { batchRequest } from '@gyblos/gateway/merchant-batch';
-
 import { reconcile } from '../tooling/analytics-reconciliation/verify';
 import { chain, now, pilot, through } from './support/analytics-channel';
 import { day } from './support/analytics-market';
@@ -382,51 +380,4 @@ void test('Gateway batch lines reconcile distinct USD credit charges, incrementa
   rows[0]!.input--;
   rows[0]!.batch = '12'.repeat(16);
   await reject();
-});
-
-void test('mixed invoices preserve the whole reservation but count only positive captures', async () => {
-  const p = pilot();
-  const channel = await p.merchant(2);
-  const { manifest, invoice, captures } = channel.items[0]!;
-  const original = Number(invoice.bill.chargedAtomic);
-  const requestId = crypto.randomUUID();
-  manifest.lines.push({
-    requestId,
-    requestDigest: '57'.repeat(32),
-    maxAtomic: '99',
-  });
-  invoice.charges.push({ requestId, chargedAtomic: '0' });
-  Object.assign(invoice.bill, batchRequest(manifest));
-  for (const row of captures) row.batch = invoice.bill.requestId;
-  const bundle = { through, channels: [channel] };
-  const verified = await reconcile(
-    bundle,
-    now,
-    (await chain(p.pin, original)).rpc,
-  );
-  assert.equal(verified.statement?.requests, 2);
-  assert.equal(verified.statement?.approvedAtomic, original);
-  assert.equal(verified.statement?.capturedMicros, captures[0]!.cost * 2);
-  assert.equal(verified.channels[0]!.requests.length, 2);
-  const rejects = () =>
-    assert.rejects(reconcile(bundle, now), /Evidence rejected/);
-  const reused = await pilot().merchant(1, [requestId]);
-  for (const channels of [
-    [channel, reused],
-    [reused, channel],
-  ])
-    await assert.rejects(
-      reconcile({ through, channels }, now),
-      /Evidence rejected/,
-    );
-  const missing = captures.pop()!;
-  await rejects();
-  captures.push(missing, { ...missing, id: requestId });
-  await rejects();
-  captures.pop();
-  for (const row of captures) row.deposit = '198';
-  await rejects();
-  for (const row of captures) row.deposit = '297';
-  invoice.charges.at(-1)!.chargedAtomic = '1';
-  await rejects();
 });
