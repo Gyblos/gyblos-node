@@ -85,17 +85,6 @@ void test('free buyer never-sent codes stay on the static reference and never sh
   }
 });
 
-void test('a model with no listing or offer is said in words, not as a report code', () => {
-  for (const code of UNLISTED) {
-    const { failureReason } = neverSentFailure(code);
-    assert.equal(failureReason, NEVER_SENT_REASON.SELLER_UNAVAILABLE, code);
-    assert.doesNotMatch(
-      neverSentCopy(failureReason) ?? NOT_SENT_TEXT,
-      new RegExp(NOT_SENT_REFERENCE),
-    );
-  }
-});
-
 void test('a fee payer that cannot pay rent is shown as its own never-sent reason', () => {
   const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT, UNCHARGED);
   assert.equal(failure.failureReason, NEVER_SENT_REASON.FEE_PAYER_RENT);

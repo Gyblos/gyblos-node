@@ -21,7 +21,7 @@ import { announced, routesFor } from './support/catalog-routes-fixtures';
 import { devnetClient } from './support/desktop-network';
 import { budget as ledger, policy, token } from './support/desktop-paid-chat';
 
-const PICKED = {
+const PICKED: Record<'modelId' | 'variant' | 'quantization', string> = {
   modelId: MODEL_IDS.GEMMA_4_26B,
   variant: 'it',
   quantization: 'Q4_K_M',

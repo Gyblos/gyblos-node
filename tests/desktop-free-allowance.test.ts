@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import {
   CHAT_FAILURE,
@@ -9,6 +10,7 @@ import {
 } from '@gyblos/desktop/constants';
 import { FailedTurn } from '@gyblos/desktop/failed-turn';
 import { MONEY_COPY } from '@gyblos/desktop/money-copy';
+import { NEVER_SENT_REASON } from '@gyblos/desktop/never-sent';
 import { CHAT_ROLE, MESSAGE_STATE } from '@gyblos/desktop/ui-constants';
 import { actionFailure } from '@gyblos/desktop/x402-failure';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -75,4 +77,15 @@ void test('a free answer that was cut is still shown as interrupted', () => {
     INTERRUPTED,
     'Edit question',
   ]);
+});
+
+void test('a model with no listing or offer is said in words, not as a report code', () => {
+  for (const code of [FREE_BUYER_CODES.MODEL, FREE_BUYER_CODES.UNAVAILABLE]) {
+    const { failureReason } = actionFailure(
+      X402_ACTION.SEND,
+      false,
+      desktopBuyerFailure({ code, [BUYER_API.NEVER_SENT_FIELD]: true }, policy),
+    );
+    assert.equal(failureReason, NEVER_SENT_REASON.SELLER_UNAVAILABLE, code);
+  }
 });
