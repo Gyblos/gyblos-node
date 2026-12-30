@@ -326,11 +326,7 @@ void test('a declared value is hidden in the encodings tools print', () => {
   for (const form of [
     escaped,
     ascii,
-    ascii
-      .replaceAll('00fa', '00FA')
-      .replaceAll('00f1', '00F1')
-      .replaceAll('ud83d', 'uD83D')
-      .replaceAll('udc34', 'uDC34'),
+    ascii.replace(/(?<=\\u)\w{4}/gu, (hex) => hex.toUpperCase()),
     percent.replace(/%[0-9A-F]{2}/gu, (code) => code.toLowerCase()),
     percent.replaceAll('%20', '+'),
     base64,

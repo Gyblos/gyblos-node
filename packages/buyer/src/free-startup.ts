@@ -1,9 +1,5 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
-import {
-  BUYER_LIMITS,
-  BUYER_RELAY_ONLY_ENV,
-  FREE_OUTPUT_TOKENS,
-} from '@gyblos/config';
+import { BUYER_LIMITS, BUYER_RELAY_ONLY_ENV } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
   BUYER_AUTH_ORIGIN,
@@ -24,7 +20,7 @@ import {
   createLocalTelemetry,
   loadLocalTelemetry,
 } from '@gyblos/node/telemetry-startup';
-import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
@@ -55,6 +51,7 @@ import {
   buyerNodeSecret,
   buyerRole,
   buyerSelection,
+  checkFreeRequest,
   endpointToken,
   finishBuyerFiles,
   listenOrRefuse,
@@ -253,17 +250,6 @@ function buyerHost(
 
 export type BuyerHost = ReturnType<typeof buyerHost>;
 
-function checkFreeRequest(
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
-) {
-  if (request.maxTokens > FREE_OUTPUT_TOKENS.max)
-    refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
-  if (
-    request.reasoning !== REASONING_LEVELS.OFF ||
-    request.lowestReasoning !== null
-  )
-    refuse(FREE_BUYER_STARTUP.REASONING);
-}
 // Buyer-only events (unserved demand, refusals, failures, experienced latency) feed the uploader.
 function buyerTelemetry(enabled: boolean, caip2: string, sink?: TelemetrySink) {
   const observations = uploadObservationBuffer(process.env, caip2);

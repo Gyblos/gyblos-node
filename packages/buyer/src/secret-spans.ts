@@ -7,15 +7,28 @@ import type { Rewrite } from './secret-json';
 
 export const SECRET_NAME = `${SECRET_PLACEHOLDER.prefix}[0-9a-f]{${SECRET_PLACEHOLDER.hexCharacters}}`;
 const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
+const ASCII = /^[ -~]$/u;
 const FIRST_CHARACTER = /^./su;
 const PATTERN_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
 
+function escapedUnicode(json: string, hex: (digits: string) => string): string {
+  return Array.from({ length: json.length }, (_, at) => {
+    const unit = json.charAt(at);
+    return ASCII.test(unit)
+      ? unit
+      : `\\u${hex(Buffer.from(unit, 'utf16le').swap16().toString('hex'))}`;
+  }).join('');
+}
+
 function encodings(value: string): readonly string[] {
+  const json = JSON.stringify(value).slice(1, -1);
   const percent = encodeURIComponent(value);
   const base64 = Buffer.from(value).toString('base64');
   return [
     value,
-    JSON.stringify(value).slice(1, -1),
+    json,
+    escapedUnicode(json, (digits) => digits),
+    escapedUnicode(json, (digits) => digits.toUpperCase()),
     ...[percent, percent.replaceAll('%20', '+')].flatMap((form) => [
       form,
       form.replace(/%[0-9A-F]{2}/gu, (code) => code.toLowerCase()),

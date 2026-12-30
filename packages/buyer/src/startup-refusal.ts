@@ -1,10 +1,10 @@
-import { ROLE_FILES } from '@gyblos/config';
+import { FREE_OUTPUT_TOKENS, ROLE_FILES } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { repairBuyerConfig } from '@gyblos/node/buyer-config-file';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, nodeSecret, rolePath } from '@gyblos/node/roles';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { ProcessLock } from '@gyblos/runtime/private-file';
 
 import { loadBuyerSelectionConfig } from './buyer-config-file';
@@ -105,6 +105,17 @@ export async function buyerSelection(
   } catch (error) {
     return refuse(selectionStateReason(error));
   }
+}
+export function checkFreeRequest(
+  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+) {
+  if (request.maxTokens > FREE_OUTPUT_TOKENS.max)
+    refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
+  if (
+    request.reasoning !== REASONING_LEVELS.OFF ||
+    request.lowestReasoning !== null
+  )
+    refuse(FREE_BUYER_STARTUP.REASONING);
 }
 export async function listenOrRefuse<T>(listen: () => Promise<T>) {
   try {
