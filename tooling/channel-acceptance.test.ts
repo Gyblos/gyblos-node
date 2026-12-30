@@ -229,6 +229,19 @@ void test('changed evidence requires its own case and duplicate IDs cannot repla
   );
 });
 const guardedEvidence = [
+  'packages/protocol/src/receipt-v3.ts',
+  'packages/protocol/src/receipt-v3/constants.ts',
+  'packages/node/src/receipt-upload-window.ts',
+  'tests/receipt-v3.test.ts',
+  'tests/receipt-v3-delivery.test.ts',
+  'tests/receipt-v3-intervals.test.ts',
+  'tests/lab/gateway-scale.ts',
+  'tests/lab/gateway-route-benchmark.ts',
+  'tests/lab/gateway-route-sample.ts',
+  'tests/gateway-analytics-funding.test.ts',
+  'tests/analytics-cache-reconciliation.test.ts',
+  'tooling/analytics-reconciliation/evidence.ts',
+  'apps/gateway/src/edge/settlement.ts',
   'packages/buyer/src/session-startup.ts',
   'packages/buyer/src/paid-stop.ts',
   'packages/buyer/src/managed-chat.ts',
