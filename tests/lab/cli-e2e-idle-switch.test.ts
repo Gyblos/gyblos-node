@@ -1,157 +1,35 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import {
-  parseBuyerSelectionConfig,
-  type BuyerSelectionConfig,
-} from '@gyblos/buyer/selection-config';
-import { FILE_MODES, ROUTES } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
+import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import { FILE_MODES, HTTP_STATUS } from '@gyblos/config';
+import { BUYER_IDLE_CLOSES } from '@gyblos/config/batch-session';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
-import { desktopOpening } from '@gyblos/node/desktop-opening';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { chatAnswerCount } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
+import { sellerChoice } from '../support/cli-e2e-cut-answer';
 import {
-  CLI_E2E_OFFERS,
-  CLI_E2E_PRICES,
-  cliE2eHost,
-} from '../support/cli-e2e-host';
-import { cliE2eAnySeller, cliE2eListed } from '../support/cli-e2e-listed';
-import { cliE2eMoney } from '../support/cli-e2e-money';
+  appOf,
+  DEPOSIT,
+  FIRST,
+  keyOf,
+  market,
+  MODELS,
+  route,
+  SECOND,
+} from '../support/cli-e2e-idle-switch';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
-import { contractCompletion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
-const MODELS = [
-  'llama-3.3-70b',
-  'glm-5.3-flash',
-  'gemma-4-26b',
-  'kimi-k3',
-] as const;
-type Model = (typeof MODELS)[number];
-const [FIRST, SECOND] = MODELS;
-const DEPOSIT = 1_000_000n;
-const CHARGE = 8n;
-const MAX_TOKENS = 64;
 const JOURNEY = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: 2 * CLI_E2E.caseMs,
 };
-
-const route = (modelId: Model) => ({
-  id: modelId,
-  aliases: [],
-  selection: { modelId, variant: null, quantization: null },
-  maxTokens: MAX_TOKENS,
-});
-
-async function market(
-  models: readonly Model[],
-  usdcAtomic: bigint,
-  desktop: boolean,
-) {
-  const host = await cliE2eHost();
-  let answer = Promise.resolve();
-  const sellers: Awaited<ReturnType<typeof host.seller>>[] = [];
-  for (const model of models)
-    sellers.push(
-      await host.seller(
-        CLI_E2E_OFFERS.PAID,
-        CLI_E2E_PRICES.LOW,
-        undefined,
-        (response) =>
-          void answer.then(() => contractCompletion('ok')(response)),
-        { model },
-      ),
-    );
-  const buyer = await host.buyer(
-    sellers,
-    (config: BuyerSelectionConfig) => {
-      cliE2eAnySeller(host)(config);
-      config.request.maxAtomic = String(DEPOSIT);
-      config.request.maxTokens = MAX_TOKENS;
-      config.request.selection = route(models[0]!).selection;
-      if (desktop) config.models = models.map(route);
-      config.session = { ...config.session!, depositAtomic: String(DEPOSIT) };
-    },
-    { ...(desktop && { desktopChosenPrices: true }), usdcAtomic },
-  );
-  for (const [index, seller] of sellers.entries())
-    await cliE2eListed(host, seller, models[index]!);
-  const open = async () =>
-    (await buyer.pool())
-      .filter(({ stored }) => stored?.snapshot.state === 'open')
-      .map(
-        ({ terms }) =>
-          models[
-            sellers.findIndex(({ role }) => role.nodeId === terms.sellerNodeId)
-          ],
-      );
-  const settled = async (answered: bigint) => {
-    host.chain.sync();
-    const money = await cliE2eMoney(host, buyer);
-    const live = money.rows.filter(({ state }) => state === 'open');
-    const unpaid = live.reduce((sum, row) => sum + BigInt(row.usedAtomic), 0n);
-    assert.equal(
-      money.wallet + money.held + answered * CHARGE - unpaid,
-      usdcAtomic,
-      'every atomic is in the wallet, in a channel or paid for an answer',
-    );
-    assert.deepEqual(host.chain.errors(), []);
-    assert.equal(host.externalBlocked(), false);
-  };
-  const hold = (until: Promise<void>) => void (answer = until);
-  return { host, sellers, buyer, open, settled, hold };
-}
-
-type Buyer = Awaited<ReturnType<typeof market>>['buyer'];
-
-async function appOf(buyer: Buyer) {
-  let saved: string | undefined;
-  const budget = new X402Budget(
-    {
-      read: async () => saved,
-      write: async (text) => void (saved = text),
-    },
-    desktopOpening(buyer.home.environment),
-  );
-  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.MAINNET);
-  const policy = await client.connect(
-    buyer.url + ROUTES.inference,
-    await buyer.token(),
-    true,
-  );
-  await budget.authorize(policy, '100000000');
-  return {
-    auto: async (model: Model) =>
-      client
-        .send(
-          randomUUID(),
-          'synthetic question',
-          undefined,
-          BUYER_API.AUTO,
-          policy.autoRoutes?.find(({ modelId }) => modelId === model),
-        )
-        .then(
-          () => 'answered',
-          (error: unknown) => {
-            assert.ok(error instanceof Error && 'code' in error);
-            assert.ok('neverSent' in error && error.neverSent === true);
-            return error.code;
-          },
-        ),
-    close: () => client.close(),
-  };
-}
 
 void test(
   'with one deposit, Auto in the app switches between two models and closes one idle channel for each switch',
@@ -160,7 +38,7 @@ void test(
     const made = await market([FIRST, SECOND], DEPOSIT, true);
     try {
       await made.buyer.start();
-      const app = await appOf(made.buyer);
+      const app = await appOf(made);
       let answered = 0n;
       for (const model of [FIRST, SECOND, FIRST, FIRST, SECOND]) {
         assert.equal(await app.auto(model), 'answered');
@@ -169,6 +47,8 @@ void test(
         await made.settled(answered);
       }
       await app.close();
+    } catch (error) {
+      throw await made.explained(error);
     } finally {
       await made.host.close();
     }
@@ -182,7 +62,7 @@ void test(
     const made = await market(MODELS, 2n * DEPOSIT, true);
     try {
       await made.buyer.start();
-      const app = await appOf(made.buyer);
+      const app = await appOf(made);
       for (const [index, model] of MODELS.entries()) {
         assert.equal(await app.auto(model), 'answered');
         assert.deepEqual(
@@ -193,6 +73,8 @@ void test(
         await made.host.advance(1000);
       }
       await app.close();
+    } catch (error) {
+      throw await made.explained(error);
     } finally {
       await made.host.close();
     }
@@ -222,42 +104,13 @@ void test(
       assert.equal(chatAnswerCount(second.stdout), 1, second.stderr);
       assert.deepEqual(await made.open(), [SECOND]);
       await made.settled(2n);
+    } catch (error) {
+      throw await made.explained(error);
     } finally {
       await made.host.close();
     }
   },
 );
-
-async function keyOf(buyer: Buyer, limitUsdc = '5') {
-  const created = await buyer.run([
-    'buyer',
-    'keys',
-    'create',
-    `synthetic-tool-${limitUsdc}`,
-    '--limit',
-    limitUsdc,
-    '--json',
-  ]);
-  assert.equal(created.code, 0, created.stderr || created.stdout);
-  const { data }: { data: { secret: string } } = JSON.parse(created.stdout);
-  return async (model: Model) => {
-    const response = await fetch(buyer.url + ROUTES.inference, {
-      method: 'POST',
-      signal: AbortSignal.timeout(CLI_E2E.stepMs),
-      headers: {
-        authorization: `Bearer ${data.secret}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: 'synthetic question' }],
-        max_tokens: 16,
-      }),
-    });
-    await response.body?.cancel();
-    return response.status;
-  };
-}
 
 void test(
   'with one deposit, an API key that names only the model switches between two models',
@@ -266,16 +119,18 @@ void test(
     const made = await market([FIRST, SECOND], DEPOSIT, true);
     try {
       await made.buyer.start();
-      const ask = await keyOf(made.buyer);
+      const ask = await keyOf(made);
       for (const [index, model] of [FIRST, SECOND, FIRST].entries()) {
         assert.equal(await ask(model), 200);
         assert.deepEqual(await made.open(), [model]);
         await made.settled(BigInt(index + 1));
       }
-      const limited = await keyOf(made.buyer, '0.00001');
+      const limited = await keyOf(made, '0.00001');
       assert.notEqual(await limited(SECOND), 200);
       assert.deepEqual(await made.open(), [FIRST]);
       await made.settled(3n);
+    } catch (error) {
+      throw await made.explained(error);
     } finally {
       await made.host.close();
     }
@@ -290,8 +145,8 @@ void test(
     const made = await market([FIRST, SECOND], DEPOSIT, true);
     try {
       await made.buyer.start();
-      const app = await appOf(made.buyer);
-      const key = await keyOf(made.buyer);
+      const app = await appOf(made);
+      const key = await keyOf(made);
       let answered = 0n;
       for (const offset of OFFSETS_MS) {
         assert.equal(await key(FIRST), 200);
@@ -307,13 +162,15 @@ void test(
         assert.equal((await made.open()).length, 1);
       }
       await app.close();
+    } catch (error) {
+      throw await made.explained(error);
     } finally {
       await made.host.close();
     }
   },
 );
 
-const BUSY_MS = 3000;
+const BUSY_MS = 20_000;
 void test(
   'the idle channel of a seller that answers another buyer is closed once that seller has a free turn',
   JOURNEY,
@@ -326,7 +183,7 @@ void test(
       });
       await buyer.start();
       await other.start();
-      const app = await appOf(buyer);
+      const app = await appOf(made);
       assert.equal(await app.auto(FIRST), 'answered');
       const before = sellers[0]!.generations();
       const long = batchDeferred<void>();
@@ -349,8 +206,84 @@ void test(
       assert.deepEqual(await made.open(), [SECOND]);
       await made.settled(2n);
       await app.close();
+    } catch (error) {
+      throw await made.explained(error);
     } finally {
       await host.close();
+    }
+  },
+);
+
+void test(
+  'with an empty wallet, a chosen seller and an API key refuse at once and do not restart each other',
+  JOURNEY,
+  async (t) => {
+    const made = await market([FIRST, SECOND], 0n, true, {
+      CLI_E2E_CHAIN_READ_MS: '300',
+    });
+    const { buyer, sellers, noted } = made;
+    try {
+      await buyer.start();
+      const key = await keyOf(made);
+      const reads = async () => (await buyer.chainLog()).split('\n').length;
+      const chosen = { ...sellerChoice(sellers[0]!), modelId: FIRST };
+      const { paymentRequired } = HTTP_STATUS;
+      for (const offset of [0, 200, 300]) {
+        const before = await reads();
+        const started = performance.now();
+        const ends = await Promise.all([
+          delay(offset).then(() =>
+            noted(
+              `chosen ${FIRST}`,
+              buyer
+                .ask('synthetic question', chosen)
+                .then(({ status }) => status),
+            ),
+          ),
+          key(SECOND),
+        ]);
+        assert.ok(performance.now() - started < CLI_E2E.stepMs / 4);
+        const used = (await reads()) - before;
+        t.diagnostic(`${offset} ms later: ${used} chain reads`);
+        assert.ok(used < 60, String(used));
+        assert.deepEqual(ends, [paymentRequired, paymentRequired]);
+      }
+      assert.deepEqual(await made.open(), []);
+    } catch (error) {
+      throw await made.explained(error);
+    } finally {
+      await made.host.close();
+    }
+  },
+);
+
+void test(
+  'the switches of a person in the app have no limit, and an API key at its limit does not stop them',
+  JOURNEY,
+  async () => {
+    const made = await market([FIRST, SECOND], DEPOSIT, true);
+    const { maxCloses } = BUYER_IDLE_CLOSES;
+    const turn = (index: number) => (index % 2 === 0 ? FIRST : SECOND);
+    try {
+      await made.buyer.start();
+      const app = await appOf(made);
+      const key = await keyOf(made);
+      let index = 0;
+      for (; index <= maxCloses + 1; index++)
+        assert.equal(await app.auto(turn(index)), 'answered');
+      for (let closes = 0; closes < maxCloses; closes++, index++)
+        assert.equal(await key(turn(index)), HTTP_STATUS.ok);
+      const open = await made.open();
+      assert.equal(await key(turn(index)), HTTP_STATUS.paymentRequired);
+      assert.deepEqual(await made.open(), open);
+      assert.equal(await app.auto(turn(index)), 'answered');
+      assert.deepEqual(await made.open(), [turn(index)]);
+      await made.settled(BigInt(index + 1));
+      await app.close();
+    } catch (error) {
+      throw await made.explained(error);
+    } finally {
+      await made.host.close();
     }
   },
 );
