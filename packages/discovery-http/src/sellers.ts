@@ -29,13 +29,16 @@ import {
 } from './constants';
 import { discoveryFail } from './errors';
 import {
+  checkTransport,
   failStatus,
   indexUrl,
   isPlainObject,
   readJson,
   timeoutOf,
+  transportQuery,
   withDeadline,
   type DiscoveryFetch,
+  type TransportFilter,
 } from './http';
 
 // Shaped for selectSellers: the caller adds `badge` and `openChannel` to form a KnownSeller.
@@ -47,7 +50,7 @@ export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   irohAvailable?: boolean;
 };
 
-export interface FetchSellersInput {
+export interface FetchSellersInput extends TransportFilter {
   baseUrl: string;
   model: string;
   fetch: DiscoveryFetch;
@@ -58,8 +61,6 @@ export interface FetchSellersInput {
   limit?: number;
   cursor?: string;
   includePolicy?: boolean;
-  https?: boolean;
-  auto?: boolean;
   // The caller's persisted high-water sequence for a NodeId (shared by all record kinds), if any.
   // Entries whose presence sequence is at or below it are dropped as replays.
   lastSequence?: (nodeId: string) => number | undefined;
@@ -80,27 +81,6 @@ const CURSOR_PATTERN = /^[A-Za-z0-9._~-]+$/;
 const RESPONSE_KEYS = ['sellers', 'next', 'generatedAt'] as const;
 const ENTRY_KEYS = ['catalog', 'presence'] as const;
 const HTTPS_ENTRY_KEYS = [...ENTRY_KEYS, 'httpsProof'] as const;
-
-function checkTransport({
-  https,
-  auto,
-}: Pick<FetchSellersInput, 'https' | 'auto'>): DiscoveryTransport | undefined {
-  if (
-    (https !== undefined && typeof https !== 'boolean') ||
-    (auto !== undefined && typeof auto !== 'boolean') ||
-    (auto && https)
-  )
-    return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  if (auto) return SELLER_HTTPS.auto;
-  return https ? HTTPS_PEER.scheme : undefined;
-}
-
-function transportQuery(
-  transport: DiscoveryTransport | undefined,
-  separator: '?' | '&',
-) {
-  return transport ? separator + SELLER_HTTPS.transport + '=' + transport : '';
-}
 
 function checkModel(value: unknown): string {
   if (

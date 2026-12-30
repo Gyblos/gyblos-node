@@ -1,6 +1,9 @@
 // Owns safe index URLs, the injected fetch with a deadline and bounded incremental body reads.
 // It must not verify records or touch the global fetch; failures surface as static DiscoveryError codes.
 import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
+import { SELLER_HTTPS } from '@gyblos/protocol/constants';
+import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
+import type { DiscoveryTransport } from '@gyblos/protocol/https-route';
 
 import {
   DISCOVERY_ERROR_CODES,
@@ -41,6 +44,32 @@ export function indexUrl(baseUrl: unknown, path: string, query = ''): string {
 
 export function validateDiscoveryBaseUrl(value: string) {
   indexUrl(value, '');
+}
+
+export interface TransportFilter {
+  https?: boolean;
+  auto?: boolean;
+}
+
+export function checkTransport({
+  https,
+  auto,
+}: TransportFilter): DiscoveryTransport | undefined {
+  if (
+    (https !== undefined && typeof https !== 'boolean') ||
+    (auto !== undefined && typeof auto !== 'boolean') ||
+    (auto && https)
+  )
+    return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
+  if (auto) return SELLER_HTTPS.auto;
+  return https ? HTTPS_PEER.scheme : undefined;
+}
+
+export function transportQuery(
+  transport: DiscoveryTransport | undefined,
+  separator: '?' | '&',
+) {
+  return transport ? separator + SELLER_HTTPS.transport + '=' + transport : '';
 }
 
 export function timeoutOf(value: unknown): number {
