@@ -213,6 +213,23 @@ node --import tsx --test tests/channel-cold.test.ts
 node --import tsx --test --test-concurrency=1 tests/lab/channel-capacity.ts tests/lab/channel-cold.ts tests/lab/channel-crash.ts
 ```
 
+To prove settlement at every interruption, run the longer matrix separately. It
+uses a new llama.cpp process, temporary signers and a fresh local validator for
+each cut. Keep the default run for quick feedback. An unsupported setting must
+fail before any engine starts.
+
+```sh
+node --import tsx --test tests/lab/channel-crash-proof.test.ts
+GYBLOS_LAB_CRASH_VALIDATOR=all node --import tsx --test --test-concurrency=1 --test-reporter=tap tests/lab/channel-crash.ts
+```
+
+Require 16 opening observations, 16 generations and 16 final settlements. Each
+of the seven cuts before durable voucher storage must return all 1,000,000
+units. Each other cut must approve 30 and return 999,970. These are 16
+independent experiments. Never add the deposits as if they were one channel. A
+refund to the buyer account does not independently clear an unposted API key
+hold.
+
 **C02** exercises two schedules. In the fast test all 100 calls start together.
 In the validator test the seller withholds the opening response after the
 deposit lands. Dispatch the remaining 99 before cancelling the first caller.
@@ -260,8 +277,8 @@ compaction and recover the same proof. These tests isolate journal behavior from
 transport, throughput and validator finality.
 
 **R01** uses a fresh child and independent journals for each of 16 cuts. The
-parent validates the original opening with its seller observer. For the
-post-send cut, wait for positive evidence on the local validator. Record the
+parent validates the original opening with its seller observer. For each
+validator cut, wait for positive evidence on the local validator. Record the
 extra proof wait separately from `OPEN`. This deliberately exercises the proof
 required when a seller restores its state, before any request uses that channel.
 The parent passes a digest of the proven channel, amount and deposit transaction
@@ -284,11 +301,12 @@ refunded amount plus the accepted amount must equal the original deposit.
 | Key reservation without post     | Retain 200 reserved, zero spent and an explicit review block.        |
 | Completed post                   | Preserve 30 spent once and zero reserved.                            |
 
-The post-send case uses the validator to check actual local settlement after
-restart. The remaining cases use synthetic chain observations. This matrix
-covers simultaneous loss of both journal owners at the named boundaries.
-Independent network partitions, machine power loss, hosted credit posting and
-automatic resolution of blocked keys require separate evidence.
+In the default profile the post-send case checks settlement on the local
+validator after restart. The remaining cases use synthetic chain observations.
+The extended profile uses the local validator at all 16 boundaries. Both
+profiles cover simultaneous loss of both journal owners. Independent network
+partitions, machine power loss, hosted credit posting and automatic resolution
+of blocked keys require separate evidence.
 
 ## Shared capacity and cancellation
 

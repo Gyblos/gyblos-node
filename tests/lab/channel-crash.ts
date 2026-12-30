@@ -16,15 +16,18 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 
 import { sessionRig } from '../support/batch-session';
-import { crashOpeningProof } from './channel-crash-proof';
+import { crashOpeningProof, crashProfile } from './channel-crash-proof';
 import { localEngine } from './channel-engines';
 import { validatorChannel } from './channel-validator';
 
+const profile = crashProfile(process.env.GYBLOS_LAB_CRASH_VALIDATOR);
+const timeout = 160000;
+
 void test(
   'R01 restart both peers and the key ledger at every approval boundary',
-  { timeout: 160000 },
+  { timeout: profile.all ? 16 * timeout : timeout },
   async (t) => {
-    await localEngine(t, false);
+    if (!profile.all) await localEngine(t, false);
     const steps = [
       'seller intent',
       'buyer intent',
@@ -38,7 +41,8 @@ void test(
     for (const step of steps)
       for (const edge of ['before', 'after']) {
         const cut = edge + ' ' + step;
-        await t.test(cut, async (sub) => {
+        await t.test(cut, { timeout }, async (sub) => {
+          if (profile.all) await localEngine(sub, false);
           const seeds = randomBytes(64);
           const payer = await createKeyPairSignerFromPrivateKeyBytes(
             seeds.subarray(0, 32),
@@ -46,17 +50,16 @@ void test(
           const authorizer = await createKeyPairSignerFromPrivateKeyBytes(
             seeds.subarray(32),
           );
-          const f =
-            cut === 'after send'
-              ? await validatorChannel(
-                  sub,
-                  '12'.repeat(32),
-                  '34'.repeat(32),
-                  true,
-                  2,
-                  { signers: { payer, authorizer } },
-                )
-              : await sessionRig({ payer, authorizer, maxInFlight: 2 });
+          const f = profile.validator(cut)
+            ? await validatorChannel(
+                sub,
+                '12'.repeat(32),
+                '34'.repeat(32),
+                true,
+                2,
+                { signers: { payer, authorizer } },
+              )
+            : await sessionRig({ payer, authorizer, maxInFlight: 2 });
           if ('calls' in f) {
             t.after(() => rm(f.root, { recursive: true, force: true }));
             sub.after(f.dispose);
@@ -166,6 +169,13 @@ void test(
             (await keys.snapshot()).keys[0]?.spentAtomic,
             posted ? '30' : '0',
           );
+          if (!('calls' in f))
+            sub.diagnostic(
+              'Validator charge ' +
+                settlement.chargedAtomic +
+                ', returned ' +
+                settlement.refundedAtomic,
+            );
         });
       }
   },

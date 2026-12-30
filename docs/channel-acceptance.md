@@ -871,15 +871,18 @@ every charge and show isolation under failures before any rollout decision.
       storage the final charge is zero. Afterwards both peers converge on 30
       units from the original approval. Unposted reservations remain explicitly
       blocked for review. A posted charge survives once. Require a known refund
-      before comparing atomic balances. The post-send cut uses the local
-      validator, the others a synthetic chain. The test transport is an
-      in-process message port. See also
-      [CLI process loss](../tests/lab/channel-apps.ts). The loopback engine
-      relay holds the first real bytes after the same request has been reserved
-      on both sides. Verify the same pending request ID before stopping the
-      process. Require unchanged cumulative charges on restart, zero holds on
-      each side and the same channel and deposit. The test does not assert that
-      an unknown or mismatched hold is releasable. Check the
+      before comparing atomic balances. The default uses the local validator
+      after send and a synthetic chain elsewhere. Verify the
+      [profile and deposit binding](../tests/lab/channel-crash-proof.test.ts)
+      and repeat with `GYBLOS_LAB_CRASH_VALIDATOR=all`. Require 16 local
+      validator settlements, seven full refunds and nine charges of 30 with
+      999,970 returned each. The test transport is an in-process message port.
+      See also [CLI process loss](../tests/lab/channel-apps.ts). The loopback
+      engine relay holds the first real bytes after the same request has been
+      reserved on both sides. Verify the same pending request ID before stopping
+      the process. Require unchanged cumulative charges on restart, zero holds
+      on each side and the same channel and deposit. The test does not assert
+      that an unknown or mismatched hold is releasable. Check the
       [negative cases](../tests/batch-window-cut.test.ts), including a valid
       release digest with an excess seller reserve, and
       [reopened journals](../tests/batch-block-window.test.ts). When
@@ -976,14 +979,15 @@ separately. H88 still applies.
 
 - [x] **G01** Verified. [One thousand calls](../tests/lab/gateway-scale.ts) use
       one buyer, one seller and one channel over ten waves of 100 accounts.
-      Compare the entire delivered text for each success with an in-memory
-      digest. Verify 400 and 580 deliveries on the two UTC days and deduplicate
-      64 replayed events without counting another generation. Separate admission
-      from the eight llama.cpp generation slots. Confirm 100 concurrent
-      reservations per wave, 100 distinct keys and 1,000 distinct request IDs.
-      One deposit, ten batch approvals and one refund must explain all signed
-      usage. With controlled usage require 97,000 micro-USD captured, 95,350
-      test units approved and 904,650 refunded. Repeat with
+      Compare every successful response with the full upstream text in memory.
+      With the controlled clock, verify 400 and 580 deliveries across two UTC
+      days. With the validator, group actual completion times by UTC day.
+      Deduplicate 64 replayed events without counting another generation.
+      Separate admission from the eight llama.cpp generation slots. Confirm 100
+      concurrent reservations per wave, 100 distinct keys and 1,000 distinct
+      request IDs. One deposit, ten batch approvals and one refund must explain
+      all signed usage. With controlled usage require 97,000 micro-USD captured,
+      95,350 test units approved and 904,650 refunded. Repeat with
       [llama.cpp streams](../tests/lab/gateway-scale-engine.test.ts) and
       `GYBLOS_LAB_SCALE_VALIDATOR=1` in the shared workload. At 31 inputs and
       eight outputs per request verify 8,000 micro-USD captured, 7,000 approved,
@@ -1027,7 +1031,8 @@ separately. H88 still applies.
 - [x] **G02** Verified.
       [Verified refusal](../tests/buyer-managed-timeout.test.ts) exercises a
       connected timeout, restart and concurrent sweeps. Release only the exact
-      zero-use reservation. An expired or mismatched proof retains the hold.
+      zero-use reservation. A mismatched execution digest or channel expiry
+      retains the hold.
       [Buffered disconnects](../tests/gateway-stream-disconnect.test.ts) during
       capture in Chat Completions, Messages and Responses record one
       cancellation and a single verified charge. A cancelled delivery alone
@@ -1144,7 +1149,11 @@ separately. H88 still applies.
       reads. [Reconciliation](../tests/analytics-cache-reconciliation.test.ts)
       binds the cache rate and signed count even when totals match.
       [Interleaved positions](../tests/analytics-interleaved.test.ts) require a
-      declared window and allocate only the covered prefix per request.
+      declared window and allocate only the covered prefix per request. The
+      [private auditor](analytics-data-health.md#evidence-contract) pins one
+      model and price schedule per channel. A switch between two sellers
+      exercises two channels. It cannot prove reconciliation of multiple price
+      schedules within one channel.
       [Settlement](../tests/analytics-settlement.test.ts) excludes matching zero
       captures from the ten-payer threshold.
       [Eligibility](../tests/analytics-network-funding.test.ts) excludes

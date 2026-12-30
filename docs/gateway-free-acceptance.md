@@ -81,9 +81,10 @@ load and crash targets.
       Verify that a [proven zero charge](../tests/buyer-managed-timeout.test.ts)
       can release the correct reservation once after a timeout and restart.
       Preserve holds without conclusive proof. Run the
-      [16 process interruptions](../tests/lab/channel-crash.ts) with the
-      original opening verified independently before the crash. Separate channel
-      opening from the additional wait to prove ownership on restart. Measure
+      [16 process interruptions](../tests/lab/channel-crash.ts) with
+      `GYBLOS_LAB_CRASH_VALIDATOR=all` in the extended profile. Verify the
+      original opening independently before the crash. Separate channel opening
+      from the additional wait to prove ownership on restart. Measure
       [rolling pressure](../tests/lab/channel-pressure.ts) separately with 32
       requests in flight and the normal request budget. Reconcile all 96
       requests and the reuse probe. Report the terminal wait even when all

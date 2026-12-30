@@ -12,6 +12,26 @@ const read = (path: string) =>
 const page = (slug: string, suffix: string) =>
   read('apps/docs/content/docs/' + slug + suffix + '.mdx');
 
+async function channelCase(id: string) {
+  const list = await read('docs/channel-acceptance.md');
+  const item = list.split('**' + id + '**')[1]?.split('\n- [')[0];
+  assert.ok(item, id);
+  return item.replace(/\s+/g, ' ');
+}
+
+void test('docs: G01 checks the full upstream text and limits the UTC split to the controlled clock', async () => {
+  const workload = await channelCase('G01');
+  assert.match(workload, /full upstream text/i);
+  assert.match(workload, /controlled clock[^.]*400[^.]*580/i);
+  assert.doesNotMatch(workload, /in-memory digest/i);
+});
+
+void test('docs: G02 rejects a different expiry without claiming a clock expiry test', async () => {
+  const recovery = await channelCase('G02');
+  assert.match(recovery, /mismatched[^.]*digest[^.]*expiry/i);
+  assert.doesNotMatch(recovery, /expired or mismatched proof/i);
+});
+
 void test('docs: private reporting requires both complete D1 histories', async () => {
   const plan = await read('docs/gateway-analytics-plan.md');
   const rollout =
