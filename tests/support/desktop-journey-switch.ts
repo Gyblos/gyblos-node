@@ -21,6 +21,7 @@ import { contractCompletion } from './fake-openai';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
 const { AUTO } = JOURNEY_STRATEGIES;
 const REFUSED_READS = 3;
+const CHECK_READ_MS = 1_500;
 const SHORT_ANSWER_MS = 15_000;
 const LONG_ANSWER_MS = 60_000;
 
@@ -29,12 +30,18 @@ export async function switchTo(
   model: string,
   strategy: JourneyStrategy,
 ) {
-  const { screen, report, network, ledger, address } = journey;
+  const { screen, report, network, address } = journey;
   const { total } = await network.truth(address);
   const chat = journeyChat(screen, report, network);
   if (!(await chat.pick(model, strategy)))
     throw new Error(`${model} could not be chosen.`);
   await report.capture(screen, `${model}-chosen`);
+  await moveTo(journey, model, total);
+}
+
+async function moveTo(journey: Journey, model: string, total: bigint) {
+  const { screen, report, network, ledger } = journey;
+  const chat = journeyChat(screen, report, network);
   if (await chat.answered(model, `question for ${model}`)) {
     for (const open of [...ledger.open.keys()]) closeLedger(ledger, open);
     const deposit = total < JOURNEY_DEPOSIT ? total : JOURNEY_DEPOSIT;
@@ -98,6 +105,67 @@ export async function refusedReadsJourney(
     'more than 0',
   );
   report.note(`the RPC refused ${network.rpc.refused()} reads`);
+  return journey.app;
+}
+
+async function enterDuringTheCheck(journey: Journey) {
+  const { screen, report, network, address } = journey;
+  const { total } = await network.truth(address);
+  const charged = await network.sellerCharged(FIRST);
+  const question = `question for ${SECOND}`;
+  await screen.open('Chat');
+  await screen.focusComposer();
+  await screen.type(question);
+  network.rpc.delayReads(CHECK_READ_MS);
+  const began = Date.now();
+  await screen.menu();
+  await screen.chooseRow(SECOND, AUTO);
+  const notes: string[] = [];
+  await screen.until(async () => {
+    if ((await screen.composerModel()) === SECOND) return true;
+    if ((await screen.draft()) !== question) return true;
+    await screen.caretInComposer();
+    const before = await screen.note();
+    await screen.press('Enter');
+    if ((await screen.composerModel()) !== SECOND) notes.push(before);
+    return false;
+  }, JOURNEY_TIMES.settleMs);
+  network.rpc.delayReads(0);
+  await delay(JOURNEY_TIMES.ignoredMs);
+  await report.capture(screen, 'enter-during-the-check');
+  report.note(`${notes.length} times Enter during the check: ${notes.join()}`);
+  report.expect(
+    'the note when Enter is pressed during the check',
+    notes.length > 0 && notes.every((note) => JOURNEY_TEXT.checking.test(note)),
+    notes.join() || 'Enter was never pressed in time',
+    'it says what is being checked',
+  );
+  report.expect(
+    'the question after Enter during the check',
+    (await screen.draft()) === question,
+    (await screen.draft()) || 'the box is empty',
+    question,
+  );
+  report.expect(
+    'who got the question of the check',
+    network.receivers(began).length === 0 &&
+      (await network.sellerCharged(FIRST)) === charged,
+    `${network.receivers(began).join() || 'nobody'}, ${await network.sellerCharged(FIRST)} charged by the earlier model`,
+    `nobody, ${charged} charged by the earlier model`,
+  );
+  await moveTo(journey, SECOND, total);
+}
+
+export async function heldQuestionJourney(
+  network: JourneyNetwork,
+  report: JourneyReport,
+) {
+  const { journey, step } = await begin(network, report, [FIRST, SECOND]);
+  await step('ask the first model', () => switchTo(journey, FIRST, AUTO));
+  await step('press Enter while the app checks the next model', () =>
+    enterDuringTheCheck(journey),
+  );
+  await report.unwatch();
   return journey.app;
 }
 

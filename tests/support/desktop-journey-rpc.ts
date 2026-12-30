@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 
@@ -20,6 +21,7 @@ export const JOURNEY_APP_PATH = '/app';
 
 export async function journeyRpc(chain: string) {
   let refuseEvery = 0;
+  let delayMs = 0;
   let reads = 0;
   let refused = 0;
   const server = createServer((incoming, outgoing) => {
@@ -32,6 +34,7 @@ export async function journeyRpc(chain: string) {
         outgoing.writeHead(HTTP_STATUS.tooManyRequests).end();
         return;
       }
+      if (delayMs > 0 && !writes(body)) await delay(delayMs);
       const reply = await fetch(chain + JOURNEY_APP_PATH, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -49,6 +52,7 @@ export async function journeyRpc(chain: string) {
   return {
     url: `http://${LOCALHOST}:${location.port}`,
     refuseEvery: (count: number) => (refuseEvery = count),
+    delayReads: (ms: number) => (delayMs = ms),
     refused: () => refused,
     async close() {
       server.closeAllConnections();

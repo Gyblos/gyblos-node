@@ -86,6 +86,7 @@ export const JOURNEY_TEXT = {
   answer: 'Hello world.',
   pending: /\b(Opening|Returning|Recharging|Ended \d+ \w+ ago|Check status)\b/,
   ready: 'Enter to send',
+  checking: /^Checking (seller listings|channel funds)…$/,
   unsure: /unknown|don't know/i,
   stopped: /stopped|interrupted/i,
   busy: /^The seller or this buyer is busy with another request\. Your message was not sent\./,

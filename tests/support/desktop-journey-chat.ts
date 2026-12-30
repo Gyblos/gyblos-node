@@ -43,6 +43,14 @@ export function journeyChat(
     await screen.focusComposer();
     await screen.type(question);
     await delay(JOURNEY_TIMES.typedMs);
+    const typed = Date.now();
+    const ready = await screen.until(
+      async () => (await screen.note()).startsWith(READY),
+      JOURNEY_TIMES.settleMs,
+    );
+    report.note(
+      `the composer ${ready ? 'was ready' : `still said "${await screen.note()}"`} ${Date.now() - typed} ms after "${question}" was typed`,
+    );
     for (let press = 1; press <= TRIES; press++) {
       const before = `"${await screen.note()}", focus on ${await screen.focused()}`;
       const pressed = Date.now();
@@ -103,6 +111,15 @@ export function journeyChat(
     );
     return reply(question);
   }
+  async function named(model: string, strategy: JourneyStrategy) {
+    const began = Date.now();
+    const composer = async () => (await screen.composerModel()) === model;
+    const taken = await screen.until(composer, JOURNEY_TIMES.settleMs);
+    const shown = `${await screen.composerModel()} after ${Date.now() - began} ms, clicks: ${await screen.clicks()}`;
+    report.note(`chose ${model}, ${strategy}: the composer names ${shown}`);
+    report.expect(`the composer after choosing ${model}`, taken, shown, model);
+    if (!taken) throw new Error(`The composer never named ${model}.`);
+  }
   async function ask(model: string, question: string) {
     const before = network.generations(model);
     const composer = await screen.composerModel();
@@ -120,41 +137,12 @@ export function journeyChat(
       received: network.receivers(sent),
       shown,
     });
-    report.expect(
-      `the model of the composer when "${question}" is sent`,
-      composer === model,
-      composer,
-      model,
-    );
-    return { shown, generated };
+    return { shown, generated, composer };
   }
   async function choose(
     model: string,
     strategy: JourneyStrategy = JOURNEY_STRATEGIES.CHEAPEST,
-  ): Promise<string> {
-    for (let turn = 1; turn <= TRIES; turn++) {
-      await screen.watchClicks();
-      const left = await chooseOnce(model, strategy);
-      if (left !== '') return left;
-      const named = async () => (await screen.composerModel()) === model;
-      const taken = await screen.until(named, JOURNEY_TIMES.ignoredMs);
-      const clicks = await screen.clicks();
-      const composer = await screen.composerModel();
-      report.note(
-        `chose ${model}, ${strategy}: the page got the clicks "${clicks}" and the composer names ${composer}`,
-      );
-      if (taken) return '';
-      const picked = `Seller for ${modelTitle(model)}: ${strategy}`;
-      report.expect(
-        `the composer after choosing ${model}`,
-        !clicks.split(', ').some((click) => click === picked),
-        composer,
-        model,
-      );
-    }
-    throw new Error(`The composer never named ${model}.`);
-  }
-  async function chooseOnce(model: string, strategy: JourneyStrategy) {
+  ) {
     await screen.open('Chat');
     await screen.menu();
     const listed = async () => (await screen.rows()).includes(model);
@@ -177,9 +165,16 @@ export function journeyChat(
     ask,
     choose,
     stop,
-    async pick(model: string, strategy?: JourneyStrategy) {
+    async pick(
+      model: string,
+      strategy: JourneyStrategy = JOURNEY_STRATEGIES.CHEAPEST,
+    ) {
+      await screen.watchClicks();
       const left = await choose(model, strategy);
-      if (left === '') return true;
+      if (left === '') {
+        await named(model, strategy);
+        return true;
+      }
       report.add(
         `choosing ${model} ends in a window that does not go away`,
         left,
@@ -211,6 +206,12 @@ export function journeyChat(
         arrived && shown === `${ANSWER} ${modelTitle(model)} ${cost} USDC`,
         `${result.shown || 'nothing'} (${result.generated} generated)`,
         `${ANSWER} ${modelTitle(model)} ${cost} USDC (1 generated)`,
+      );
+      report.expect(
+        `the model of the composer when "${question}" is sent`,
+        result.composer === model,
+        result.composer,
+        model,
       );
       return arrived;
     },

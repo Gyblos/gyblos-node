@@ -54,7 +54,7 @@ export function parseJourneyFunding(text: string): JourneyFunding {
   const line = (label: string) =>
     new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1];
   const held = line(JOURNEY_FIGURES.held);
-  const opening = /([\d.]+) opening/.exec(held ?? '')?.[1];
+  const opening = /(?:^|\+ )([\d.]+) opening/.exec(held ?? '')?.[1];
   const alone = /^[\d.]+ opening/.test(held ?? '');
   const status = /\n([\d.]+ USDC)\nGyblos /.exec(text)?.[1];
   return {
@@ -228,6 +228,7 @@ export function journeyScreen(app: JourneyApp) {
           `${strategy} for ${model} could not be chosen:\n${(await text()).slice(-600)}`,
         );
     },
+    caretInComposer: () => point(COMPOSER, 'Your message', true),
     focusComposer: () =>
       point(COMPOSER, 'Your message', true).then(() =>
         app.evaluate(`document.querySelector('${COMPOSER}')?.select()`),
