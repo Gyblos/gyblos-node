@@ -537,16 +537,18 @@ request is refused before anything is sent.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
-The buyer checks the signed offer again at dispatch. If the overview is partial,
-the picker checks the exact model across up to eight index pages within one
-request deadline. Results are capped at 64 listings. If no visible listing
-qualifies and the result is still partial, the draft stays available for a later
-check. When the funds stop Auto, a window says why and keeps the current model
-(`autoPickNotice` in `pick-notice.ts`): a channel could not be read, the
-channels hold less than **Most per answer**, some sellers did not load, or
-nothing is left to pay with. The last one appears only when the wallet plus what
-every open channel would return is below 0.01 USDC. Each window appears only
-when its text is true; every other refusal keeps its short notice.
+While that check runs, the composer names its step and Enter sends nothing, so a
+question never goes to the model chosen before. The buyer checks the signed
+offer again at dispatch. If the overview is partial, the picker checks the exact
+model across up to eight index pages within one request deadline. Results are
+capped at 64 listings. If no visible listing qualifies and the result is still
+partial, the draft stays available for a later check. When the funds stop Auto,
+a window says why and keeps the current model (`autoPickNotice` in
+`pick-notice.ts`): a channel could not be read, the channels hold less than
+**Most per answer**, some sellers did not load, or nothing is left to pay with.
+The last one appears only when the wallet plus what every open channel would
+return is below 0.01 USDC. Each window appears only when its text is true; every
+other refusal keeps its short notice.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer

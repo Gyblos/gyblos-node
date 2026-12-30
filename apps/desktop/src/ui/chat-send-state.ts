@@ -16,6 +16,7 @@ type Props = {
   model: ModelOption;
   models: readonly ModelOption[];
   confirmedPolicy?: string;
+  checking?: string;
   funding: BuyerFunding | null;
   loading: boolean;
   reasoning: ReasoningSelection | null;
@@ -142,17 +143,19 @@ export function chatSendState(props: Props) {
     x402Ready: budgetReady(x402, model, freeOnly),
     freeListingMismatch,
     unsupportedListing,
-    limitNotice: listingNotice({
-      credit:
-        !!welcomeCovered(funding) &&
-        funding?.payer === x402?.state.policy?.payer,
-      x402,
-      model,
-      confirmedPolicy,
-      freeOnly,
-      freeListingMismatch,
-      unsupportedListing,
-    }),
+    limitNotice:
+      props.checking ||
+      listingNotice({
+        credit:
+          !!welcomeCovered(funding) &&
+          funding?.payer === x402?.state.policy?.payer,
+        x402,
+        model,
+        confirmedPolicy,
+        freeOnly,
+        freeListingMismatch,
+        unsupportedListing,
+      }),
     pinnedPaid,
     channelPending: pinnedPaid && (loading || channelUnchecked(funding)),
     channelNotice: pinnedPaid

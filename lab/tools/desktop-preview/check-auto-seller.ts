@@ -66,6 +66,7 @@ export async function checkAutoSeller(
   };
   let checked = 0;
   let sent = 0;
+  let held: Promise<void> | undefined;
   const walletRead = funding.balance();
   funding.balance = async (offer) => {
     const wallet = await walletRead;
@@ -74,6 +75,7 @@ export async function checkAutoSeller(
       if (offer !== expectedOffer)
         throw new Error('Funding read for the wrong signed listing');
       checked++;
+      await held;
     }
     if (offer && (evidence === 'zero' || evidence === 'unknown'))
       return {
@@ -191,6 +193,24 @@ export async function checkAutoSeller(
     if (!again) throw new Error('Missing retry');
     return resultOf(again);
   }
+  async function enterWhileChecking() {
+    await until('settled toast', () => !document.querySelector('.toast'));
+    let release = () => {};
+    held = new Promise((resolve) => (release = resolve));
+    const reads = checked;
+    const again = selectAuto();
+    await until('held funding read', () => checked > reads);
+    draft?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    const note = document.querySelector('.composer-note')?.textContent;
+    if (sent) throw new Error('Enter asked the earlier model during a pick');
+    if (note !== 'Checking channel funds…')
+      throw new Error('The composer hid the pick being checked: ' + note);
+    release();
+    await again;
+  }
   const decision = await selectAuto();
   if (evidence === 'zero' || evidence === 'unknown') {
     if (
@@ -235,6 +255,7 @@ export async function checkAutoSeller(
       checked !== (evidence === 'free' ? 0 : 1)
     )
       throw new Error('Affordable switch rejected: ' + decision);
+    if (evidence !== 'free') await enterWhileChecking();
     const submit = await until('enabled send', () =>
       form.querySelector<HTMLButtonElement>(
         'button[type="submit"]:not(:disabled)',
