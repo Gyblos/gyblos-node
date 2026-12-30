@@ -33,11 +33,6 @@ async function edit(
   });
 }
 
-export const journeyOwnModel = (environment: HomeEnvironment, model: string) =>
-  edit(environment, ({ request }) => {
-    request.selection = anyVariant(model);
-  });
-
 export const journeyAutoModels = (
   environment: HomeEnvironment,
   models: readonly string[],

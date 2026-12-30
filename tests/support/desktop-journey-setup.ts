@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { HomeEnvironment } from '@gyblos/config/home';
 
 import type { JourneyApp } from './desktop-journey-app';
-import { journeyAutoModels, journeyOwnModel } from './desktop-journey-auto';
+import { journeyAutoModels } from './desktop-journey-auto';
 import {
   journeyBilling,
   journeyLedger,
@@ -116,12 +116,6 @@ async function reconfigure(
   await journey.app.quit();
   await change(network.home(computer));
   await openApp(journey, computer);
-}
-
-export async function useOwnModel(journey: Journey, model: string) {
-  await reconfigure(journey, (home) => journeyOwnModel(home, model));
-  await journey.screen.open('Chat');
-  journey.report.watch(journey.screen, journey.address);
 }
 
 export async function useAuto(journey: Journey, models: readonly string[]) {

@@ -11,7 +11,7 @@ import {
   type JourneyNetwork,
 } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
-import { begin, useOwnModel, type Journey } from './desktop-journey-setup';
+import { begin, type Journey } from './desktop-journey-setup';
 import {
   interruptOpening,
   review,
@@ -26,9 +26,6 @@ export async function stoppedFreeJourney(
   report: JourneyReport,
 ) {
   const { journey, step } = await begin(network, report);
-  await step('serve the free model as the one of this buyer', () =>
-    useOwnModel(journey, JOURNEY_FREE_MODEL),
-  );
   await step('stop a slow free answer', async () => {
     const chat = journeyChat(journey.screen, report, network);
     if (!(await chat.pick(JOURNEY_FREE_MODEL)))
