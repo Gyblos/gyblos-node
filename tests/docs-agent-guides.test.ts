@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { AGENT_TOOLS, type AgentEndpoint } from '@gyblos/node/agent-setup';
+import { carriedContext } from '@gyblos/buyer/input-size';
+import {
+  AGENT_TOOLS,
+  piProvider,
+  type AgentEndpoint,
+} from '@gyblos/node/agent-setup';
 import { agentText } from '@gyblos/node/agent-setup-host';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -157,3 +162,73 @@ void test(
     }
   },
 );
+
+const MANUAL_GUIDES = [
+  ['openclaw', 'gyblos buyer keys create openclaw\n'],
+  ['hermes', 'gyblos buyer keys create hermes --limit 5\n'],
+] as const;
+const HERMES_MINIMUM_CONTEXT = 64_000;
+
+void test('docs: the OpenClaw and Hermes guides use a limited key and the same commands in both languages', async () => {
+  const labels = await readFile(
+    join(ROOT, 'apps/desktop/src/ui/AgentTools.tsx'),
+    'utf8',
+  );
+  assert.ok(labels.includes("other: 'Other tools'"));
+  for (const [slug, createKey] of MANUAL_GUIDES) {
+    const [english, spanish] = await Promise.all(
+      ['', '.es'].map((suffix) =>
+        readFile(
+          join(ROOT, `apps/docs/content/docs/buyers/${slug}${suffix}.mdx`),
+          'utf8',
+        ),
+      ),
+    );
+    assert.ok(english && spanish, slug);
+    for (const language of ['sh', 'yaml'])
+      assert.deepEqual(blocks(spanish, language), blocks(english, language));
+    for (const text of [english, spanish]) {
+      assert.ok(text.includes(createKey), `${slug}: key`);
+      assert.ok(text.includes('**Other tools**'), `${slug}: app label`);
+      assert.ok(text.includes(ENDPOINT.origin), `${slug}: address`);
+      assert.doesNotMatch(text, OPERATOR_TOKEN, `${slug}: operator token`);
+    }
+  }
+});
+
+void test('docs: the OpenClaw provider has the limits and options that Gyblos writes for Pi', async () => {
+  const text = await readFile(
+    join(ROOT, 'apps/docs/content/docs/buyers/openclaw.mdx'),
+    'utf8',
+  );
+  const shown = /--strict-json '([\s\S]+?)'/.exec(text)?.[1];
+  assert.ok(shown, 'no provider');
+  const [model] = piProvider(ENDPOINT).models;
+  const { thinkingLevelMap: _, ...expected } = model!;
+  assert.deepEqual(JSON.parse(shown), {
+    baseUrl: `${ENDPOINT.origin}/v1`,
+    api: 'openai-completions',
+    apiKey: '${GYBLOS_API_KEY}',
+    models: [expected],
+  });
+});
+
+void test('docs: a model that a free seller offers stays below the context Hermes needs, as its guide says', async () => {
+  const contextTokens = 1_000_000;
+  const free = carriedContext({ contextTokens, paidOnly: false });
+  assert.ok(free < HERMES_MINIMUM_CONTEXT);
+  assert.ok(
+    carriedContext({ contextTokens, paidOnly: true }) >= HERMES_MINIMUM_CONTEXT,
+  );
+  for (const [name, locale] of [
+    ['hermes.mdx', 'en'],
+    ['hermes.es.mdx', 'de'],
+  ] as const) {
+    const text = await readFile(
+      join(ROOT, 'apps/docs/content/docs/buyers', name),
+      'utf8',
+    );
+    for (const size of [free, HERMES_MINIMUM_CONTEXT])
+      assert.ok(text.includes(size.toLocaleString(locale)), name);
+  }
+});
