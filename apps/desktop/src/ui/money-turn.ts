@@ -84,6 +84,8 @@ export function moneyTurn({
       return { text: MONEY_COPY.notPrepared, actions: [CHANNELS, EDIT] };
     case undefined:
     case CHAT_FAILURE.INTERRUPTED:
+    case CHAT_FAILURE.FREE_DAILY_CAP:
+    case CHAT_FAILURE.FREE_BUYER_CAP:
       return text ? undefined : unansweredTurn(metrics?.cost);
     default:
       return undefined;

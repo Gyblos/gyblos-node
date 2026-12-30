@@ -317,7 +317,13 @@ void test('a question that may have been sent keeps its charge unknown for every
   });
   assert.deepEqual(
     [...new Set(reasons)].sort(),
-    [BUYER_KEY_CODES.REVIEW, FREE_EXECUTION_CODES.LIMIT, undefined].sort(),
+    [
+      BUYER_KEY_CODES.REVIEW,
+      FREE_EXECUTION_CODES.LIMIT,
+      FREE_EXECUTION_CODES.DAILY_CAP,
+      FREE_EXECUTION_CODES.BUYER_CAP,
+      undefined,
+    ].sort(),
   );
 });
 
