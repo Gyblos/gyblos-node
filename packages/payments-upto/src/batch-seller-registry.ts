@@ -271,7 +271,7 @@ function backend(state: State, peer: string): BatchSellerBackend {
         dispose: () => session.dispose().finally(release),
       };
     },
-    renew: (expected, terms, payload) =>
+    renew: (expected, terms, payload, blockWindow) =>
       run(state, async () => {
         if (terms.buyerNodeId !== buyerNodeId)
           return sessionFail(SESSION_CODES.BINDING);
@@ -299,7 +299,7 @@ function backend(state: State, peer: string): BatchSellerBackend {
           });
         }
         if (!base.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-        await base.renew(expected, terms, payload);
+        await base.renew(expected, terms, payload, blockWindow);
       }).catch(releasing),
   };
 }

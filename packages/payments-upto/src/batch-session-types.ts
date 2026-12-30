@@ -57,6 +57,7 @@ export interface BatchBuyerBackend {
     switchSeller?: boolean,
     retire?: boolean,
     pooled?: boolean,
+    maxInFlight?: number,
   ): Promise<void>;
   admitRenewal?(terms: PaymentSessionTerms, retire: boolean): Promise<void>;
   topUp?(
@@ -82,6 +83,7 @@ export interface BatchSellerBackend {
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     payload: string,
+    blockWindow?: number,
   ): Promise<void>;
 }
 

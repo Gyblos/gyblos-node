@@ -310,12 +310,14 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
-  const refundable = refundableDeposit(opened, plan.retired);
-  await checkWalletBalance(backend, plan.terms, signal, refundable);
+  const { channelId, terms, retired } = plan;
+  const width = quote.offer.blockWindow ?? 1;
+  const refundable = refundableDeposit(opened, retired);
+  await checkWalletBalance(backend, terms, signal, refundable);
   await start(() =>
-    backend.renew!(plan.channelId, plan.terms, switching, plan.retired),
+    backend.renew!(channelId, terms, switching, retired, undefined, width),
   );
-  state.unreportedRenewal = switching ? undefined : plan.terms.sellerNodeId;
+  state.unreportedRenewal = switching ? undefined : terms.sellerNodeId;
   signal.throwIfAborted();
   await plan.verify();
   return current(state, quote, signal, start);

@@ -120,19 +120,21 @@ async function changeTerms(
   context: PoolContext,
   row: PoolRow,
   checked: PaymentSessionTerms,
+  maxInFlight: number,
 ) {
   const old = await poolChild(context.options.paths, row);
   if (
     replaceableOpening(old) ||
     !(returnedRow(row, context.live) || emptyPreparation(old))
   )
-    return replacePoolEntry(context, row, checked);
+    return replacePoolEntry(context, row, checked, maxInFlight);
   await renewPoolEntry(
     context,
     checked.sellerNodeId,
     old.channelId,
     checked,
     false,
+    maxInFlight,
   );
   return context.rowFor(checked.sellerNodeId);
 }
@@ -155,7 +157,8 @@ async function allocate(
     row = await readoptRow(context, checked);
   }
   if (row && canonicalJson(row.terms) !== canonicalJson(checked)) {
-    row = await changeTerms(context, row, checked);
+    const width = window ?? options.maxInFlight ?? 1;
+    row = await changeTerms(context, row, checked, width);
   } else if (row && context.live.unfunded.has(checked.sellerNodeId)) {
     if (
       !covers(

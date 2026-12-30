@@ -95,9 +95,21 @@ export async function multisellerSession(
                 true,
                 'durable intent precedes financial construction',
               );
-            return createBatchBuyer({ ...a.buyerOptions, terms, paths: child });
+            return createBatchBuyer({
+              ...a.buyerOptions,
+              maxInFlight: pending?.stored?.blockWindow,
+              terms,
+              paths: child,
+            });
           },
-          renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+          renew: (
+            expectedChannelId,
+            terms,
+            switchSeller,
+            retire,
+            pooled,
+            width,
+          ) =>
             switchSeller
               ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
               : renewBatchSession({
@@ -106,6 +118,7 @@ export async function multisellerSession(
                   terms,
                   retire,
                   pooled,
+                  maxInFlight: width,
                   now: a.now,
                   observe: (id) =>
                     rigOf(terms.sellerNodeId).observeAt(child, id),

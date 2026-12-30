@@ -157,17 +157,18 @@ export function openBatchBuyerBackend(
       );
       return balance;
     },
-    async renew(expectedChannelId, terms, switchSeller, retire, pooled) {
+    async renew(expected, terms, switchSeller, retire, pooled, width) {
       if (options.payer.address !== terms.buyer || switchSeller)
         return sessionFail(SESSION_CODES.BINDING);
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
       await renewBatchSession({
         paths: options.paths,
-        expectedChannelId,
+        expectedChannelId: expected,
         terms,
         retire: retire ?? false,
         pooled: pooled ?? false,
+        maxInFlight: width,
         now: options.now ?? Date.now,
         awaited: options.awaited,
         observe: (id) => renewal(existing.terms, id),
@@ -280,15 +281,23 @@ function chainReads(
     },
   };
 }
+interface SellerBackendOptions extends Options {
+  blockWindow?: number;
+  feePayer: KeyPairSigner;
+  authorizer: KeyPairSigner;
+  signer?: FacilitatorSvmSigner;
+  channels?: SellerChannels;
+  openingsInProgress?: OpeningsInProgress;
+}
+function requireSellerWindow(window?: number, limit = 1) {
+  if (
+    window !== undefined &&
+    (!Number.isSafeInteger(window) || window < 2 || window > limit)
+  )
+    return sessionFail(SESSION_CODES.LIMIT);
+}
 export function openBatchSellerBackend(
-  options: Options & {
-    blockWindow?: number;
-    feePayer: KeyPairSigner;
-    authorizer: KeyPairSigner;
-    signer?: FacilitatorSvmSigner;
-    channels?: SellerChannels;
-    openingsInProgress?: OpeningsInProgress;
-  },
+  options: SellerBackendOptions,
 ): BatchSellerBackend {
   const inProgress = options.openingsInProgress ?? { count: 0 };
   const signer =
@@ -306,7 +315,8 @@ export function openBatchSellerBackend(
   const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
-    async renew(expectedChannelId, terms, payload) {
+    async renew(expectedChannelId, terms, payload, blockWindow) {
+      requireSellerWindow(blockWindow, options.blockWindow);
       requireSellerKeys(options, terms);
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -317,19 +327,14 @@ export function openBatchSellerBackend(
         terms,
         now: options.now ?? Date.now,
         awaited: () => [],
+        maxInFlight: blockWindow ?? 1,
         observe: (id) => renewal(existing.terms, id),
       });
     },
     async create(terms, payload, blockWindow) {
       requireSellerKeys(options, terms);
       const existing = await compatible(options, terms);
-      if (
-        blockWindow !== undefined &&
-        (!Number.isSafeInteger(blockWindow) ||
-          blockWindow < 2 ||
-          blockWindow > (options.blockWindow ?? 1))
-      )
-        return sessionFail(SESSION_CODES.LIMIT);
+      requireSellerWindow(blockWindow, options.blockWindow);
       if (
         existing &&
         payload !== undefined &&

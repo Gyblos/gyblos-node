@@ -22,6 +22,7 @@ import {
   mayRunLong,
   observeOutput,
 } from './seller-long-requests';
+import { usesWindow } from './seller-session-offer';
 import {
   startSellerSessions,
   type SellerSessionHost,
@@ -216,13 +217,6 @@ async function resumeBlock(
     if (current.chargedAtomic?.() !== charged)
       state.long.approved(peer, approval.requestId, approval.channelId);
   }
-}
-function usesWindow(method: BatchChannelRequest['method']) {
-  return (
-    method === BATCH_METHODS.PREPARE ||
-    method === BATCH_METHODS.OPEN ||
-    method === BATCH_METHODS.EXECUTE
-  );
 }
 function exchange(
   state: State,

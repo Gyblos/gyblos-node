@@ -381,7 +381,16 @@ export async function replaceReturned<Remote extends BatchDestination>(
     );
   const renew = backend.renew?.bind(backend);
   if (!renew) return sessionFail(SESSION_CODES.CLOSED);
-  await start(() => renew(stored.snapshot.channelId, replacement, switching));
+  await start(() =>
+    renew(
+      stored.snapshot.channelId,
+      replacement,
+      switching,
+      false,
+      undefined,
+      quote.offer.blockWindow ?? 1,
+    ),
+  );
   const renewed = await options.inspect();
   if (!renewed || renewed.notCreated || renewed.openingReturned)
     return sessionFail(SESSION_CODES.UNVERIFIED);

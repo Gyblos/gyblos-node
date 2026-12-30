@@ -24,7 +24,6 @@ import type {
 } from '@gyblos/transport-iroh/batch-server';
 
 import { isBlockSeller } from './batch-block-ports';
-import { batchLiveOffer } from './batch-generation';
 import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
@@ -32,8 +31,8 @@ import {
   undeliveredUnbilledReport,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
-import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
+import { requireSellerOffer } from './seller-session-offer';
 import type { SellerSessionBackend } from './session-backend';
 
 export interface SellerSessionOptions {
@@ -148,17 +147,11 @@ async function refuseBusyOrRebind(
   await state.current!.session.dispose();
   state.current = undefined;
 }
-function requireOffer(
-  options: SellerSessionOptions,
-  request: BatchChannelRequest,
-  offer: Awaited<ReturnType<typeof verifyBatchQuote>>,
-  blockMode: boolean,
-) {
-  const opening = request.method === BATCH_METHODS.OPEN;
-  const live = batchLiveOffer(offer, options.offers(), options.now(), opening);
-  if (blockMode && !live.meter.stablePrefix)
-    return batchFail(SESSION_CODES.UNAVAILABLE);
-  requireBlocksForLongRequest(request, live, blockMode);
+async function restoreBinding(options: SellerSessionOptions) {
+  const stored = await options.backend.inspect();
+  if (!stored) return undefined;
+  const terms = ownTerms(stored.terms, options, false);
+  return binding(options, terms, await options.backend.create(terms));
 }
 async function operation(
   options: SellerSessionOptions,
@@ -170,15 +163,7 @@ async function operation(
 ) {
   const [, , blockMode] = tail;
   signal.throwIfAborted();
-  if (!state.current) {
-    const stored = await options.backend.inspect();
-    if (stored)
-      state.current = binding(
-        options,
-        ownTerms(stored.terms, options, false),
-        await options.backend.create(stored.terms),
-      );
-  }
+  state.current ??= await restoreBinding(options);
   if (
     request.method === BATCH_METHODS.PREPARE ||
     request.method === BATCH_METHODS.OPEN
@@ -189,27 +174,17 @@ async function operation(
       state.current !== undefined &&
       canonicalJson(state.current.terms) !== canonicalJson(proposed);
     const terms = ownTerms(proposed, options, !state.current || replacing);
+    const bound = replacing ? undefined : state.current?.session;
     const offer = await verifyBatchQuote(
       request.params.quote,
       terms,
       peer,
       options.now(),
-      replacing ? undefined : state.current?.session.depositAtomic?.(),
+      bound?.depositAtomic?.(),
     );
     signal.throwIfAborted();
     const opening = request.method === BATCH_METHODS.OPEN;
-    requireOffer(options, request, offer, Boolean(blockMode));
-    if (
-      offer.blockWindow &&
-      (!blockMode || offer.blockWindow > (options.blockWindow ?? 1))
-    )
-      return batchFail(SESSION_CODES.BINDING);
-    if (
-      state.current &&
-      isBlockSeller(state.current.session) &&
-      state.current.session.blockWindow !== offer.blockWindow
-    )
-      return batchFail(SESSION_CODES.BINDING);
+    requireSellerOffer(options, request, offer, Boolean(blockMode), bound);
     await refuseBusyOrRebind(state, replacing, opening);
     const check = () => {
       signal.throwIfAborted();
@@ -227,7 +202,12 @@ async function operation(
       await state.current.session.dispose();
       state.current = undefined;
       check();
-      await options.backend.renew(expected, terms, request.params.payload);
+      await options.backend.renew(
+        expected,
+        terms,
+        request.params.payload,
+        offer.blockWindow,
+      );
     }
     if (!state.current) {
       const session = await options.backend.create(
@@ -272,13 +252,7 @@ function quietClose(state: { current?: Binding }, unused: () => boolean) {
 export async function startSellerSessions(
   options: SellerSessionOptions,
 ): Promise<SellerSessionHost> {
-  const state: { current?: Binding } = {};
-  const stored = await options.backend.inspect();
-  if (stored) {
-    const terms = ownTerms(stored.terms, options, false);
-    const session = await options.backend.create(terms);
-    state.current = binding(options, terms, session);
-  }
+  const state = { current: await restoreBinding(options) };
   const { report, run, drain, unused } = sessionOperations(options);
   const snapshot = () => {
     try {

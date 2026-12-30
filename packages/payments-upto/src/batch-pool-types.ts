@@ -50,6 +50,7 @@ export interface BatchBuyerPool {
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     retire: boolean,
+    maxInFlight?: number,
   ): Promise<void>;
   admitRenewal(
     nodeId: string,

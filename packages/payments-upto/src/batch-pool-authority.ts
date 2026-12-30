@@ -49,6 +49,7 @@ export async function replacePoolEntry(
   context: PoolContext,
   row: PoolRow,
   checked: PaymentSessionTerms,
+  maxInFlight: number,
 ) {
   const { options, store, total, rowFor } = context;
   const old = await poolChild(options.paths, row);
@@ -81,7 +82,14 @@ export async function replacePoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, row));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, false, false, true);
+    await backend.renew(
+      old.channelId,
+      checked,
+      false,
+      false,
+      true,
+      maxInFlight,
+    );
   } finally {
     await store.prepare(row);
     const record = await poolChild(options.paths, rowFor(checked.sellerNodeId));
@@ -227,6 +235,7 @@ export async function renewPoolEntry(
   expectedChannelId: string,
   terms: PaymentSessionTerms,
   retire: boolean,
+  maxInFlight?: number,
 ) {
   const { options, store, rowFor } = context;
   const checked = termsFor(terms);
@@ -236,8 +245,11 @@ export async function renewPoolEntry(
     canonicalJson(row.terms) === canonicalJson(checked) &&
     row.ready &&
     old.history?.at(-1)?.channelId === expectedChannelId
-  )
+  ) {
+    if (maxInFlight !== undefined && maxInFlight !== (old.maxInFlight ?? 1))
+      return sessionFail(SESSION_CODES.BINDING);
     return;
+  }
   const unsent =
     row.requestId !== null &&
     !recordedQuestion(old, row.requestId) &&
@@ -270,7 +282,14 @@ export async function renewPoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, rowFor(id)));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, false, retire, true);
+    await backend.renew(
+      old.channelId,
+      checked,
+      false,
+      retire,
+      true,
+      maxInFlight,
+    );
   } catch (error) {
     failure = error;
   }

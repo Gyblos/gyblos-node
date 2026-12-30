@@ -362,11 +362,11 @@ export async function poolChannelBackend(
           if (seller !== id) reservedAtomic += held;
         return pool.topUp!(terms, { ...request, reservedAtomic }, sign, signal);
       }),
-    renew: (channelId, terms, switchSeller, retire) =>
+    renew: (channelId, terms, switchSeller, retire, _pooled, maxInFlight) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)
         : walletRefusal(() =>
-            pool.renew(id, channelId, terms, retire === true),
+            pool.renew(id, channelId, terms, retire === true, maxInFlight),
           ),
   };
 }

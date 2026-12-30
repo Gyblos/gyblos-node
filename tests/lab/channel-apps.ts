@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempDisposable } from 'node:fs/promises';
+import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -213,5 +213,91 @@ void test(
     } finally {
       await report.unwatch();
     }
+  },
+);
+
+void test(
+  'H99 CLI negotiates a new channel profile with the same buyer and seller after final settlement',
+  { timeout: 160000 },
+  async (t) => {
+    const counter = await cliE2eTokenizer();
+    t.after(() => counter.close());
+    const host = await cliE2eHost(counter.env);
+    t.after(() => host.close());
+    const offer = await localSeller(t, false);
+    const seller = await host.seller(
+      CLI_E2E_OFFERS.PAID,
+      CLI_E2E_PRICES.LOW,
+      undefined,
+      undefined,
+      { ...offer, sessionWindow: undefined },
+    );
+    const model = offer.model;
+    const buyer = await host.buyer([seller], (config) => {
+      config.request.selection.modelId = model;
+    });
+    assert.equal((await buyer.run(['tokenizer'])).code, 0);
+    const config = seller.env.GYBLOS_CONFIG;
+    assert.ok(config);
+    const initial = await readFile(config, 'utf8');
+    const funded = await buyer.balance();
+    let spent = 0n;
+    const channels = new Set<string>();
+    const client = cliE2eQuestions(buyer, 30000, model);
+    for (const [index, width] of [undefined, 4, 2, undefined].entries()) {
+      if (index) {
+        assert.equal((await seller.current().stop()).code, 0);
+        await writeFile(
+          config,
+          width
+            ? initial.replace('[limits]', '[limits]\nsession_window = ' + width)
+            : initial,
+        );
+        await seller.start();
+      }
+      await buyer.start();
+      const before = host.chain.sent().length;
+      const reply = await client.ask(question);
+      assert.equal(reply.error, undefined);
+      assert.equal(reply.execution, 'paid');
+      assert.ok(reply.payment && BigInt(reply.payment.approvedAtomic) > 0n);
+      assert.equal(host.chain.sent().length, before + 1);
+      const [entry] = await buyer.pool();
+      const opened = entry?.stored;
+      assert.ok(opened?.snapshot.channelId);
+      assert.equal(opened.blockWindow, width);
+      assert.equal(
+        opened.snapshot.cumulativeAtomic,
+        reply.payment.approvedAtomic,
+      );
+      assert.equal(BigInt(entry?.priorSpentAtomic ?? '0'), spent);
+      assert.equal(opened.snapshot.reservedAtomic, '0');
+      assert.ok(!channels.has(opened.snapshot.channelId));
+      channels.add(opened.snapshot.channelId);
+      const remote = await cliE2eSellerSummary(seller.home.environment);
+      assert.equal(remote.snapshot.channelId, opened.snapshot.channelId);
+      assert.equal(remote.blockWindow, width);
+      assert.equal((await buyer.current().stop()).code, 0);
+      const close = await buyer.run([
+        'buyer',
+        'channels',
+        'close',
+        seller.role.nodeId.slice(0, 8),
+      ]);
+      assert.equal(close.code, 0);
+      const [closed] = await buyer.pool();
+      assert.equal(closed?.stored?.snapshot.state, 'closed');
+      assert.equal(closed.uncertain, false);
+      spent += BigInt(reply.payment.approvedAtomic);
+      assert.equal(await buyer.balance(), funded - spent);
+      t.diagnostic(
+        JSON.stringify({
+          width: width ?? 1,
+          closed: channels.size,
+          spent: spent.toString(),
+        }),
+      );
+    }
+    assert.equal(host.externalBlocked(), false);
   },
 );

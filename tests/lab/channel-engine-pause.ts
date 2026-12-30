@@ -3,10 +3,12 @@ import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import type { TestContext } from 'node:test';
 
+import { batchDeferred } from '../support/batch-deferred';
+
 export async function pausableEngine(t: TestContext, base: string) {
   const upstream = new URL(base);
   assert.equal(upstream.hostname, '127.0.0.1');
-  const paused = Promise.withResolvers<void>();
+  const paused = batchDeferred<void>();
   let hold = false;
   const server = createServer((incoming, outgoing) => {
     const wait =
