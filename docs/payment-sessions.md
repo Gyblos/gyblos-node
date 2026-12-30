@@ -655,18 +655,19 @@ or is cancelled, and for 15 seconds at most. Another question that needs that
 balance waits and then looks again, at most 10 times. One question closes idle
 channels once, unless the balance it freed cannot reach the opening floor of its
 next seller. An API key reserves the maximum of the question before the first
-close. Questions that arrive with an API key close at most 10 idle channels in
-any 10 minutes for each wallet; at that limit nothing is closed and the question
-is refused for its balance. A close that the seller refused or that was never
-sent does not count. The questions of the person, in the app or the command
-line, are neither counted nor limited. The count starts again when the buyer
-restarts. A second question that also needs an idle deposit releases another
-idle channel. If there is none, or if both choose the same one, it waits until
-the first release ends and then looks again. A question that was already waiting
-when a close failed does not repeat that close: if the channel is still open, it
-is refused with the same code. An unpinned request that may not free idle
-channels does not wait for that release, and neither does a channel opened ahead
-of a question.
+close. Questions that arrive with an API key and have no chosen or fixed seller
+close at most 10 idle channels in any 10 minutes for each wallet; at that limit
+nothing is closed and the question is refused for its balance. A close that the
+seller refused, or that is known not to have been sent, does not count.
+Questions with a chosen or fixed seller, and those of the person in the app or
+the command line, are neither counted nor limited. The count starts again when
+the buyer restarts. A second question that also needs an idle deposit releases
+another idle channel. If there is none, or if both choose the same one, it waits
+until the first release ends and then looks again. A question that was already
+waiting when a close failed does not repeat that close: if the channel is still
+open, it is refused with the same code. An unpinned request that may not free
+idle channels does not wait for that release, and neither does a channel opened
+ahead of a question.
 
 An unpinned question that cannot fund a second channel while another question of
 the same buyer opens one, or uses the one that is open, waits its turn at that

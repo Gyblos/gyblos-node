@@ -68,13 +68,15 @@ balance.
   refund late, the question waits for it instead of closing another channel.
 - An API key reserves the maximum of the question before the first close, so a
   question that the key cannot pay closes nothing.
-- Questions that arrive with an API key close at most 10 idle channels in any 10
-  minutes for each wallet (`BUYER_IDLE_CLOSES`). This bounds the network fees of
-  the closes and openings that a program can cause. At the limit nothing is
-  closed, and the question is refused for the balance as before. The questions
-  of the person, in the app or the command line, are neither counted nor
-  limited, so a key at its limit does not stop them. A close that the seller
-  refused or that was never sent does not count; one that may still land does.
+- Questions that arrive with an API key and have no chosen or fixed seller close
+  at most 10 idle channels in any 10 minutes for each wallet
+  (`BUYER_IDLE_CLOSES`). This bounds the network fees of the closes and openings
+  that a program can cause. At the limit nothing is closed, and the question is
+  refused for the balance as before. Questions with a chosen or fixed seller,
+  and those of the person in the app or the command line, are neither counted
+  nor limited, so a key at its limit does not stop them. A close that the seller
+  refused, or that is known not to have been sent, does not count, also when the
+  question is cancelled while the seller is busy; one that may still land does.
   The count is kept in memory by the running buyer, so it starts again when the
   buyer restarts.
 - A failed or unsettled close records a diagnostic with the code
