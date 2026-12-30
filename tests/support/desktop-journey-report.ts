@@ -26,6 +26,7 @@ interface Span {
   to: number;
   read: string;
   least: number;
+  captured: boolean;
 }
 
 const load = () => Math.round(loadavg()[0]!);
@@ -72,7 +73,15 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     const now = Date.now();
     if (wrong) {
       if (open) open.to = now;
-      else spans.set(kind, { step, from: now, to: now, read, least });
+      else
+        spans.set(kind, {
+          step,
+          from: now,
+          to: now,
+          read,
+          least,
+          captured: false,
+        });
       return;
     }
     spans.delete(kind);
@@ -112,8 +121,21 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       unknownMs,
     );
   }
+  async function captureSpans(screen: JourneyScreen) {
+    for (const [kind, span] of spans) {
+      if (span.captured || span.to - span.from < span.least) continue;
+      span.captured = true;
+      await capture(screen, kind.replaceAll(/[^a-z]+/gi, '-'));
+    }
+  }
+  async function capture(screen: JourneyScreen, name: string) {
+    captures++;
+    const number = String(captures).padStart(2, '0');
+    await screen.capture(join(directory, `${number}-${name}.png`));
+  }
   return {
     differences,
+    capture,
     add,
     note(what: string) {
       steps.push({
@@ -143,6 +165,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
             () => false,
           );
           mark('money that could not be read', !read, 'no reading', unknownMs);
+          await captureSpans(screen).catch(() => undefined);
           await delay(JOURNEY_TIMES.sampleMs);
         }
       })();
@@ -183,11 +206,6 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         shownTruth(after),
       );
     },
-    async capture(screen: JourneyScreen, name: string) {
-      captures++;
-      const number = String(captures).padStart(2, '0');
-      await screen.capture(join(directory, `${number}-${name}.png`));
-    },
     async money(screen: JourneyScreen, address: string, what: string) {
       const began = Date.now();
       let shown = await screen.funding();
@@ -225,8 +243,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
           error instanceof Error ? error.message : String(error),
           'it finishes',
         );
-        if (screen)
-          await this.capture(screen(), 'stopped').catch(() => undefined);
+        if (screen) await capture(screen(), 'stopped').catch(() => undefined);
       }
       steps.push({
         step: name,
