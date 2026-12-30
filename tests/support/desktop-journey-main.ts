@@ -267,6 +267,7 @@ async function perform(command: JourneyCommand): Promise<unknown> {
         visible: window.isVisible(),
         focused: window.isFocused(),
         url: window.webContents.getURL(),
+        loading: window.webContents.isLoading(),
       })),
     };
   const { webContents } = mainWindow();

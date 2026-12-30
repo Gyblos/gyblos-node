@@ -210,7 +210,8 @@ async function windowReady(send: ReturnType<typeof channel>) {
     if (/^complete [1-9]/.test(last)) return;
     await delay(JOURNEY_TIMES.pollMs);
   }
-  throw new Error(last);
+  const state = await send({ kind: JOURNEY_COMMANDS.STATE }).catch(String);
+  throw new Error(`${last}, ${JSON.stringify(state)}`);
 }
 
 export async function launchJourneyApp(options: JourneyLaunch) {

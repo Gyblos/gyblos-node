@@ -51,7 +51,12 @@ export type JourneyCommand =
   | { kind: typeof JOURNEY_COMMANDS.QUIT };
 
 export interface JourneyState {
-  windows: { visible: boolean; focused: boolean; url: string }[];
+  windows: {
+    visible: boolean;
+    focused: boolean;
+    url: string;
+    loading: boolean;
+  }[];
   shows: number;
   dialogs: string[];
   unexpected: string[];
