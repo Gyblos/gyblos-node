@@ -354,9 +354,19 @@ For seller fees and channel closure, see
   encoded together with other text, or present in a tool definition still
   reaches the seller. The file holds the values unencrypted, and the buyer reads
   it only when it starts.
-- A hidden key is not put back in a shell command, a file path or an address
-  with `//` or `www.`, nor after an HTML tag with attributes or code that looks
-  like one (`cat <<EOF`, `i<n;`) in an answer. A command that needs it fails.
+- A hidden key is not put back in a file path or an address with `//` or `www.`,
+  nor in an answer where text is joined to it or after an HTML tag with
+  attributes or code that looks like one (`cat <<EOF`, `i<n;`).
+- A shell command gets the key back only when it is `apply_patch` or `cat` with
+  a quoted heredoc and does nothing else. The buyer replaces any other command
+  that holds a hidden key with one that says why and fails. Tools with another
+  name or field, such as one that types into a running program, receive the
+  `GYBLOS_SECRET_` name.
+- The buyer remembers the last 64 keys it gave back so that they stay hidden,
+  and forgets them when it stops. After a restart, a password that the
+  conversation shows only without its label can reach the seller. So can a
+  password that is not random, after a tool writes it to a file joined to other
+  text and reads it back.
 - A seller can still ask a coding tool to read a key from a file and send it, or
   to write a script that holds the key and then run it. Only the tool's own
   permissions stop that.

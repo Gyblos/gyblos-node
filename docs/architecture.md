@@ -253,7 +253,8 @@ A request flows like this:
    restores them in the answer and its tool calls for the local client. It also
    hides the keys it recognizes and the values in `hidden-values.txt`, and
    restores them only in answer text outside links and in the content of
-   file-writing tools ([ADR 0101](adr/0101-hide-recognized-keys.md)).
+   file-writing tools and commands
+   ([ADR 0101](adr/0101-hide-recognized-keys.md)).
 4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
