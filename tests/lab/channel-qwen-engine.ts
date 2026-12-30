@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { constants, createReadStream } from 'node:fs';
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -24,6 +14,8 @@ import { OPENAI_THINKING_SWITCHES } from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { FREE_CHAT_ROLES, MODEL_IDS } from '@gyblos/protocol/constants';
 import { pinnedTokenizer } from '@gyblos/protocol/models';
+
+import { engineFixture } from './channel-engines';
 
 export const contextTokens = 2048;
 export const modelId = MODEL_IDS.QWEN3_0_6B;
@@ -103,15 +95,13 @@ export async function launch(
 ) {
   const slots = benchmark?.slots ?? 2;
   const context = benchmark?.context ?? contextTokens;
-  const home = await mkdtemp(join(tmpdir(), 'gyb-qwen3-'));
-  const { target, file } = await stage(home).catch(async (error: unknown) => {
-    await rm(home, { recursive: true, force: true });
-    throw error;
-  });
+  const fixture = await engineFixture(t, 'gyb-qwen3-');
+  const { target, file } = await stage(fixture.path);
   const base = qwenBase(ollama);
   const port = new URL(base).port;
-  const child = spawn(
-    ollama ? 'ollama' : 'llama-server',
+  const child = await fixture.start(
+    base,
+    ollama,
     ollama
       ? ['serve']
       : [
@@ -132,26 +122,10 @@ export async function launch(
           '--chat-template-kwargs',
           '{"enable_thinking":false}',
         ],
-    {
-      env: {
-        HOME: home,
-        PATH: process.env.PATH,
-        OLLAMA_HOST: base,
-        OLLAMA_MODELS: target,
-        OLLAMA_NO_CLOUD: '1',
-        OLLAMA_NUM_PARALLEL: String(slots),
-        OLLAMA_NOPRUNE: '1',
-      },
-      stdio: 'ignore',
-      timeout: benchmark?.timeoutMs ?? 220000,
-    },
+    target,
+    slots,
+    benchmark?.timeoutMs ?? 220000,
   );
-  const exited = once(child, 'exit');
-  t.after(async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
-    await exited;
-    await rm(home, { recursive: true, force: true });
-  });
   const engine = ollama
     ? createOllamaEngine(base, fetch, { contextTokens: context })
     : createOpenAiEngine({
@@ -163,8 +137,11 @@ export async function launch(
       });
   for (let index = 0; index < 120; index++) {
     assert.equal(child.exitCode, null);
+    assert.equal(child.signalCode, null);
     const description = await engine.describe().catch(() => undefined);
     if (description) {
+      assert.equal(child.exitCode, null);
+      assert.equal(child.signalCode, null);
       assert.equal(description.contextTokens, context);
       if (ollama) assert.equal(description.digest, MODEL.digest);
       return engine;
