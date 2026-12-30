@@ -20,7 +20,7 @@
     "@gyblos/runtime": "workspace:*",
     "@solana/kit": "8.7.0",
     "@solana/rpc-spec-types": "8.7.0",
-    "@x402/core": "2.34.0",
+    "@x402/core": "2.35.0",
     "@x402/svm": "2.34.0",
     "x402-upto-metered": "workspace:*",
     "@gyblos/core": "workspace:*"
