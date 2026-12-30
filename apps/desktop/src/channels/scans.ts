@@ -102,7 +102,11 @@ export function walletScans(options: {
     fresh: boolean,
   ) {
     if (!last) return true;
-    if (ask === CHANNEL_SCAN.CHANGED) return isNewBalance(last, now.shown);
+    if (ask === CHANNEL_SCAN.CHANGED)
+      return (
+        isNewBalance(last, now.shown) ||
+        (!beside(last.found, now.shown) && !current(last, now))
+      );
     return due || fresh || !current(last, now);
   }
   return async (

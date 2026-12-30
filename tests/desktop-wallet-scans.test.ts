@@ -21,8 +21,8 @@ const { REUSE, CHANGED, USUAL, FRESH } = CHANNEL_SCAN;
 
 async function scansOf() {
   const row = await chainChannel({ payer: PAYER, salt: 1n, deposit: 7n });
-  const chain = network([row], { atomic: BALANCE });
-  const state = { now: 0, wallet: PAYER, fails: false };
+  const state = { now: 0, wallet: PAYER, fails: false, atomic: BALANCE };
+  let asked = 0;
   const scans = walletScans({
     now: () => state.now,
     wallet: () => state.wallet,
@@ -31,12 +31,12 @@ async function scansOf() {
         PAYER,
         MAINNET_RPC_URL,
         mainnet.usdc,
-        state.fails
-          ? async () => {
-              chain.calls.push({ method: 'refused', params: null });
-              return new Response('', { status: 403 });
-            }
-          : chain.fetcher,
+        async (url, init) => {
+          asked++;
+          return state.fails
+            ? new Response('', { status: 403 })
+            : network([row], { atomic: state.atomic }).fetcher(url, init);
+        },
       ),
   });
   const list = async (
@@ -48,9 +48,9 @@ async function scansOf() {
     (await scans([open], { scan: scan ?? CHANNEL_SCAN.USUAL, shown: BALANCE }))
       .reused;
   const calls = async (work: () => Promise<unknown>) => {
-    const before = chain.calls.length;
+    const before = asked;
     await work();
-    return chain.calls.length - before;
+    return asked - before;
   };
   return { list, reused, calls, state };
 }
@@ -115,6 +115,7 @@ void test('while an answer arrives each changed balance is scanned once, and one
   await list([open], BALANCE);
   state.now = 90 * SECOND_MS;
   assert.equal(await calls(() => list([open], BALANCE, CHANGED)), 0);
+  state.atomic = '41';
   assert.equal(await calls(() => list([open], '41', REUSE)), 0);
   assert.equal(await calls(() => list([open], '41', CHANGED)), 3);
   state.now += 90 * SECOND_MS;
@@ -122,6 +123,25 @@ void test('while an answer arrives each changed balance is scanned once, and one
   assert.equal(await calls(() => list([open], '40', CHANGED)), 3);
   assert.equal(await calls(() => list([open], BALANCE, USUAL)), 3);
   assert.equal(await calls(() => list([open], BALANCE, USUAL)), 0);
+});
+
+void test('a scan that fails or comes late during an answer is asked again, less and less often, until it matches', async () => {
+  for (const fails of [true, false]) {
+    const { list, calls, state } = await scansOf();
+    await list([open], BALANCE);
+    state.fails = fails;
+    const scanned: number[] = [];
+    for (; state.now < 120 * SECOND_MS; state.now += 10 * SECOND_MS)
+      if ((await calls(() => list([open], '41', CHANGED))) > 0)
+        scanned.push(state.now / SECOND_MS);
+    assert.deepEqual(scanned, [0, 10, 30, 70]);
+    state.fails = false;
+    state.atomic = '41';
+    state.now += 60 * SECOND_MS;
+    assert.equal(await calls(() => list([open], '41', CHANGED)), 3);
+    state.now += 90 * SECOND_MS;
+    assert.equal(await calls(() => list([open], '41', CHANGED)), 0);
+  }
 });
 
 void test('a pressed Refresh scans again at once unless a scan is running, and only a new failure is new', async () => {
