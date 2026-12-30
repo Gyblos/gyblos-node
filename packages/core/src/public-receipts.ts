@@ -20,6 +20,12 @@ import {
   verifyReceiptV2,
   type ReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
+import {
+  RECEIPT_V3,
+  sellerReceiptDigestV3,
+  verifyReceiptV3,
+  type ReceiptV3,
+} from '@gyblos/protocol/receipt-v3';
 
 import {
   PUBLIC_RECEIPT_MERGES,
@@ -33,7 +39,7 @@ import { observedDisputes, receiptKey, sha256Hex } from './receipt-evidence';
 
 export { ReceiptCollectorError } from './receipt-collector-errors';
 
-export type PublicReceipt = ReceiptV1 | ReceiptV2;
+export type PublicReceipt = ReceiptV1 | ReceiptV2 | ReceiptV3;
 // Only classifyPublicReceipt creates entries; merge trusts their derived fields.
 export interface PublicReceiptEntry {
   // Canonical [sellerNodeId, buyerNodeId, requestId]; a changed request digest conflicts.
@@ -88,12 +94,15 @@ function verifyPublicReceipt(value: unknown): Promise<PublicReceipt> {
   const { version } = plainObject(
     plainObject(plainObject(value).seller).record,
   );
+  if (version === RECEIPT_V3.version) return verifyReceiptV3(value);
   return version === RECEIPT.version
     ? verifyReceipt(snapshotV1(value))
     : verifyReceiptV2(value);
 }
 
 function sellerDigestOf(receipt: PublicReceipt) {
+  if (receipt.seller.record.version === RECEIPT_V3.version)
+    return sellerReceiptDigestV3(receipt.seller.record);
   return receipt.seller.record.version === RECEIPT.version
     ? sellerReceiptDigest(receipt.seller.record)
     : sellerReceiptDigestV2(receipt.seller.record);

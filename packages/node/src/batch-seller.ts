@@ -47,6 +47,7 @@ import {
   sellerSnapshot,
 } from './batch-block-seller';
 import { batchLiveOffer, generateBatch } from './batch-generation';
+import type { ReceiptIntervals } from './batch-receipt-intervals';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
 import { sellerExecutionTelemetry } from './free-telemetry';
 import { paidEnding } from './paid-answer-time';
@@ -117,7 +118,7 @@ function publishExecution(
     requestDigest: string;
     value: ExecutionResult;
     bill: SessionBill;
-    base: string | SessionBill | undefined;
+    base: string | ReceiptIntervals | undefined;
     receivedAt: number;
     first: number | null;
     started: number;
@@ -201,7 +202,7 @@ async function executeObserved(
       requestDigest: pending.requestDigest,
       value: result.value,
       bill: completed.bill,
-      base: plan ? plan.firstBill() : base,
+      base: plan ? plan.receipt : base,
       receivedAt,
       first,
       started,

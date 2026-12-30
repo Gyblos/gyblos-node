@@ -32,6 +32,7 @@ import {
   type ReceiptEnvelope,
 } from '@gyblos/protocol/receipt-channel';
 import type { BuyerReceiptV2 } from '@gyblos/protocol/receipt-v2';
+import { RECEIPT_V3, type BuyerReceiptV3 } from '@gyblos/protocol/receipt-v3';
 import type { Signer } from '@gyblos/protocol/signing';
 import {
   createReceiptTransport,
@@ -127,8 +128,8 @@ async function confirmedPair(
   return pair;
 }
 function matchesPaidBuyer(
-  expected: BuyerReceiptV1 | BuyerReceiptV2,
-  actual: BuyerReceiptV1 | BuyerReceiptV2,
+  expected: BuyerReceiptV1 | BuyerReceiptV2 | BuyerReceiptV3,
+  actual: BuyerReceiptV1 | BuyerReceiptV2 | BuyerReceiptV3,
 ) {
   return (
     canonicalJson({
@@ -141,6 +142,17 @@ function matchesPaidBuyer(
     }) === canonicalJson(expected)
   );
 }
+function receiptLookup(evidence: BuyerReceiptEvidence) {
+  return {
+    executionRequestId: evidence.context.requestId,
+    requestDigest: evidence.context.requestDigest,
+    ...(evidence.payment &&
+      'gaps' in evidence.payment.channel && {
+        acceptVersion: RECEIPT_V3.version,
+      }),
+  };
+}
+
 export function createBuyerReceiptRuntime(options: {
   endpoint: Endpoint;
   store: ReceiptRuntimeStore;
@@ -179,10 +191,7 @@ export function createBuyerReceiptRuntime(options: {
                 version: RECEIPT_CHANNEL.version,
                 requestId: requestId(),
                 method: RECEIPT_CHANNEL_METHODS.GET,
-                params: {
-                  executionRequestId: evidence.context.requestId,
-                  requestDigest: evidence.context.requestDigest,
-                },
+                params: receiptLookup(evidence),
               },
               signal,
             );

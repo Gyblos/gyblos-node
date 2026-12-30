@@ -18,6 +18,11 @@ import {
   parseSellerReceiptV2,
   RECEIPT_V2,
 } from '@gyblos/protocol/receipt-v2';
+import {
+  parseBuyerReceiptV3,
+  parseSellerReceiptV3,
+  RECEIPT_V3,
+} from '@gyblos/protocol/receipt-v3';
 
 import type { receipts } from './schema';
 
@@ -60,6 +65,14 @@ export function storedReceipt(json: string, version: number): PublicReceipt {
     if (buyer !== undefined)
       receipt.buyer = signedHalf(buyer, parseBuyerReceiptV2);
     return receipt;
+  }
+  if (version === RECEIPT_V3.version) {
+    return {
+      seller: signedHalf(seller, parseSellerReceiptV3),
+      ...(buyer !== undefined && {
+        buyer: signedHalf(buyer, parseBuyerReceiptV3),
+      }),
+    };
   }
   return badRow();
 }

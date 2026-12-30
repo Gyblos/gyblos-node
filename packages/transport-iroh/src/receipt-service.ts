@@ -21,6 +21,7 @@ import {
   type ReceiptChannelResponse,
   type ReceiptLookup,
 } from '@gyblos/protocol/receipt-channel';
+import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 
 export interface ReceiptStoreKey extends ReceiptLookup {
   buyerNodeId: string;
@@ -64,7 +65,10 @@ async function receiptExchange(
     sellerNodeId: local,
     buyerNodeId: peer,
     ...(request.method === RECEIPT_CHANNEL_METHODS.GET
-      ? request.params
+      ? {
+          executionRequestId: request.params.executionRequestId,
+          requestDigest: request.params.requestDigest,
+        }
       : {
           executionRequestId: request.params.receipt.seller.record.requestId,
           requestDigest: request.params.receipt.seller.record.requestDigest,
@@ -83,6 +87,12 @@ async function receiptExchange(
     record.requestDigest !== key.requestDigest
   )
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.NOT_FOUND);
+  if (
+    request.method === RECEIPT_CHANNEL_METHODS.GET &&
+    (record.version === RECEIPT_V3.version) !==
+      (request.params.acceptVersion === RECEIPT_V3.version)
+  )
+    throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.VERSION);
   if (!incoming) return stored;
   const verified = await verifyReceiptByVersion(incoming);
   check(signal);

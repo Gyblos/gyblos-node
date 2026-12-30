@@ -40,6 +40,10 @@ import { isBlockBuyer } from './batch-block-ports';
 import { admitBuyerBlocks, stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import {
+  receiptIntervalsFor,
+  type ReceiptIntervals,
+} from './batch-receipt-intervals';
+import {
   publishBuyerSessionReceipt,
   sessionReceiptPayment,
 } from './batch-receipts';
@@ -168,7 +172,7 @@ export function takeFinalBill(value: ExecutionResult, requestId: string) {
 }
 
 interface AcceptedBills {
-  first?: SessionBill;
+  receipt?: ReceiptIntervals;
   final?: SessionBill;
 }
 
@@ -177,7 +181,7 @@ function recordBill(
   buyer: SessionBlockBuyer,
   intent: SessionBlockIntent,
 ) {
-  if (intent.index === 0) bills.first = intent.bill;
+  bills.receipt?.accept(intent);
   if (intent.terminal && buyer.blockWindow)
     bills.final = buyer.acceptedBill?.(intent.bill.requestId);
 }
@@ -211,6 +215,7 @@ function blockCallbacks<Remote extends BatchDestination>(
   let partial: SessionBlockIntent | undefined;
   let paid: SessionBlockIntent | undefined;
   const bills: AcceptedBills = {};
+  if (options.receipt) bills.receipt = receiptIntervalsFor(pending);
   let revealed = false;
   let release: (() => void) | undefined;
   return {
@@ -364,7 +369,8 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     request,
     pending.requestDigest,
     result.value,
-    () => sessionReceiptPayment(request, terms, block.bills.first, result.bill),
+    () =>
+      sessionReceiptPayment(request, terms, block.bills.receipt, result.bill),
     first,
     Math.floor(performance.now() - started),
   );

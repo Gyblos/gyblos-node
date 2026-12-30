@@ -17,9 +17,11 @@ import type {
 } from '@gyblos/protocol/payment-session';
 import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import { ReceiptChannelError } from '@gyblos/protocol/receipt-channel';
+import { splitReceiptAmounts } from '@gyblos/protocol/receipt-v3';
 import { conversationText, recordedFinishReason } from '@gyblos/protocol/tools';
 
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
+import type { ReceiptIntervals } from './batch-receipt-intervals';
 import type { PaidBuyerReceiptEvidence } from './receipt-buyer';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 
@@ -41,25 +43,31 @@ export function billRevenue(
 export function sessionReceiptPayment(
   request: BatchExecutionRequest,
   terms: PaymentSessionTerms,
-  start: string | SessionBill | undefined,
+  start: string | ReceiptIntervals | undefined,
   bill: SessionBill,
 ): PaidReceiptPayment {
-  if (
-    start === undefined ||
-    (typeof start !== 'string' &&
-      (start.requestId !== bill.requestId ||
-        start.requestDigest !== bill.requestDigest ||
-        start.maxAtomic !== bill.maxAtomic))
-  )
+  if (start === undefined || bill.requestId !== request.requestId)
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
-  const base =
+  const { baseAtomic, gaps } =
     typeof start === 'string'
-      ? start
-      : String(BigInt(start.cumulativeAtomic) - BigInt(start.chargedAtomic));
-  if (
-    BigInt(base) + BigInt(bill.chargedAtomic) !==
-    BigInt(bill.cumulativeAtomic)
-  )
+      ? { baseAtomic: start, gaps: [] }
+      : start.finish(bill);
+  const channel = {
+    channelId: request.channelId,
+    payer: terms.buyer,
+    baseAtomic,
+    cumulativeAtomic: bill.cumulativeAtomic,
+    protocolFeeBps: terms.protocolFeeBps,
+  };
+  const amounts = gaps.length
+    ? splitReceiptAmounts({ ...channel, gaps })
+    : {
+        amountAtomic: String(
+          BigInt(bill.cumulativeAtomic) - BigInt(baseAtomic),
+        ),
+        feeAtomic: String(feeIncrement(bill, baseAtomic, terms.protocolFeeBps)),
+      };
+  if (amounts.amountAtomic !== bill.chargedAtomic)
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
   return {
     pricing: {
@@ -68,15 +76,8 @@ export function sessionReceiptPayment(
       network: terms.network,
       asset: terms.mint,
     },
-    amountAtomic: bill.chargedAtomic,
-    feeAtomic: String(feeIncrement(bill, base, terms.protocolFeeBps)),
-    channel: {
-      channelId: request.channelId,
-      payer: terms.buyer,
-      baseAtomic: base,
-      cumulativeAtomic: bill.cumulativeAtomic,
-      protocolFeeBps: terms.protocolFeeBps,
-    },
+    ...amounts,
+    channel: gaps.length ? { ...channel, gaps } : channel,
   };
 }
 function sessionReceiptEvidence(

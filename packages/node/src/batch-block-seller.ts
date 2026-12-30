@@ -34,6 +34,7 @@ import { blockCharge } from './batch-block-charge';
 import { isBlockSeller } from './batch-block-ports';
 import { writeBlock } from './batch-block-writer';
 import { checkBatchOfferTime } from './batch-generation';
+import { receiptIntervalsFor } from './batch-receipt-intervals';
 import type { SellerBatchSessionOptions } from './batch-seller';
 import {
   SELLER_CHANNEL_DIAGNOSTICS as CHANNEL,
@@ -57,7 +58,7 @@ interface BlockOutput {
   target: number;
   inputTokens: number;
   base: bigint;
-  firstBill?: SessionBill;
+  receipt?: ReturnType<typeof receiptIntervalsFor>;
   accepted?: (bill: SessionBill) => void;
   acknowledged?: () => void;
   text: string;
@@ -163,7 +164,7 @@ async function deliverCheckpoint(
         await sellerStep(CHANNEL.writerPhase, () =>
           state.session.acceptBlock(intent, voucher, state.peer),
         );
-        if (intent.index === 0) state.firstBill = intent.bill;
+        state.receipt?.accept(intent);
         state.accepted?.(intent.bill);
         if (!terminal) check();
       },
@@ -305,6 +306,7 @@ export async function createSellerBlockPlan(
   const recounted = await recountSessionInput(quote, input, live.meter, peer);
   const state: BlockOutput = {
     ...timing,
+    receipt: options.receipts ? receiptIntervalsFor(pending) : undefined,
     request,
     pending,
     session,
@@ -338,7 +340,7 @@ export async function createSellerBlockPlan(
     pending,
     recounted,
     session: adapted,
-    firstBill: () => state.firstBill,
+    receipt: state.receipt,
     delta: (text: string, guard: () => void) =>
       deliverBlockDelta(state, text, guard),
     delivered: () => ({ text: deliveredText(state) }),
@@ -352,7 +354,6 @@ export async function createSellerBlockPlan(
         : undefined,
   };
 }
-
 const UNBILLED: readonly string[] = [
   PAID_EXECUTION_CODES.ENGINE,
   PAID_EXECUTION_CODES.UNSUPPORTED,

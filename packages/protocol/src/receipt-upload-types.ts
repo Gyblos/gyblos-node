@@ -1,13 +1,12 @@
 // Types of the uploader-signed receipt envelope; receipts keep their own node signatures.
 import type { P2PRole } from './constants';
-import type { ReceiptV1 } from './receipt-types';
+import type { AnyReceipt } from './receipt';
 import type {
   RECEIPT_UPLOAD,
   ReceiptUploadArch,
   ReceiptUploadClientKind,
   ReceiptUploadPlatform,
 } from './receipt-upload/constants';
-import type { ReceiptV2 } from './receipt-v2-types';
 
 export interface ReceiptUploadClient {
   kind: ReceiptUploadClientKind;
@@ -28,7 +27,7 @@ export interface ReceiptUploadOffer {
 // storedAt/startedAt use the uploader's clock; copied offer times use the seller's source clock.
 // All are uploader claims in milliseconds since epoch, attested only by the envelope signature.
 export interface ReceiptUploadItem {
-  receipt: ReceiptV1 | ReceiptV2;
+  receipt: AnyReceipt;
   // When the uploader's private store first kept this receipt; null when unknown.
   storedAt: number | null;
   // Buyer only: when the buyer sent the request. Always null from a seller.
