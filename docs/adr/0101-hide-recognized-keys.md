@@ -74,9 +74,10 @@ seller is asked, for every request to the local endpoint and without a setting.
   256 such commands of each API key, of up to 8,192 bytes each and 262,144 in
   total, in memory only. Each one is tied to its call id and to every message
   before it except the system prompt, because call ids repeat between
-  conversations and another seller must not read a command from this one. When
-  anything does not match, for a longer or older command and after a restart,
-  the seller reads the notice as the command.
+  conversations and another seller must not read a command from this one. Two
+  conversations whose messages are equal up to that point, apart from the system
+  prompt, count as the same one. When anything does not match, for a longer or
+  older command and after a restart, the seller reads the notice as the command.
 - **The link check fails closed.** Markdown decodes entities and escapes, so the
   buyer does not try to recognize every spelling of an address. The name stays
   in a word that holds `//`, `www.` or their escaped forms, for up to two line
