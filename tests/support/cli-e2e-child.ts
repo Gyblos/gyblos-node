@@ -1,4 +1,3 @@
-import { appendFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,7 +17,6 @@ import {
 } from '@gyblos/node/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { isMain } from '@gyblos/runtime';
-import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import {
@@ -27,7 +25,7 @@ import {
   CLI_E2E_MEMORY_COMMANDS,
 } from './cli-e2e-constants';
 import { installKillAtWrite } from './cli-e2e-kill-write';
-import { chainReadMethods } from './cli-e2e-latency';
+import { chainReadMethods, logChainRead } from './cli-e2e-latency';
 import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
 import { sampleEventLoop } from './concurrency-load/loop-sampler';
 
@@ -108,14 +106,8 @@ export function installCliE2eHooks() {
       requestUrl(input).origin === process.env.GYBLOS_RPC_URL
         ? chainReadMethods(init?.body)
         : undefined;
-    if (methods !== undefined) {
-      if (readLog)
-        appendFileSync(
-          readLog,
-          (currentRequestTimer() ? 'timed ' : 'untimed ') + methods + '\n',
-        );
-      if (chainReadMs > 0) await delay(chainReadMs);
-    }
+    if (methods !== undefined)
+      await logChainRead(readLog, methods, chainReadMs);
     return original(input, init);
   };
   const messageMs = Number(process.env[CLI_E2E_ENV.sellerMessageMs] ?? 0);

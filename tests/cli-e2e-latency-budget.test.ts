@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { logChainRead, readChainLog } from './support/cli-e2e-latency';
 import {
   latencyFailures,
   type LatencySample,
@@ -121,4 +125,14 @@ void test('a logged chain read the chain never counted fails', () => {
   assert.deepEqual(latencyFailures(samples), [
     "warm: 8 chain reads are not the buyer's 7 plus the sellers' 2",
   ]);
+});
+
+void test('a chain read that is still waiting to be sent is not in the log yet', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-chain-log-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const log = join(directory, 'reads.log');
+  const waiting = logChainRead(log, 'getSlot', 50);
+  assert.equal(await readChainLog(log), '');
+  await waiting;
+  assert.equal(await readChainLog(log), 'untimed getSlot\n');
 });
