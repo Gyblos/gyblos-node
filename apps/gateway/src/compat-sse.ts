@@ -15,10 +15,14 @@ export function compatSse(
   let done = false;
   let failed = false;
   let remaining: number = LIMITS.answer;
+  let output: number = LIMITS.answer;
   function read(chunk?: Uint8Array) {
     if (done) return;
     const parts: string[] = [];
     const emit = (text: string) => {
+      const length = encoder.encode(text).byteLength;
+      if (length > output - (failed ? 0 : LIMITS.console)) invalid();
+      output -= length;
       parts.push(text);
     };
     try {
