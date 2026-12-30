@@ -86,6 +86,7 @@ export async function runBuyerSidecar(
   token: () => Promise<string>,
   exit: (code: number) => void,
   payer?: (key: unknown) => Promise<void>,
+  refused?: (error: unknown) => Promise<void>,
 ) {
   let stopping = false;
   let stop = () => {};
@@ -136,6 +137,7 @@ export async function runBuyerSidecar(
     await stopped;
   } catch (error) {
     code = 1;
+    await refused?.(error).catch(() => {});
     try {
       const reason =
         error instanceof Error && 'reason' in error ? error.reason : undefined;
