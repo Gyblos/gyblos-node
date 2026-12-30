@@ -3,6 +3,7 @@ import { appendFile } from 'node:fs/promises';
 import { Endpoint, RelayMode } from '@number0/iroh';
 
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
+import { markLoopbackReady } from '@gyblos/lab-harness/acceptance/receipt-native';
 import {
   endpointProtocols,
   type BindEndpointOptions,
@@ -15,6 +16,9 @@ import { dialThroughLocalRelay } from './cli-e2e-relay';
 export {
   assertConfiguredRelay,
   endpointProtocols,
+  irohAddress,
+  irohTicket,
+  waitForHomeRelay,
   primaryRelayUrl,
   requireConfiguredRelay,
 } from '@gyblos/transport-iroh/endpoint';
@@ -49,7 +53,7 @@ export async function bindEndpoint(
     await endpoint.close();
     throw new Error('CLI E2E endpoint must bind loopback only.');
   }
-  endpoint.online = async () => {};
+  markLoopbackReady(endpoint);
   dialThroughLocalRelay(endpoint);
   if (options.control) cutControlFromFile(endpoint);
   const file = process.env[CLI_E2E_ENV.addresses];

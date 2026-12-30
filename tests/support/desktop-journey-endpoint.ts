@@ -9,6 +9,10 @@ import { JOURNEY_ENV } from './desktop-journey-constants';
 
 export {
   assertConfiguredRelay,
+  endpointProtocols,
+  irohAddress,
+  irohTicket,
+  waitForHomeRelay,
   primaryRelayUrl,
   requireConfiguredRelay,
 } from './cli-e2e-endpoint';

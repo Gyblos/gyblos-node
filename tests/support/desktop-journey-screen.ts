@@ -35,7 +35,12 @@ const position = (selector: string, label: string, exact: boolean) => `(() => {
   if (!found) return null;
   found.scrollIntoView({ block: 'nearest' });
   const box = found.getBoundingClientRect();
-  return JSON.stringify([Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]);
+  const y = Math.round(box.y + box.height / 2);
+  const x = Math.round(box.x + box.width / 2);
+  if (!found.hasAttribute('data-model-row') || found.contains(document.elementFromPoint(x, y)))
+    return JSON.stringify([x, y]);
+  const labelX = Math.round(box.x + box.width / 4);
+  return found.contains(document.elementFromPoint(labelX, y)) ? JSON.stringify([labelX, y]) : null;
 })()`;
 
 const WATCH_CLICKS = `(() => {
@@ -150,6 +155,14 @@ export function journeyScreen(app: JourneyApp) {
       }),
     );
   }
+  async function paidEnabled() {
+    const on = await read(
+      `document.querySelector("${PAID} .pk-tag")?.textContent`,
+    );
+    return (
+      on === 'On' && exists(PAID + ' [role=switch][aria-checked=true]:enabled')
+    );
+  }
   async function paidLimits(perAnswer: string, input: string, output: string) {
     process.stdout.write('# Billing · Use paid models\n');
     const toggle = PAID + ' [role=switch]';
@@ -191,14 +204,7 @@ export function journeyScreen(app: JourneyApp) {
     await click('Save', { selector: PAID + ' button' });
     process.stdout.write('# Billing · Check saved limits\n');
     return until(async () => {
-      const on = await read(
-        `document.querySelector("${PAID} .pk-tag")?.textContent`,
-      );
-      if (
-        on !== 'On' ||
-        !(await exists(PAID + ' [role=switch][aria-checked=true]:enabled'))
-      )
-        return false;
+      if (!(await paidEnabled())) return false;
       for (const [id, value] of fields)
         if ((await read(`document.getElementById('${id}')?.value`)) !== value)
           return false;
@@ -276,6 +282,7 @@ export function journeyScreen(app: JourneyApp) {
       ),
     menu,
     paidLimits,
+    paidEnabled,
     answer: () => read(`document.querySelector("${ANSWER}")?.innerText ?? ''`),
     async answerCost() {
       const amount = await read(

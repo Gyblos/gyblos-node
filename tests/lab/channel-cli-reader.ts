@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   cp,
   mkdir,
   mkdtempDisposable,
-  readdir,
-  readFile,
   realpath,
-  rm,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,17 +14,12 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 import {
-  batchPoolChannelPaths,
-  batchPoolPathsIn,
-} from '@gyblos/config/home-payments';
-import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
-import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
+  candidate,
+  createPool,
+  digest,
+  releasedPoolWriter,
+} from '../support/channel-release-pool';
 
-import { sessionRig } from '../support/batch-session';
-import { current, sourcePeer } from '../support/channel-beta';
-import { blockIntent } from '../support/session-block-intent';
-
-const candidate = { ...current, openBatchBuyerPool };
 const version = '0.1.0-beta.21';
 const sandbox = [
   '(version 1)(allow default)(deny network*)',
@@ -68,37 +59,8 @@ before(async () => {
         ],
       };
   assert.notEqual(next.file, prior.file, 'Use distinct buyer CLIs');
-  released = await sourcePeer(
-    'beta21',
-    candidate,
-    `export { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';`,
-  );
+  released = await releasedPoolWriter();
 });
-
-async function digest(home: string) {
-  const hash = createHash('sha256');
-  const directory = batchPoolPathsIn({ GYBLOS_HOME: home }).directory;
-  const entries = await readdir(directory, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  const files = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) =>
-      join(entry.parentPath, entry.name).slice(directory.length + 1),
-    )
-    .sort();
-  assert.ok(files.length >= 2);
-  for (const file of files) {
-    hash.update(JSON.stringify(file));
-    hash.update(
-      createHash('sha256')
-        .update(await readFile(join(directory, file)))
-        .digest(),
-    );
-  }
-  return hash.digest('hex');
-}
 
 async function read(program: Program, original: string, expected: string) {
   await using run = await mkdtempDisposable(join(tmpdir(), 'gyb-cli-copy-'));
@@ -175,90 +137,6 @@ async function read(program: Program, original: string, expected: string) {
   return answer;
 }
 
-async function createPool(
-  api: typeof candidate,
-  home: string,
-  uncertain: boolean,
-) {
-  const now = Date.now();
-  const rig = await sessionRig({ clock: () => now, depositAtomic: '10000' });
-  await using cleanup = new AsyncDisposableStack();
-  cleanup.defer(() => rm(rig.root, { force: true, recursive: true }));
-  await rig.dispose();
-  const { terms } = rig;
-  const paths = batchPoolPathsIn({ GYBLOS_HOME: home });
-  const pool = await api.openBatchBuyerPool({
-    paths,
-    totalDepositAtomic: terms.depositAtomic,
-    now: rig.now,
-    backend: async () => assert.fail('No external payment backend'),
-  });
-  cleanup.defer(() => pool.dispose());
-  await pool.allocate(terms);
-  const wallet = await api.createBatchBuyer({
-    ...rig.buyerOptions,
-    paths: batchPoolChannelPaths(paths, terms.sellerNodeId),
-  });
-  cleanup.defer(() => wallet.dispose());
-  const seller = await api.createBatchSeller(rig.sellerOptions);
-  cleanup.defer(() => seller.dispose());
-  await seller.open(await wallet.open());
-  for (const sequence of [1, 2]) {
-    const request = rig.request(sequence);
-    await pool.begin(terms.sellerNodeId, request.requestId);
-    await wallet.beginBlocks(request);
-    await seller.reserveBlocks(request, terms.buyerNodeId);
-    const intent = blockIntent(
-      request,
-      0,
-      '40',
-      true,
-      wallet.snapshot().cumulativeAtomic,
-    );
-    await seller.checkpoint(intent);
-    const voucher = await wallet.approveBlock(intent, '40');
-    await seller.acceptBlock(intent, voucher, terms.buyerNodeId);
-    await wallet.acknowledgeBlock(intent);
-    assert.equal(await pool.resolve(terms.sellerNodeId), true);
-  }
-  assert.deepEqual(rig.calls, ['deposit']);
-  assert.equal(wallet.snapshot().cumulativeAtomic, '80');
-  if (uncertain) {
-    const request = rig.request(3);
-    await pool.begin(terms.sellerNodeId, request.requestId);
-    await wallet.beginBlocks(request);
-  }
-  const [entry] = await pool.list();
-  assert.equal(entry?.uncertain, uncertain);
-  assert.equal(entry?.stored?.blockWindow, undefined);
-  return {
-    ok: true,
-    version: 1,
-    data: {
-      channels: [
-        {
-          sellerNodeId: terms.sellerNodeId,
-          seller: terms.owner,
-          channelId: wallet.snapshot().channelId,
-          state: uncertain
-            ? BUYER_CHANNEL_STATES.UNCERTAIN
-            : BUYER_CHANNEL_STATES.OPEN,
-          usedAtomic: '80',
-          depositAtomic: terms.depositAtomic,
-          depositPending: false,
-          refundSettled: false,
-          expiresAt: terms.expiresAt,
-          returnsAtomic: uncertain ? null : '9920',
-          withdrawDelaySeconds: terms.withdrawDelaySeconds,
-          legacy: false,
-          models: [],
-          closedAt: null,
-        },
-      ],
-    },
-  };
-}
-
 for (const writer of ['beta21', 'candidate'] as const)
   for (const uncertain of [false, true])
     void test(
@@ -276,6 +154,10 @@ for (const writer of ['beta21', 'candidate'] as const)
           writer === 'beta21' ? released : candidate,
           original,
           uncertain,
+        );
+        assert.equal(
+          expected.data.channels[0]!.returnsAtomic,
+          uncertain ? null : '9920',
         );
         const before = await digest(original);
         const old = await read(prior, original, before);

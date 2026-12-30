@@ -165,7 +165,7 @@ export function journeyBilling(
       if (!changed) throw new Error('Paid models could not be turned on.');
       await screen.click('Save');
       const saved = await screen.until(
-        async () => !(await screen.has('Unsaved changes')),
+        screen.paidEnabled,
         JOURNEY_TIMES.settleMs,
       );
       await report.capture(screen, 'paid-models-saved');

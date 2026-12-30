@@ -3,6 +3,8 @@
 import { build } from 'esbuild';
 import { build as buildRenderer } from 'vite';
 
+import { DESKTOP_CJS_DEFINE } from './constants';
+
 await build({
   entryPoints: [
     'src/main.ts',
@@ -15,6 +17,7 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'cjs',
+  define: DESKTOP_CJS_DEFINE,
   external: ['electron', '@number0/iroh'],
 });
 // Stage the buyer-owned executable; desktop source never imports another app.
@@ -24,6 +27,7 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'cjs',
+  define: DESKTOP_CJS_DEFINE,
   external: ['electron', '@number0/iroh'],
   footer: { js: 'void module.exports.startBuyerWorker();' },
 });
