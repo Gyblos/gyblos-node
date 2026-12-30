@@ -24,24 +24,30 @@ import { CHANNEL_CLOSING, CHANNEL_OPEN, channelReads } from './channel-status';
 import { observedSettlement } from './settlement-observation';
 
 export async function sessionRig(nodes?: {
+  owner?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
+  feePayer?: string;
   buyerNodeId?: string;
   sellerNodeId?: string;
   depositAtomic?: string;
   treasury?: string;
   transaction?: string;
+  authorizer?: BatchSellerOptions['authorizer'];
   payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   mint?: string;
   network?: string;
   openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   productionIdleWindows?: boolean;
   lifetimeMs?: number;
+  clock?: () => number;
+  maxInFlight?: number;
 }) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-batch-session-test-'));
-  let now = 1_800_000_000_000;
+  let now = nodes?.clock?.() ?? 1_800_000_000_000;
+  const readTime = nodes?.clock ?? (() => now);
   const payer = nodes?.payer ?? (await generateKeyPairSigner());
-  const authorizer = await generateKeyPairSigner();
+  const authorizer = nodes?.authorizer ?? (await generateKeyPairSigner());
   const feePayer = await generateKeyPairSigner();
-  const seller = await generateKeyPairSigner();
+  const seller = nodes?.owner ?? (await generateKeyPairSigner());
   const treasury = await generateKeyPairSigner();
   const mint = await generateKeyPairSigner();
   const terms: PaymentSessionTerms = {
@@ -52,7 +58,7 @@ export async function sessionRig(nodes?: {
     network: nodes?.network ?? SOLANA_DEVNET_CAIP2,
     mint: nodes?.mint ?? mint.address,
     payTo: seller.address,
-    feePayer: feePayer.address,
+    feePayer: nodes?.feePayer ?? feePayer.address,
     authorizer: authorizer.address,
     treasury: nodes?.treasury ?? treasury.address,
     protocolFeeBps: PROTOCOL_FEE.bps,
@@ -61,9 +67,10 @@ export async function sessionRig(nodes?: {
     expiresAt: now + (nodes?.lifetimeMs ?? 3_600_000),
   };
   const buyerOptions = {
+    maxInFlight: nodes?.maxInFlight,
     terms,
     payer,
-    now: () => now,
+    now: readTime,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'buyer'),
     hints: async () => ({
       blockhash: '11111111111111111111111111111111',
@@ -93,9 +100,10 @@ export async function sessionRig(nodes?: {
         : undefined,
     );
   const sellerOptions: BatchSellerOptions = {
+    maxInFlight: nodes?.maxInFlight,
     terms,
     authorizer,
-    now: () => now,
+    now: readTime,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     minSettlementAtomic: '100',
     ...(nodes?.productionIdleWindows
@@ -198,7 +206,7 @@ export async function sessionRig(nodes?: {
     time: (value: number) => {
       now = value;
     },
-    now: () => now,
+    now: readTime,
     confirmed: (value: boolean) => {
       confirmed = value;
     },

@@ -36,11 +36,27 @@ export interface BindEndpointOptions {
   freeExecution?: boolean;
   batchSessions?: boolean;
   batchBlocks?: boolean;
+  blockWindow?: boolean;
   http?: boolean;
   bindAddress?: string;
   externalAddress?: string;
   // Relay origins and token; defaults to the process environment.
   relayEnvironment?: RelayEnvironment;
+}
+
+export function endpointProtocols(options: BindEndpointOptions) {
+  const blocks = options.batchSessions && options.batchBlocks;
+  return [
+    ...(options.http === false ? [] : [GYBLOS_ALPN]),
+    ...(options.control ? [CONTROL_ALPN] : []),
+    ...(options.receipts ? [RECEIPT_CHANNEL.alpn] : []),
+    ...(options.freeExecution ? [FREE_EXECUTION.alpn, FREE_STREAM.alpn] : []),
+    ...(options.batchSessions
+      ? [BATCH_CHANNEL.alpn, SESSION_STOP.alpn, SESSION_TOP_UP.alpn]
+      : []),
+    ...(blocks ? [SESSION_BLOCKS.alpn] : []),
+    ...(blocks && options.blockWindow ? [SESSION_BLOCKS.windowAlpn] : []),
+  ];
 }
 
 export async function bindEndpoint(
@@ -57,18 +73,7 @@ export async function bindEndpoint(
   builder.applyN0();
   builder.secretKey(secret);
   builder.alpns(
-    [
-      ...(options.http === false ? [] : [GYBLOS_ALPN]),
-      ...(options.control ? [CONTROL_ALPN] : []),
-      ...(options.receipts ? [RECEIPT_CHANNEL.alpn] : []),
-      ...(options.freeExecution ? [FREE_EXECUTION.alpn, FREE_STREAM.alpn] : []),
-      ...(options.batchSessions
-        ? [BATCH_CHANNEL.alpn, SESSION_STOP.alpn, SESSION_TOP_UP.alpn]
-        : []),
-      ...(options.batchSessions && options.batchBlocks
-        ? [SESSION_BLOCKS.alpn]
-        : []),
-    ].map((alpn) => [...Buffer.from(alpn)]),
+    endpointProtocols(options).map((alpn) => [...Buffer.from(alpn)]),
   );
   if (options.relayOnly) {
     builder.bindAddr(`${LOCALHOST}:0`);

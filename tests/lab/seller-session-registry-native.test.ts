@@ -6,7 +6,10 @@ import { test } from 'node:test';
 
 import { FILE_MODES } from '@gyblos/config';
 import { batchSellerBuyerPaths } from '@gyblos/config/home-payments';
-import { openBatchSellerBackend } from '@gyblos/payments-upto/batch-session';
+import {
+  openBatchSellerBackend,
+  openBatchSellerRegistry,
+} from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -372,4 +375,57 @@ void test('64 settled buyers retain their proofs after restart while an uncertai
     false,
   );
   assert.equal(await registry.permits(first.terms.buyerNodeId), false);
+});
+
+void test('one seller pins the signed window per buyer across a capacity change and restart', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('External RPC forbidden'),
+  );
+  const rig = await sellerRegistryRig(3);
+  t.after(rig.dispose);
+  const before = rig.vm.sends();
+  const widths = [undefined, 2];
+  const registry = await openBatchSellerRegistry({
+    ...rig.options,
+    blockWindow: 4,
+  });
+  try {
+    const excess = rig.buyers[2]!;
+    await assert.rejects(
+      registry
+        .backend(excess.terms.buyerNodeId)
+        .create(excess.terms, excess.payload, 5),
+    );
+    assert.equal(rig.vm.sends(), before);
+    assert.deepEqual(await registry.list(), []);
+    for (const [i, width] of widths.entries()) {
+      const row = rig.buyers[i]!;
+      const backend = registry.backend(row.terms.buyerNodeId);
+      const session = await backend.create(row.terms, row.payload, width);
+      try {
+        await session.open(row.payload);
+        assert.equal((await backend.inspect())?.blockWindow, width);
+      } finally {
+        await session.dispose();
+      }
+    }
+  } finally {
+    await registry.dispose();
+  }
+  const resumed = await openBatchSellerRegistry({
+    ...rig.options,
+    blockWindow: 8,
+  });
+  t.after(resumed.dispose);
+  for (const [i, width] of widths.entries()) {
+    const row = rig.buyers[i]!;
+    const backend = resumed.backend(row.terms.buyerNodeId);
+    const session = await backend.create(row.terms);
+    try {
+      assert.equal((await backend.inspect())?.blockWindow, width);
+      assert.equal(session.snapshot().state, SESSION_STATES.OPEN);
+    } finally {
+      await session.dispose();
+    }
+  }
 });

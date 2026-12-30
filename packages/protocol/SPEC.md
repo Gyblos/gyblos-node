@@ -23,6 +23,7 @@ the matching service (`packages/transport-iroh/src/endpoint.ts`).
 | `gyblos/free-stream/4`    | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
 | `gyblos/session/4`        | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
 | `gyblos/session/6`        | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/session/7`        | 7       | Negotiated, for interleaved recounted requests on one paid channel                               | `session-blocks-v6.json` (shared encoding)                                                                                                                 | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
 | `gyblos/session-stop/1`   | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
 | `gyblos/session-top-up/1` | 1       | Active alongside `gyblos/session/4`; a buyer sends it only with automatic continuation           | `session-top-up-v1.json`                                                                                                                                   | [Session top-up v1](#session-top-up-v1)                                   |
 | `gyblos/receipt/1`        | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
@@ -311,9 +312,9 @@ usage contract. It retains the existing free and paid transports.
 - Alternative profiles may be advertised alongside the base only if the
   seller honors the published base terms. Additional terms require an agreed
   representation. Base price, usage, terminal and receipt fields stay strict.
-  `base-v1` permits the negotiated `cache_usage_v1` option: the buyer requests
-  it and the seller's signed offer confirms it for each quote. The profile name
-  alone never enables it.
+  `base-v1` permits independent negotiation of `cache_usage_v1` and
+  `session_window_v1`. The buyer requests each option and the seller's
+  signed offer confirms each one. The profile name alone enables neither.
   Upgrade catalog readers, including the index, before advertising the array.
   The built-in seller continues to publish the original shape.
 
@@ -344,6 +345,16 @@ levels and separate v2 domains. `./offer-v2` adds owner-signed quotes binding th
 complete request digest and exact buyer/model/reasoning terms. Public signatures
 remain lowercase hex; private signatures remain Base64. V1 exports, domains and
 vectors are unchanged.
+
+**Session windows.** For a paid request without tools, a buyer can add
+`session_window_v1` to the private options list. The built-in buyer requests
+cache measurement first when space is limited. A compatible seller may accept
+the window only for a paid offer with recounted usage. The signed offer must
+include both the option and an integer `blockWindow` from 2 to 500, or omit
+both. An unsolicited window or a tool request with an accepted window fails
+buyer validation. Existing buyers can keep their sequential sessions, and
+new buyers use the sequential path if the seller omits the option. See
+[session block checkpoints](#reusable-session-block-checkpoints-v6).
 
 An offer query may carry `params.promoCode`, a promo token from `./promo-code`:
 `gyblos-promo-v1.<base64 payload>.<base64 signature>` signed with the seller
@@ -1298,6 +1309,27 @@ or disconnected HTTP stream does not itself execute settlement or a refund.
 No existing offer, free/paid execution or golden vector is modified by this port.
 [Session composition and limitations](../../docs/payment-sessions.md).
 
+### Merchant batch v1
+
+The optional HTTPS merchant adapter binds concurrent purchases to one session
+request. Both digests below are SHA-256, encoded as lowercase hex. All inputs
+are UTF-8 and each `\n` denotes a single LF byte.
+
+- For each line, concatenate `gyblos/merchant-line/v1\n`, the canonical JSON of
+  the complete validated offer, one LF and the output of
+  `JSON.stringify({ requestId, seller, prices, chat, maxAtomic })` in that
+  property order. Preserve the nested order and ECMAScript number formatting of
+  the validated purchase, including fractional sampling parameters in `chat`.
+- For the batch, concatenate `gyblos/merchant-batch/v1\n` and the canonical JSON
+  of `{ channelId, baseAtomic, lines }`. Each line binds its UUIDv4 `requestId`,
+  line `requestDigest` and `maxAtomic`. Reject duplicate IDs and sort lines by
+  ascending request ID before encoding. The session request takes the first
+  32 hex characters of the batch digest as its ID, the full digest as its
+  request digest and the sum of the line ceilings as its maximum.
+
+The [merchant vector](vectors/merchant-batch-v1.json) covers both encodings.
+The cumulative voucher and the settlement wire stay unchanged.
+
 Exact fee collection is not part of this active port.
 [ADR 0009](../../docs/adr/0009-exact-protocol-fee.md) proposes migration
 semantics; implementing them requires approval plus a new explicitly versioned
@@ -1813,6 +1845,40 @@ The application binds the checkpoint and persists that binding privately.
 A separate concurrent APPROVE RPC must not be used while execution holds the
 same peer's admission lease. Management/recovery does not execute a prompt.
 
+For the existing whole-request APPROVE exchange the expected remaining
+reservation is zero. The experimental adapter profile in
+[ADR 0106](../../docs/adr/0106-concurrent-channel-reservations.md) permits
+a local caller to supply the exact expected remaining reservation when
+validating a reply on an isolated test transport. The buyer derives that
+amount from its own holds after signing. A mismatch in channel, cumulative
+amount or remaining reservation fails validation. The adapter parameter is
+never a peer-supplied override and does not negotiate a capability on an
+existing ALPN.
+
+The negotiated [block window](../../docs/adr/0108-interleaved-block-approvals.md)
+uses `gyblos/session/7`. A seller that accepts `session_window_v1` signs the
+selected `blockWindow`. A buyer verifies that signature and selects this ALPN for
+PREPARE before authorizing a deposit. The journal pins the width. Reject a
+missing, changed or unsupported profile on reuse. An absent field on a new
+channel preserves the existing whole-response or sequential block path.
+A buyer that does not recognize the field or support the signed width must
+reject the offer before opening a channel. It cannot remove the field or
+lower the width. Sequential operation requires a separately signed offer
+without the field.
+
+The window reuses v4 management envelopes, v6 block encoding and signing domains.
+One Iroh bidirectional stream carries each execution. The seller computes
+the new cumulative total from the latest acknowledged channel total plus
+the difference between the new verified request charge and the previously
+accepted charge for that same request. The buyer independently checks the
+difference. Only one approval can be outstanding per channel. After persisting
+the acknowledgement the buyer echoes the matching ACK. For a nonterminal
+checkpoint, the buyer then sends bound PROGRESS after delivering the text.
+Other streams may obtain the writer while delivery waits. A reset after an
+accepted prefix finalizes only that prefix when no later approval is pending.
+Never send these extra frames to a session/6 peer. The window is private to
+the signed offer. An opened window cannot downgrade automatically.
+
 The terminal checkpoint is **sealed**. In its place the seller sends a `sealed`
 frame with the same binding and index, the terminal checkpoint's digest, and
 its usage and bill, but no text or terminal result. The buyer checks the claim
@@ -1835,6 +1901,17 @@ ACK. A reveal with another digest, usage or bill fails with
 durably accepted the terminal voucher, its own request deadline no longer stops
 the ACK or the reveal; only a broken stream or cancellation does. The buyer's
 check of the revealed block likewise ignores channel expiry.
+
+Only a sealed terminal and its reveal can report cached input. The count
+must match even when the regular input rate applies to the full input.
+On a cache-priced offer, each nonterminal checkpoint
+charges all input at the cache rate, plus output to date. This is a lower
+bound, so it carries no cache count. At the sealed terminal both sides apply
+the reported read count or the ordinary rate if absent. The checkpoint,
+sealed claim and reveal must agree on that field, including its presence.
+The digest binds the usage. Durable intents retain the digest, input and
+output totals and cumulative amount. A failure before sealing leaves only
+previously approved amounts collectible. The native voucher format is unchanged.
 
 A single original inference reservation remains active through all checkpoints.
 If its maximum is M and its approved request charge is C, its remaining reserve
@@ -2196,6 +2273,14 @@ not two independently rounded fees of 2. This does not introduce an exact-fee
 promise or change pricing. A zero interval is allowed for an uncharged attempt
 at a positive advertised price; it requires zero amount and fee. Gaps between
 separate receipts remain possible and must be shown, not filled.
+
+With `cache_usage_v1`, free v1 and paid channel v2 seller receipts can include
+`usage.cachedInputTokens` under the same subset rule. Only an explicit cache
+rate adds `pricing.prices.cachedInputAtomicPerMtok` on a paid receipt. The
+buyer checks the presence and value of the count against the terminal before
+countersigning, even if the price is unchanged or rounding yields the same
+amount. The buyer record binds the seller digest. See
+`vectors/receipt-measured-cache.json` and `vectors/receipt-cache-v2.json`.
 
 The buyer record keeps its observations, verdict and ordered disputes, with
 version 2. Its `sellerReceiptDigest` hashes the complete v2 seller record under

@@ -15,6 +15,7 @@ import { NODE_CONFIG_ISSUE_CODES, NODE_CONFIG_LIMITS } from './constants';
 import {
   ENGINE_URL_POLICY,
   envName,
+  flag,
   integer,
   oneOf,
   optional,
@@ -37,6 +38,8 @@ export interface OfferEngine {
   // sets.
   contextTokens?: number;
   thinking?: OpenAiThinkingSwitch;
+  promptCache?: boolean;
+  streamOptions?: boolean;
 }
 
 const ENGINE_KEYS = [
@@ -46,6 +49,8 @@ const ENGINE_KEYS = [
   'upstream_model',
   'context_tokens',
   'thinking',
+  'prompt_cache',
+  'stream_options',
 ];
 
 const REMOVED_ENGINE_KEYS = ['disable_thinking'] as const;
@@ -77,6 +82,12 @@ export function offerEngine(
   const thinking = optional(engine, 'thinking', path, (item, at) =>
     oneOf(item, Object.values(OPENAI_THINKING_SWITCHES), at, issues),
   );
+  const promptCache = optional(engine, 'prompt_cache', path, (item, at) =>
+    flag(item, at, issues),
+  );
+  const streamOptions = optional(engine, 'stream_options', path, (item, at) =>
+    flag(item, at, issues),
+  );
   unknownKeys(engine, path, [...ENGINE_KEYS, ...REMOVED_ENGINE_KEYS], issues);
   for (const key of REMOVED_ENGINE_KEYS)
     if (Object.hasOwn(engine, key))
@@ -99,6 +110,16 @@ export function offerEngine(
       ...path,
       'thinking',
     ]);
+  if (streamOptions !== undefined && kind !== ENGINE_KINDS.OPENAI)
+    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, [
+      ...path,
+      'stream_options',
+    ]);
+  if (promptCache !== undefined && kind === ENGINE_KINDS.OLLAMA)
+    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, [
+      ...path,
+      'prompt_cache',
+    ]);
   return withoutUndefined({
     kind,
     url,
@@ -106,6 +127,8 @@ export function offerEngine(
     upstreamModel,
     contextTokens,
     thinking,
+    promptCache,
+    streamOptions,
   });
 }
 

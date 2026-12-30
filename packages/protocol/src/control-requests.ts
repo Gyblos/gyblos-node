@@ -1,4 +1,5 @@
 // Parses detached control requests and hashes all terms; transport supplies authenticated peer identity.
+import { SESSION_BLOCKS } from './batch/blocks';
 import { BUYER_AUTH_LIMITS } from './buyer-auth-constants';
 import {
   CACHE_USAGE_OPTION,
@@ -36,15 +37,20 @@ import { bytesHex } from './public-validation';
 import { parseOptionNames } from './request-options';
 import { signingBytes } from './signing';
 
-function cacheOption(options: readonly string[] | undefined) {
-  if (
-    options &&
-    (!options.length ||
-      options.length >= REQUEST_OPTION_LIMITS.names ||
-      options.includes(CACHE_USAGE_OPTION))
-  )
-    return {};
-  return { options: [...(options ?? []), CACHE_USAGE_OPTION] };
+function automaticOptions(
+  { options, tools, maxAtomic }: ControlOfferParams,
+  allowWindow: boolean,
+) {
+  if (options?.length === 0) return {};
+  const asked = [...(options ?? [])];
+  const add = (name: string) => {
+    if (asked.length < REQUEST_OPTION_LIMITS.names && !asked.includes(name))
+      asked.push(name);
+  };
+  add(CACHE_USAGE_OPTION);
+  if (allowWindow && !tools && maxAtomic !== '0')
+    add(SESSION_BLOCKS.windowOption);
+  return { options: asked };
 }
 
 export function buildOfferQuery(
@@ -52,6 +58,7 @@ export function buildOfferQuery(
   terms: Omit<ControlOfferParams, 'promoCode'>,
   promoCode: string | undefined,
   cache: boolean,
+  allowWindow = true,
 ): OfferQuery {
   return parseOfferQuery({
     version: CONTROL_VERSION,
@@ -59,7 +66,7 @@ export function buildOfferQuery(
     requestId,
     params: {
       ...terms,
-      ...(cache && cacheOption(terms.options)),
+      ...(cache && automaticOptions(terms, allowWindow)),
       ...(promoCode === undefined ? {} : { promoCode }),
     },
   });

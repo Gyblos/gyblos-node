@@ -11,6 +11,7 @@ const WORKER_APPS = [
   'buyer-auth',
   'discovery-index',
   'free-credits',
+  'gateway',
   'metrics-collector',
   'rpc-proxy',
 ] as const;

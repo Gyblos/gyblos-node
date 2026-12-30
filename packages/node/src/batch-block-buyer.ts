@@ -15,14 +15,19 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
-import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import type {
+  ExecutionResult,
+  FreeExecutionBuildInput,
+} from '@gyblos/protocol/free-execution';
 import {
   SESSION_CODES,
+  type SessionBill,
   type SessionRequest,
 } from '@gyblos/protocol/payment-session';
 import {
   sessionBlockRequestDigest,
   type SessionBlockBuyer,
+  type SessionBlockIntent,
   type SessionCheckpoint,
 } from '@gyblos/protocol/session-blocks';
 import type {
@@ -32,7 +37,7 @@ import type {
 
 import { blockCharge } from './batch-block-charge';
 import { isBlockBuyer } from './batch-block-ports';
-import { stoppableContext } from './batch-buyer-stop';
+import { admitBuyerBlocks, stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
@@ -60,13 +65,11 @@ function openChannel<Remote extends BatchDestination>(
   { options, terms }: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
-  const check = () => {
+  return () => {
     signal.throwIfAborted();
     if (options.now() >= terms.expiresAt)
       return batchFail(SESSION_CODES.CLOSED);
   };
-  check();
-  return check;
 }
 function failedBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -80,21 +83,28 @@ function failedBlocks<Remote extends BatchDestination>(
   const { options, terms } = context;
   return async (error: unknown): Promise<never> => {
     if (callbacks.paidFinal()) {
-      const { cumulativeAtomic } = buyer.snapshot();
+      const final = callbacks.paidFinal();
+      if (!final) return batchFail(SESSION_CODES.BINDING);
+      const { cumulativeAtomic, chargedAtomic } = final.bill;
       const revealed = callbacks.revealedFinal();
       if (!revealed) options.onUndelivered?.(terms.sellerNodeId);
       throw new PaidUndeliveredError(
         error,
         terms.sellerNodeId,
         sessionApproval({
-          approvedAtomic: String(BigInt(cumulativeAtomic) - BigInt(baseAtomic)),
+          approvedAtomic: chargedAtomic,
           cumulativeAtomic,
           depositAtomic: channelDeposit(terms, buyer),
         }),
         revealed,
       );
     }
-    if (options.settleInterrupted && callbacks.hasAcknowledgedPrefix()) {
+    const prefix = callbacks.prefix();
+    if (prefix && buyer.stopAtPrefix) {
+      await buyer.stopAtPrefix(prefix);
+      throw error;
+    }
+    if (options.settleInterrupted && prefix) {
       await context.closeInterrupted();
       throw error;
     }
@@ -132,6 +142,60 @@ function verificationMeter(
   };
 }
 
+const acknowledgements = new WeakMap<SessionBlockBuyer, Promise<void>>();
+function awaitingAck(buyer: SessionBlockBuyer) {
+  let finish!: () => void;
+  const turn = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  acknowledgements.set(buyer, turn);
+  return () => {
+    finish();
+    if (acknowledgements.get(buyer) === turn) acknowledgements.delete(buyer);
+  };
+}
+const finalBills = new WeakMap<ExecutionResult, SessionBill>();
+
+function withFinalBill(value: ExecutionResult, bill: SessionBill | undefined) {
+  if (bill) finalBills.set(value, bill);
+  return value;
+}
+
+export function takeFinalBill(value: ExecutionResult, requestId: string) {
+  const bill = finalBills.get(value);
+  finalBills.delete(value);
+  return bill?.requestId === requestId ? bill : undefined;
+}
+
+interface AcceptedBills {
+  first?: SessionBill;
+  final?: SessionBill;
+}
+
+function recordBill(
+  bills: AcceptedBills,
+  buyer: SessionBlockBuyer,
+  intent: SessionBlockIntent,
+) {
+  if (intent.index === 0) bills.first = intent.bill;
+  if (intent.terminal && buyer.blockWindow)
+    bills.final = buyer.acceptedBill?.(intent.bill.requestId);
+}
+
+interface BlockCallbacks extends BatchBlockClient {
+  readonly bills: AcceptedBills;
+  release(): void;
+  prefix(): SessionBlockIntent | undefined;
+  paidFinal(): SessionBlockIntent | undefined;
+  revealedFinal(): boolean;
+}
+function blockBinding(request: BatchExecutionRequest, pending: SessionRequest) {
+  return {
+    channelId: request.channelId,
+    requestId: pending.requestId,
+    requestDigest: pending.requestDigest,
+  };
+}
 function blockCallbacks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: BatchExecutionRequest,
@@ -140,29 +204,28 @@ function blockCallbacks<Remote extends BatchDestination>(
   baseAtomic: string,
   check: () => void,
   recounted: RecountedInput,
-): BatchBlockClient & {
-  hasAcknowledgedPrefix(): boolean;
-  paidFinal(): boolean;
-  revealedFinal(): boolean;
-} {
+): BlockCallbacks {
   const { options } = context;
   const { input, inputTokens } = recounted;
   const meter = verificationMeter(input, inputTokens, recounted.meter);
-  let partial = false;
-  let paid = false;
+  let partial: SessionBlockIntent | undefined;
+  let paid: SessionBlockIntent | undefined;
+  const bills: AcceptedBills = {};
   let revealed = false;
+  let release: (() => void) | undefined;
   return {
-    hasAcknowledgedPrefix: () => partial,
+    release: () => release?.(),
+    prefix: () => partial,
     paidFinal: () => paid,
+    bills,
     revealedFinal: () => revealed,
     verification: {
-      binding: {
-        channelId: request.channelId,
-        requestId: pending.requestId,
-        requestDigest: pending.requestDigest,
-      },
+      binding: blockBinding(request, pending),
       request: pending,
       baseAtomic,
+      ...(buyer.blockWindow && {
+        channelTotal: () => buyer.snapshot().cumulativeAtomic,
+      }),
       depositAtomic: channelDeposit(options.terms, buyer),
       maxTokens: request.input.maxTokens,
       blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
@@ -190,22 +253,22 @@ function blockCallbacks<Remote extends BatchDestination>(
       },
     },
     approve: async (intent, transportCheck) => {
-      partial = false;
+      partial = undefined;
       revealed = false;
-      const voucher = await buyer.approveBlock(
-        intent,
-        intent.bill.chargedAtomic,
-        () => {
-          check();
-          transportCheck();
-        },
-      );
-      paid = intent.terminal;
+      if (buyer.blockWindow) release = awaitingAck(buyer);
+      const { chargedAtomic } = intent.bill;
+      const voucher = await buyer.approveBlock(intent, chargedAtomic, () => {
+        check();
+        transportCheck();
+      });
+      paid = intent.terminal ? intent : undefined;
       return voucher;
     },
     acknowledge: async (intent) => {
       await buyer.acknowledgeBlock(intent);
-      partial = !intent.terminal;
+      recordBill(bills, buyer, intent);
+      release?.();
+      partial = intent.terminal ? undefined : intent;
     },
     revealed: () => {
       revealed = true;
@@ -227,18 +290,6 @@ export function buyerQuestionDigest(
     )
     .digest('hex');
 }
-async function beginBuyerBlocks(
-  buyer: SessionBlockBuyer,
-  pending: SessionRequest,
-  messages: FreeExecutionBuildInput['messages'],
-  keyId: string | undefined,
-  signal: AbortSignal,
-) {
-  await bounded(
-    buyer.beginBlocks(pending, buyerQuestionDigest(messages, keyId)),
-    signal,
-  );
-}
 
 export async function runBuyerBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -259,15 +310,19 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
   };
   const baseAtomic = buyer.snapshot().cumulativeAtomic;
   const check = openChannel(context, signal);
-  await beginBuyerBlocks(
+  const keyId = options.credentialId?.(request.requestId);
+  const digest = buyerQuestionDigest(request.input.messages, keyId);
+  await admitBuyerBlocks(
+    context,
     buyer,
+    request.channelId,
     pending,
-    request.input.messages,
-    options.credentialId?.(request.requestId),
+    digest,
     signal,
+    check,
+    acknowledgements.get(buyer),
   );
-  check();
-  const callbacks = blockCallbacks(
+  const block = blockCallbacks(
     context,
     request,
     pending,
@@ -276,34 +331,32 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     check,
     recounted,
   );
+  const shown = () => first !== null;
+  const failed = failedBlocks(
+    context,
+    block,
+    buyer,
+    baseAtomic,
+    pending,
+    signal,
+    shown,
+  );
+  const emit = async (text: string) => {
+    if (text) first ??= firstByteAt(started);
+    await onDelta?.(text);
+  };
   const result = await stoppableContext(context, request)
-    .rpc(
-      BATCH_METHODS.EXECUTE,
-      request,
-      signal,
-      async (text) => {
-        if (text) first ??= firstByteAt(started);
-        await onDelta?.(text);
-      },
-      callbacks,
-    )
-    .catch(
-      failedBlocks(
-        context,
-        callbacks,
-        buyer,
-        baseAtomic,
-        pending,
-        signal,
-        () => first !== null,
-      ),
-    );
+    .rpc(BATCH_METHODS.EXECUTE, request, signal, emit, block)
+    .finally(block.release)
+    .catch(failed);
   markRequestLastByte(first !== null);
   signal.throwIfAborted();
   if (
     !('bill' in result) ||
-    buyer.snapshot().reservedAtomic !== '0' ||
-    buyer.snapshot().cumulativeAtomic !== result.bill.cumulativeAtomic
+    (buyer.blockWindow
+      ? !block.paidFinal() || !block.revealedFinal()
+      : buyer.snapshot().reservedAtomic !== '0' ||
+        buyer.snapshot().cumulativeAtomic !== result.bill.cumulativeAtomic)
   )
     return batchFail(SESSION_CODES.BINDING);
   publishBuyerSessionReceipt(
@@ -311,9 +364,9 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     request,
     pending.requestDigest,
     result.value,
-    () => sessionReceiptPayment(request, terms, baseAtomic, result.bill),
+    () => sessionReceiptPayment(request, terms, block.bills.first, result.bill),
     first,
     Math.floor(performance.now() - started),
   );
-  return result.value;
+  return withFinalBill(result.value, block.bills.final);
 }

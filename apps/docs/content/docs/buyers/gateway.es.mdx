@@ -1,0 +1,246 @@
+---
+title: Gateway alojado
+description: Entra con GitHub, prueba un modelo gratuito, crea una clave de API y revisa el consumo en Gyblos.
+---
+
+En la [consola de Gyblos](https://app.gyblos.com) puedes probar un modelo desde el navegador o [conectar tu aplicación](#connect). Para usar los modelos gratuitos no necesitas instalar nada, tener una billetera, recargar saldo ni conectar un proveedor externo.
+
+**El gateway alojado procesa tus mensajes.** Revisa [qué puede ver el gateway](/es/reference/data-and-privacy#gateway) antes de enviar datos o conectar un proveedor. Si prefieres tener el comprador en tu equipo, usa la [app de escritorio](/es/buyers/desktop-app).
+
+## Entra con GitHub [#sign-in]
+
+Si el operador habilita el registro abierto, elige **Continue with GitHub**, autoriza la aplicación en GitHub y vuelve a la consola. Puedes registrarte sin invitación ni código de dispositivo. El gateway usa tu identificador numérico de GitHub para separar tus claves de API, límites y actividad de los de otras cuentas.
+
+El acceso privado sigue disponible por invitación. Sigue las instrucciones de tu cuenta.
+
+- **Acceso web privado.** Elige **Continue with GitHub** e inicia sesión con la cuenta invitada. Si tu invitación solo incluye [proveedores conectados](#byok) o [modelos gestionados](#credits), puedes consultar el catálogo antes de habilitar cualquiera de las dos opciones.
+- **Acceso con código de dispositivo.** Si aparecen ambos métodos, elige la opción de código de dispositivo y luego **Request a code**. Si solo se ofrece acceso por código, elige **Continue with GitHub**. Escribe el nombre de usuario de GitHub invitado si te lo pide la consola. Copia el código de un solo uso, elige **Open GitHub**, confirma el código y vuelve a la pestaña original. Ingresa únicamente un código que acabes de solicitar tú. Esta invitación incluye un comprador exclusivo para modelos gratuitos y, si cumples los requisitos, para el [crédito de bienvenida](#credit).
+
+Si GitHub acepta el inicio de sesión pero la consola te deniega el acceso, comprueba si el registro está abierto o si tu invitación exige una cuenta o un método de acceso específicos.
+
+## Haz tu primera solicitud [#first-request]
+
+Con el registro abierto compartes los compradores del operador con otros usuarios. El operador selecciona qué vendedores pueden servir cada modelo. Para el acceso gratuito, el comprador compartido solo acepta ofertas con precio cero tanto para los tokens de entrada como para los de salida. Las solicitudes gratuitas no consumen crédito de bienvenida ni saldo de prepago. Si una solicitud gratuita falla, el gateway nunca la desvía a un modelo de pago ni a un proveedor externo.
+
+Algunas instalaciones solo ofrecen modelos que consumen [crédito de bienvenida](#credit).
+Revisa los modelos compatibles y confirma que quieres activar el crédito antes de usar uno.
+Iniciar sesión no consume crédito. Puedes usar el Playground sin crear una clave de API.
+
+Para probar un modelo gratuito en el navegador, sigue estos pasos.
+
+1. En **Overview**, elige **Open Playground**.
+2. Elige un modelo con la etiqueta **Free**. Si no hay ninguno disponible, prueba **Refresh data** más tarde.
+3. Envía un mensaje corto. **New chat** borra la conversación. Cambiar de modelo también la borra.
+4. En **Activity**, elige la flecha al final de la fila para abrir **Request details**. Revisa el identificador de la solicitud, el resultado, los tokens de entrada y salida, el tiempo hasta el primer token y la duración total. Un guion indica que la medición no está disponible.
+
+En pantallas pequeñas, abre el menú lateral con **Toggle navigation**, arriba a la izquierda. **API health** comprueba si el gateway responde. El estado **Gateway online** no garantiza que haya vendedores disponibles.
+
+Un vendedor puede desconectarse o quedarse sin capacidad después de que elijas un modelo. Si el modelo desaparece, Playground mantiene visible tu borrador en la pestaña actual y bloquea el envío. Elige **Refresh data** para volver a comprobarlo. Copia el borrador antes de cambiar de modelo, salir de Playground o recargar la página. Gyblos nunca lo reenvía automáticamente.
+
+## Conecta tu aplicación [#connect]
+
+Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicación y elige un límite diario de solicitudes. Para usar gratis un comprador compartido, conserva la configuración predeterminada. Deja desactivados **Allow my external providers** y **Allow spending Gyblos credits**.
+
+Los permisos son independientes. Activa el primero para usar [las claves de tus proveedores](#byok) o el segundo para los [modelos gestionados](#credits). Si desactivas ambos y tienes una invitación web privada sin acceso gratuito, recibirás un catálogo vacío. Las claves pueden seguir usando modelos gratuitos y el [crédito de bienvenida](#credit) que hayas activado para los modelos habilitados.
+
+Copia la clave cuando aparezca. Guárdala en tu servidor como `GYBLOS_API_KEY`. Mantenla fuera del código del navegador, las capturas y el repositorio.
+
+En **Playground**, elige **Code** para copiar un ejemplo en cURL, Python o TypeScript con el modelo seleccionado. Cada ejemplo envía un mensaje de prueba y lee tu clave desde el entorno. Los ejemplos de SDK desactivan los reintentos automáticos.
+
+Configura la URL base compatible con OpenAI como `https://api.gyblos.com/v1`. Abre [la comprobación de estado](https://api.gyblos.com/v1/health) sin clave. Una respuesta `200` con `{"ok":true}` confirma que el gateway responde. El comprador o un vendedor podrían estar desconectados.
+
+Consultar los modelos es gratis y no consume tu cuota diaria de chat. El catálogo depende de los permisos de tu clave de Gyblos. Sin clave, `GET /v1/models` devuelve `401`.
+
+```sh
+curl https://api.gyblos.com/v1/models \
+  -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+Antes de enviar un mensaje, revisa el campo `funding` del modelo que aparece en el catálogo.
+
+| `funding` | Cómo se paga la solicitud                                                     |
+| --------- | ----------------------------------------------------------------------------- |
+| `free`    | El vendedor ofrece el modelo gratis y aplica sus propios límites de uso.      |
+| `welcome` | La solicitud usa tu [crédito de bienvenida](#credit) en este comprador.       |
+| `credits` | Un modelo `managed/` consume [créditos de inferencia](#credits) de tu cuenta. |
+| `byok`    | Tu [proveedor conectado](#byok) te cobra según sus condiciones.               |
+
+Con acceso compartido, la respuesta del catálogo incluye `"shared": true` y `"loginRequired": false`. Omite el campo `buyer`. Aunque tu clave sea válida, el gateway puede devolver `200` con un catálogo vacío cuando todos los compradores están ocupados o no hay modelos disponibles para tu cuenta.
+
+Si tu invitación incluye un comprador exclusivo y `loginRequired` es verdadero, cierra la sesión y repite el acceso con código de dispositivo.
+
+Para enviar una solicitud gratuita de Chat Completions, usa el identificador exacto de un modelo que aparezca con `"funding": "free"`. No agregues ningún prefijo. Sustituye `qwen3-0.6b` en el ejemplo si tu catálogo ofrece otro modelo gratuito.
+
+```sh
+curl https://api.gyblos.com/v1/chat/completions \
+  -H "Authorization: Bearer $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
+```
+
+Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**. El piloto admite el listado de modelos y Chat Completions. Los clientes que exigen Responses o Anthropic Messages requieren otro endpoint.
+
+Para limitar la salida, envía un entero positivo de hasta 4096 en `max_tokens` o `max_completion_tokens`. Si omites ambos, se aplican 512 tokens por defecto. El modelo puede tener un límite menor. Si envías `null`, recibes `400`.
+
+## Usa la clave de un proveedor [#byok]
+
+Usar tu propia clave de proveedor (BYOK) es opcional. En **Providers → Bring your own key**, conecta OpenAI, OpenRouter o Anthropic. Escribe el identificador de un modelo tal como lo publica el proveedor y pega una clave de API dedicada. Al guardar la conexión, el gateway cifra la clave y la almacena sin hacer inferencia. Revisa primero los límites de gasto del proveedor.
+
+Copia el identificador completo que muestra Gyblos. Por ejemplo, un modelo que OpenRouter publica como `vendor/model` queda como `openrouter/vendor/model`. Para acceso directo usa `openai/model` o `anthropic/model`. La última parte es el modelo del proveedor. Anthropic usa su endpoint compatible con OpenAI.
+
+**El proveedor externo puede cobrarte.** Playground pide confirmación antes de enviarle la conversación. Una clave creada con acceso externo permite usar todos los proveedores conectados, incluso los que agregues después. Si falla una solicitud a Gyblos, el gateway nunca la desvía a un proveedor externo. Desconectar elimina la conexión guardada. Si la clave original pudo quedar expuesta, revócala también en el proveedor.
+
+Envía una cabecera `Idempotency-Key` distinta por cada solicitud de Chat Completions con BYOK.
+Usa entre 1 y 128 caracteres ASCII visibles sin espacios. Si dos envíos válidos usan la misma cuenta,
+clave de API de Gyblos e identificador, solo la primera solicitud admitida llega al proveedor. La
+otra recibe `409 duplicate_request` y el `x-request-id` original, incluso si la primera sigue en curso
+o falló en el proveedor. Busca ese ID en **Activity**. Un duplicado no recupera el texto de la respuesta.
+
+La protección dura mientras el gateway conserve el registro en su historial de 30 días. Cambiar el
+mensaje o el proveedor no cambia el identificador. Usar otra clave de API u omitir la cabecera puede
+provocar otro cargo. Usa un identificador nuevo solo para una operación nueva. Las solicitudes
+gratuitas y con crédito de bienvenida no tienen esta garantía.
+
+## Entrada en caché [#entrada-en-cache]
+
+### Consulta cuánta entrada se reutilizó
+
+En **Activity**, abre **Request details** y busca **Cached input tokens**. El conteo forma parte del
+total de entrada. Puede aparecer en solicitudes gratuitas, con crédito de bienvenida y de pago aunque
+el modelo no tenga una tarifa de caché. Un cero indica que el motor informó cero lecturas. Un guion
+indica que falta un conteo válido.
+
+En **Usage breakdown**, compara modelos o claves de API. **Cached input** muestra el porcentaje de
+entrada que se leyó de la caché. La cobertura indica cuántas solicitudes informaron un conteo.
+Por ejemplo, supongamos que una misma clave hizo estas tres solicitudes.
+
+| Solicitud | Tokens de entrada | Tokens en caché |
+| --------- | ----------------- | --------------- |
+| A         | 800               | 200             |
+| B         | 200               | 0               |
+| C         | 1000              | —               |
+
+Dos solicitudes informaron conteos. Sus 200 lecturas de un total de 1.000 tokens de entrada dan un **20%**.
+B aporta sus 200 tokens al denominador. C suma al uso total, pero queda fuera del porcentaje. Si ninguna
+solicitud informa el conteo, se muestra un guion en lugar del porcentaje.
+
+### Comprueba el precio
+
+El catálogo público muestra las tarifas de entrada y salida. El vendedor
+puede incluir un descuento por lecturas de caché en la oferta firmada para
+una solicitud con crédito de bienvenida. Calcula tu presupuesto con el precio
+normal de entrada hasta conocer el conteo final.
+
+En un modelo gestionado, `GET /v1/models` también puede incluir
+`cachedInputMicrosPerMillion` en millonésimas de USD por millón de tokens.
+Con una tarifa de cero, las lecturas medidas son gratuitas. El resto de la
+entrada y los tokens generados conservan sus tarifas normales. Si falta una
+tarifa especial o un conteo válido, la respuesta completa usa el precio normal.
+
+Si cambia la tarifa de un modelo gestionado después de que la revises en Playground, el gateway detiene la solicitud antes de reservar créditos. Actualiza la página y revisa los nuevos precios.
+
+El gateway calcula la reserva con el precio normal de entrada. Las lecturas informadas reducen el cobro
+final solo si el modelo ofrece una tarifa de caché más baja. En Chat Completions, `usage.prompt_tokens_details.cached_tokens`, si aparece, ya está incluido
+en `usage.prompt_tokens`. Los modelos gratuitos siguen sin consumir créditos.
+
+## Crédito de bienvenida [#credit]
+
+Puedes usar los modelos gratuitos sin reclamar crédito. Iniciar sesión con GitHub y crear una clave deja
+intacta la campaña. Si el operador ofrece una prueba, también puedes probar algunos modelos con precio.
+
+1. Con acceso compartido, abre **Overview → Daily allowance → Review welcome credit** o
+   **Providers → Gyblos → Welcome credit → Review credit**. Revisa los requisitos, el importe y el vencimiento.
+2. Elige **Claim welcome credit** solo si quieres que el crédito quede en este gateway. Las invitaciones con
+   código de dispositivo y comprador exclusivo conservan la opción **Claim on this buyer**.
+3. Consulta el saldo restante en **Providers → Gyblos → Welcome credit**. Aparece en USD con hasta seis decimales.
+   En Playground elige **Welcome credit** o usa un modelo con `"funding": "welcome"` desde la API. Elige
+   `"funding": "free"` para conservar el saldo.
+
+Si cambian los modelos durante la confirmación, vuelve a revisar la oferta antes de reclamar el crédito.
+
+**Un crédito por cuenta de GitHub.** Todas tus claves de Gyblos, actuales y futuras, y Playground comparten
+el mismo saldo. Los demás usuarios del comprador compartido no pueden gastarlo. Al reclamarlo queda asociado
+a un comprador alojado concreto. No puedes transferirlo a otro comprador, a la app de escritorio ni a la CLI.
+Si ese comprador se desconecta, pide al operador que lo recupere. Crear otra clave no recupera ni aumenta el saldo.
+
+Cada solicitud puede consumir hasta USD 0,10 o el saldo restante, lo que sea menor. Que el modelo aparezca en
+el catálogo no reserva capacidad ni garantiza que le quede presupuesto al vendedor. Si ves `insufficient_credits`,
+consulta el saldo y el vencimiento o elige un modelo gratuito. Si falla la solicitud, el gateway nunca recurre al
+saldo de prepago, a una billetera ni a tu proveedor. Consulta [qué datos comparte](/es/reference/data-and-privacy#gateway).
+
+## Usa créditos de inferencia [#credits]
+
+Sigue estos pasos solo si aparece **Credits** en tu consola. Los créditos sirven para pagar inferencia gestionada en USD. Pertenecen a tu cuenta y no se pueden retirar ni transferir. Todas las claves con permiso de gasto comparten el mismo saldo.
+
+### Recarga con USDC en Solana [#add-credits]
+
+1. En **Credits**, elige **Add credits**. Si aparece **USDC on Solana**, selecciónalo, ingresa un importe de 1 a 100 USD y elige **Continue**.
+2. Escanea el código QR, elige **Open wallet** o usa **Copy payment link** con una billetera compatible con Solana Pay. Comprueba el destinatario, el importe y la red antes de aprobar. Usa el enlace una sola vez y envía el importe exacto en USDC nativo de la red principal de Solana. Una transferencia manual a la dirección puede omitir la referencia de la orden.
+3. Vuelve a **Credits** y elige **Check payment**. Cada USDC confirmado suma 1 USD en créditos. El saldo se actualiza cuando el gateway verifica que la transferencia es definitiva. Volver de la billetera por sí solo no confirma el pago.
+
+Si el pago sigue pendiente, vuelve a consultar la misma orden en **Recent top-ups**. **No envíes una segunda transferencia.** Si la transacción ya es definitiva y los créditos siguen sin aparecer, comunícale al operador el identificador de la orden en privado. Nunca compartas una clave privada ni una frase de recuperación.
+
+Si la consola también ofrece **Card**, **Continue to Stripe** abre la página de pago de Stripe. Vuelve a **Credits** para revisar la orden. Los pagos con tarjeta están desactivados de forma predeterminada.
+
+### Autoriza una solicitud [#spending]
+
+- **Playground** muestra los precios por millón de tokens y el importe máximo que puede reservar. Revisa **Spend Gyblos credits?** y elige **Send request** para autorizar esa solicitud.
+- En **API keys**, el gasto requiere un permiso aparte. Crea una clave con **Allow spending Gyblos credits** y consulta el catálogo con ella. Usa el identificador `managed/` exacto que devuelve `GET /v1/models`. Las claves existentes conservan sus permisos originales. El límite diario cuenta solicitudes, así que no puedes usarlo para fijar un presupuesto en dólares.
+
+Para cada modelo gestionado, `GET /v1/models` indica `maxInputTokens` y `maxOutputTokens`. Los precios `inputMicrosPerMillion` y `outputMicrosPerMillion` se expresan en millonésimas de USD por millón de tokens. `maxChargeMicros` es el coste máximo en millonésimas de USD cuando se alcanzan ambos límites de tokens.
+
+En las solicitudes gestionadas de Chat Completions puedes usar estas cabeceras HTTP opcionales. Usa hasta 128 caracteres ASCII imprimibles sin espacios para cada identificador.
+
+| Cabecera                     | Uso                                                                                                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key`            | Genera un valor único por cada solicitud que quieras hacer. Si lo reutilizas con la misma cuenta y clave tras la admisión, recibes `409` y el `x-request-id` original. Sin esta cabecera, un segundo POST puede generar otro cargo. |
+| `x-gyblos-max-charge-micros` | Indica un tope en millonésimas de USD. Por ejemplo, `10000` limita la solicitud a 0,01 USD. La reserva máxima debe caber dentro del tope.                                                                                           |
+| `x-gyblos-session`           | Reutiliza un identificador opaco dentro de tu cuenta para dar preferencia al mismo vendedor en una conversación. Es una preferencia de enrutamiento. Sigue enviando el historial de la conversación.                                |
+
+Una solicitud admitida cuenta una sola vez. Si la repites con la misma clave de idempotencia, recibes el identificador original incluso cuando alcanzas el límite diario o de solicitudes simultáneas. No se genera otro cargo ni otra fila en **Activity**.
+
+Varias cuentas pueden usar el mismo comprador del operador y el mismo canal de pago. Si el canal
+lo permite, las solicitudes se ejecutan en paralelo. Cada una conserva su identificador, su reserva
+y su consumo. Compartir canal no aumenta los límites de tu cuenta ni permite que otros gasten tu saldo.
+
+El gateway reserva el coste máximo antes de enviar la solicitud. Usa el límite de entrada del modelo y el límite de salida que solicites. Si omites tanto `max_tokens` como `max_completion_tokens`, el límite de salida es el menor entre 512 y `maxOutputTokens`. Puedes reducir la reserva si pides menos tokens de salida.
+
+En **Credits**, **Available** indica cuánto puedes gastar y **On hold** muestra las reservas pendientes. Una vez que el gateway verifica el consumo, cobra el coste real y libera el resto. Por ejemplo, si tienes 10 USD y se reservan 0,50 USD, quedan 9,50 USD disponibles durante la generación. Con un cargo final de 0,10 USD, el saldo disponible queda en 9,90 USD.
+
+Si se corta la respuesta, puede haber un cargo por los tokens que ya recibiste. Cuando el resultado es incierto,
+el gateway puede consultar la aprobación sin volver a enviar tu mensaje. Una aprobación verificada
+puede resolver el cargo aunque hayas perdido el texto. Si falta la evidencia correspondiente, la
+reserva se mantiene. Revisa **Activity** y **Credits** y conserva el identificador de la solicitud
+por si necesitas ayuda. Evita enviar otra solicitud mientras la primera siga pendiente.
+
+| Respuesta del modelo gestionado | Qué hacer                                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `402 insufficient_credits`      | Revisa el saldo disponible y las reservas pendientes antes de recargar.                                               |
+| `403 access_denied`             | Revisa el permiso de gasto de la clave y comprueba si tu cuenta está en revisión.                                     |
+| `403 spend_limit_exceeded`      | Comprueba el tope por solicitud y el coste máximo del modelo.                                                         |
+| `409 duplicate_request`         | Busca el identificador de la solicitud original en Activity.                                                          |
+| `429 limit_reached`             | Revisa tu cuota diaria. Si aún te quedan solicitudes, es posible que los vendedores estén ocupados.                   |
+| `502 payment_pending_review`    | El resultado es incierto. Conserva el identificador de la solicitud y revisa la reserva antes de volver a intentarlo. |
+| `503 payment_pending_review`    | El vendedor tiene un pago pendiente de revisión. Comprueba la solicitud anterior antes de enviar otra.                |
+
+## Administra el consumo [#usage]
+
+**Overview** muestra la cuota de hoy y las solicitudes de los últimos 7 o 30 días en UTC. En **Activity**, alterna entre **Models** y **API keys** para ver el consumo de 30 días. Busca por modelo, nombre de clave o identificador entre las últimas 80 solicitudes, o filtra por estado. Solo se suman los tokens informados. Los promedios de tiempo incluyen solo las solicitudes exitosas con mediciones disponibles. Una transmisión puede comenzar con HTTP 200 y terminar interrumpida. Revisa el resultado en **Activity**. Consulta los cargos con tu proveedor.
+
+La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Para cerrar la sesión, abre el menú de tu cuenta al pie de la barra lateral y elige **Sign out**. Tus claves de API seguirán activas.
+
+Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Si un modelo externo devuelve `403` con `access_denied`, comprueba que tu clave de Gyblos permita usar proveedores externos.
+
+Si incluso `/v1/health` devuelve `403` con el [error 1010 de Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), la solicitud se detuvo antes de que el gateway comprobara tu clave. Esto puede pasar con la configuración predeterminada de `urllib` en Python. Abre la URL pública de salud en el navegador antes de cambiar de clave.
+
+Los compradores compartidos tienen un límite de solicitudes simultáneas. Un chat gratuito puede devolver `429` aunque te quede cuota diaria, o `503` si no hay compradores conectados. Espera y actualiza el catálogo antes de volver a intentarlo.
+
+Con `429`, consulta `error.code`.
+
+| Código                  | Qué revisar                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit_reached`         | Comprueba los límites de la clave y la cuenta. Espera a que terminen las solicitudes en curso.                                                      |
+| `seller_token_limit`    | Los tokens solicitados superan el cupo gratuito disponible del vendedor. Acorta la conversación, reduce `max_tokens` o espera al siguiente día UTC. |
+| `provider_rate_limited` | Revisa los límites de la cuenta externa que conectaste.                                                                                             |
+
+El gateway envía `x-should-retry: false` con las respuestas de error. Algunos clientes ignoran esta indicación. Desactiva los reintentos automáticos en tu cliente, sobre todo si usas modelos gestionados o proveedores conectados. Si se agota el tiempo de espera, se pierde la conexión o se corta la respuesta, puede quedar una solicitud sin confirmar. Revisa **Activity** y los posibles cargos del proveedor antes de volver a enviarla.

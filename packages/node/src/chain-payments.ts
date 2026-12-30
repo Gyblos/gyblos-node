@@ -92,6 +92,7 @@ export function sellerChainPayments(
   context: {
     network: SolanaNetwork;
     maxSessions?: number;
+    blockWindow?: number;
     diagnostics?: DiagnosticSink;
   },
 ) => Promise<SellerPayments> {
@@ -137,6 +138,7 @@ export function sellerChainPayments(
       feePayer,
       authorizer,
       maxSessions: context.maxSessions ?? BATCH_SESSION_DEFAULTS.maxSessions,
+      blockWindow: context.blockWindow,
     });
     const rentReclaim = startSellerRent(
       { rpcUrl: role.rpcUrl, feePayer, network: chain.caip2 },

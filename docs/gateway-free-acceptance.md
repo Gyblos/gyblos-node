@@ -1,0 +1,426 @@
+# Open registration, free models and welcome credit
+
+Use this checklist with the [operator guide](gateway.md#open-registration) and
+[ADR 0101](adr/0101-open-gateway-free-buyers.md) and
+[ADR 0102](adr/0102-model-capacity-and-sponsored-credit.md). Update the affected
+check, linked assertions and outstanding evidence together whenever access,
+admission, model eligibility, pricing, key handling, metrics or the console
+changes. Reopen a check if its proof fails or is skipped. Keep live verification
+separate from local acceptance. Public signup does not exercise a paid channel.
+
+## Gateway integration
+
+The following workstreams describe local readiness. The release checks below
+require separate evidence from the intended installation.
+
+| Area                           | Acceptance evidence                                                                                                          | Limits                                                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GW1 · Database upgrades        | [Populated D1 fixtures](../tests/gateway-d1-upgrades.test.ts) and [history checks](../tooling/d1-preflight.test.ts)          | Verify each deployed history against the [upgrade guide](gateway.md#d1-upgrade-checks) before any migration. |
+| GW2 · GitHub and shared buyers | OPEN01–OPEN07 cover identity, keys, quotas, cancellation, discovery, native use and Activity.                                | Local OAuth responses and bridge connections are fixtures.                                                   |
+| GW3 · Offers and credits       | MODEL01–MODEL07 and CACHE01–CACHE06d separate free traffic, promotional balances and managed charges.                        | Campaign enrollment and a real provider invoice require separate checks.                                     |
+| GW4 · Concurrent paid channels | [G01–G04](channel-acceptance.md#managed-gateway) cover independent budgets, partial delivery, approval recovery and metrics. | Local Solana, a CPU model and synthetic funds. Keep billing and Stripe off.                                  |
+
+## Repeat locally
+
+Use the repository's pinned Node and pnpm with installed dependencies and fresh,
+disposable `GYBLOS_HOME` and `GYBLOS_LAB_HOME`. Run from the root. The native
+cases require local Iroh sockets and the platform's native binding. Run the
+checks without real credentials, seller traffic, funding or deployments.
+
+```sh
+pnpm gateway:build
+pnpm --filter @gyblos/gateway db:check
+node --import tsx --test --test-concurrency=1 tests/gateway*.test.ts
+pnpm typecheck
+```
+
+The tests use an in-memory database initialized from the Gateway migrations, a
+simulated GitHub issuer and ephemeral buyer identities. Read the individual
+results, including the native test. A skipped native test leaves OPEN07 open.
+
+- [x] **OPEN01 · Operator setup.** [Installer](../tests/gateway-init.test.ts)
+      emits one private environment and volume per slot, permits an empty
+      invitation list with valid slots, keeps credentials out of public settings
+      and rejects duplicate IDs, slots without any funding source and operator
+      welcome mode. A campaign-only installation requires an explicit buyer
+      identity and promotion on every slot. Without a valid issuer it cannot
+      open signup.
+- [x] **OPEN02 · GitHub onboarding.**
+      [Public access](../tests/gateway-open.test.ts) and
+      [OAuth checks](../tests/gateway-web-auth.test.ts) exercise empty
+      invitations, concurrent first sign-ins, stable account identity, state,
+      PKCE, replay and invalid scopes. Invalid pools and billing switches
+      disable public access. With no invitations, disabled access offers no
+      device sign-in. A changed workspace rejects stale tabs and credentials.
+- [x] **OPEN03 · Key and quota isolation.**
+      [Two accounts](../tests/gateway-open.test.ts) issue different keys, share
+      the same slot, hit one key's daily limit, reject cross-account revocation
+      and retain independent Playground and API usage. Revocation blocks the
+      next call. Public calls create no managed entries, charges or holds.
+      Provider and managed requests with a free-only key fail before dispatch.
+- [x] **OPEN04 · Buyer ownership and free offers.**
+      [Shared host](../tests/gateway-shared-host.test.ts) checks the slot
+      marker, operator identity, key presence, renewal, policy drift, signed
+      discovery and both price fields. Only model listing and chat cross this
+      bridge. [Worker admission](../tests/gateway-open.test.ts) excludes
+      unconfigured models and prevents a free-only slot from advertising welcome
+      entries. A slot credential cannot authorize a claim.
+- [x] **OPEN05 · Capacity and cancellation.**
+      [Pool tests](../tests/gateway-free-pool.test.ts) and
+      [Durable Object tests](../tests/gateway-merchant-bridge.test.ts) cover a
+      separate catalog slot, occupancy through hibernation, two active accounts,
+      cancellation and reuse, 429 on saturation and 503 on outage. A failed send
+      produces a cancellation frame without a second inference. Losing the
+      operator login never asks a customer to renew it.
+- [x] **OPEN06 · Console.** [Shared UI](../tests/gateway-shared-ui.test.ts) and
+      [private login](../tests/gateway-login-ui.test.ts) cover method selection,
+      key permissions, empty catalogs and stale paid or welcome state. The
+      customer can use the Playground before issuing an API key.
+- [x] **OPEN07 · Native inference and usage.**
+      [Native Gateway](../tests/gateway-native.test.ts) runs two public
+      identities through one wallet-free buyer and one local Iroh seller.
+      Require a JSON result, a completed SSE stream, two buyer access proofs,
+      two engine executions and distinct per-owner and per-key usage totals. The
+      deterministic engine reports 4 input and 2 output tokens for the first
+      account and 6 and 3 for the second. The test injects the bridge and uses a
+      local signed buyer session. It does not reach GitHub, Cloudflare or an
+      external model.
+
+## Per-model offers and shared welcome credit
+
+Run the following checks from the root in an isolated environment with local
+sockets available. Use Bash or Zsh for brace expansion. These checks use the two
+Workers with local SQLite and synthetic keys. GitHub OAuth responses, campaign
+credentials, private bridges and test seller identities are fixtures. Keep this
+list synchronized with changes to models, signed fields, claim authorization,
+reservation accounting and the seller CLI.
+
+```sh
+pnpm --filter @gyblos/gateway --filter @gyblos/free-credits db:check
+node --import tsx --test --test-concurrency=2 \
+  tests/{control-public-v2,control-quotes-promo,discovery-index-client,discovery-index-offer-history}.test.ts \
+  tests/{free-credit*,free-offers,gateway-init,gateway-host,node-config,node-config-schema,node-doctor-engine-limit}.test.ts \
+  tests/{seller-offer*,welcome-*,docs-content,gateway-native,gateway-promo*,gateway-shared-host,gateway-open}.test.ts \
+  tests/{gateway-shared-ui,gateway-free-pool,gateway-web-auth,free-buyer-http,gateway-login-ui,gateway-merchant-bridge}.test.ts
+```
+
+- [x] **MODEL01 · Capacity.**
+      [Settings](../tests/seller-offer-capacity.test.ts),
+      [runtime](../tests/seller-offers-several.test.ts) and
+      [status](../tests/seller-offer-status.test.ts) cover independent offer
+      limits, a shared ceiling, release and unchanged defaults. The standard
+      automatic ceiling is the sum of offer limits up to 16, counting one per
+      unspecified offer. An explicit per-model limit is 1–16. Offers without one
+      inherit the shared ceiling, which can be set from 1 to 500. Neither a
+      configured ceiling nor a channel width proves GPU throughput.
+- [x] **MODEL02 · Campaign budget.** The
+      [seller](../tests/free-credits-bounded.test.ts) checks the request against
+      a 100,000 microdollar signed ceiling and holds 26 from its private 50,000
+      daily budget for a bounded request. After charging 18 it returns the
+      unused 8. The credit Worker sees the signed ceiling and retains its own
+      reservation until the report. It rejects a private seller limit in the
+      reserve payload. An overrun of the seller hold cannot charge an
+      undelivered answer.
+      [Shared spending](../tests/free-credits-promotion.test.ts) checks restart,
+      replay and a desktop and gateway buyer racing for the same seller budget.
+- [x] **MODEL03 · Signed discovery.** The
+      [public catalog](../tests/seller-offer-catalog.test.ts) keeps two prices.
+      The [separate policy](../tests/seller-policy-vector.test.ts) carries
+      per-model eligibility and capacity. Check the
+      [index](../tests/discovery-index-seller-policy.test.ts) for binding to the
+      matching offer. Keep private daily budgets and cache prices out of
+      discovery. Require a current opt-in for a promotional request.
+- [x] **MODEL04 · User isolation.**
+      [Issuer tests](../tests/free-credits-gateway.test.ts) separate the gateway
+      issuer from buyer authentication and enforce the account quota.
+      [Access](../tests/gateway-promotion-access.test.ts) and
+      [account isolation](../tests/gateway-promotion-isolation.test.ts) verify
+      explicit claims, simultaneous confirmations, stale previews, buyer
+      identity changes, invitations and independent balances across keys. The
+      credit Worker receives synthetic seller signatures for accounting.
+      Spending 10 microdollars leaves 4,999,990 for one account and 5,000,000
+      for the other. Free requests leave both unchanged, including when the
+      issuer is unavailable.
+- [x] **MODEL05 · Dispatch and console.**
+      [Dispatch](../tests/gateway-promotions.test.ts),
+      [native JSON and streaming](../tests/gateway-native.test.ts) and
+      [console states](../tests/gateway-promotions-ui.test.ts) cover seller
+      consent, single-use local dispatch IDs, cancellation, funding labels and
+      existing API key scope. The grant remains reusable across authorized
+      calls. Each dispatch ID is single-use.
+- [x] **MODEL06 · Live engines on loopback.** In the
+      [seller lab](../tests/lab/seller-offers-local.md) Qwen2.5 0.5B on Ollama
+      and llama.cpp generated ten output tokens each under limits of one and two
+      and a shared limit of two. The eligible llama.cpp request spent 16
+      microdollars once. Replaying it caused no further generation or charge.
+      The [shared buyer](#independent-real-engine-check) also exercises free and
+      promotional offers through the Gateway.
+- [x] **MODEL07 · Local channel settlement.** The same lab uses a synthetic byte
+      meter. Two sequential approvals on one channel reached 460 then 510
+      cumulative units. Local opening took 479 ms. The validator returned
+      999,490 of the 1,000,000 deposited units. Check the finalized buyer,
+      seller and treasury balances separately. CACHE06b uses token prices.
+
+## Cache read pricing
+
+Repeat these checks when changing a rate, usage counter, approval, receipt,
+credit report or catalog reader. See [ADR 0103](adr/0103-cache-read-pricing.md),
+[ADR 0104](adr/0104-cache-measurement.md) and the
+[wire rules](payment-sessions.md#cache-reads). Use the isolated environment from
+[Repeat locally](#repeat-locally) with Bash or Zsh. The engine and validator lab
+is separate.
+
+```sh
+pnpm typecheck
+pnpm gateway:build
+pnpm db:check
+node --import tsx --test tooling/d1-migration-hashes.test.ts
+node --import tsx --test --test-concurrency=2 \
+  tests/{cached-input,cached-pric*,seller-cache-price,inference-pipeline,engine-contract-*}.test.ts \
+  tests/{batch-cache-price,session-blocks*,batch-block-product,batch-block-metering,batch-block-resume,batch-block-sealed-transport}.test.ts \
+  tests/{session-block-sealed-product,session-block-sealed-tools,session-block-recovery-mode,session-block-guards}.test.ts \
+  tests/{paid-cache-receipts,paid-receipt-policy,paid-session-receipts,receipt-v2-vectors}.test.ts \
+  tests/{free-credit*,welcome-*,free-offers,drizzle-migrations}.test.ts \
+  tests/{seller-settings,node-config*,buyer-routing-policy,price-guard,control-quotes*,control-vectors,pricing-v2,question-maximum,seller-selection*,control-public-v2,promo-code}.test.ts \
+  tests/{desktop-shown-price,desktop-network-catalog-paid,desktop-pick-catalog-reload,discovery-index-offer-history,explorer-offer-price-history,explorer-seller-identity,explorer-offers}.test.ts \
+  tests/{buyer-cache-*,buyer-confirmed-listing*,buyer-listing-cli-flags,buyer-listed-price-limits,buyer-responses,buyer-listing-auto-route}.test.ts \
+  tests/{gateway-cache-*,gateway-merchant-*,gateway-console,gateway-credits,gateway-promo*,gateway-billing-ui,gateway-managed*,gateway-shared-host,gateway-contract,gateway-host,gateway-native,gateway-free-pool}.test.ts \
+  tests/docs-*.test.ts \
+  tests/{buyer-auto-cli,desktop-billing-overview,desktop-auto-start,desktop-auto-loopback}.test.ts \
+  tests/{free-execution*,free-receipt*,telemetry-port,cached-input-file,buyer-chat-cli*}.test.ts
+```
+
+- [x] **CACHE01 · Price per model.** The
+      [seller settings](../tests/seller-cache-price.test.ts),
+      [arithmetic](../tests/cached-pricing.test.ts) and
+      [executable guide](../tests/docs-seller-handbook.test.ts) cover omission,
+      explicit zero and the upper bound of the ordinary input rate. Apply fees
+      and coupons, then round the combined weighted usage up once. The guide
+      example costs 198 atomic units with 4,000 reads and 364 without them.
+- [x] **CACHE02 · Reviewed prices.** Keep the third rate off the public
+      [price history](../tests/discovery-index-offer-history.test.ts) and
+      [desktop listing](../tests/desktop-network-catalog-paid.test.ts). Check
+      the [signed quote](../tests/cached-price-quote.test.ts), the
+      [buyer's private ceiling](../tests/buyer-cache-price.test.ts) and
+      [renewal](../tests/buyer-cache-renewal.test.ts). Managed purchases require
+      the reviewed rate, including the difference between an absent rate and
+      zero, before reserving a key.
+- [x] **CACHE03 · Signed usage.**
+      [Inference](../tests/inference-pipeline.test.ts) discounts at most the
+      input subset reported by the engine. Ignore an impossible engine counter.
+      Reject inconsistent billing evidence.
+      [Payment sessions](../tests/batch-cache-price.test.ts) and
+      [receipts](../tests/paid-cache-receipts.test.ts) verify the price, count
+      and amount, including tampering and legacy omission. For
+      [interrupted blocks](../tests/session-blocks-cache.test.ts), only the
+      approved prefix is payable. The seller bears any difference until final
+      usage is sealed.
+- [x] **CACHE04 · Promotional credit.**
+      [Signed reservations and reports](../tests/free-credits-cache.test.ts)
+      reserve at the regular price, verify the discounted total and release the
+      remainder once. A missing report leaves the reservation pending. An
+      invalid report, an unsolicited count on an ordinary quote or a changed
+      price cannot rewrite the original reservation.
+- [x] **CACHE05 · Gateway and clients.** The
+      [native buyer](../tests/gateway-cache-pricing.test.ts) verifies approval
+      before capture and returns cache usage in JSON and streaming replies. The
+      [merchant HTTPS connector](../tests/gateway-merchant-cache.test.ts) relays
+      valid reads on live JSON and terminal stream frames, still rejects a
+      separate cache rate and returns no count on recovery from the financial
+      journal. Check that approval is independent of the count.
+      [Playground](../tests/gateway-billing-ui.test.ts) submits the reviewed
+      rates. The [Worker](../tests/gateway-managed-access.test.ts) refuses a
+      stale price before reserving money or contacting a seller, even with an
+      unchanged maximum.
+- [x] **CACHE06 · Real inference and local Solana.** Use the
+      [engine and validator procedure](network-compatibility-cache.md#reproduce-the-local-proof).
+      The [test](../tests/lab/cache-policy-local.ts) compares the observed count
+      and signed charge against an independent calculation, settles on a private
+      validator and checks all three balances. No public network or production
+      token is involved. This verifies the reported input subset and its
+      arithmetic. Physical GPU cache reuse cannot be inferred from it.
+
+- [x] **CACHE06b · Measurement independent of price.** Run the
+      [five offers](managed-channel-lab.md#compare-the-five-offers) once with
+      Ollama and once with vLLM. Warm the engine first. Require matching
+      positive buyer and seller counts for each offer. Independently calculate
+      all four priced approvals on the same channel, check both parties have no
+      outstanding reservations and ensure the separate free response leaves both
+      balances unchanged. Close the channel and check the finalized balances.
+      Both lab cases passed without failures, cancellations or skips.
+
+Ollama used Qwen2.5 0.5B with 287 reads out of 288 input tokens. vLLM CPU used
+Qwen3-0.6B with 256 reads out of 267. Net input and output prices were 1 and 2
+per million. Compare the measured output length before comparing bills. Each
+charge below includes fees and uses synthetic atomic units.
+
+| Net cache rate | Ollama output | Ollama charge | vLLM output | vLLM charge |
+| -------------- | ------------: | ------------: | ----------: | ----------: |
+| Omitted        |             8 |           317 |           8 |         295 |
+| 1              |             6 |           312 |           8 |         295 |
+| 0.25           |             8 |            93 |           8 |          95 |
+| 0              |             3 |             8 |           8 |          29 |
+| Free offer     |             7 |             0 |           8 |           0 |
+
+Each validator run started with a 1,000,000-unit deposit. Ollama's channel
+opened in 795 ms, settled 730 and returned 999,270. With vLLM it opened in 565
+ms, settled 714 and returned 999,286. These are individual loopback
+measurements. They provide no public network or GPU throughput guarantee.
+
+- [x] **CACHE06c · Buyer evidence.** Verify that
+      [free](../tests/free-receipt-policy.test.ts) and
+      [paid](../tests/paid-cache-receipts.test.ts) receipts bind the observed
+      count even when it cannot change the charge. Check ordinary
+      [welcome credit](../tests/free-credits-cache.test.ts) consumption with
+      reported reads. Check the
+      [CLI and buyer APIs](../tests/buyer-cache-usage.test.ts) for a missing
+      count, a measured zero and partial and full reads. Reject invalid
+      counters. Check terminal usage in streams as well as JSON.
+- [x] **CACHE06d · Activity and coverage.** Exercise
+      [Gateway storage and summaries](../tests/gateway-cache-activity.test.ts)
+      for managed and BYOK traffic. Repeat the
+      [three-request example](gateway.md#buyer-cache-metrics) in Activity using
+      synthetic data. At 390 and 1,280 pixels in Chrome the request details
+      showed 200, 0 and a dash. Both Models and API keys showed 20% with reports
+      on two of three requests. All 2,000 input tokens remain in the totals.
+      Check the UTC daily summary as well. Never backfill a missing observation
+      with zero.
+
+- [ ] **CACHE07 · Rollout.** Compare all three migration histories with
+      [the supported prefixes](gateway.md#d1-upgrade-checks). Stop on
+      divergence. Obtain separate approval for any remote changes. Upgrade the
+      credit Worker and receipt readers first. Check
+      [mixed peer negotiation](network-compatibility-cache.md) and the
+      [saved session profile](../tests/buyer-window-compatibility.test.ts). The
+      signed cache option is independent of the channel window. Legacy catalogs
+      keep the two public prices. Test mixed **packaged** clients, signed
+      charges, balances and Activity in the target environment before enabling a
+      seller. Keep billing and Stripe off during this check.
+
+## Hosted models and seller earnings
+
+Follow [ADR 0105](adr/0105-hosted-model-economics.md), the private
+[cost settings](configuration.md#cost) and the
+[seller report](running-a-node.md#seller-status). Use the disposable homes above
+and a shell with brace expansion. These checks exercise the seller adapters with
+synthetic streamed responses. They require no provider account.
+
+```sh
+pnpm typecheck
+node --import tsx --test --test-concurrency=2 \
+  tests/{engine-*,cached-input*,cached-pric*,inference-pipeline,seller-cache-price,seller-settings,node-config*,cli-json,cli-config-replacement}.test.ts \
+  tests/{offer-earnings*,offer-profit,seller-offer*,seller-control-network,seller-readiness-*,seller-engine-*,node-status-*,seller-limits}.test.ts \
+  tests/{control-quotes*,control-service,promo-code,pricing-v2,control-vectors,request-options-quote,one-tool-call-offer}.test.ts \
+  tests/{batch-cache-price,batch-declared*,batch-block-*,session-blocks*,session-block-sealed-*,paid-cache-receipts,paid-session-receipts}.test.ts \
+  tests/{free-credit*,welcome-*,free-offers,free-execution*,free-receipt*,telemetry-port,docs-*}.test.ts
+node --import tsx --test tooling/adr-index.test.ts tooling/cli-e2e-coverage.test.ts
+pnpm --filter @gyblos/docs exec next build --webpack
+pnpm docs:test
+```
+
+- [x] **HOST01 · Provider opt-in.**
+      [Request bodies](../tests/engine-prompt-cache.test.ts) and
+      [live offer settings](../tests/offer-profit.test.ts) check that disabled
+      engines omit cache controls. For Mistral-compatible chat, the opaque key
+      is stable for one buyer peer on one live offer and changes across peers or
+      offers. A shared buyer may represent multiple users. With
+      `stream_options = false`, require terminal usage even when the extension
+      is omitted. Anthropic receives only an ephemeral cache control.
+- [x] **HOST02 · Usage.**
+      [Provider counts](../tests/engine-prompt-cache.test.ts) reject
+      inconsistent read and write counts. Sum fresh, read and written input
+      exactly once. Include separate reasoning and
+      [withheld tool output](../tests/engine-cut-tool-call.test.ts) once in
+      seller costs. Keep the provider-only extras out of the buyer charge.
+- [x] **HOST03 · Cost configuration.** Check
+      [rates and rounding](../tests/seller-offer-cost.test.ts),
+      [schema bounds](../tests/node-config-schema.test.ts) and
+      [CLI redaction](../tests/cli-json.test.ts). With a write cost of USD 0.05
+      per million and a 20% target, require a minimum net input rate of 0.0625.
+      Keep higher prices and leave prices unchanged without a target.
+- [x] **HOST04 · Discounts.**
+      [Quote checks](../tests/control-quotes-promo.test.ts) and
+      [seller settings](../tests/offer-profit.test.ts) apply the configured
+      protocol fee, including a zero fee. Refuse a coupon that drops any rate
+      below its floor before consuming the code.
+- [x] **HOST05 · Earnings per generation.**
+      [Channel and welcome fixtures](../tests/offer-profit.test.ts) give two
+      synthetic bills of 34 micro-USDC each and a cumulative approval of 68.
+      Each bill contributes 33 after the incremental fee. Estimated cost is
+      11.50 micro-USD, savings 0.50 and gross profit 21.50. On both hosted
+      adapters the welcome example reports two ordinary inputs, two reads, one
+      write and two output tokens. Cost is 7.75 micro-USD, savings 1.25 and cash
+      revenue zero. Check that missing usage stays missing and a failed local
+      write leaves the charge and generation intact.
+- [x] **HOST06 · Private report.** Check
+      [bounded storage](../tests/offer-earnings.test.ts),
+      [seller status](../tests/offer-earnings-status.test.ts) and
+      [bilingual examples](../tests/docs-offer-cost.test.ts). Require totals
+      over seven UTC days, the latest sample, losses, missing coverage and a
+      clear distinction between estimated revenue and settled funds. Check the
+      two seller pages and the configuration, CLI and privacy references in both
+      languages at 390 and 1,280 pixels.
+
+The seller estimate accounts for fee rounding at each accepted checkpoint.
+Reconcile estimates separately from the buyer's signed charge. The provider cost
+samples above use controlled provider responses.
+
+- [ ] **HOST07 · Provider reconciliation.** Under separate authorization for
+      commercial API usage, compare cold and repeated eligible prefixes on
+      Mistral and Anthropic with the controls off and on. Check actual response
+      fields, reads, writes, extra output and costs against each provider's
+      invoice. A repeated prefix alone does not prove a hit. Independently
+      compare seller estimates with bill and approved voucher deltas on a local
+      test channel. Record differences before relying on a target margin. Keep
+      prompts, credentials and raw provider responses private.
+
+## Independent real-engine check
+
+Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the
+[shared vLLM setup](managed-channel-lab.md#compare-the-five-offers). Two
+simulated GitHub identities each claimed 5,000,000 microdollars, used a single
+wallet-free buyer over native Iroh and submitted four requests in total. Each
+campaign request used 239 input tokens including 128 reads at a signed zero read
+rate and 3 output tokens. Each cost 117 microdollars, leaving 4,999,883 per
+account. Both free calls left the balances unchanged. The first free call
+reported zero reads and the last reported 128. Recalculate from actual counts on
+repetition. This uses a local issuer, test keys, SQLite and an in-process
+bridge. It checks attribution and spending, with concurrent paid inference
+covered separately by G01.
+
+## Checks before promotion
+
+- [ ] **Live supply.** In a campaign-only installation verify a signed seller
+      opt-in, the configured issuer and the eligible promotional listing. Verify
+      that the paid model never appears as free. In an installation offering
+      free inference, verify at least one operator-controlled seller publishes a
+      signed, pinned zero-price offer. In either case complete operator login on
+      every slot. Require a successful keyed `GET /v1/models` with
+      `shared: true`, `connected: true` and `loginRequired: false`. Check
+      `funding: free` for the zero-price offering or `funding: welcome` after an
+      approved claim for a campaign. A health response cannot prove any of these
+      conditions.
+- [ ] **Live customer journey.** With billing and Stripe off, use two previously
+      uninvited GitHub identities in separate clean browsers. Where free offers
+      exist, run a Playground chat, issue free-only keys and exercise JSON and
+      SSE from separate clients. For campaign-only access, verify that the user
+      must confirm a claim first, then follow Live campaign. Compare Activity
+      and per-key tokens against each request ID. Cancel one stream and check
+      the other can finish. Revoke the test keys and expect 401. For free
+      requests confirm no welcome claim, provider request or financial ledger
+      entry. Keep only sanitized evidence and record approval before opening
+      traffic.
+
+- [ ] **Live campaign.** After approval, verify reader compatibility, check each
+      database history, apply only approved missing migrations and provision the
+      separate issuer and authorized operator buyers. Confirm the exact live
+      seller/model opt-in and a user-approved claim. Exercise promotional models
+      through two GitHub accounts. Include a free offer only if the pool
+      provides one. Verify the final balance and signed reports. Keep billing,
+      Stripe and automatic fallback off.
+
+The [managed cases G01–G04](channel-acceptance.md#managed-gateway) have separate
+local evidence for the concurrent channel, recovery, BYOK and privacy. They do
+not approve rollout. Before upgrading, verify the local migration chain
+including the BYOK operation index and obtain approval for any remote migration.
+Keep all three live checks above pending.

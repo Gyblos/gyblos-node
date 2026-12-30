@@ -8,6 +8,11 @@ and, in the mainnet launch, on mainnet. Each payment channel opens with 1 USDC.
 For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01
 USDC. Choosing a higher amount is planned.
 
+The optional [managed gateway](managed-merchant.md) also uses payment sessions.
+Its HTTPS buyer can bind concurrent requests to one ordered batch approval with
+separate customer receipts. The buyer and seller processes own the payment
+channel. The Worker handles the customer credit ledger.
+
 Guided setup uses a payment session for priced offers. This page also owns how
 the buyer chooses between free and paid execution and what it does when a seller
 is busy ([Buyer routing](#buyer-routing)).
@@ -22,6 +27,13 @@ is busy ([Buyer routing](#buyer-routing)).
   buyer-enforced bounds
   ([Get paid](https://docs.gyblos.com/en/sellers/get-paid)).
 - The buyer holds USDC for the deposit on the payment network.
+
+See [cache reads](#cache-reads) for the signed price, count and rounding rules.
+A seller can set a [minimum margin](configuration.md#cost) before accepting a
+coupon. The upstream provider's write cost belongs to the seller. The buyer pays
+only the signed rates. The
+[local comparison](gateway-free-acceptance.md#cache-read-pricing) checks both
+zero-price and priced reads.
 
 ## Seller setup
 
@@ -195,10 +207,11 @@ Limits of the confirmed-price store:
   `--accept-price-change` does not get past the limit.
 - The buyer rereads the stored price for the same seller and model after
   checking the channel and before sending a paid question. If a concurrent
-  update changed either rate, the buyer returns `PAYMENT_SESSION_PRICE_CHANGED`
-  without sending. A missing previously stored price or failed read returns
-  `PAYMENT_SESSION_UNVERIFIED`. A change after that read remains possible
-  because the buyer releases the configuration lock before network calls.
+  update changed any confirmed rate, the buyer returns
+  `PAYMENT_SESSION_PRICE_CHANGED` without sending. A missing previously stored
+  price or failed read returns `PAYMENT_SESSION_UNVERIFIED`. A change after that
+  read remains possible because the buyer releases the configuration lock before
+  network calls.
 - A first price without `--accept-price-change` is written before the question
   is sent, and an accepted rise is written only after it is sent. Each write
   names the row it replaces (none for a first price), and the store refuses it
@@ -1212,9 +1225,12 @@ When both peers support block checkpoints and the model's tokenizer has
 certified safe boundaries, the session approves usage block by block during a
 response:
 
-1. The seller sends a certified prefix of about 64 output tokens. A first block
-   also covers the input usage and must fit the signed request ceiling and the
-   remaining deposit.
+1. The seller targets a certified prefix of 64 output tokens. On an
+   [experimental windowed channel](adr/0095-funded-stream-admission.md) with a
+   negotiated width of 2 through 128, the first target is eight tokens and later
+   targets are 64 more tokens. Wider windows keep the uniform target. An
+   explicit target applies to every block. A first block also covers the input
+   usage and must fit the signed request ceiling and remaining deposit.
 2. The buyer verifies the prefix and durably signs its cumulative total before
    the seller sends the next block. These signatures submit no transaction.
 3. The final block is sealed. The seller first sends only its token count, its
@@ -1292,6 +1308,12 @@ path, under the deadlines and per-buyer unpaid budget above. Tool definitions
 and results count toward the input bound, and tool-call output counts toward
 tokens even when the text is empty. The API client runs the tools, never the
 node, the chat or the desktop app.
+
+An offer with a signed [block window](adr/0108-interleaved-block-approvals.md)
+uses the negotiated block protocol on its own connection. The buyer rejects
+requests that allow tool calls with `PAID_EXECUTION_UNSUPPORTED` before opening
+or reserving on that channel. Use a standard sequential offer for tool calls.
+Tool choice `none` and tool-result history alone remain eligible for blocks.
 
 ## Buyer routing
 
@@ -1542,11 +1564,18 @@ are active.
 
 ### Questions in line
 
-A coding agent can send several questions at once. Two run at a time, on
-different sellers, and the rest wait in the buyer instead of failing:
+A coding agent can send several questions at once. By default, two run at a time
+on different sellers. The rest wait in the local buyer.
 
-- One API key holds up to 16 questions, running or waiting, and the buyer up to
-  32 for all its keys. The next one gets HTTP 429 `FREE_BUYER_BUSY`.
+- One API key normally holds up to 16 questions, running or waiting, and the
+  buyer up to 32 in total. With a verified experimental window of N above 16, a
+  key can hold N and the buyer N + 16. At most 500 turns run at once. Extra
+  arrivals receive HTTP 429 `FREE_BUYER_BUSY`.
+- The body budget stays at 32 MiB per key and 64 MiB overall. A request without
+  a declared length reserves the full 2 MiB request allowance. This bounds input
+  bytes, excluding runtime overhead and model output.
+- A smaller window drains existing work. New turns wait until active work falls
+  below the new width. The scheduler rechecks on arrivals and completions.
 - The keys take turns, so a key with one question does not wait behind all the
   questions of another key.
 - The time in line, and the time waiting for a seller that serves another
@@ -1596,6 +1625,38 @@ busy:
   a delegated request sent to a verified free offer, safe failover can retry a
   lost connection or a local read timeout before any visible output. A seller
   explicitly pinned by the operator remains pinned.
+
+## Concurrent block sessions
+
+The experimental `session/7` profile shares one deposit across independent
+requests to one seller. A seller still sets its generation capacity. No change
+to the client's queue grants another slot on the seller. The CLI and desktop
+buyer can wait in the opening queue when the negotiated window is already full.
+Calls to one seller keep arrival order. The shared waiting limit is 128 or the
+proposed width minus one, whichever is larger, up to 499. Dispatch requires a
+matching window, a valid quote, credit and admission. Cancellation removes one
+waiter. The earlier of quote expiration and the opening timeout ends the wait.
+The lower-level pool returns busy on a full warm window unless its caller
+enables queuing.
+
+Each request has its own maximum and its own verified prefix. The channel signs
+cumulative amounts. For a local cancellation before execution, release only a
+freshly acquired, unsent reservation. If a seller rejects the request before
+delivering output, an authenticated snapshot with no reservations can prove
+release. If other requests still have holds, check the specific request. For a
+broken stream, mere absence cannot distinguish a release from an execution still
+in transit. Require proof for that execution, keep uncertain funds committed and
+leave other requests alone. Never dispatch the prompt again to resolve a
+payment.
+
+When the last signature is pending, check whether the seller accepted it.
+Recover an ordinary signed prefix or a lost acknowledgment with the identical
+authorization. Never send a sealed terminal authorization withheld from the
+seller before the interruption. Close on the accepted amount and verify the
+refund independently. In a shared channel, the prior total includes all the
+other requests. The request supplying the last signed delta may have received
+its previous block before several of its siblings. See the
+[recovery decision](adr/0097-window-request-recovery.md).
 
 ## Lifecycle
 
@@ -1794,6 +1855,25 @@ result and records a diagnostic ([diagnostics](diagnostics.md#coverage)).
   invalid initial buyer proof before it persists a remote opening.
 - A failed write poisons that journal handle; an ambiguous state is never
   cleared to proceed.
+- On a concurrent block channel, each peer can persist up to 16 adjacent initial
+  holds in one atomic replacement. No timer delays a lone request. Each request
+  still has its own identity, capacity check and budget. Seller verification can
+  overlap, but admission follows arrival order and rechecks chain freshness.
+  Nothing can begin generation on an unpublished grant. A checkpoint, release or
+  other control operation ends the group. The five steps from checkpoint through
+  acknowledgment remain individually durable. After interruption, reconcile the
+  complete journal before reusing held capacity. A reservation by itself never
+  authorizes a charge.
+- Within the next group of ready checkpoints, the seller serves at most two
+  first prefixes before the oldest waiting continuation. Each class stays in
+  arrival order. An active exchange runs to acknowledgment or failure. Each
+  prefix uses the latest channel total when it acquires the writer.
+- Large open block windows can use the
+  [compressed snapshot format](adr/0096-bounded-window-snapshots.md). The
+  uncompressed state and the file must each fit the existing 512 KiB limit.
+  Upgrade before reading such a journal. Close and verify the channel with a
+  compatible binary before downgrading. Do not unpack, replace or clear a
+  private journal by hand.
 - If the buyer vanishes before approving the final response, the seller can
   collect only the previous signed total: the exposure is one request, or one
   intermediate block with block checkpoints, since the final block is paid
@@ -1890,6 +1970,11 @@ downgrade.
   stays single-use and both sides count the same requests. The 32 newest are
   kept once the journal folds. Binaries without that field refuse the journal:
   don't downgrade after such a release.
+- The experimental concurrent channel can retain `folded.points` for recent
+  completed requests. An older reader cannot open that journal. Reconcile and
+  retire the generation before downgrading and check retained generations too.
+  Never delete journal fields to force a downgrade. Missing points leave the
+  request reference unresolved. Sequential journals keep their original format.
 - A journal that folded its questions, on either side, has `folded` or `archive`
   fields since beta.20. Beta.19 and earlier refuse that journal: don't downgrade
   a buyer or a seller after that. Journals of earlier releases stay readable. A
@@ -1944,9 +2029,33 @@ downgrade.
   [Reusable payment session composition](architecture.md#reusable-payment-session-composition)
   lists the owning modules.
 
-Not provided: concurrent requests inside one channel, automatic rotation,
-rollback defense for a restored journal, and validation on a live network or the
-deployed program.
+Set `session_window` in the seller's `[limits]` only after checking its
+generation capacity. The
+[experimental block window](adr/0108-interleaved-block-approvals.md) is off by
+default. A willing buyer requests `session_window_v1` on an eligible paid offer.
+The seller can confirm that option and sign `blockWindow` for a recounted
+answer. Without both fields, new channels use their ordinary profile. The
+endpoint keeps supporting whole answers and sequential blocks. The CLI, desktop
+and a managed buyer use the same signed terms. A channel keeps its original
+profile across reconnects. Drain and reconcile channels before changing the
+configured window. The signed width is a capacity limit. A buyer can share up to
+500 requests subject to the negotiated width, seller capacity, transport limits,
+key allowance and channel collateral. Automatic top-ups are disabled on that
+channel. The standard seller configuration keeps sequential sessions. A restart
+retains signed amounts, retries only durable vouchers and never repeats a
+prompt. Unknown outcomes stay blocked for that seller until reconciled.
+
+The permission ledger keeps its format, its 32-key limit and its 256 KiB byte
+ceiling. It reserves room for execution digests before admitting new work.
+Pending reservations are limited independently to 500 per key and 532 overall,
+including unresolved work. A long request identifier can exhaust the byte budget
+earlier. Before downgrading to a version that accepts only 32 pending
+reservations, drain work and reconcile unresolved reservations. Never remove or
+reset the ledger to force a downgrade.
+
+Not provided in the standard configuration: concurrent requests inside one
+channel, automatic rotation, rollback defense for a restored journal, and
+validation on a live network or the deployed program.
 
 ## Related
 

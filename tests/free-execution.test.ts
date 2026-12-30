@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import {
+  CACHE_USAGE_OPTION,
   CONTROL_LIMITS,
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
@@ -244,7 +245,7 @@ void test('free execution digest binds the prompt and limits, independently of t
 
 void test('free execution response correlation and usage are bound to the execution request', async () => {
   const api = await import('@gyblos/protocol/free-execution');
-  const { request } = await fixture();
+  const { request, source } = await fixture();
   const response = {
     version: FREE_EXECUTION.version,
     requestId: request.requestId,
@@ -259,6 +260,31 @@ void test('free execution response correlation and usage are bound to the execut
     await api.matchFreeExecutionResponse(response, request),
     response.result,
   );
+  const negotiated = {
+    ...request,
+    quote: await signOfferV2(
+      { ...request.quote.offer, options: [CACHE_USAGE_OPTION] },
+      source.ownerSigner,
+    ),
+  };
+  const requestDigest = await api.freeExecutionDigest(negotiated);
+  for (const cachedInputTokens of [0, 3, 4]) {
+    const result = {
+      ...response.result,
+      usage: { ...response.result.usage, cachedInputTokens },
+    };
+    await assert.rejects(
+      api.matchFreeExecutionResponse({ ...response, result }, request),
+      { code: FREE_EXECUTION_CODES.BINDING },
+    );
+    assert.deepEqual(
+      await api.matchFreeExecutionResponse(
+        { ...response, requestDigest, result },
+        negotiated,
+      ),
+      result,
+    );
+  }
   await assert.rejects(
     api.matchFreeExecutionResponse(
       { ...response, requestDigest: 'f'.repeat(64) },

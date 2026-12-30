@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   batchPoolPathsIn,
@@ -34,11 +36,15 @@ import {
 } from './channel-closed';
 import {
   blocksPoolRequest,
+  joinsHere,
   opensHere,
   type PoolRequestSelection,
 } from './channel-pool-request';
 import { priorChannel, readChannelRow } from './channel-reconcile-journal';
 import type { ObserveChannel } from './channel-reconcile-observer';
+
+const WINDOW_ADMISSION_READS = 25;
+const WINDOW_ADMISSION_DELAY_MS = 10;
 
 export async function sellerReplacementAuthorized(
   paidAuto: boolean,
@@ -255,6 +261,18 @@ export async function paidChannelEligibility(
       entries.some((row) => blocksPoolRequest(row, selection));
     let row = await read();
     if (blocked(row)) row = await read();
+    for (let turn = 0; turn < WINDOW_ADMISSION_READS && blocked(row); turn++) {
+      const entry = row.matching;
+      if (
+        !entry?.stored?.blockWindow ||
+        !entry.requestId ||
+        entry.stored.snapshot.state !== SESSION_STATES.OPEN ||
+        !selection.activeRequest?.(entry.requestId, selection.nodeId)
+      )
+        break;
+      await delay(WINDOW_ADMISSION_DELAY_MS, undefined, { signal });
+      row = await read();
+    }
     const { entries, matching, stored } = row;
     if (blocked(row))
       return unavailable(
@@ -310,6 +328,7 @@ async function eligibleStored(
   const at = now();
   if (
     (stored.pending || stored.recoverable) &&
+    !joinsHere(matching, selection) &&
     !closedWithoutProof(stored, matching, at)
   )
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);

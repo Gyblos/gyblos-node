@@ -1,5 +1,4 @@
 // Shared per-request routing over trusted selection/execution ports; no payment SDK or persistence.
-import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -26,6 +25,7 @@ import {
   createBuyerQueue,
   createIdleWaiters,
   createQuoteQueue,
+  routeCapacity,
 } from './buyer-routing-queue';
 import {
   createRoutingReferences,
@@ -67,6 +67,8 @@ export interface BuyerRouteOptions<
   now?: () => number;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
+  sharing?(nodeId: string): boolean;
+  windowSize?(): number;
   unresolved(nodeId: string): Promise<boolean>;
   noCandidates?(error: unknown): boolean;
   // Trusted host: a fresh signed reference for only `scope`'s listing (none without one), identity/replay verified.
@@ -256,18 +258,15 @@ async function attempt<T>(
   if (exceedsRoute(state, request, winner)) return busy();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
-  if (
-    await bounded(
-      unresolved(state, winner.nodeId),
-      request.wait?.signal ?? signal,
-    )
-  )
+  const waiting = request.wait?.signal ?? signal;
+  if (await bounded(unresolved(state, winner.nodeId), waiting))
     return void skipDoubtful(state, request, winner.nodeId);
-  (request.wait?.signal ?? signal).throwIfAborted();
+  waiting.throwIfAborted();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
   request.kind = buyerQuoteKind(winner.quote);
-  state.owners.set(winner.nodeId, request.owner);
+  const paid = request.kind === OFFER_PRICING_KINDS.PAID;
+  if (!state.queue.claim(winner.nodeId, request.owner, paid)) return busy();
   state.references.remember(winner, request.owner, request.scope?.key);
   try {
     const current = request.wait?.signal ?? signal;
@@ -331,11 +330,17 @@ function run<T>(
     priceCeilings: { ...(scope?.priceCeilings ?? state.options.priceCeilings) },
   };
   const signal = AbortSignal.any([external, state.lifetime.signal]);
+  function route(port: BuyerRoutePorts<T>['paid']): BuyerRoutePorts<T>['paid'] {
+    return (winner, current, progress) => {
+      request.progress = progress;
+      return attempt(state, request, winner, current, port);
+    };
+  }
   const operation = executeBuyerQuote(
     {
       enter: () => {
         signal.throwIfAborted();
-        if (state.requests.size >= BUYER_LIMITS.maxConcurrent) return busy();
+        if (state.requests.size >= routeCapacity(state.options)) return busy();
         state.requests.add(request.owner);
         return () => state.requests.delete(request.owner);
       },
@@ -343,14 +348,8 @@ function run<T>(
       retry: (nodeId) => request.resumed?.nodeId === nodeId,
       select: (excluded, current, clock) =>
         select(state, Object.assign(request, { clock }), excluded, current),
-      free: (winner, current, progress) => {
-        request.progress = progress;
-        return attempt(state, request, winner, current, ports.free);
-      },
-      paid: (winner, current, progress) => {
-        request.progress = progress;
-        return attempt(state, request, winner, current, ports.paid);
-      },
+      free: route(ports.free),
+      paid: route(ports.paid),
     },
     signal,
   );

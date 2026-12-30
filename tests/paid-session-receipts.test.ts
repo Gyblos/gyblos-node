@@ -10,12 +10,14 @@ import {
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
 import { batchSessionRequest } from '@gyblos/protocol/batch-channel';
 import { ENGINE_KINDS } from '@gyblos/protocol/constants';
+import { settlementShares } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_BLOCKS,
   sessionBlockRequestDigest,
 } from '@gyblos/protocol/session-blocks';
 
 import { blockProduct } from './support/batch-block-product';
+import { batchDeferred } from './support/batch-deferred';
 import { within } from './support/test-deadline';
 
 void test('block receipts bind the execution digest and attribute fees across requests instead of rounding each separately', async (t) => {
@@ -287,3 +289,105 @@ void test('a paid request binds its session channel and cumulative interval into
   }
   assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
 });
+
+for (const interleaved of [false, true])
+  void test(
+    interleaved
+      ? 'receipt/v2 cannot represent two signed intervals separated by another charge'
+      : 'concurrent contiguous receipts start at each stream’s first authorization',
+    { timeout: 20000 },
+    async (t) => {
+      const seller: PaidSellerReceiptInput[] = [];
+      const buyer: BuyerReceiptEvidence[] = [];
+      const f = await blockProduct({
+        maxInFlight: 2,
+        receipts: () => ({
+          engineKind: ENGINE_KINDS.OLLAMA,
+          publisher: { publish: (input) => seller.push(input) },
+        }),
+        receipt: (input) => {
+          buyer.push(input);
+        },
+      });
+      t.after(f.close);
+      f.offers.base.prices.inputAtomicPerMtok = '9000000';
+      f.offers.base.prices.outputAtomicPerMtok = '9000000';
+      await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+      const paused = batchDeferred<void>();
+      const resume = batchDeferred<void>();
+      const wait = async () => {
+        paused.resolve();
+        await resume.promise;
+      };
+      if (!interleaved) {
+        const engine = f.offers.live.engine;
+        const generate = engine.generate.bind(engine);
+        t.mock.method(
+          engine,
+          'generate',
+          async (...args: Parameters<typeof generate>) => {
+            await wait();
+            return generate(...args);
+          },
+          { times: 1 },
+        );
+      }
+      const a = await f.offers.quote(2);
+      const b = await f.offers.quote(3);
+      const first = f.buyer.execute(
+        a,
+        f.offers.input,
+        t.signal,
+        interleaved ? wait : undefined,
+      );
+      try {
+        await Promise.race([paused.promise, first]);
+        assert.equal(
+          f.f.buyer.snapshot().cumulativeAtomic,
+          interleaved ? '126' : '90',
+        );
+        await f.buyer.execute(b, f.offers.input, t.signal);
+        assert.equal(
+          f.f.buyer.snapshot().cumulativeAtomic,
+          interleaved ? '216' : '180',
+        );
+      } finally {
+        resume.resolve();
+        await first;
+      }
+      assert.equal(f.offers.generations(), 3);
+      assert.equal((await f.buyer.close()).chargedAtomic, '270');
+      const expected = interleaved ? 2 : 3;
+      assert.deepEqual([buyer.length, seller.length], [expected, expected]);
+      assert.deepEqual(
+        seller
+          .map((row) => [
+            row.record.requestId,
+            row.payment.channel.baseAtomic,
+            row.payment.channel.cumulativeAtomic,
+            row.payment.feeAtomic,
+          ])
+          .slice(1),
+        interleaved
+          ? [[b.offer.requestId, '126', '216', '4']]
+          : [
+              [b.offer.requestId, '90', '180', '3'],
+              [a.offer.requestId, '180', '270', '4'],
+            ],
+      );
+      if (interleaved) {
+        const fee = (n: string) =>
+          BigInt(settlementShares(n, f.f.terms.protocolFeeBps).feeAtomic);
+        assert.equal(fee('126') - fee('90') + fee('270') - fee('216'), 3n);
+        assert.equal(fee('270') - fee('180'), 4n);
+      }
+      for (const entry of seller) {
+        const signed = buildPaidSellerReceipt(entry);
+        const evidence = buyer.find(
+          (row) => row.context.requestId === entry.record.requestId,
+        );
+        assert.deepEqual(evidence?.payment, entry.payment);
+        assert.equal(signed.amountAtomic, '90');
+      }
+    },
+  );

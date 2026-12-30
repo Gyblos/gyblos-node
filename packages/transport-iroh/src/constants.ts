@@ -36,6 +36,9 @@ export const IROH_DEADLINES = {
 
 export const SILENT_CONNECTIONS = { perBuyer: 4, total: 8 } as const;
 
+export const WINDOW_LAUNCH_FRAMES = 3;
+export const WINDOW_STREAMS_PER_SPARE_CREDIT = 7;
+
 export const BATCH_IO = {
   receiveBytes: BATCH_CHANNEL.requestBytes + CONTROL_LIMITS.prefixBytes,
   pieceBytes: 64 * 1024,

@@ -47,13 +47,21 @@ export type BatchChannelRequest = Header &
         params: { bill: SessionBill; voucher: SessionVoucher };
       }
     | {
-        method: typeof BATCH_METHODS.SNAPSHOT | typeof BATCH_METHODS.CLOSE;
+        method: typeof BATCH_METHODS.SNAPSHOT;
+        params: { channelId: string; absentRequestId?: string };
+      }
+    | {
+        method: typeof BATCH_METHODS.CLOSE;
         params: { channelId: string };
       }
   );
 export type BatchChannelResult =
   | { terms: PaymentSessionTerms }
-  | { snapshot: SessionSnapshot }
+  | {
+      snapshot: SessionSnapshot;
+      absentRequestId?: string;
+      releasedDigest?: string;
+    }
   | { value: ExecutionResult; bill: SessionBill }
   | { settlement: SessionSettlement };
 export type BatchChannelResponse = Header & { requestDigest: string } & (

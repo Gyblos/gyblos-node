@@ -18,6 +18,7 @@ import {
 import { roleSigner } from '@gyblos/node/roles';
 import {
   batchFacilitatorFor,
+  inspectBatchSession,
   openBatchSellerBackend,
 } from '@gyblos/payments-upto/batch-session';
 import { rateLimitedFacilitatorRpc } from '@gyblos/payments-upto/rpc-rate-limit';
@@ -51,6 +52,12 @@ export async function cliE2eSellerJournal(environment: HomeEnvironment) {
   const text = await readFile((await journalPaths(environment)).state, 'utf8');
   const journal: SellerJournal = JSON.parse(text);
   return journal;
+}
+
+export async function cliE2eSellerSummary(environment: HomeEnvironment) {
+  const stored = await inspectBatchSession(await journalPaths(environment));
+  assert.ok(stored);
+  return stored;
 }
 
 export async function cliE2eSellerClaim(
@@ -115,7 +122,7 @@ export async function cliE2eSellerClose(
   environment: HomeEnvironment,
   rpcUrl: string,
 ) {
-  const journal = await cliE2eSellerJournal(environment);
+  const journal = await cliE2eSellerSummary(environment);
   const session = await openBatchSellerBackend({
     paths: await journalPaths(environment),
     rpcUrl,

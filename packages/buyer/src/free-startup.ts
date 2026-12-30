@@ -42,6 +42,7 @@ import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
+import { pinnedFallback } from './pinned-policy';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
 import { routedRpc } from './rpc-route';
@@ -95,6 +96,7 @@ export type BuyerExecutionFactory = (context: {
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;
   parallel?: number;
+  windowSize?: () => number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
@@ -174,6 +176,8 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
+        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
+        windowSize: execution?.windowSize,
         parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         paidAnswers: session !== undefined && request.maxAtomic !== '0',

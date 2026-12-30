@@ -136,7 +136,11 @@ async function changeTerms(
   );
   return context.rowFor(checked.sellerNodeId);
 }
-async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
+async function allocate(
+  context: PoolContext,
+  terms: PaymentSessionTerms,
+  window?: number,
+) {
   const { options, store, total, rowFor } = context;
   const checked = termsFor(terms);
   const find = () =>
@@ -183,7 +187,7 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
     };
     await addRow(context, row, freed);
   }
-  await store.prepare(row);
+  await store.prepare(row, window);
   await refreshLive(context, checked.sellerNodeId);
   const stored = await inspectBatchSession(poolPaths(options.paths, row));
   if (!stored) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -283,7 +287,8 @@ export async function openBatchBuyerPool(
   options: BatchPoolOptions,
 ): Promise<BatchBuyerPool> {
   const total = poolTotal(options);
-  const store = await openPoolStore(options.paths, options.now);
+  const { paths, now, maxInFlight } = options;
+  const store = await openPoolStore(paths, now, undefined, maxInFlight);
   const exclusive = serial();
   const backends = new Map<string, ReturnType<BatchPoolOptions['backend']>>();
   const rowFor = (id: string) => {
@@ -315,7 +320,8 @@ export async function openBatchBuyerPool(
           }),
         );
       }),
-    allocate: (terms) => exclusive(() => allocate(context, terms)),
+    allocate: (terms, window) =>
+      exclusive(() => allocate(context, terms, window)),
     renew: (...args) => exclusive(() => renewPoolEntry(context, ...args)),
     admitRenewal: (...args) => exclusive(() => admitRenewal(context, ...args)),
     begin: (id, requestId) =>

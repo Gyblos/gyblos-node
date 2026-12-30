@@ -22,3 +22,4 @@ export {
   createBuyerReceiptRuntime,
   type BuyerReceiptEvidence,
 } from './receipt-buyer';
+export { parseReceiptJournal } from './receipt-upload-journal';

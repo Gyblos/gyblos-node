@@ -1,0 +1,271 @@
+import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
+
+export const PROVIDERS = {
+  GYBLOS: 'gyblos',
+  MANAGED: 'managed',
+  OPENROUTER: 'openrouter',
+  OPENAI: 'openai',
+  ANTHROPIC: 'anthropic',
+} as const;
+export const FUNDING = {
+  FREE: 'free',
+  WELCOME: 'welcome',
+  CREDITS: 'credits',
+  EXTERNAL: 'byok',
+} as const;
+export type Funding = (typeof FUNDING)[keyof typeof FUNDING];
+export const WORKSPACE_HEADER = 'x-gyblos-workspace';
+export const PROVIDER_URLS = {
+  [PROVIDERS.OPENROUTER]: 'https://openrouter.ai/api/v1/chat/completions',
+  [PROVIDERS.OPENAI]: 'https://api.openai.com/v1/chat/completions',
+  [PROVIDERS.ANTHROPIC]: 'https://api.anthropic.com/v1/chat/completions',
+} as const;
+export type External = keyof typeof PROVIDER_URLS;
+export type Provider = (typeof PROVIDERS)[keyof typeof PROVIDERS];
+export const LIMITS = {
+  body: 512 * 1024,
+  answer: 4 * 1024 * 1024,
+  console: 8192,
+  tokens: 4096,
+  defaultTokens: 512,
+  secret: 32,
+  iv: 12,
+  accountDaily: 250,
+  keyDaily: 100,
+  keys: 16,
+  modelLen: 128,
+  fragment: 1024 * 1024,
+  session: 604800,
+  day: 86400000,
+  month: 30,
+  cohortDays: 90,
+  second: 1000,
+  prefix: 'gyb_',
+  preview: 4,
+  name: 48,
+  connectionKeyMin: 12,
+  connectionKeyMax: 1024,
+  deviceExpires: BUYER_AUTH_LIMITS.maxDeviceSeconds,
+  parallel: 2,
+  cliTimeout: 225000,
+  controlTimeout: 30000,
+  metadataTimeout: 15000,
+  loginWindow: 60000,
+  loginStarts: 4,
+  loginPoll: 2500,
+  maxActiveDevices: 3,
+  history: 80,
+} as const;
+export const PATHS = {
+  chat: '/v1/chat/completions',
+  models: '/v1/models',
+  bridge: '/internal/host',
+  root: '/api/console',
+  auth: '/api/auth',
+  login: '/api/auth/device',
+  signout: '/api/auth/sign-out',
+  device: '/api/console/device',
+  github: '/api/console/github',
+  githubCallback: '/api/auth/github/callback',
+  summary: '/api/console/summary',
+  credits: '/api/console/credits',
+  topups: '/api/console/topups',
+  checkTopup: '/api/console/topups/check',
+  stripe: '/webhooks/stripe',
+  keys: '/api/console/keys',
+  connect: '/api/console/connections',
+  trial: '/api/console/trial',
+  play: '/api/console/chat',
+  availability: '/api/console/models',
+  health: '/health',
+  apiHealth: '/v1/health',
+} as const;
+export const HOST = {
+  cacheMs: 30000,
+  grantCap: 100000,
+  zero: '0',
+  disabled: 'disabled',
+} as const;
+export const COMMANDS = {
+  START: 'start',
+  POLL: 'poll',
+  MODELS: 'models',
+  CHAT: 'chat',
+  TRIAL: 'trial',
+  CLAIM: 'claim',
+  RECEIPT: 'receipt',
+} as const;
+export type Command = (typeof COMMANDS)[keyof typeof COMMANDS];
+export const DIAGNOSTICS = {
+  component: 'gateway',
+  operation: 'buyer',
+  code: 'GATEWAY_FAILURE',
+  phase: {
+    STARTUP: 'startup',
+    LINK: 'link',
+    REQUEST: 'request',
+    CLOSE: 'close',
+  },
+} as const;
+export const BUS = {
+  BUYER: 'buyer',
+  CONNECT: '/connect',
+  CALL: '/call/',
+  PING: 'ping',
+  PONG: 'pong',
+  ACCOUNT: 'x-gyblos-account',
+  CAPACITY: 'x-gyblos-capacity',
+  BINDING: 'x-gyblos-binding',
+  COMMAND: 'x-gyblos-command',
+  fields: { request: 4, head: 4, chunk: 3, control: 2 },
+  OPEN: 1,
+  CLOSE: 1000,
+  RESET: 1011,
+  heartbeat: 24000,
+  reconnect: 4000,
+  highWater: 8 * 1024 * 1024,
+  chunkBytes: 64 * 1024,
+  approvedBytes: LIMITS.answer + LIMITS.console,
+  maxActive: 16,
+} as const;
+export const WIRE = {
+  REQUEST: 'request',
+  HEAD: 'head',
+  CHUNK: 'chunk',
+  END: 'end',
+  CANCEL: 'cancel',
+  FAIL: 'fail',
+} as const;
+export const RESULT = {
+  RUNNING: 'running',
+  OK: 'ok',
+  ERROR: 'error',
+  INTERRUPTED: 'interrupted',
+  CANCELLED: 'cancelled',
+} as const;
+export type Outcome = (typeof RESULT)[keyof typeof RESULT];
+export const STATUS = {
+  OK: 200,
+  CREATED: 201,
+  ACCEPTED: 202,
+  EMPTY: 204,
+  BAD: 400,
+  AUTH: 401,
+  FUNDS: 402,
+  FORBIDDEN: 403,
+  MISSING: 404,
+  CONFLICT: 409,
+  SIZE: 413,
+  UNSUPPORTED: 415,
+  UNPROCESSABLE: 422,
+  BUSY: 429,
+  SERVER: 500,
+  PROVIDER: 502,
+  DOWN: 503,
+  TIMEOUT: 504,
+  UPGRADE: 101,
+} as const;
+export const ERRORS = {
+  CONFIG: 'configuration_error',
+  BAD: 'invalid_request',
+  AUTH: 'authentication_required',
+  DENIED: 'access_denied',
+  MISSING: 'not_found',
+  TOO_LARGE: 'request_too_large',
+  RATE: 'limit_reached',
+  SELLER_LIMIT: 'seller_token_limit',
+  PROVIDER_RATE: 'provider_rate_limited',
+  UNAVAILABLE: 'buyer_unavailable',
+  MODEL: 'model_unavailable',
+  CREDIT: 'insufficient_credits',
+  REVIEW: 'payment_pending_review',
+  DUPLICATE: 'duplicate_request',
+  LIMIT: 'spend_limit_exceeded',
+  PROVIDER: 'provider_refused',
+  KEY: 'invalid_api_key',
+  FAILED: 'request_failed',
+  EXPIRED: 'sign_in_expired',
+  UPSTREAM: 'upstream_interrupted',
+  LOGIN: 'buyer_login_required',
+} as const;
+export type Failure = (typeof ERRORS)[keyof typeof ERRORS];
+export const PLAYGROUND = 'playground';
+export const DEVICE_COOKIE = 'gyblos_device';
+export const GITHUB_WEB = {
+  authorize: 'https://github.com/login/oauth/authorize',
+  exchange: 'https://github.com/login/oauth/access_token',
+  profile: 'https://api.github.com/user',
+  failure: '/?github=failed',
+  name: 'github',
+} as const;
+export const DEVICE_URL = BUYER_AUTH_LIMITS.verificationUri;
+export const SSE = 'text/event-stream';
+export const JSON_TYPE = 'application/json';
+export const COMPLETION_PREFIX = 'chatcmpl-';
+export const TOKEN_PREFIX = 'Bearer ';
+export const CONSOLE_HEADER = 'x-gyblos-console';
+export const UPGRADE = 'websocket';
+export const METHODS = { CARD: 'card', USDC: 'usdc' } as const;
+export type Method = (typeof METHODS)[keyof typeof METHODS];
+export const CREDIT_EVENT = {
+  TOPUP: 'topup',
+  HOLD: 'hold',
+  CAPTURE: 'capture',
+  RELEASE: 'release',
+} as const;
+export const MANAGED_RATES_HEADER = 'x-gyblos-reviewed-rates';
+export const MANAGED_LIMIT_HEADER = 'x-gyblos-max-charge-micros';
+export const MANAGED_ACCOUNT_PREFIX = 'managed-';
+export const SHARED_PREFIX = 'free-';
+export const SHARED = {
+  enabled: '1',
+  ownerPrefix: 'public-',
+  maxSlots: 8,
+  maxModels: 32,
+} as const;
+export const CREDITS = {
+  enabled: '1',
+  minCents: 100,
+  maxCents: 10_000,
+  centsPerDollar: 100,
+  microsPerCent: 10_000,
+  digits: 6,
+  ordersPerDay: 20,
+  history: 30,
+  checkBatch: 4,
+  checkDelay: 60_000,
+  cardOrigin: 'https://checkout.stripe.com',
+  currency: 'usd',
+  webhookBytes: 128 * 1024,
+  referenceBytes: 32,
+  signatures: 5,
+  clockTolerance: 120,
+  maxEncodedInstruction: 24,
+  checkedAccounts: 5,
+  transferAccounts: 4,
+} as const;
+export const STRIPE_EVENTS = {
+  completed: 'checkout.session.completed',
+  paid: 'checkout.session.async_payment_succeeded',
+  refund: 'charge.refunded',
+  dispute: 'charge.dispute.created',
+} as const;
+export const SOLANA_CHECK = {
+  GENESIS: 'getGenesisHash',
+  SIGNATURES: 'getSignaturesForAddress',
+  TX: 'getTransaction',
+  VERSION: '2.0',
+} as const;
+export const MANAGED_TRANSPORT = { NATIVE: 'native', HTTPS: 'https' } as const;
+export const MANAGED_POLICY = {
+  maxPenalty: 2,
+  maxSellers: 64,
+  maxModels: 128,
+  maxNativeParallel: 16,
+  maxParallel: 200,
+  maxKey: 128,
+  affinityHeader: 'x-gyblos-session',
+  idempotency: 'idempotency-key',
+  nextCheck: 60000,
+  recoverPerSweep: 12,
+} as const;

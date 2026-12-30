@@ -105,6 +105,7 @@ function sessionExecutor(
       model?.sellerChoice,
       renewal,
       answers,
+      manager.channelWidth,
     );
     const funds = { manager, config, permission };
     const question = fundedQuestion(funds, input, request);
@@ -235,13 +236,11 @@ export async function startSessionQuoteRuntime(
   state.checkHeldOpening = manager.checkHeldOpening;
   state.closedReview = manager;
   const preparing = startChannelPreparation(context, options, manager, state);
-  const router = sessionRouter(context, sellerDoubts(manager, state));
-  void manager.followDoubts().catch(() => undefined);
-  const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
-    if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
-    return run();
-  };
   const buyer = role.buyer;
+  const router = sessionRouter(context, sellerDoubts(manager, state), manager);
+  void manager.followDoubts().catch(() => undefined);
+  const inspect = (run: () => ReturnType<typeof manager.reconcile>) =>
+    router.activeRequests() ? sessionFail(SESSION_CODES.BUSY) : run();
   const execute: ReturnType<typeof sessionExecutor> = (...question) =>
     sessionExecutor(
       questionContext(context),
@@ -259,6 +258,7 @@ export async function startSessionQuoteRuntime(
     bindKeysBlocked: keyGate.bind,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
+    windowSize: manager.windowSize,
     closeChannel: (nodeId, signal) =>
       router.activeRequests()
         ? sessionFail(SESSION_CODES.BUSY)

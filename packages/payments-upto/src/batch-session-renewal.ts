@@ -27,6 +27,7 @@ import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
+import { serializeJournal } from './batch-session-questions';
 import { readBatchRecord } from './batch-session-state';
 import type {
   AwaitedQuestions,
@@ -171,14 +172,14 @@ function preparedGeneration(
           pending: {},
         }
       : {
-          ...initialRecord(terms, now),
+          ...initialRecord(terms, now, previous.maxInFlight),
           version: BATCH_RENEWAL_STATE.version,
           history: [...(history ?? []), archived],
           ...(archive && { archive }),
         },
     terms,
   );
-  const serialized = JSON.stringify(next);
+  const serialized = serializeJournal(next);
   if (Buffer.byteLength(serialized) > BATCH_SESSION_DEFAULTS.stateBytes)
     return sessionFail(SESSION_CODES.LIMIT);
   return serialized;

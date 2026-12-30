@@ -5,7 +5,10 @@ import {
   type TransportLimits,
 } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { FREE_EXECUTION_ADMISSION } from '@gyblos/core/constants';
+import {
+  CONTROL_CAPACITY,
+  FREE_EXECUTION_ADMISSION,
+} from '@gyblos/core/constants';
 import { GenerationSlots } from '@gyblos/core/generation-slots';
 
 import {
@@ -33,6 +36,7 @@ export interface NodeLimits {
   globalRequestsPerMinute?: number;
   maxFreeBuyersPerDay?: number;
   maxSessions?: number;
+  sessionWindow?: number;
   longRequests?: boolean;
 }
 
@@ -41,6 +45,7 @@ export interface SellerLimits {
   transport: TransportLimits;
   maxFreeBuyers: number;
   maxSessions: number;
+  sessionWindow?: number;
   longRequests: boolean;
 }
 const LONG_REQUESTS_KEY = 'long_requests';
@@ -53,6 +58,7 @@ const LIMIT_KEYS = {
   global_requests_per_minute: 'globalRequestsPerMinute',
   max_free_buyers_per_day: 'maxFreeBuyersPerDay',
   max_sessions: 'maxSessions',
+  session_window: 'sessionWindow',
 } as const satisfies Record<string, keyof NodeLimits>;
 // The key blamed when the budget does not fit: the first one the file sets, totals first.
 const BUDGET_KEYS = [
@@ -66,10 +72,11 @@ export function readLimit(
   path: ConfigPath,
   issues: IssueList,
   ceiling: number,
+  minimum = 1,
 ) {
   const parsed = integer(value, path, issues);
   if (parsed === undefined) return undefined;
-  if (parsed < 1n || parsed > BigInt(ceiling))
+  if (parsed < BigInt(minimum) || parsed > BigInt(ceiling))
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, path);
   return Number(parsed);
 }
@@ -92,6 +99,7 @@ export function sellerLimits(
       TRANSPORT_LIMITS.maxConnections,
       Math.min(
         requests * POOL_CONNECTIONS_PER_SLOT,
+        SELLER_LIMIT_CEILINGS.maxConnections,
         maxConcurrentRequests === undefined && limits.globalRequestsPerMinute
           ? Math.floor(limits.globalRequestsPerMinute / requestsPerWindow)
           : Number.POSITIVE_INFINITY,
@@ -140,6 +148,9 @@ export function sellerLimits(
     maxFreeBuyers:
       limits.maxFreeBuyersPerDay ?? FREE_EXECUTION_ADMISSION.maxBuyers,
     maxSessions: limits.maxSessions ?? BATCH_SESSION_DEFAULTS.maxSessions,
+    ...(limits.sessionWindow !== undefined && {
+      sessionWindow: limits.sessionWindow,
+    }),
     longRequests: limits.longRequests ?? true,
   };
 }
@@ -159,7 +170,13 @@ export function readLimits(
     (typeof LIMIT_KEYS)[keyof typeof LIMIT_KEYS],
   ][])
     read[field] = optional(section, key, path, (item, at) =>
-      readLimit(item, at, issues, SELLER_LIMIT_CEILINGS[field]),
+      readLimit(
+        item,
+        at,
+        issues,
+        SELLER_LIMIT_CEILINGS[field],
+        field === 'sessionWindow' ? 2 : 1,
+      ),
     );
   read.longRequests = optional(section, LONG_REQUESTS_KEY, path, (item, at) =>
     flag(item, at, issues),
@@ -176,7 +193,9 @@ export function readLimits(
   if (
     (read.maxConcurrentRequests !== undefined || hasOfferLimit(offers)) &&
     requests > 1 &&
-    effective.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
+    effective.maxConnections <
+      Math.min(requests, BATCH_SESSION_DEFAULTS.maxSessions) *
+        MIN_CONNECTIONS_PER_SLOT
   )
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
       ...path,
@@ -213,7 +232,7 @@ function requestsAtOnce(limit: number | undefined, offers: Offers) {
           (sum, offer) => sum + (offer.maxConcurrentRequests ?? 1),
           0,
         );
-  return Math.min(total, SELLER_LIMIT_CEILINGS.maxConcurrentRequests);
+  return Math.min(total, BATCH_SESSION_DEFAULTS.maxSessions);
 }
 
 export function sellerCapacity(
@@ -229,6 +248,10 @@ export function sellerCapacity(
     perOffer: limit ?? 1,
     slots: shared ? new GenerationSlots(requests) : undefined,
     requests,
-    operations: requests > 1 ? transport.maxConcurrent : 1,
+    paidStreams: requests,
+    operations:
+      requests > 1
+        ? Math.min(transport.maxConcurrent, CONTROL_CAPACITY.connections)
+        : 1,
   };
 }

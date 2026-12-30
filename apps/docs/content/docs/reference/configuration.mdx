@@ -88,16 +88,23 @@ and [Data and privacy](/en/reference/data-and-privacy).
 
 ### Capacity [#seller-capacity]
 
-All `[limits]` keys are optional and only set in the file. These counts are integers, at least 1:
+All `[limits]` keys are optional and set only in the file. Counts start at 1 except for
+`session_window`, which starts at 2.
 
 | Key                          | Default           | Maximum | Meaning                                                  |
 | ---------------------------- | ----------------- | ------- | -------------------------------------------------------- |
-| `max_concurrent_requests`    | 1 per offer       | 16      | Requests answered at the same time, across all offers    |
+| `max_concurrent_requests`    | 1 per offer       | 500     | Requests answered at the same time, across all offers    |
 | `max_connections`            | 8                 | 64      | Open buyer connections                                   |
 | `requests_per_minute`        | 120 paid, 30 free | 120     | Answers per buyer NodeId per minute                      |
 | `global_requests_per_minute` | 330               | 1024    | Answers across all buyers per minute                     |
 | `max_free_buyers_per_day`    | 1024              | 65536   | Distinct buyers across all free offers per UTC day       |
 | `max_sessions`               | 16                | 16      | Reusable payment sessions open at once (not connections) |
+| `session_window`             | Unset             | 500     | Simultaneous paid requests per negotiated channel        |
+
+Set `session_window` from 2 to 500 to enable
+[window negotiation](/en/sellers/requests-at-once#channel-window) on new channels.
+Omit it for sequential channels. Existing channels retain their agreed terms. Close them and
+reconcile any unresolved payments before reducing or removing this option or downgrading.
 
 Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to 120 when your seller answers and
 charges them. If you set it, that number applies to free and paid requests alike. A buyer that reaches the limit
@@ -107,13 +114,13 @@ is told how long is left, and your seller is not marked as failing.
 omitted keys (30 for `requests_per_minute`). A request is one answer: the quote, catalog and receipt calls around it don't count. Doctor
 prints the effective limits. They are separate from the token caps of each offer.
 
-`max_concurrent_requests` counts free, paid and welcome-credit requests together; `1` means one in total. Your
-engine must accept as many: see [How many requests at once](/en/sellers/requests-at-once).
-Without it, each offer defaults to one request unless you set a model limit. When your seller can answer more than one,
-two defaults rise if you leave them out:
+The shared limit in `[limits]` counts free, paid and welcome-credit requests together.
+To [limit a model](/en/sellers/requests-at-once#model-limit), use `max_concurrent_requests` in
+`[[offers]]`. When you serve more than one request at a time, check two defaults.
 
-- `max_connections` becomes 4 for each request, and at least 8. If you set it, use at
-  least 3 for each request: see [Connections](/en/sellers/requests-at-once#connections).
+- `max_connections` allows 4 connections per place, between 8 and 64 in total. When you set a
+  seller or model limit, allow at least 3 per place for the first 16. The minimum stays at 48
+  from 16 places up. See [Connections](/en/sellers/requests-at-once#connections).
 - `global_requests_per_minute` becomes enough for all those connections, even above 1024. If you get
   `INVALID_LIMIT` on this key, remove it from the file.
 
@@ -139,7 +146,7 @@ that minimum and cause `INVALID_LIMIT`.
 
 Only paid offers can use `[offers.promotions]`. A designated seller can set `accepts_gyblos_credits = true`
 with a required `daily_budget_usd`, a positive USD string up to `"9007199254.740991"` with six decimal places
-of precision. Otherwise omit the budget. Credits are off by default for each model.
+of precision. Otherwise omit the budget. Credits are off by default for each model. The budget stays on your machine.
 Version 0.1.0-beta.20 refuses a file with `[offers.promotions]` or a model's own `max_concurrent_requests`: upgrade
 before you add them, and remove them before going back to it.
 See [Welcome credits](/en/sellers/get-paid#welcome-credits) for the other requirements.
@@ -187,6 +194,30 @@ The optional `price.cached_input_per_mtok` uses the same decimal format. It must
 part of an answer is approved, the difference between both input prices is also unpaid, so a lower cached price
 raises the amount you can be left without. An answer stopped before its measurement can already hold the complete
 text.
+
+`engine.prompt_cache` is an optional boolean, off by default. It applies only to `openai` and
+`anthropic`. Read [provider cache controls](/en/sellers/requests-at-once#provider-cache) before
+turning it on.
+
+With `kind = "openai"`, `engine.stream_options` defaults to `true`. Set it to `false` only if the API
+reports usage by default and does not accept the `stream_options` field. Streaming stays enabled.
+The seller still requires the final usage counts.
+
+### Private costs per model [#model-costs]
+
+Add `[offers.cost]` to a free or paid offer to estimate its profitability. Use quoted nonnegative
+decimals in USD per million tokens with the same precision as prices.
+
+| Field                               | Meaning                                                                                                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `input_per_mtok`, `output_per_mtok` | Required costs for ordinary input and output                                                                                        |
+| `cached_input_per_mtok`             | Cost of a cache read, defaults to the ordinary input cost                                                                           |
+| `cache_write_per_mtok`              | Cost of a write, defaults to the ordinary input cost. Required when this table is present and the Anthropic engine requests caching |
+| `target_margin_bps`                 | Optional integer from 0 to 9999 for paid offers. Zero covers configured costs. Omit to leave prices unchanged                       |
+
+A target applies when the seller loads the offer. It never adds a cache read price to an offer
+that omits one. The regular price then covers reads as well as writes. Keep `price` or `free`
+in place and [check the resulting rates](/en/sellers/get-paid#model-margin).
 
 ### Engines [#engine-compatibility-at-startup]
 

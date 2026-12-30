@@ -2,7 +2,6 @@
 // No engine calls, automatic topups or prompt retries. Financial reservations outlive request signals.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
-import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -14,12 +13,14 @@ import {
 import type { SessionBlockSeller } from '@gyblos/protocol/session-blocks';
 
 import { awaitsApproval } from './batch-approval-check';
+import { recoverWindow } from './batch-block-operations';
 import {
   acceptSellerBlock,
   checkpointSeller,
-  releaseUnbilledSeller,
-  reserveSuperseding,
+  prefixPort,
   resumeSellerBlock,
+  sellerInvoiceRecovery,
+  sellerReservations,
 } from './batch-block-seller';
 import {
   requireSettlementResponse,
@@ -41,9 +42,8 @@ import {
 } from './batch-session-close';
 import {
   active,
+  checkSellerOptions,
   initialRecord,
-  reserve,
-  snapshot,
 } from './batch-session-common';
 import {
   confirmSentOpening,
@@ -55,6 +55,7 @@ import {
   type BatchOpening,
   type OpeningLease,
 } from './batch-session-opening-release';
+import { recordedQuestion } from './batch-session-questions';
 import { closeQuietBatch } from './batch-session-quiet';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import { stopTopUp, topUpPort } from './batch-session-top-up';
@@ -63,24 +64,8 @@ import type {
   BatchSellerOptions,
 } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
+import { requireIdleWriter } from './batch-session-window';
 
-function checkSellerOptions(options: BatchSellerOptions) {
-  controlInteger(options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs, 1);
-  controlInteger(
-    options.unusedIdleMs ?? BATCH_SESSION_DEFAULTS.unusedIdleMs,
-    1,
-  );
-  controlInteger(options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs, 1);
-  controlInteger(options.operationMs ?? BATCH_SESSION_DEFAULTS.operationMs, 1);
-  controlInteger(
-    options.openingConfirmMs ?? BATCH_SESSION_DEFAULTS.openingConfirmMs,
-    0,
-    BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs,
-  );
-  atomic(
-    options.minSettlementAtomic ?? BATCH_SESSION_DEFAULTS.minSettlementAtomic,
-  );
-}
 export async function createBatchSeller(
   input: BatchSellerOptions,
 ): Promise<SessionBlockSeller> {
@@ -89,11 +74,14 @@ export async function createBatchSeller(
     sessionFail(SESSION_CODES.BINDING);
   checkSellerOptions(options);
   const requirements = await requirementsFor(options.terms);
+  const { terms, now, maxInFlight } = options;
+  const initial = initialRecord(terms, now(), maxInFlight);
   const store = await reserveReleasedSlot(
-    await openBatchStore(options, initialRecord(options.terms, options.now())),
+    await openBatchStore(options, initial),
     options.reclaimReleasedSlot,
   );
-  const exclusive = serial();
+  await recoverWindow(store);
+  const exclusive = serial(maxInFlight);
   const current = store.read();
   let facilitator;
   try {
@@ -127,34 +115,29 @@ export async function createBatchSeller(
     /* Durable state remains retryable; tick exposes the static failure to hosts. */
   });
   return {
+    ...prefixPort(context, exclusive),
+    absentRequest: (id) => absentRequest(context, id),
     awaitsApproval: (approval, peer) => awaitsApproval(context, approval, peer),
     resumeBlock: (approval, peer) =>
       exclusive(() => resumeSellerBlock(context, approval, peer)),
-    reserveBlocks: (request, peer) =>
-      exclusive(() => reserveSeller(context, request, peer, true)),
+    ...sellerReservations(context, exclusive, verifyReservation),
     checkpoint: (intent) => exclusive(() => checkpointSeller(context, intent)),
     acceptBlock: (intent, voucher, peer) =>
       exclusive(() => acceptSellerBlock(context, intent, voucher, peer)),
-    releaseBlocks: (requestId) =>
-      exclusive(async () => {
-        context.blockExecutions.delete(requestId);
-      }),
-    open: (payload) => exclusive(() => openSeller(context, payload)),
-    reserve: (request, peer) =>
-      exclusive(() => reserveSeller(context, request, peer)),
+    open: (payload) =>
+      exclusive(() => openSeller(context, payload), store.openWindow(payload)),
     finish: (requestId, chargedAtomic) =>
       exclusive(() => finishSeller(context, requestId, chargedAtomic)),
-    releaseUnbilled: (requestId) =>
-      exclusive(() => releaseUnbilledSeller(context, requestId)),
+    ...sellerInvoiceRecovery(context, exclusive),
     accept: (bill, voucher, peer) =>
       exclusive(() => acceptSeller(context, bill, voucher, peer)),
     ...topUpPort(context),
     observeSettlement: () => exclusive(() => observeBatchSettlement(context)),
-    close: () => exclusive(() => closeBatch(context)),
+    close: () => exclusive(() => closeBatch(context, true)),
     closeQuiet: (starting) =>
       exclusive(() => closeQuietBatch(context, starting)),
     tick: polls.tick,
-    snapshot: () => snapshot(store),
+    snapshot: store.snapshot,
     async dispose() {
       await Promise.all([polls.stop(), stopTopUp(context)]);
       await exclusive(store.dispose);
@@ -215,7 +198,7 @@ async function openSeller(context: BatchSellerContext, payload: string) {
     state.state === SESSION_STATES.CLOSING
   )
     sessionFail(SESSION_CODES.CLOSED);
-  if (state.state === SESSION_STATES.OPEN) return snapshot(store);
+  if (state.state === SESSION_STATES.OPEN) return store.snapshot();
   if (
     !state.opening &&
     (!verified || canonicalJson(verified) !== canonicalJson(opening))
@@ -293,18 +276,20 @@ async function sendOpening(
     state.state = SESSION_STATES.OPEN;
     state.lastActivity = options.now();
   });
-  return snapshot(store);
+  return store.snapshot();
 }
 async function finishSeller(
   context: BatchSellerContext,
   requestId: string,
   chargedAtomic: string,
 ): Promise<SessionBill> {
-  context.wholeExecutions.delete(requestId);
+  if (!context.options.maxInFlight || context.options.maxInFlight === 1)
+    context.wholeExecutions.delete(requestId);
   const amount = atomic(chargedAtomic);
   let bill: SessionBill | undefined;
   await context.store.update((state) => {
     active(state, context.options.now());
+    requireIdleWriter(state);
     const request = state.requests[requestId];
     if (state.blocks?.[requestId]) return sessionFail(SESSION_CODES.BINDING);
     if (!request || request.bill || request.accepted)
@@ -321,6 +306,7 @@ async function finishSeller(
     request.bill = bill;
     state.lastActivity = context.options.now();
   });
+  context.wholeExecutions.delete(requestId);
   if (!bill) return sessionFail(SESSION_CODES.UNAVAILABLE);
   return bill;
 }
@@ -375,12 +361,7 @@ async function acceptSeller(
   });
 }
 
-async function reserveSeller(
-  context: BatchSellerContext,
-  request: Parameters<SessionSeller['reserve']>[0],
-  peer: string,
-  blocks = false,
-) {
+async function verifyReservation(context: BatchSellerContext, peer: string) {
   const { options, store } = context;
   if (peer !== options.terms.buyerNodeId) sessionFail(SESSION_CODES.BINDING);
   const state = store.read();
@@ -391,5 +372,14 @@ async function reserveSeller(
     channelConfig: state.opening.channelConfig,
     voucher: state.voucher,
   });
-  await reserveSuperseding(context, request, blocks);
+}
+
+function absentRequest(context: BatchSellerContext, id: string) {
+  if (context.blockExecutions.has(id) || context.wholeExecutions.has(id))
+    return;
+  const state = context.store.read();
+  if (!state.maxInFlight || !state.blocks || recordedQuestion(state, id))
+    return;
+  const releasedDigest = state.releasedRequests?.[id];
+  return releasedDigest ? { releasedDigest } : {};
 }

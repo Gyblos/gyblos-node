@@ -1,7 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import { BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
+import {
+  SESSION_CODES,
+  type SessionRequest,
+} from '@gyblos/protocol/payment-session';
+import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
+import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type {
   BatchBlockClient,
   BatchDestination,
@@ -9,7 +15,7 @@ import type {
 import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-client';
 
 import type { BuyerBatchContext, BuyerStopping } from './batch-buyer-types';
-import { BUYER_STOP } from './constants';
+import { BUYER_ADMISSION_DIAGNOSTICS, BUYER_STOP } from './constants';
 import { bounded } from './operation';
 
 type Emit = (text: string, reasoning?: boolean) => Promise<void>;
@@ -178,4 +184,81 @@ export function stoppableContext<Remote extends BatchDestination>(
       }
     },
   };
+}
+
+export function releaseWindowKey<Remote extends BatchDestination>(
+  { options, terms }: BuyerBatchContext<Remote>,
+  { requestId, requestDigest: executionDigest, maxAtomic }: SessionRequest,
+) {
+  const keyId = options.credentialId?.(requestId);
+  const release = options.unsentRelease?.(requestId);
+  if (!keyId || !release) return;
+  const { sellerNodeId } = terms;
+  return () =>
+    release({ keyId, requestId, executionDigest, maxAtomic, sellerNodeId });
+}
+
+export async function admitBuyerBlocks<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  buyer: SessionBlockBuyer,
+  channelId: string,
+  pending: SessionRequest,
+  digest: string,
+  signal: AbortSignal,
+  check: () => void,
+  wait?: Promise<void>,
+) {
+  try {
+    check();
+    if (wait) await bounded(wait, signal);
+    signal.throwIfAborted();
+  } catch (error) {
+    if (buyer.blockWindow && signal.aborted)
+      await cancelAdmission(context, channelId, pending);
+    throw error;
+  }
+  const admission = buyer.beginBlocks(pending, digest);
+  try {
+    const grant = await bounded(admission, signal);
+    if (!grant.fresh) return batchFail(SESSION_CODES.BINDING);
+    check();
+  } catch (error) {
+    if (buyer.blockWindow)
+      await cancelAdmission(context, channelId, pending, admission);
+    throw error;
+  }
+}
+
+async function cancelAdmission<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  channelId: string,
+  pending: SessionRequest,
+  admission?: ReturnType<SessionBlockBuyer['beginBlocks']>,
+) {
+  const { options } = context;
+  const release = releaseWindowKey(context, pending);
+  const cleanup = async () => {
+    if (admission) {
+      const grant = await admission.catch(() => undefined);
+      if (!grant?.fresh) return;
+      if (!options.buyer.releaseDeclined)
+        return batchFail(SESSION_CODES.UNAVAILABLE);
+      await options.buyer.releaseDeclined(channelId, pending, false);
+    }
+    await release?.();
+  };
+  await bounded(cleanup(), AbortSignal.timeout(BUYER_STOP.noticeMs)).catch(
+    () => {
+      const { component, operation, phase, code } = BUYER_ADMISSION_DIAGNOSTICS;
+      createDiagnostics({
+        component,
+        operation,
+        phases: [phase],
+        codes: [code],
+        sink: options.diagnostics,
+      })
+        .start()
+        .report({ phase, code });
+    },
+  );
 }

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { NODE_CONFIG_ISSUE_CODES } from '@gyblos/node/constants';
 import { parseNodeConfig, parseTomlDocument } from '@gyblos/node/node-config';
 import { sellerSettings } from '@gyblos/node/seller-settings';
 
@@ -81,5 +82,58 @@ void test('the published config.toml schema accepts the same financial capacity 
     );
     assert.ok(parsed.ok);
     assert.equal(validate(parsed.document), accepted);
+  }
+});
+
+const sessionConfig = (value: string) =>
+  `${BASE}${FREE_SELLER_OFFER}[limits]\nsession_window = ${value}\n`;
+
+void test('session_window sets only the negotiated payment window even above the generation limit', () => {
+  const defaults = configured().limits;
+  assert.ok(!Object.hasOwn(defaults, 'sessionWindow'));
+  for (const sessionWindow of [2, BATCH_SESSION_DEFAULTS.maxActiveRequests]) {
+    const parsed = parseNodeConfig(sessionConfig(String(sessionWindow)));
+    assert.ok(parsed.ok);
+    assert.deepEqual(parsed.config.limits, { sessionWindow });
+    assert.deepEqual(sellerSettings(parsed.config, {}).limits, {
+      ...defaults,
+      sessionWindow,
+    });
+  }
+});
+
+void test('session_window rejects invalid widths at the operator field', () => {
+  const above = BATCH_SESSION_DEFAULTS.maxActiveRequests + 1;
+  for (const [values, code] of [
+    [['-1', '0', '1', String(above)], NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT],
+    [['2.5', 'true', '"2"'], NODE_CONFIG_ISSUE_CODES.WRONG_TYPE],
+  ] as const) {
+    for (const value of values) {
+      const parsed = parseNodeConfig(sessionConfig(value));
+      assert.ok(!parsed.ok, value);
+      assert.deepEqual(
+        parsed.issues.map(({ path, code }) => ({ path, code })),
+        [{ path: 'limits.session_window', code }],
+      );
+    }
+  }
+});
+
+void test('the seller schema enforces the same explicit session window range', () => {
+  const schema: unknown = JSON.parse(readFileSync(SCHEMA_PATH, 'utf8'));
+  assert.ok(schema && typeof schema === 'object' && !Array.isArray(schema));
+  const validate = createValidator({ ...schema });
+  const maximum = BATCH_SESSION_DEFAULTS.maxActiveRequests;
+  for (const [value, accepted] of [
+    ['1', false],
+    ['2', true],
+    [String(maximum), true],
+    [String(maximum + 1), false],
+    ['2.5', false],
+    ['"2"', false],
+  ] as const) {
+    const parsed = parseTomlDocument(sessionConfig(value));
+    assert.ok(parsed.ok);
+    assert.equal(validate(parsed.document), accepted, value);
   }
 });

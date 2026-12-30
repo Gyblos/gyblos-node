@@ -44,6 +44,9 @@ export type CliE2eEngine = Awaited<ReturnType<typeof startFakeOpenAi>>;
 export interface CliE2eSellerOptions {
   readonly thinking?: 'enable_thinking' | 'chat_template';
   readonly model?: string;
+  readonly upstreamModel?: string;
+  readonly slots?: number;
+  readonly sessionWindow?: number;
   readonly beforeStart?: readonly string[];
   readonly engine?: CliE2eEngine;
   readonly prepare?: (environment: HomeEnvironment) => Promise<void>;
@@ -69,13 +72,18 @@ export function cliE2eSellerConfig(
     'version = 1',
     '[node]',
     `network = "${network}"`,
+    ...(options.slots || options.sessionWindow ? ['[limits]'] : []),
+    ...(options.slots ? ['max_concurrent_requests = ' + options.slots] : []),
+    ...(options.sessionWindow
+      ? ['session_window = ' + options.sessionWindow]
+      : []),
     '[discovery]',
     'publish = true',
     `url = "${indexUrl}"`,
     '[[offers]]',
     `model = "${options.model ?? CLI_E2E_MODEL}"`,
     'reasoning = ["off"]',
-    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.thinking ? `, thinking = "${options.thinking}"` : ''} }`,
+    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${options.upstreamModel ?? FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.thinking ? `, thinking = "${options.thinking}"` : ''} }`,
     offer === CLI_E2E_OFFERS.FREE
       ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
       : `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,

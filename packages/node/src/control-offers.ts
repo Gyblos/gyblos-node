@@ -18,6 +18,7 @@ import {
 } from './seller-offer';
 
 export interface ControlOffer {
+  minimumNetPrices?: QuoteModel['minimumPrices'];
   // From the engine plugin: what the catalog lists and how delivered tokens are counted.
   selection: ModelSelection;
   // The listing: from config.toml in the daemon, chosen by the caller in lab acceptance.
@@ -64,6 +65,13 @@ export function quoteModel(
     protocolFeeBps,
   );
   return {
+    ...(offer.minimumNetPrices &&
+      offer.offer.kind === OFFER_PRICING_KINDS.PAID && {
+        minimumPrices: listedPrices(
+          { ...offer.offer, prices: offer.minimumNetPrices },
+          protocolFeeBps,
+        ),
+      }),
     selection: { ...offer.selection },
     model: offer.model,
     capabilities: offer.capabilities,

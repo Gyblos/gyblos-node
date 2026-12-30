@@ -22,6 +22,7 @@ export interface RechargeState {
   paused?: { channelId: string | null; until: number };
 }
 export interface ChannelRecharger {
+  readonly supportsWindow?: true;
   afterAnswer<Remote extends BatchDestination>(
     state: State<Remote>,
     opened: Current<Remote>,

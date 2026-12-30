@@ -22,18 +22,28 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
-import { turnlessService, type BatchTurn } from './batch-admission';
+import {
+  authorizeWindow,
+  turnlessService,
+  type EnterStream,
+} from './batch-admission';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
-import { ingressFor, ingressTime, type IngressLimits } from './batch-ingress';
-import { batchDeadline, batchMessage, writeBatchFrame } from './batch-io';
+import {
+  ingressFor,
+  readBatchRequest,
+  type IngressLimits,
+} from './batch-ingress';
+import { batchDeadline, writeBatchFrame } from './batch-io';
 import {
   meteredExecution,
   UNMETERED,
   type ExecutionQuota,
+  type FundedWindow,
 } from './batch-quota';
 import { streamBatchResponse } from './batch-stream-server';
+import { resetStream } from './batch-window';
 import { BATCH_IO, HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
 import { handleIrohConnection } from './iroh-connection';
@@ -44,6 +54,12 @@ export { BatchReadResetError, BatchWriteResetError } from './batch-io';
 
 export type { BatchBlockExchange } from './batch-block-types';
 export interface BatchChannelService {
+  sessionWindow?(
+    peer: string,
+    channelId: string,
+  ): boolean | undefined | Promise<boolean | undefined>;
+  fundedWindow?(peer: string): FundedWindow | undefined;
+  blockWindow?: number;
   awaitsApproval?(
     approval: import('@gyblos/protocol/session-blocks').SessionApproval,
     peer: string,
@@ -159,6 +175,9 @@ async function respondExecution(
     clearTimeout(absolute);
   }
 }
+function isApprovalFrame(raw: unknown) {
+  return raw !== null && typeof raw === 'object' && 'kind' in raw;
+}
 async function respond(
   stream: ControlStream,
   service: BatchChannelService,
@@ -166,17 +185,14 @@ async function respond(
   signal: AbortSignal,
   check: () => void,
   cancel: (reason?: Error) => void,
-  limits: BatchStreamLimits,
+  limits: BatchStreamLimits & { authorize: ReturnType<typeof authorizeWindow> },
   quota: ExecutionQuota,
 ) {
-  const raw = await readRequest(stream, check, cancel, limits);
+  const raw = await readBatchRequest(stream, check, cancel, limits);
   check();
-  if (
-    limits.blocks &&
-    raw !== null &&
-    typeof raw === 'object' &&
-    'kind' in raw
-  ) {
+  if (limits.blocks && isApprovalFrame(raw)) {
+    await limits.authorize?.();
+    check();
     return respondBlockApproval(
       raw,
       stream,
@@ -189,6 +205,8 @@ async function respond(
     );
   }
   const request = parseBatchChannelRequest(raw);
+  await limits.authorize?.(request);
+  check();
   if (request.method === BATCH_METHODS.EXECUTE)
     return respondExecution(
       request,
@@ -239,41 +257,13 @@ async function respond(
     cancel,
   );
 }
-async function readRequest(
-  stream: ControlStream,
-  check: () => void,
-  cancel: (reason?: Error) => void,
-  limits: BatchStreamLimits,
-) {
-  const message = batchMessage(stream, BATCH_CHANNEL.requestBytes, check);
-  const remainingMs = ingressTime(limits, message.received);
-  while (await batchDeadline(message.read(), remainingMs(), cancel));
-  const raw = message.finish();
-  check();
-  const duplex =
-    limits.blocks &&
-    raw !== null &&
-    typeof raw === 'object' &&
-    'method' in raw &&
-    raw.method === BATCH_METHODS.EXECUTE;
-  if (!duplex) {
-    const remaining = remainingMs();
-    if (
-      remaining <= 0 ||
-      (await batchDeadline(stream.recv.read(1), remaining, cancel)).length
-    )
-      throw new BatchChannelError(SESSION_CODES.INVALID);
-    check();
-  }
-  return raw;
-}
 export async function serveBatchChannelStream(
   stream: ControlStream,
   service: BatchChannelService,
   peer: string,
   close: () => void,
   external: AbortSignal,
-  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn>,
+  enter: EnterStream,
   allowed: () => boolean = () => true,
   limits: BatchStreamLimits = {},
   quota: ExecutionQuota = UNMETERED,
@@ -303,29 +293,33 @@ export async function serveBatchChannelStream(
   const open = service.channelOpen?.(peer);
   const operation = Promise.resolve().then(async () => {
     check();
-    const ingressStarted = performance.now();
     const ingressLimit = limits.ingressMs ?? IROH_DEADLINES.ingressMs;
+    const deadline = performance.now() + ingressLimit;
     // A peer may have received the previous FIN before its server continuation released admission.
     // Handoff and frame parsing share the original ingress budget; waiting never renews a deadline.
     const entering = Promise.resolve(enter(controller.signal));
-    const turn = await batchDeadline(entering, ingressLimit, cancel);
-    const busy = typeof turn === 'object';
-    release = busy ? turn.busy : turn;
+    const permit = await batchDeadline(entering, ingressLimit, cancel);
+    const busy = typeof permit === 'object' && 'busy' in permit;
+    if (busy) release = permit.busy;
+    else release = typeof permit === 'function' ? permit : permit?.release;
     check();
-    if (!release) return cancel();
-    const ingressMs = ingressLimit - (performance.now() - ingressStarted);
-    if (ingressMs <= 0) {
-      cancel();
-      return;
-    }
+    if (!permit) return cancel();
+    const authorize = authorizeWindow(permit, deadline, cancel);
+    const ingressMs = deadline - performance.now();
+    if (ingressMs <= 0) return cancel();
     return respond(
       stream,
-      busy ? turnlessService(service, turn.collect) : service,
+      busy ? turnlessService(service, permit.collect) : service,
       peer,
       controller.signal,
       check,
       cancel,
-      { ...limits, ...ingressFor(open, ingressMs, ingressLimit), progress },
+      {
+        ...limits,
+        ...ingressFor(open, ingressMs, ingressLimit),
+        progress,
+        authorize,
+      },
       busy ? UNMETERED : quota,
     );
   });
@@ -363,20 +357,20 @@ export function handleBatchChannelConnection(
   connection: Connection,
   service: BatchChannelService,
   signal: AbortSignal,
-  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn>,
+  enter: EnterStream,
   isClosed: () => boolean,
   allowed: () => boolean,
   quota: ExecutionQuota,
   blocks = false,
   first?: BiStream,
+  window?: number,
 ) {
   const controller = new AbortController();
   const current = AbortSignal.any([signal, controller.signal]);
   const routed = routedBatchService(service, () => selectedRoute(connection));
-  void connection.closed().then(
-    () => controller.abort(),
-    () => controller.abort(),
-  );
+  const abort = () => controller.abort();
+  void connection.closed().then(abort, abort);
+  const close = () => connection.close(HTTP_OVER_IROH.streamCloseCode, []);
   return handleIrohConnection(
     connection,
     (stream) =>
@@ -384,7 +378,7 @@ export function handleBatchChannelConnection(
         stream,
         routed,
         connection.remoteId().toString(),
-        () => connection.close(HTTP_OVER_IROH.streamCloseCode, []),
+        window ? () => resetStream(stream) : close,
         current,
         enter,
         allowed,
@@ -392,6 +386,6 @@ export function handleBatchChannelConnection(
         quota,
       ),
     isClosed,
-    { receiveBytes: BATCH_IO.receiveBytes, first },
+    { receiveBytes: BATCH_IO.receiveBytes, first, window },
   );
 }

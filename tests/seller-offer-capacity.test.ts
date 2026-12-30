@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { SELLER_LIMIT_CEILINGS } from '@gyblos/node/constants';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { parseNodeConfig, parseTomlDocument } from '@gyblos/node/node-config';
 import { sellerCapacity } from '@gyblos/node/node-config-limits';
 import { sellerSettings } from '@gyblos/node/seller-settings';
@@ -76,8 +76,8 @@ void test('a seller-wide cap clips larger offer caps without rewriting the parse
   assert.equal(config.limits.transport.maxConcurrent, 6);
 });
 
-void test('explicit offer totals cannot exceed the seller generation ceiling', () => {
-  const upper = SELLER_LIMIT_CEILINGS.maxConcurrentRequests;
+void test('offer limits share the default pool without an explicit seller limit', () => {
+  const upper = BATCH_SESSION_DEFAULTS.maxSessions;
   const config = settings(priced(String(upper)) + FREE_SELLER_OFFER + cap('1'));
   const capacity = sellerCapacity(
     config.limits,
@@ -86,6 +86,29 @@ void test('explicit offer totals cannot exceed the seller generation ceiling', (
   assert.equal(capacity.requests, upper);
   for (let count = 0; count < upper; count++) assert.ok(capacity.slots?.take());
   assert.equal(capacity.slots?.take(), undefined);
+});
+
+void test('a larger seller limit preserves model overrides and bounds the connection pool', () => {
+  const root = '[limits]\n' + cap('500') + '\n';
+  const offers = priced('16') + FREE_SELLER_OFFER;
+  accepted(root + offers, true);
+  accepted(root + priced('17'), false);
+  accepted('[limits]\n' + cap('501') + '\n' + offers, false);
+  const config = settings(root + offers);
+  const capacity = sellerCapacity(
+    config.limits,
+    config.offers.map((item) => item.offer),
+  );
+  assert.equal(config.offers[0]!.offer.maxConcurrentRequests, 16);
+  assert.equal(capacity.perOffer, 500);
+  assert.equal(capacity.requests, 500);
+  assert.equal(capacity.paidStreams, 500);
+  assert.equal(capacity.operations, 32);
+  assert.equal(config.limits.transport.maxConnections, 64);
+  for (const count of [47, 48]) {
+    const text = root + 'max_connections = ' + count + '\n' + offers;
+    assert.equal(parseNodeConfig(BASE + text).ok, count === 48);
+  }
 });
 
 void test('promotion budgets are private exact positive USD micros on paid listings only', () => {

@@ -25,6 +25,7 @@ export interface BatchEndpoint<Remote extends BatchDestination> {
 
 export interface BatchClientOptions {
   blocks?: boolean;
+  windowPrepare?: boolean;
   onProgress?(request: BatchExecutionRequest): void;
   beforeExecute?(request: BatchExecutionRequest, path: DispatchPath): void;
   beforeDispatch?(request: BatchChannelRequest): void;

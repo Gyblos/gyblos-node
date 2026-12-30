@@ -42,6 +42,7 @@ interface SellerControlStartupOptions {
   payTo: string;
   feePayer: string;
   authorizer: string;
+  blockWindow?: number;
   endpoint: InferenceOfferV2['endpoint'];
   relayOnly: boolean;
   sequence: SellerSequence;
@@ -65,7 +66,9 @@ function publicModel(
     options.protocolFeeBps,
   );
   return {
-    ...selection,
+    modelId: selection.modelId,
+    variant: selection.variant,
+    quantization: selection.quantization,
     contextTokens: model.contextTokens,
     pricing: {
       network: options.network,
@@ -140,6 +143,7 @@ export async function prepareSellerControl(
       payTo: options.payTo,
       feePayer: options.feePayer,
       authorizer: options.authorizer,
+      blockWindow: options.blockWindow,
       endpoint: options.endpoint,
       relayOnly: options.relayOnly,
       // Superseded per query by the listed offers and each quote's own offer readiness.

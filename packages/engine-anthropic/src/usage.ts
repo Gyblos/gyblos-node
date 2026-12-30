@@ -37,10 +37,12 @@ export function finalUsageOf(
 ) {
   const inputTokens = inputTokensOf(completion);
   const cachedInputTokens = completion.input.cache_read_input_tokens;
+  const cacheWriteInputTokens = completion.input.cache_creation_input_tokens;
   reportCachedInput(input, cachedInputTokens, inputTokens);
   return {
     inputTokens,
     outputTokens,
     ...(cachedInputTokens !== undefined && { cachedInputTokens }),
+    ...(cacheWriteInputTokens !== undefined && { cacheWriteInputTokens }),
   };
 }

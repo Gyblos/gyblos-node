@@ -70,9 +70,13 @@ void test('a question that does not fit waits for the recharge and is answered o
   );
 });
 
-void test('of two questions at once during a recharge one waits for it and the other is not charged until it is asked again', async (t) => {
+void test('two simultaneous questions wait for a recharge and each spends once on the same sequential channel', async (t) => {
   const release = batchDeferred<void>();
+  let generations = 0;
   const f = await rechargingPool(t, {
+    async generating() {
+      generations++;
+    },
     async topUp(request, send) {
       await release.promise;
       return send(request);
@@ -81,23 +85,30 @@ void test('of two questions at once during a recharge one waits for it and the o
   t.after(() => release.resolve());
   await f.ask(1798, BIG);
   const { snapshot } = await f.until((row) => !!row.recharged?.pendingAtomic);
-  const both = [f.ask(BIG), f.ask(BIG)];
-  const refused = await Promise.race(
-    both.map((each, index) =>
-      each.then(
-        () => assert.fail('answered before the recharge'),
-        ({ code }: { code: string }) => ({ code, index }),
-      ),
-    ),
+  const submitted = t.mock.method(f.host(), 'execute');
+  const both = Promise.all([f.ask(BIG), f.ask(BIG)]);
+  try {
+    await Promise.race([f.until(() => submitted.mock.callCount() === 2), both]);
+    assert.equal(generations, 1);
+    assert.equal((await f.stored())?.snapshot.cumulativeAtomic, '14400');
+  } finally {
+    release.resolve();
+  }
+  const answers = await both;
+  await f.host().close();
+  assert.equal(generations, 3);
+  assert.deepEqual(
+    answers.map(({ approval }) => approval.approvedAtomic),
+    ['16000', '16000'],
   );
-  assert.equal(refused.code, SESSION_CODES.BUSY);
-  assert.equal((await f.stored())?.snapshot.cumulativeAtomic, '14400');
-  release.resolve();
-  const answered = await both[1 - refused.index];
-  assert.equal(answered?.approval.cumulativeAtomic, '30400');
-  const { approval } = await f.ask(BIG);
-  assert.equal(approval.cumulativeAtomic, '46400');
-  assert.equal(approval.depositAtomic, '60400');
+  assert.deepEqual(
+    answers.map(({ approval }) => approval.cumulativeAtomic).sort(),
+    ['30400', '46400'],
+  );
+  assert.deepEqual(
+    answers.map(({ approval }) => approval.depositAtomic).sort(),
+    ['44400', '60400'],
+  );
   const stored = await f.stored();
   assert.equal(stored?.snapshot.channelId, snapshot.channelId);
   assert.equal(new Set(f.sent.map((each) => each.transaction)).size, 2);

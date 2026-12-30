@@ -281,6 +281,23 @@ channel answer. A longer answer stops at the limit with finish reason `length`.
 
 In every client, turn off HTTP and stream retries.
 
+### Read cache usage [#cache-usage]
+
+When both peers negotiate cache reporting, free, welcome and paid replies
+can include read counts. In Chat Completions and Messages, a missing count
+means unknown and zero means the engine reported no reads. Responses uses
+`0` in both situations. Use the signed receipt when available to distinguish
+them. OpenAI input totals already include the reads.
+
+| Format           | Cached tokens                         | Total input                                   |
+| ---------------- | ------------------------------------- | --------------------------------------------- |
+| Chat Completions | `prompt_tokens_details.cached_tokens` | `prompt_tokens`                               |
+| Responses        | `input_tokens_details.cached_tokens`  | `input_tokens`                                |
+| Messages         | `cache_read_input_tokens`             | `input_tokens` plus `cache_read_input_tokens` |
+
+A paid model can report a count without a [separate cache price](/en/sellers/get-paid#cache-reads).
+Use the regular input rate if either the price or count is absent. Even an identical prompt can miss the cache.
+
 ## Reasoning [#reasoning]
 
 The default is `off`. Check `reasoning_levels` in `GET /v1/models` when the buyer knows the offers. If no seller offers the level you ask for, Gyblos uses the closest lower one, down to `off`, and never a higher one. A conversation can move to another seller, with its own channel, to get a closer level, and the answer can take a few seconds longer to start when a seller that lists the level doesn't respond. The catalog's Qwen3 models, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and `deepseek-v4.1-flash-1214`, whose usage the buyer recounts, always answer at `off`. Free answers always use `off` too, so if your key allows paid answers, naming a level can choose a paid seller over a free one. When your request names a level, the answer reports the one used in `gyblos_reasoning_level`; in a stream, it comes with the usage at the end. Reasoning counts toward the output limit and price even if you hide it.
@@ -372,6 +389,11 @@ With the Anthropic SDK, send `tools` with `input_schema`, read the `tool_use` bl
 `tool_result` blocks, as with Anthropic. Gyblos asks only sellers that serve tools; if none does, it
 answers 503 and says so. Tools work on free and priced offers.
 
+For paid tool calls, choose a seller that supports tools on a standard sequential channel.
+The experimental channel for concurrent text requests rejects callable tools before opening
+the channel or reserving funds. You can still send previous tool results or use
+`tool_choice: "none"` on that channel.
+
 ## Switch models [#switch-models]
 
 Send another name as `model` (`/model` in most agents). Each request carries the whole conversation, so
@@ -392,7 +414,11 @@ What happens when a seller fails depends on how far the answer got:
 | The seller reports more tokens than your question or its answer can hold | The answer is delivered and billed within your limits. Gyblos then prefers another seller of the same model at the same reasoning level or a closer one, unless you picked that one or your buyer is set to wait for a busy seller or to refuse. If it keeps happening, Gyblos can stop using that seller for paid requests for a time. Its free offers stay available. During that time, a paid request pinned to that seller is refused, unless your buyer lets a pinned request move to another seller. If no other seller is available, the request fails with [`PAID_BUYER_SELLER_STOPPED`](#options-and-errors) |
 | The seller declares an input count above the conversation's byte ceiling | The request is refused and not paid. Gyblos stops using that seller for paid requests for one hour, and its free offers stay available                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
-When your agent sends several requests together, the buyer answers two at a time, on different sellers, and the rest wait in line. Each API key can have 16 requests, running or waiting, and the buyer 32 in total; the next one returns HTTP 429. Keys take turns. Waiting doesn't use up the time of the answer. A request waits ten minutes at most; then it ends with a timeout error and nothing is charged. Cancelling a request in line removes it before the buyer contacts a seller. If a seller is renewing its catalog, the buyer can wait for the renewal during the same request.
+By default, the buyer runs two requests at once on different sellers. The rest wait in line. Each API key can have 16 requests, running or waiting, and the buyer 32 in total. Keys take turns.
+
+An experimental seller can agree to a larger number of simultaneous requests on one payment channel. If the buyer has negotiated more than 16, each key can hold that many requests, up to 500. The buyer can hold 16 more across all keys. Request bodies still share a limit of 32 MiB per key and 64 MiB overall. Requests without a declared length count as 2 MiB. When the line is full, the buyer returns HTTP 429.
+
+Waiting doesn't use up the time of the answer. A request waits ten minutes at most; then it ends with a timeout error and nothing is charged. Cancelling a request in line removes it before the buyer contacts a seller. If a seller is renewing its catalog, the buyer can wait for the renewal during the same request.
 
 With an API key, automatic resending after a lost connection or a local timeout while waiting for the first output is limited to verified free offers and stops as soon as your tool receives any output. A paid request is sent again only when the seller proves that it charged nothing, and you pay once. If the connection is cut or the seller's engine fails before any output, your buyer asks the same seller again, up to 3 times in total. After an engine failure, such as a 429 from the seller's provider, it waits 2, 5 and 15 seconds before each try. If the seller refuses an option such as `temperature`, your buyer can ask again without it or ask another seller (see [Sampling](#sampling)). Without that proof, a possible paid dispatch ends automatic resending.
 

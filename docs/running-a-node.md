@@ -185,6 +185,7 @@ setup on every run for this reason.
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
+| `offer-earnings.json`                               | seller | Optional private model cost, revenue and savings estimates over seven UTC days ([Seller status](#seller-status)).      |
 | `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
@@ -460,6 +461,30 @@ local. Only a count for the individual answer can affect a
 [receipt](receipts.md). With `--json` the same totals are in `cachedInput`,
 which is `null` when the file cannot be read. A seller that starts with an
 unreadable file counts again from zero.
+
+For offers with [cost estimates enabled](configuration.md#cost), check
+`estimated earnings` in `gyblos seller status`. The private
+`offer-earnings.json` keeps up to 224 rows, one per model and UTC day, each with
+totals and its latest sample. The window includes today and the previous six
+days. The seller estimates costs from provider usage at the rates in effect for
+that generation. Reads and writes replace regular input in the calculation.
+Cache savings compare that cost with charging all input at the ordinary cost.
+Expensive writes can produce negative savings.
+
+For a completed channel bill the estimated revenue is the terminal charge less
+the corresponding fee increment. Buyer approval may still be pending. An
+unapproved bill can overstate revenue. Free and welcome requests generate zero
+channel revenue. The profit is revenue less cost. Missing measurements or a
+missing terminal bill leave gaps. Check coverage before comparing with invoices.
+No external billing account is queried.
+
+With `--json`, `estimatedEarnings` reports each model's `reported` and `missing`
+counts, `totals` and `latest`. A missing latest sample gives `null`. The field
+is omitted when there are no recent rows. An unreadable file gives `null`.
+Amounts use integer strings in units of 10^-12 USD. `marginBps` truncates gross
+profit divided by revenue in basis points toward zero, with `null` for zero
+revenue. A negative profit sets `loss`. Estimates never authorize a charge or
+establish that the seller received funds.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -1253,15 +1278,16 @@ without it, and the desktop app removes it by itself when it starts the buyer.
 The desktop app also records the prices of each listing you choose. When it
 prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
 entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
-`input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
-again replaces its prices. The file keeps at most 256 entries: the desktop app
-does not record a new listing once the file is full. The buyer refuses a file
-that lists the same owner, seller and model twice. The command-line buyer
-(`chat` and `start`) and the desktop app's Auto route write these entries too.
-For this run, `chat` and `start` can use `--auto-price-ceilings` to authorize
-paid Auto within the configured rates without reading or writing these rows.
-With `--seller <nodeId>`, `--price-tolerance 5` allows up to 5% above each
-stored rate without raising the baseline. Choose one option at most, including
+`input_usdc_per_mtok` and `output_usdc_per_mtok`. A negotiated cache rate
+belongs to the signed quote. Choosing the same listing again replaces its
+prices. The file keeps at most 256 entries: the desktop app does not record a
+new listing once the file is full. The buyer refuses a file that lists the same
+owner, seller and model twice. The command-line buyer (`chat` and `start`) and
+the desktop app's Auto route write these entries too. For this run, `chat` and
+`start` can use `--auto-price-ceilings` to authorize paid Auto within the
+configured rates without reading or writing these rows. With
+`--seller <nodeId>`, `--price-tolerance 5` allows up to 5% above each stored
+rate without raising the baseline. Choose one option at most, including
 `--accept-price-change`. See [payment sessions](payment-sessions.md).
 
 With the default policy, the first price of a seller and model is written before
@@ -1357,6 +1383,19 @@ details matter when you change or debug the endpoint:
   `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
   the answer. Masking applies to both streams; stop sequences cut only the
   answer. Only the answer enters CLI history.
+- **Cache usage.** When both peers
+  [agree to cache accounting](payment-sessions.md#cache-reads), free, welcome
+  and paid answers can carry a validated `cachedInputTokens` count, even without
+  a separate cache rate. The total input includes these tokens. Zero means the
+  engine reported no reads. An omitted count means unknown. For a completed paid
+  answer without a cache price or valid count, regular input pricing applies.
+  Free offers stay free. In Chat Completions read
+  `usage.prompt_tokens_details.cached_tokens`. Responses uses
+  `usage.input_tokens_details.cached_tokens` and omits the details when
+  unreported. Messages separates `usage.cache_read_input_tokens` from
+  `usage.input_tokens`. Add them for the total in that format. The command line
+  prints the count when known. With `gyblos buyer chat --json` look for
+  `data.usage.cachedInputTokens`.
 - **Request bounds.** A conversation holds at most 1024 messages and 1 MiB of
   text; above 256 KiB only a paid seller can answer it
   ([long conversations](payment-sessions.md#long-conversations)). A body

@@ -15,6 +15,8 @@ import {
   DIAGNOSTIC_OUTCOMES,
 } from '@gyblos/runtime/constants';
 
+export const MAX_FIRST_PREFIXES_BEFORE_CONTINUATION = 2;
+
 export const NODE_STATES = {
   STOPPED: 'stopped',
   STARTING: 'starting',
@@ -317,12 +319,13 @@ export const NODE_CONFIG_LIMITS = {
 } as const;
 
 export const SELLER_LIMIT_CEILINGS = {
-  maxConcurrentRequests: 16,
+  maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxActiveRequests,
   maxConnections: 64,
   requestsPerMinute: 120,
   globalRequestsPerMinute: 1024,
   maxFreeBuyersPerDay: 65_536,
   maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
+  sessionWindow: BATCH_SESSION_DEFAULTS.maxActiveRequests,
 } as const;
 
 export const POOL_CONNECTIONS_PER_SLOT = 4;
@@ -581,6 +584,13 @@ export const BUYER_APPROVAL_DIAGNOSTICS = {
   code: 'ANSWER_APPROVAL_PENDING',
 } as const;
 
+export const BUYER_ADMISSION_DIAGNOSTICS = {
+  component: BUYER_CHANNEL_DIAGNOSTICS.component,
+  operation: 'release-unsent',
+  phase: 'cleanup',
+  code: 'UNSENT_RESERVATION_RETAINED',
+} as const;
+
 export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'seller-proof',
@@ -761,7 +771,10 @@ export const BUYER_WITHDRAW_DIAGNOSTICS = {
   unknownCode: 'BUYER_WITHDRAW_FAILED',
 } as const;
 // Bounded private delegated-key ledger; it never contains inference content or signed payments.
-export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
+export const BUYER_API_KEY_STORAGE = {
+  MAX_BYTES: 262144,
+  MAX_RECEIPTS: 128,
+} as const;
 
 // Local diagnostics for failed seller payment-channel operations (`gyblos logs`). Codes come only from
 // these catalogs, never from error text.
@@ -770,6 +783,9 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   resumeBlock: 'resume-block',
   topUp: 'top-up',
   phase: 'exchange',
+  modelPhase: 'model',
+  streamPhase: 'stream',
+  writerPhase: 'writer',
   // No catalog code was found: the cause stays unknown rather than guessed.
   unknownCode: 'SELLER_CHANNEL_FAILED',
   // A failed opening could not release its never-funded channel, so the buyer stays blocked.
@@ -783,6 +799,27 @@ export const CACHED_INPUT = {
   days: 7,
   dayMs: 86_400_000,
   maxBytes: 512 * 1024,
+} as const;
+export const EARNINGS = {
+  version: 1,
+  days: CACHED_INPUT.days,
+  dayMs: CACHED_INPUT.dayMs,
+  maxRows: CACHED_INPUT.days * NODE_CONFIG_LIMITS.maxOffers,
+  maxBytes: 256 * 1024,
+  maxDigits: 40,
+  precision: 12,
+  marginPrecision: 2,
+  basisPoints: 10_000n,
+} as const;
+export const EARNINGS_DIAGNOSTICS = {
+  component: 'seller-earnings',
+  operation: 'record',
+  phases: { read: 'read', write: 'write', sample: 'sample' },
+  codes: {
+    read: 'SELLER_EARNINGS_READ_FAILED',
+    write: 'SELLER_EARNINGS_WRITE_FAILED',
+    sample: 'SELLER_EARNINGS_SAMPLE_FAILED',
+  },
 } as const;
 export const CACHED_INPUT_DIAGNOSTICS = {
   component: 'seller-cached-input',

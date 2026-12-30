@@ -134,12 +134,14 @@ const finalizedHints =
     };
   };
 
+interface BuyerBackendOptions extends Options {
+  payer: KeyPairSigner;
+  awaited?: AwaitedQuestions;
+  absenceRpc?: BatchObserverOptions['rpc'];
+}
+
 export function openBatchBuyerBackend(
-  options: Options & {
-    payer: KeyPairSigner;
-    awaited?: AwaitedQuestions;
-    absenceRpc?: BatchObserverOptions['rpc'];
-  },
+  options: BuyerBackendOptions,
 ): BatchBuyerBackend {
   const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
   const absenceRpc = options.absenceRpc ?? rpc;
@@ -195,6 +197,7 @@ export function openBatchBuyerBackend(
         ).catch(() => undefined);
       const current = batchSessionObserver({ ...options, terms });
       const buyer = await createBatchBuyer({
+        maxInFlight: existing?.blockWindow,
         terms,
         paths: options.paths,
         payer: options.payer,
@@ -279,6 +282,7 @@ function chainReads(
 }
 export function openBatchSellerBackend(
   options: Options & {
+    blockWindow?: number;
     feePayer: KeyPairSigner;
     authorizer: KeyPairSigner;
     signer?: FacilitatorSvmSigner;
@@ -316,9 +320,22 @@ export function openBatchSellerBackend(
         observe: (id) => renewal(existing.terms, id),
       });
     },
-    async create(terms: PaymentSessionTerms, payload?: string) {
+    async create(terms, payload, blockWindow) {
       requireSellerKeys(options, terms);
       const existing = await compatible(options, terms);
+      if (
+        blockWindow !== undefined &&
+        (!Number.isSafeInteger(blockWindow) ||
+          blockWindow < 2 ||
+          blockWindow > (options.blockWindow ?? 1))
+      )
+        return sessionFail(SESSION_CODES.LIMIT);
+      if (
+        existing &&
+        payload !== undefined &&
+        existing.blockWindow !== blockWindow
+      )
+        return sessionFail(SESSION_CODES.BINDING);
       const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
       await verifyPaymentNetwork(rpc, terms.network);
       const accounts = cachedAccountReads(signer, terms.mint);
@@ -335,6 +352,7 @@ export function openBatchSellerBackend(
         unreadRefund: true,
       });
       return createBatchSeller({
+        maxInFlight: existing ? existing.blockWindow : blockWindow,
         terms,
         paths: options.paths,
         authorizer: options.authorizer,

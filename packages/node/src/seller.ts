@@ -44,6 +44,7 @@ import { NodeError, type StartupErrorCode } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
 import { sellerCapacity } from './node-config-limits';
+import { openEarnings, type EarningsRecorder } from './offer-earnings';
 import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence, type SellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
@@ -132,6 +133,7 @@ export interface SellerStartOptions {
     context: {
       network: SolanaNetwork;
       maxSessions: number;
+      blockWindow?: number;
       diagnostics: DiagnosticSink;
     },
   ) => Promise<SellerPayments>;
@@ -185,12 +187,32 @@ function openObservability(
   return { observations, telemetry, diagnostics };
 }
 
+async function openOfferMetrics(
+  settings: SellerSettings,
+  diagnostics: DiagnosticSink,
+  disposers: Disposers,
+) {
+  const cachedInput = await openCachedInput({
+    path: rolePath(P2P_ROLES.SELLER, ROLE_FILES.cachedInput),
+    diagnostics,
+  });
+  disposers.push(cachedInput.close);
+  const earnings = settings.offers.some((offer) => offer.cost)
+    ? await openEarnings({
+        path: rolePath(P2P_ROLES.SELLER, ROLE_FILES.earnings),
+        diagnostics,
+      })
+    : undefined;
+  if (earnings) disposers.push(earnings.close);
+  return { cachedInput, earnings };
+}
+
 // The seller runs its engines; startup only warms each at its offer URL and never starts one.
 async function warmOffers(
   options: SellerStartOptions,
   settings: SellerSettings,
   status: SellerStatusFile,
-  cachedInput: CachedInputRecorder,
+  metrics: { cachedInput: CachedInputRecorder; earnings?: EarningsRecorder },
 ) {
   const capacity = sellerCapacity(
     settings.limits,
@@ -203,7 +225,7 @@ async function warmOffers(
     environment: process.env,
     snapshot: memorySnapshot,
     record: readinessDiagnostics(),
-    cachedInput,
+    ...metrics,
   };
   const { engineWaiting } = options;
   const { ready, pending } = await prepareSellerOffers(settings, {
@@ -226,6 +248,9 @@ async function openPayments(
   const paid = await payments(config, {
     network: settings.chain.network,
     maxSessions: settings.limits.maxSessions,
+    ...(settings.limits.sessionWindow !== undefined && {
+      blockWindow: settings.limits.sessionWindow,
+    }),
     diagnostics: diagnostics.write,
   });
   disposers.push(paid.close);
@@ -247,7 +272,10 @@ function quotedOffers(offers: SellerOfferSet, sellsSessions: boolean) {
   };
 }
 
-async function bindSellerEndpoint(start: SellerStart, sellsSessions: boolean) {
+async function bindSellerEndpoint(
+  start: SellerStart,
+  sessions: Awaited<ReturnType<typeof openSessions>> | undefined,
+) {
   const { options, config, settings, disposers } = start;
   const endpoint = await (options.bind ?? bindEndpoint)(
     await nodeSecret(P2P_ROLES.SELLER),
@@ -255,8 +283,9 @@ async function bindSellerEndpoint(start: SellerStart, sellsSessions: boolean) {
       relayOnly: settings.relayOnly,
       control: true,
       freeExecution: true,
-      batchSessions: sellsSessions,
-      batchBlocks: sellsSessions,
+      batchSessions: !!sessions,
+      batchBlocks: !!sessions,
+      ...(sessions?.service.blockWindow && { blockWindow: true }),
       receipts: true,
       http: false,
       bindAddress: settings.irohBind,
@@ -392,7 +421,9 @@ async function openSessions(
     ...paid.sessions,
     requireBuyerAccess: options.buyerAuthKeys !== undefined,
     longRequests: settings.limits.longRequests,
-    maxOperations: capacity.operations,
+    maxOperations: paid.sessions.blockWindow
+      ? capacity.paidStreams
+      : capacity.operations,
     receipts: (index) => ({
       publisher: receipts().paidPublisher,
       engineKind: engineKind(index),
@@ -434,6 +465,7 @@ async function openControl(
     payTo: paid?.description.payTo ?? config.payTo ?? owner.address,
     feePayer: paid?.description.feePayer ?? owner.address,
     authorizer: paid?.description.authorizer ?? owner.address,
+    blockWindow: paid?.sessions.blockWindow,
     endpoint: network.info,
     relayOnly,
     offers: quotedOffers(offers, sellsSessions),
@@ -561,12 +593,12 @@ async function runStages(
     nodeId: config.nodeId,
   });
   await status.stage('private-engine-warmup');
-  const cachedInput = await openCachedInput({
-    path: rolePath(P2P_ROLES.SELLER, ROLE_FILES.cachedInput),
-    diagnostics: observability.diagnostics.write,
-  });
-  disposers.push(cachedInput.close);
-  const warmed = await warmOffers(options, settings, status, cachedInput);
+  const metrics = await openOfferMetrics(
+    settings,
+    observability.diagnostics.write,
+    disposers,
+  );
+  const warmed = await warmOffers(options, settings, status, metrics);
   const { capacity, ready } = warmed;
   await status.stage('role-signers');
   // Free execution signs only with the owner key; it also fills the quote's unused payment roles.
@@ -595,7 +627,7 @@ async function runStages(
     : undefined;
   const sellsSessions = sessions !== undefined;
   await status.stage('iroh-endpoint');
-  const network = await bindSellerEndpoint(start, sellsSessions);
+  const network = await bindSellerEndpoint(start, sessions);
   await assertOffersHeadroom(ready, memorySnapshot);
   assertReadinessCurrent(offers.readiness().validUntil, Date.now());
   const receipts = openReceipts(start, network.nodeSigner);

@@ -106,6 +106,25 @@ function executionFor(value: unknown): BatchExecutionRequest {
     input: conversationInput(row.input, requestId, quote),
   };
 }
+function snapshotParams(value: unknown) {
+  const absent =
+    value !== null &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'absentRequestId');
+  const params = controlObject(
+    value,
+    absent ? ['channelId', 'absentRequestId'] : ['channelId'],
+  );
+  return {
+    channelId: controlAddress(params.channelId),
+    ...(absent && {
+      absentRequestId: controlHex(
+        params.absentRequestId,
+        PAYMENT_SESSION.requestIdBytes,
+      ),
+    }),
+  };
+}
 function parse(value: unknown): BatchChannelRequest {
   const row = controlObject(value, [
     'version',
@@ -165,6 +184,11 @@ function parse(value: unknown): BatchChannelRequest {
       return { ...header, method: row.method, params: { bill, voucher } };
     }
     case BATCH_METHODS.SNAPSHOT:
+      return {
+        ...header,
+        method: row.method,
+        params: snapshotParams(row.params),
+      };
     case BATCH_METHODS.CLOSE: {
       const params = controlObject(row.params, ['channelId']);
       return {

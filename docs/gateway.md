@@ -1,0 +1,887 @@
+# Run a Gyblos gateway
+
+One Cloudflare Worker serves the console, an OpenAI-compatible Chat Completions
+API and Better Auth sessions. The smallest installation uses GitHub web sign-in
+and the customer's own provider key (BYOK). It needs no buyer process. Managed
+models add a shared operator buyer. [Open registration](#open-registration) lets
+GitHub users share wallet-free buyers for zero-price offers. An approved
+operator can also enable [shared welcome credit](#shared-welcome-credit). See
+[ADR 0098](adr/0098-hosted-gateway.md) for the original dedicated setup and the
+[app layout](../apps/gateway/README.md).
+
+Access defaults to invitation only. The operator handles requests in transit and
+can decrypt connected provider credentials. Review the
+[privacy disclosure](../apps/docs/content/docs/reference/data-and-privacy.mdx#gateway)
+and run a small trusted installation first. The existing desktop and CLI buyers
+continue to run locally and have separate identities, keys and histories.
+
+The [optional managed setup](#managed-inference) adds a shared paid buyer.
+Existing invitations, provider connections and API keys never opt in to spending
+credits automatically. You can run the entire installation below with credits
+disabled.
+
+## Choose how people sign in
+
+There are two invitation types. You can mix them in one deployment. Give each
+GitHub ID exactly one invitation.
+
+| Invitation          | Sign-in            | Available routes                                                        | Buyer infrastructure                            |
+| ------------------- | ------------------ | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| `managedOnly: true` | GitHub web OAuth   | BYOK and configured `managed/` models                                   | No per-user buyer or bridge secret              |
+| Default             | GitHub device code | The same routes, plus available free offers and eligible welcome credit | Dedicated buyer and bridge secret per GitHub ID |
+
+A web invitation leaves credit spending off. The operator must separately enable
+[managed inference](#managed-inference) and the customer must authorize
+spending. All account types use the same API key permissions. Adding managed
+capacity does not add free models to web invitations.
+
+The invitation list is a Worker secret. The installer checks the serialized
+`ACCOUNTS` value against an 8,192-byte limit. Public accounts live in D1 and do
+not add Worker bindings, buyer processes, volumes or secrets.
+
+### Open registration
+
+Use a GitHub OAuth App and a pool of one to eight operator buyers. A first
+installation can use the following fields in the private plan in step 3. Supply
+your own operator's numeric ID. For this free example, supply a nonempty
+`sellers` list. For a [campaign-only plan](#shared-welcome-credit), use an empty
+list and configure promotions on every slot. Use a separate slot ID, empty
+private home and bridge token for every buyer. The same operator may authorize
+multiple slots.
+
+```json
+{
+  "accounts": [],
+  "sharedBuyers": [{ "id": "free-a", "operatorId": "123" }],
+  "welcome": false
+}
+```
+
+Pin up to 32 distinct free model IDs. For free requests, a slot accepts only
+signed offers from the configured seller with the exact model, variant and
+quantization and zero input and output prices. Verify the seller has published a
+[free offer](../apps/docs/content/docs/sellers/models-offers.mdx) and can accept
+the test prompt plus the requested maximum output under both token caps. A model
+eligible for welcome credit can still be priced. Never use a campaign, another
+user's buyer or a provider key as a fallback. Serving an offer can cost the
+operator money even if the buyer pays zero.
+
+The installer sets `OPEN_SIGNUP=1` for this plan. Keep `CREDITS_ENABLED=0` and
+`STRIPE_ENABLED=0`. The Worker secret `SHARED_BUYERS` contains a serialized
+array of objects with `id`, a unique generated `secret` and `models` (bare model
+IDs). The native connector gets the corresponding `GATEWAY_ACCOUNT`,
+`GATEWAY_TOKEN`, `GATEWAY_OPERATOR_ID`, `GATEWAY_ORIGIN`, `GATEWAY_FREE_NODES`
+and `GATEWAY_WELCOME=0`. Slot IDs use `free-` and 1–24 lowercase letters or
+digits. Never reuse a bridge secret. Open access requires a valid pool and both
+GitHub bindings. Enabling either billing switch disables public access.
+
+Existing device invitations still require their device flow. Web invitees retain
+their account and gain shared free models when open access is enabled. Public
+and invited accounts have separate ownership records. Changing a public user's
+ID to an invitation isolates the old keys and history. Removing the invitation
+restores the public workspace if registration is still open. Setting
+`OPEN_SIGNUP=0` closes the public path for new requests, including sessions and
+keys. It does not erase data or permanently revoke keys. See
+[ADR 0101](adr/0101-open-gateway-free-buyers.md).
+
+### Shared welcome credit
+
+This is an optional configuration for an approved campaign. Keep
+`welcome: false` in the shared plan, `GATEWAY_WELCOME=0` on these hosts and
+`CREDITS_ENABLED=0` and `STRIPE_ENABLED=0` on the gateway. Do not attach a
+wallet, channel, managed buyer or the operator's personal welcome grant.
+Existing dedicated buyers keep their own claim flow.
+
+**Prepare the deployment.** Complete the
+[free checks](gateway-free-acceptance.md) and
+[D1 upgrade checks](#d1-upgrade-checks) first. Rehearse with synthetic accounts
+and local databases. Follow the
+[credits rollout](free-credits.md#reserve-rollout) for the Worker and designated
+sellers. Update the discovery and receipt readers, the credits Worker and the
+gateway before enabling the new seller features. Enable shared claims only after
+checking each participating seller and buyer. A live migration, deployment,
+claim or change to a campaign requires separate approval.
+
+The signed quote determines whether `cache_usage_v1` applies. The
+[credit service](free-credits.md#budget) must accept both ordinary and
+cache-aware reservations and reports before a seller uses that option.
+
+**Configure the issuer.** Use a dedicated Ed25519 key pair for this gateway.
+Keep the grant signer and the buyer authentication signer separate. These
+settings belong to different processes.
+
+| Owner             | Setting                       | Value                                                                             |
+| ----------------- | ----------------------------- | --------------------------------------------------------------------------------- |
+| Gateway Worker    | `PROMOTION_CREDITS`           | Service binding to the approved credits Worker in the same environment            |
+| Gateway Worker    | `PROMOTION_SIGNING_KEY`       | Secret containing the gateway issuer's base64 PKCS#8 private key                  |
+| Credits Worker    | `CREDIT_GATEWAY_PUBLIC_KEY`   | Matching base58 public key, distinct from the grant and buyer auth keys           |
+| Credits Worker    | `CREDIT_GATEWAY_BUYERS`       | Comma-separated list of unique authorized operator buyer node addresses in base58 |
+| Shared buyer host | `GATEWAY_SHARED_PROMOTIONS=1` | Allow campaign requests on this connector, after the Worker rollout               |
+
+Configure the two credits Worker settings together. The original
+[campaign access rules](free-credits.md#pilot-access), account age, claim cap,
+expiry and seller-model list all still apply. Never expose signing keys or
+signed grants to the browser. A gateway key authorizes claims for only the
+listed nodes.
+
+**Map slots to buyers.** For a first installation, authenticate the operator on
+each persistent buyer volume and verify its public node ID. Keep the `id` and
+unique `secret` for each slot in the serialized `SHARED_BUYERS` Worker secret.
+Add the following fields together on participating slots and set the
+corresponding host switch. If the operator already knows the buyer identities
+when generating a plan, `sharedBuyers[]` accepts the same pair and the installer
+generates those settings for the selected slots. A campaign-only plan sets
+`sellers: []` and requires both fields on **every** shared slot. A plan with
+free sellers can enable a campaign on a subset of slots. Provision the service
+binding and issuer secret separately. The installer never generates a campaign
+signer, claims credits or enables customer payments.
+
+- `buyerNode` must be the operator buyer's public node identity in 64 lowercase
+  hexadecimal characters. Use the same public key in base58 in
+  `CREDIT_GATEWAY_BUYERS`. The seller's node ID and the operator's numeric
+  GitHub ID are different identifiers. The host's model lookup must confirm the
+  configured buyer identity before a claim.
+- `promotions` is a nonempty list of distinct bare model IDs from
+  `WELCOME_NODES`. Keep campaign IDs out of every slot's zero-price `models`
+  list. A slot with promotions can use `models: []`. If no slot has free models,
+  both the issuer key and service binding are required for open registration. A
+  free-only slot still needs a nonempty list. Never put a priced offer in
+  `GATEWAY_FREE_NODES`.
+
+Always preserve the slot's buyer home and node key across restarts. During an
+outage, restore that same volume before attempting to use existing grants.
+
+**Verify account isolation.** With promotions enabled the gateway stores the
+verified GitHub account creation time in milliseconds for age checks.
+`GET /api/console/trial` checks eligibility and status. Only the user's explicit
+confirmation sends `POST /api/console/trial` to claim. Shared users send
+`{"confirm":true,"models":[...]}` with the ordered list from the preview. If the
+list changed, refresh and review it again before claiming. The first claim pins
+the account to a shared buyer node. The grant follows the GitHub account across
+web invitation changes, API keys and Playground. Other users on the same node
+have separate balances. A claim elsewhere cannot be moved to this gateway. Check
+that signing in and refreshing the catalog never claim a place.
+
+For a `welcome` model, confirm the assigned buyer and a signed, eligible offer.
+The credits Worker reserves the buyer's signed maximum against the customer's
+grant. The seller separately reserves the maximum cost of the current request in
+its [private daily budget](free-credits.md#seller-execution). A report settles
+actual use and releases the unused portion. An exhausted account gets HTTP 402
+`insufficient_credits` on a campaign request. Check a second user's balance
+after a successful request and a refusal. A missing assigned buyer must leave
+free requests available on other eligible slots. Never replay a submitted
+prompt, spend the operator's grant or switch to another funding source.
+
+### GitHub web sign-in
+
+For any web sign-in, use a dedicated GitHub OAuth App for the console. Set its
+callback to `https://<console-host>/api/auth/github/callback` on the console
+origin, even when the API uses a different host. Supply `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET` separately as Worker secrets. The installer does not
+create these credentials. Keep them off the buyer host, out of browser assets
+and out of the installation plan.
+
+The console reads the available methods from `GET /api/console/device`. Web
+sign-in requires both OAuth bindings and either open access or a web invitation.
+To start it, the console sends an empty JSON object (`{}`) to
+`POST /api/console/github` and navigates to the returned authorization URL.
+Better Auth handles OAuth state and PKCE. Keep these calls on the console
+origin.
+
+The callback checks the numeric ID from GitHub's `/user` response against the
+configured access mode. A matching handle alone cannot grant access. The Worker
+requests no email or private repository access, rejects tokens with additional
+scopes and discards the token after checking identity. Device invitations
+continue to use their node-bound sign-in and cannot sign in through this
+callback.
+
+## First installation
+
+Use the repository's Node and pnpm versions, a Cloudflare account with D1,
+Workers, SQLite-backed Durable Objects, rate limiting and a zone for custom
+domains. Agree on who can administer the database and Worker. All remote actions
+in a Gyblos environment require the founder's approval. Independently hosted
+deployments need their own account owner's approval.
+
+For device invitations or shared buyers, add a Linux Docker host with Compose v2
+and persistent storage. Permit outbound HTTPS, WSS and native Iroh traffic. The
+connector publishes no port. A Durable Object manages each buyer's outbound
+connection. A web-only BYOK installation skips this host.
+
+1. Install the workspace, build the console, check the Worker and exercise
+   synthetic contracts from the repository root.
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm gateway:build
+   pnpm --filter @gyblos/gateway exec wrangler deploy --dry-run
+   node --import tsx --test tests/gateway*.test.ts
+   ```
+
+2. Choose an unused Worker name, an empty D1 database with the same name and
+   unused DNS names. Check that these resources are free before proceeding. With
+   Wrangler authenticated to the correct account, create the database. The
+   example below uses `my-inference-gateway`.
+
+   ```sh
+   pnpm --filter @gyblos/gateway exec wrangler d1 create my-inference-gateway
+   cp apps/gateway/gateway.example.json apps/gateway/gateway.private.json
+   ```
+
+3. Edit the local copy `gateway.private.json` created in step 2. Keep it
+   private.
+
+   | Field                    | Meaning                                                                                                                                                                                            |
+   | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `name`, `databaseId`     | The new Worker and D1 name and the UUID from the create command                                                                                                                                    |
+   | `consoleHost`, `apiHost` | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                                                                                       |
+   | `accounts`               | Unique GitHub handles and verified numeric IDs as decimal strings. Set `managedOnly: true` for web invitations. Use `[]` for open signup alone.                                                    |
+   | `sharedBuyers`           | Optional slots for [open registration](#open-registration). Each needs a unique ID and an operator ID. When there are no free sellers, set [campaign fields](#shared-welcome-credit) on each slot. |
+   | `sellers`                | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only or a campaign-only pool.                                                              |
+   | `welcome`                | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                                                                                       |
+
+   For web invitations without shared buyers, you can omit `sellers` and
+   `welcome`. For example, the following `accounts` array generates the same
+   JSON array in the `ACCOUNTS` Worker secret, without a `secret` field. Replace
+   the sample identity with the verified public ID and login of your invitee.
+
+   ```json
+   [{ "id": "123", "login": "octocat", "managedOnly": true }]
+   ```
+
+   For a device invitation, omit `managedOnly`. If at least one account uses the
+   device flow, supply both `sellers` and `welcome`. Use `[]` and `false` when
+   no free listings or welcome campaign are enabled.
+
+   An entry in `sellers` has this shape. Replace the example with your signed
+   listing. Use the full lowercase 64-hex node ID. Match the variant and
+   quantization exactly, including nulls.
+
+   ```json
+   {
+     "id": "qwen3-0.6b",
+     "node": "<your-free-seller-node-id>",
+     "variant": null,
+     "quantization": "Q4_K_M"
+   }
+   ```
+
+   The buyer still verifies the seller identity, catalog, capabilities, data
+   policy and quote at execution. A listing alone does not prove availability. A
+   zero-price rule requires zero input price, output price and maximum charge.
+   The host checks the pin again on the winning quote. Model IDs with a slash
+   identify explicit managed or external routes.
+
+4. Generate settings once from the repository root.
+
+   ```sh
+   pnpm gateway:init
+   ```
+
+   This reads the private plan and the checked-in Worker template and creates
+   `apps/gateway/wrangler.private.jsonc` and a private
+   `apps/gateway/.wrangler/pilot/` directory. The directory contains
+   `secrets.json`. Device invitations and shared slots generate a bridge secret
+   and a `buyer-<id>.env` file. Their services appear in `compose.json`. A
+   provider-only installation generates no Compose file or buyer environments.
+   The command refuses to overwrite existing settings. Back up the generated
+   files encrypted and restrict the private directory to the operator.
+   Wrangler's cache is disposable only after these files are secured. Keep all
+   these files out of version control, build contexts, logs and chat. Review the
+   routes, D1 name and database ID before deployment.
+
+5. Follow the [D1 upgrade checks](#d1-upgrade-checks) for a verified empty
+   database. After approval, apply the reviewed Gateway migrations to that
+   database and verify the result before deploying the Worker from
+   `apps/gateway`. Use the private configuration and secret provisioning process
+   for the same environment. For web sign-in, include the
+   [two additional OAuth secrets](#github-web-sign-in) before inviting users.
+
+   `AUTH_SECRET` signs Better Auth cookies. `BYOK_MASTER` is an independent
+   base64-encoded 32-byte AES key. `ACCOUNTS` is a JSON string with one login,
+   numeric ID and either `managedOnly: true` or a random bridge credential
+   (`secret`) per invitation. The Worker keeps those values out of public
+   assets. Better Auth's generic management endpoints are not mounted.
+
+6. Skip this step if there are no buyer services. Otherwise, build the dedicated
+   image on the buyer host from the repository root. Only transfer the Compose
+   file and the required per-buyer environment files to a private directory on
+   the host via your secure provisioning process. Keep `secrets.json` and
+   Cloudflare credentials off the host. Run Compose in that private directory.
+   For each shared slot, run the login command in a terminal before starting
+   services. Approve only the displayed device code with the configured operator
+   account. Skip login for dedicated services.
+
+   ```sh
+   docker build -f apps/gateway/Dockerfile -t gyblos-gateway-host:local .
+   docker compose -f compose.json config --quiet
+   docker compose -f compose.json run --rm --no-deps buyer-free-a login
+   docker compose -f compose.json up -d
+   ```
+
+   Never print the resolved Compose config or inspect environment variables in
+   logs. Each service uses a read-only root, a named volume at `/data`, a
+   temporary directory, a non-root user and a single account. It connects to the
+   console host at `/internal/host` over WSS. Its private buyer home must start
+   empty. The buyer creates a non-payment node identity and refuses a home for
+   another GitHub ID or a buyer wallet. Never attach an existing role directory,
+   payment journal or personal home.
+
+## Verify the installation
+
+For open signup, run the [free gateway checklist](gateway-free-acceptance.md).
+Check the deployed supply and user journey for each enabled funding mode before
+announcing signup.
+
+- Request `GET /v1/health` on the API origin or `GET /health` on the console
+  origin without credentials. Both return HTTP 200 with `{"ok":true}` when the
+  Worker responds. Neither checks a buyer, a seller or a provider. On separate
+  hosts, the API hostname exposes only `/v1/`. A plain-text 403 with
+  [Cloudflare error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
+  on this public check indicates a client rejection at the edge. Check the
+  response type before diagnosing a Gyblos key or provider permission.
+- Open the console in a browser. Its HTML requests `no-transform` to prevent
+  proxy-injected scripts. Verify that no third-party scripts appear on the
+  sign-in page and that the script policy still allows only the same origin.
+- Listing models is free and does not use a chat request. `GET /v1/models`
+  requires a Gyblos API key to select the account and its allowed models. Verify
+  that a request without a key returns HTTP 401.
+- For private web access, use **Continue with GitHub** with an invited account.
+  Verify the callback returns to the console and **Gateway online** appears.
+  Create a key with both optional permissions off and list models with it.
+  Expect HTTP 200, `"buyer": false` and an empty catalog on a fresh BYOK-only
+  installation.
+- For device access, choose **Use a device code for free models** when both
+  options appear. Otherwise **Continue with GitHub** starts the device flow.
+  Return to the same tab after confirming the code. The connector checks the
+  numeric account against the node-bound buyer session. Try a free model if
+  available and match the response's `x-request-id` to the entry in Activity.
+- Use the [client guide](../apps/docs/content/docs/buyers/gateway.mdx) with your
+  API host. Check the daily allowance on Overview and switch between 7 and 30
+  UTC days. Revoke the test key and verify it returns 401. Never log the key or
+  request body.
+- When a model leaves the catalog, verify that Playground keeps the draft
+  readable and blocks sending. Refresh data to check availability without
+  reloading the page. Switching models or accounts clears local chat state.
+  Verify sidebar navigation with an enlarged browser font as well as at the
+  default size.
+- A provider connection is saved without a test request. Use a dedicated
+  provider key with an issuer-side spending limit. Any live provider chat can
+  incur charges. Explicitly enable external access only on the keys that need
+  it. A provider charge is separate from the Gyblos market.
+
+## Limits and behavior
+
+- `GET /v1/models` and `POST /v1/chat/completions` accept a Gyblos bearer key.
+  Each catalog entry identifies its `funding` as `free`, `welcome`, `credits` or
+  `byok`. For private web accounts the response includes `"buyer": false`.
+  Shared accounts receive `"shared": true`, `"loginRequired": false` and
+  `connected` when at least one slot returned a valid catalog. An empty catalog
+  can indicate no eligible offers. For dedicated buyers the `loginRequired` flag
+  refers to the device sign-in for that buyer. Neither field measures managed or
+  BYOK availability. The browser scopes its actions to the workspace ID it
+  loaded and discards local workspace state when that identity changes in
+  another tab. The small Chat Completions subset accepts text conversations and
+  forwards supported tool fields to the chosen model. Streaming uses SSE. The
+  dedicated free connector has one execution slot. Each shared free buyer admits
+  one chat and one independent catalog query. A free chat can try another
+  eligible slot only before sending the prompt. Welcome chats stay on their
+  assigned buyer. If all slots are busy, expect HTTP 429. If none is connected,
+  expect HTTP 503. Two admitted chats may be active per account. Each request
+  has a 225-second deadline. Input is bounded at 512 KiB and responses at 4 MiB.
+  Request at most 4,096 output tokens. The default is 512. Send a positive
+  integer for at most one of `max_tokens` and `max_completion_tokens`. Explicit
+  `null` values are invalid. Model, seller and credit constraints may lower the
+  limit.
+- There are 16 active keys per account, 100 daily requests by default per key
+  and 250 per account including Playground. An atomic D1 reservation checks
+  ownership, revocation and limits before dispatch. An admitted failed or
+  cancelled request still consumes one slot for the UTC day. Key limits count
+  requests. They do not impose a dollar limit on spending or on a provider
+  invoice.
+- A gateway error response carries `x-should-retry: false` to discourage
+  duplicate submissions. This is a nonstandard SDK hint. It cannot prevent
+  retries when a response never arrives. Disable automatic retries in clients
+  and check the outcome before resending. HTTP 429 distinguishes `limit_reached`
+  for gateway or buyer admission, `seller_token_limit` for confirmed free token
+  limits and `provider_rate_limited` for external limits. Only known buyer error
+  codes are translated. Upstream error bodies are never copied into a client
+  error.
+- The optional [welcome credit](free-credits.md) is an explicit one-time claim
+  on an eligible account. A disabled campaign or a credit tied to another buyer
+  cannot authorize a request here. The gateway caps a welcome quote at USD 0.10
+  and the remaining campaign balance. **Providers → Gyblos → Welcome credit**
+  displays the remaining USD balance with up to six decimal places so that usage
+  below one cent stays visible. Direct provider requests use `openai/<model>`,
+  `openrouter/<model>` or `anthropic/<model>` and the configured model must
+  match exactly. One model is configured per provider. A request never falls
+  back across providers or funding methods.
+- The Worker stores no conversation content in D1. It stores Better Auth session
+  data, key records, encrypted connections, key and model usage, request IDs,
+  HTTP outcomes, duration and time to first token. Unknown counts stay null. The
+  dashboard shows 30 UTC days, the most recent 80 requests and up to 80 groups
+  in each breakdown. Hourly cleanup prunes old request metadata, revoked keys
+  after the history window and expired sessions, and marks overdue requests
+  interrupted. The financial ledger survives this cleanup. A timeout alone
+  cannot release a hold. Infrastructure backups have a separate lifecycle.
+  Connector diagnostics use bounded codes. Do not enable request logging or
+  trace payload capture.
+
+### BYOK retries
+
+Apply `0008_gateway_byok_operation.sql` before updating the Worker. The
+migration adds the nullable `requests.byok_operation` field and its unique
+index. Existing rows have no deduplication key.
+
+On a BYOK chat, generate a fresh `Idempotency-Key` per intended operation (1 to
+128 visible ASCII characters, no spaces). The Worker hashes the account, Gateway
+API key ID and header together. It checks the quota and claims the operation
+atomically in D1 before contacting the provider. It does not forward the header.
+A second valid submission with the same identifier, account and key receives
+`409 duplicate_request` and the first `x-request-id`, including during a race or
+after a provider error. The duplicate consumes no extra quota, adds no activity
+row and produces no second provider call. It cannot recover content.
+
+The digest remains with the request during its 30-day activity window. Do not
+reuse an identifier for a different prompt, model or provider. The request body
+is outside the digest. A different API key, another funding route, an omitted
+header or deletion of the original row can allow another charge. Free and
+welcome calls do not share this mechanism. Managed credits have a
+[separate operation record](#charge-a-request-and-reconcile-the-seller).
+
+### Buyer cache metrics
+
+Apply the generated `0007_request_cached_input.sql` migration before deploying
+the updated Gateway. Do not backfill old rows with zero. Roll out the enhanced
+readers before seller updates, including for models without a cache price. See
+[ADR 0104](adr/0104-cache-measurement.md) and the
+[acceptance checks](gateway-free-acceptance.md#cache-read-pricing).
+
+The console's authenticated `/api/console/summary` returns
+`recent[].cachedInputTokens` as a nullable subset of input. Activity shows
+reported reads and how many requests contributed to the measurement. For a day,
+model or key, divide `cachedInputTokens` by `cacheReportedInputTokens` only when
+the denominator is positive. `cacheReportedRequests` counts requests with a
+usable counter, including explicit zero. Keep ordinary input totals unchanged.
+For example, suppose the first request reports 200 reads out of 800 input
+tokens, the second reports zero out of 200 and the third has 1,000 input tokens
+without a report. The cache read share is 20% (200/1,000), with coverage of two
+requests out of three. Total input remains 2,000.
+
+The count comes from the seller or upstream provider. Never infer reads from
+latency, matching messages or seller affinity. No count or cache key supplied by
+a public caller can set the measured usage. This does not change the funding
+route, authorize a discount, or establish physical GPU cache reuse.
+
+## Operator reporting
+
+Apply the generated gateway migration before upgrading the scheduled Worker.
+These aggregates are private to the operator. They add no public route.
+
+- Query `gateway_key_totals` for issued keys, distinct owners, revoked keys and
+  enabled non-revoked keys among retained records. Only keys with committed
+  policy rows qualify. A rejected creation or an orphan left during cleanup does
+  not count. Revoked keys age out. This snapshot cannot establish lifetime
+  creation counts.
+- The console groups by day, model and key. Timing averages use available
+  measurements from successful requests only. A stream can be interrupted after
+  HTTP 200. Its individual timing and terminal outcome remain in Activity. The
+  first delta can contain reasoning or tool calls. Token totals and billing
+  follow their own evidence.
+- Hourly cleanup writes `gateway_cohorts` and deletes expired request rows in
+  one transaction. It groups external API attempts by account creation day and
+  request start day, each UTC midnight in milliseconds. It counts distinct
+  accounts with success and successful calls, excluding Playground. A group
+  containing only failed attempts has zero successes. Read days 0 through 29
+  from requests and days 30 through 89 from the archive, relative to the last
+  successful cleanup. Never sum daily distinct accounts as monthly users.
+  Previously deleted requests cannot be backfilled. Absence of a row alone
+  cannot distinguish inactivity from missing history.
+- A failed archive rolls back pruning. Investigate a failed schedule promptly to
+  avoid retention overruns. The hourly order check runs independently. Keep
+  these counts private, especially for small signup groups.
+
+## Managed inference
+
+The default installation needs no payment keys or balances. The managed option
+lets several invited accounts use the same operator buyer and seller channel.
+Each account retains its own USD balance, API keys and request history. A top-up
+pays for inference credits. The operator separately funds its own wallet and
+chooses the amount to commit to each seller. A customer top-up neither opens nor
+replenishes a channel. Credits cannot be transferred or withdrawn.
+
+Keep this option disabled until the operator has approved the payment methods,
+customer terms, seller terms, liquidity, spending limits and recovery plan. Use
+synthetic tests for installation checks. A real top-up sends funds and a real
+managed request can spend funds. Never fund or open a channel as a test.
+
+### Configure a shared buyer
+
+[ADR 0099](adr/0099-managed-gateway-credit-and-shared-channels.md) describes the
+funding, trust and isolation model.
+
+The native connector uses [payment sessions](payment-sessions.md). It admits one
+request by default. Multiple customers can share the operator's buyer and a
+single deposit with a seller. Each call has its own Gateway request ID, account
+and key attribution, maximum, hold and outcome. A seller can use Ollama, vLLM or
+another [supported engine](running-a-node.md). The gateway speaks to a Gyblos
+buyer. A bare OpenAI-compatible inference URL does not implement seller
+approvals or settlement. For concurrent HTTPS inference, follow the
+[merchant setup](managed-merchant.md) with a shared offer and a process on each
+side. A batch shares one approval, so a slow or uncertain request can delay the
+entire batch.
+
+1. On an isolated operator host, prepare a dedicated
+   [buyer profile](buyer-init.md) for mainnet USDC with a configured seller,
+   confirmed prices, a nonzero limit per answer and explicit channel and renewal
+   limits. After approval, start `gyblos buyer start --seller <nodeId>`. Leave
+   `allow_pinned_fallback = false`. Keep the paid buyer's private home, wallet,
+   operator token and journals inaccessible to invited accounts and the Worker.
+2. With the buyer running, create a dedicated [delegated key](buyer-api-keys.md)
+   using `gyblos buyer keys create <name> --limit <usdc>`. Choose a positive
+   lifetime cap. Store the key immediately in the connector's secret manager.
+   The cap applies to traffic from every account using that key.
+3. Set the Worker secret `MANAGED_BUYERS` to a JSON array of up to 64 sellers.
+   Each entry needs a distinct `seller` (64 lowercase hexadecimal characters),
+   `secret` (a unique random bridge credential, e.g. 32 random bytes encoded as
+   hex) and a `models` list of 1 to 128 entries. Choose one transport.
+
+   - Omit both `transport` and `capacity` for a native buyer with one slot. To
+     opt in to concurrent admission, set `"transport": "native"` explicitly and
+     use an integer `capacity` from 1 to 16. Configure the host with the exact
+     same number. For example, `"capacity": 4` requires
+     `GATEWAY_MANAGED_CAPACITY=4`. A capacity above one without an explicit
+     transport is invalid.
+   - Use `"transport": "https"` only with a compatible merchant connector, one
+     model per channel generation and a negotiated `capacity` of 1 to 200. The
+     merchant protocol uses a separate capacity handshake.
+
+   An illustrative model entry follows.
+
+   ```json
+   {
+     "alias": "small-chat",
+     "model": "qwen3-0.6b",
+     "inputAtomicPerMtok": "60000",
+     "outputAtomicPerMtok": "600000",
+     "maxInputTokens": 4096,
+     "maxOutputTokens": 1024
+   }
+   ```
+
+   Use the seller's actual model ID, **net** prices in whole micro-USDC per
+   million tokens and supported limits. The public ID for this example is
+   `managed/small-chat`. To pool sellers behind an alias, give them identical
+   model IDs, net rates and token limits. Set a positive price on at least one
+   side. Respect the seller's context bound, the gateway's 4,096-token output
+   limit and the buyer's per-request cost limit. Recheck these values whenever
+   an offer changes.
+
+   A native model can also specify `cachedInputAtomicPerMtok` as a net atomic
+   decimal string between `"0"` and `inputAtomicPerMtok`. Configure it
+   consistently across all sellers for the alias. An explicit zero makes reads
+   free. Omitting the field keeps the ordinary input price. The merchant HTTPS
+   connector can relay an observed count on a live answer but still rejects
+   discounted prices. A recovered merchant receipt without a measured counter
+   leaves cache usage unknown. Apply the reviewed
+   `0006_managed_cached_input.sql` migration before upgrading the Worker. It
+   adds nullable `cached_input_rate` and `cached_input` fields to
+   `managed_calls`.
+
+4. Launch a separate connector with `pnpm --filter @gyblos/gateway host` from
+   the repository root, in the same loopback network namespace as the paid
+   buyer. A container with its own network namespace cannot reach a buyer on the
+   host's loopback address. Keep the buyer private. Inject these values through
+   the service manager and omit `GATEWAY_FREE_NODES` and `GATEWAY_WELCOME`.
+
+   | Connector setting            | Value                                                                   |
+   | ---------------------------- | ----------------------------------------------------------------------- |
+   | `GATEWAY_ACCOUNT`            | `managed-` followed by the seller's full node ID                        |
+   | `GATEWAY_ORIGIN`             | The console's HTTPS origin                                              |
+   | `GATEWAY_TOKEN`              | The matching managed bridge secret, distinct from each invitation       |
+   | `GATEWAY_MANAGED_BUYER_PORT` | Local buyer port on `127.0.0.1`                                         |
+   | `GATEWAY_MANAGED_BUYER_KEY`  | Capped delegated key from step 2                                        |
+   | `GATEWAY_MANAGED_CAPACITY`   | Native slot count, decimal 1 to 16 without leading zeros. Defaults to 1 |
+   | `GATEWAY_MANAGED_MODELS`     | JSON array of canonical model IDs, without aliases or provider prefixes |
+
+The bridge rejects a host and Worker with different capacity declarations.
+Upgrade both sides at capacity one before raising the limit. This is a connector
+admission limit across the seller's models. It cannot turn a sequential channel
+into a concurrent one. For simultaneous calls on one deposit, a compatible
+seller endpoint must advertise a concurrent window in the signed private offer
+and the buyer must negotiate it on a new channel. The default seller profile
+still serves paid calls sequentially on a channel. The negotiated window, seller
+and model capacity, key limits, account limits, transport and the remaining
+deposit can all reduce concurrency. A limit of four does not guarantee four
+active generations. See the
+[channel acceptance checklist](channel-acceptance.md) for the current scope.
+
+The connector checks the
+[local buyer API](../apps/docs/content/docs/reference/local-buyer-api.mdx#managed)
+before forwarding a prompt. A bodyless `GET /v1/gyblos/managed-chat` includes
+the seller, model, request ID, exact gross rates and per-request maximum. The
+`POST` uses the returned `ETag` as `If-Match`. A successful preflight reserves
+no seller slot and spends no funds. Keep this route on loopback. Clients of the
+public chat API must use their own gateway keys. Keep the connector's delegated
+key on the buyer host.
+
+### Enable credits and accept native USDC
+
+Apply the generated migrations before enabling this feature. The initial
+settings generator leaves credits off. With approval, configure these Worker
+bindings separately from the connector.
+
+| Binding           | Role                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `CREDITS_ENABLED` | Only the string `1` enables credits and spending. The installer sets `0`.                        |
+| `USDC_RECIPIENT`  | Public Solana wallet address for payments, never a private key or token account address          |
+| `SOLANA_RPC_URL`  | Operator-controlled HTTPS endpoint for independent mainnet reads. Keep any access token private. |
+
+For a free pilot, leave both `CREDITS_ENABLED` and `STRIPE_ENABLED` at `0`. Keep
+payment credentials, managed offers and receiving addresses unconfigured. The
+console can still list the dedicated buyer's free offers. A browser session and
+the current workspace are required for the following credit calls.
+
+- `GET /api/console/credits` returns the owner's available and held micro-USD,
+  supported methods, review state, recent orders and ledger entries.
+- `POST /api/console/topups` creates an order for a client-generated UUID v4,
+  method, integer number of USD cents and explicit confirmation. For USDC, the
+  response contains a Solana Pay link with a unique reference. One USDC buys one
+  USD in credits after finalization.
+- `POST /api/console/topups/check` takes the original order ID. The Worker
+  checks the mainnet genesis hash, finalized transaction, reference, token
+  transfer, mint, destination and exact balance change. Repeated checks of the
+  same payment cannot create a second credit. The scheduled Worker also checks a
+  bounded set of pending orders.
+
+If a top-up stays pending, investigate the original order. Keep access to the
+receiving account and payment records. Reconcile outstanding orders before
+changing the recipient. Never ask a customer to pay again to clear a pending
+order. If a payment enters review, investigate the affected account before
+authorizing additional spending.
+
+### Optional Stripe Checkout
+
+The installer sets `STRIPE_ENABLED` to `0`. The Worker requires both switches to
+equal the string `1` and both Stripe secrets to be present. A missing or
+disabled switch prevents new card orders, webhook processing, manual card checks
+and scheduled card reconciliation. Credential provisioning alone cannot enable
+cards. Disabling only Stripe keeps separately configured USDC available.
+
+After explicit approval for live payments, register a Stripe HTTPS endpoint at
+`https://<console-host>/webhooks/stripe`. Subscribe to
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`charge.refunded` and `charge.dispute.created`. Provision `STRIPE_SECRET_KEY`
+and that endpoint's `STRIPE_WEBHOOK_SECRET` as private Worker secrets. Keep them
+out of the installer plan, buyer hosts and frontend. The Worker accepts only
+live, paid, complete card sessions with the expected order, amount and currency.
+Returning to the console never credits an order by itself.
+
+If you pause card processing with outstanding orders, review open Checkout
+sessions in Stripe. A switch change does not expire an external Checkout link.
+Reconcile missed events, including refunds and disputes, when resuming. Exercise
+these paths offline with `tests/gateway-credits.test.ts`.
+
+### Charge a request and reconcile the seller
+
+Set `managed: true` at key creation to allow spending. Existing keys keep their
+original permissions. The Playground requests a separate confirmation with a
+ceiling in `x-gyblos-max-charge-micros`. API clients may supply the same
+ceiling, a session hint and an idempotency key. See the
+[client guide](../apps/docs/content/docs/buyers/gateway.mdx#spending). The
+native free route, welcome credit and BYOK remain independent. One operator
+buyer serves different accounts through the same reusable x402 channel. Native
+calls share the [configured admission capacity](#configure-a-shared-buyer). The
+HTTPS connector can execute multiple calls in one batch.
+
+The gateway reserves the request slot, selects the first eligible seller and
+records the credit hold in one D1 transaction. After admission a valid retry
+with the same account, API key and `Idempotency-Key` returns `409` and the
+original `x-request-id` even at the daily or parallel limit. It consumes no
+additional quota or credit and creates no second activity row.
+
+The gateway computes a hold from `maxInputTokens` and the caller's output limit.
+If the caller omits both `max_tokens` and `max_completion_tokens`, a managed
+request defaults to the smaller of 512 or `maxOutputTokens`. The buyer
+separately checks the seller's maximum against the channel. The operator's
+credit ledger uses integer micro-USD. The channel uses integer micro-USDC. These
+amounts differ even when the same token counts determine both.
+
+- For the customer, divide the weighted net cost by `0.945` for the initial 5.5%
+  gateway share. Round the charge up once to whole micro-USD. A verified
+  zero-output approval costs zero.
+- For the operator's channel, use the [protocol fee](payments.md#protocol-fee)
+  of 4% on the seller's net rates. Never apply that fee again to the customer.
+- At the example rates above, 25 input tokens and 128 output tokens cost the
+  customer 83 micro-USD. The buyer approves 82 micro-USDC on the channel. The
+  seller receives its share when the channel settles. The channel returns its
+  unused deposit to the operator.
+
+For a managed native model with a configured cache rate, the Gateway reports
+`cachedInputMicrosPerMillion` in millionths of USD per million tokens. Compute
+the hold at the ordinary input rate. Use only the buyer's verified count to
+price cache reads, including for streamed responses. In Chat Completions,
+`usage.prompt_tokens_details.cached_tokens` is a subset of
+`usage.prompt_tokens`. Clients cannot supply a cache count. Without a reported
+count the ordinary input rate applies. Keep invalid evidence in review.
+
+For managed credit requests, Playground sends the reviewed maximum and
+`x-gyblos-reviewed-rates` with the input, cached input and output rates in that
+order as a JSON array. A missing cache price is `null`, distinct from zero. The
+Worker compares the rates against its current catalog before any hold or
+dispatch. A mismatch returns HTTP 403 even if the maximum is unchanged. Refresh
+the catalog and review the new price. API keys do not require this console
+header.
+
+The gateway charges actual usage and releases the rest of the hold after a
+verified approval. The approval records the cumulative amount the seller can
+claim. Only final settlement proves the on-chain transfer. If a request is
+proved unsent, release its hold without charging. When the outcome is unknown,
+retain the reservation, identify the affected request by ID and follow
+[payment recovery](recovery.md). Avoid automatic replay and preserve the
+seller's journals and committed funds. Reconciliation of one seller must leave
+unrelated sellers available.
+
+Keep the Worker cron trigger `*/2 * * * *` alongside the hourly cleanup. Every
+two minutes it checks up to 12 eligible unresolved holds across native and
+merchant HTTPS routes. Keep the original buyer state, delegated key, seller,
+transport and model available for reconciliation. The Worker uses the original
+rates, including the presence or absence of the cache rate, and the original
+maximum stored in D1. Never issue another inference to recover a receipt.
+
+For a native hold, the connector sends a bodyless authenticated
+`GET /v1/gyblos/managed-chat` on loopback with `gyblos-managed-receipt: 1`. Use
+the original delegated bearer key, `x-request-id`, seller, model, per-request
+maximum and all original gross rate headers. This lookup needs no policy
+`If-Match` or prompt. A preflight `204` cannot resolve a hold. Only a matching
+recorded approval can justify capture. Verify the request, seller, model, usage,
+prices, approval amount and ceiling before resolving the hold once. A recovered
+approval carries no answer text and does not establish on-chain settlement.
+
+The buyer keeps up to 128 recent approvals in its private delegated-key ledger.
+Use one dedicated buyer ledger per native seller, across all aliases, under one
+Gateway D1 database. Upgrade both ends together. The Worker counts unresolved
+holds plus captures following the oldest unresolved hold in `credit_ledger.seq`
+order. On reaching 128 it stops admitting new work on that route. An eligible
+alternative remains available. Otherwise the request gets 429 before dispatch.
+The earlier review deadline still applies. Recover the oldest pending approvals
+to resume admission. The buyer reserves storage for pending completions within
+its 256 KiB ledger. It can decline new keys or work before that count limit.
+Neither action removes a pending charge.
+
+Retain the original credentials and buyer volume while holds exist. The guard
+cannot restore lost volumes, approvals evicted by previous builds, or evidence a
+buyer never recorded. Keep the D1 credit records independently of the buyer's
+rolling history. See [approval recovery](adr/0107-managed-approval-recovery.md).
+
+A missing, ambiguous or mismatched receipt leaves the hold in place. A native
+lookup cannot establish that a request was unsent solely because no record was
+found. Preserve the original request ID and follow [recovery](recovery.md). Keep
+all other requests separate. A merchant HTTPS receipt uses its own batch
+evidence and can release a hold with verified non-dispatch.
+
+## D1 upgrade checks
+
+The Gateway, credits service and discovery index have independent histories. Use
+the exact release checkout for these checks. Verify the intended account,
+environment and binding for each database. Keep a recoverable backup and a
+record of pending work before any change. Remote changes require separate
+approval.
+
+1. Run the local schema and populated upgrade tests from the repository root.
+
+   ```sh
+   pnpm --filter @gyblos/gateway --filter @gyblos/free-credits --filter @gyblos/discovery-index db:check
+   node --import tsx --test tests/drizzle-migrations.test.ts tests/gateway-d1-upgrades.test.ts tooling/d1-preflight.test.ts
+   ```
+
+2. For each service, obtain the complete ordered list of applied migration
+   filenames from its authorized operator. Use only the names in application
+   order, including the `.sql` extension. Keep them in a local JSON array. Do
+   not sort the list, omit unknown entries or use an empty list to stand in for
+   missing history. Use `[]` only for a verified empty database.
+
+   The local check reads that array on standard input and prints the remaining
+   filenames. For example, a credits database through the expiry migration has
+   this history.
+
+   ```sh
+   printf '%s\n' '["0000_free_credits.sql","0001_welcome_balance.sql","0002_welcome_expiry.sql"]' |
+     node --import tsx tooling/d1-migrations.ts preflight apps/free-credits
+   ```
+
+   Use `apps/gateway` or `apps/discovery-index` with the corresponding
+   database's list. Exit code zero with empty output means every checked-in name
+   is present. The command runs locally and executes no SQL. It cannot establish
+   which database supplied the list or verify the applied schema.
+
+3. Stop if the command fails, the local schema checks fail, the applied objects
+   differ from the reviewed migrations, or the history is incomplete. Compare
+   the stored release files and their checksums with the repository history.
+   Preserve every applied name and its original contents. Reconcile any
+   divergence separately before continuing. Never rewrite migration records,
+   replay a column addition or discard an existing database.
+
+Review each applicable path before upgrading its Worker.
+
+| Service                                                                               | Supported starting point                                                               | Expected change                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Gateway](../apps/gateway/migrations/)                                                | Fresh database or an exact prefix starting at `0000_gateway.sql`                       | Apply remaining files in order. From `0004_gateway_cohorts.sql`, `0005` adds campaign assignments, `0006` adds managed cache fields, `0007` adds request cache counts and `0008` adds the unique BYOK operation index.               |
+| [Welcome credits](free-credits.md#upgrade-an-existing-credit-service-for-cache-reads) | Fresh database or the complete history through `0002_welcome_expiry.sql` or later      | `0003_cache_input_rate.sql` preserves ordinary pending reservations. Private histories with a different `0003` need reconciliation even if the names share a number.                                                                 |
+| [Discovery](discovery-index.md#seller-policy-declarations)                            | Fresh database or the matching discovery history through `0015_open-registrations.sql` | `0016_seller_policy.sql` adds an optional declaration to the catalog. Earlier catalogs retain their signed bytes with unknown policy. A private `0016_cache_input_rate.sql` changes offer history instead and needs separate review. |
+
+An installation already at the matching release history needs no schema change.
+Before resuming traffic, compare key permissions, active holds, open managed
+calls and outstanding credit reservations with the pre-upgrade record. Preserve
+an unknown cache count as `NULL`. Check that existing keys have gained no
+spending permissions and unresolved requests still have their recovery records.
+The [local rehearsal](../tests/gateway-d1-upgrades.test.ts) uses in-memory
+SQLite. An operator must verify the target installation separately.
+
+## Maintenance and recovery
+
+For managed accounts, reconcile pending top-ups, outstanding holds and seller
+approvals before retiring any account, connector or channel. Disable new
+spending by revoking the affected keys, retain the same database and keep the
+buyer state available for recovery. A balance shown in the dashboard is separate
+from the amount committed to a seller. Neither can be reconstructed from the
+30-day activity view.
+
+Keep the project name, account IDs and Worker secrets on upgrade. Preserve any
+buyer volumes and bridge credentials. Review changes to `wrangler.jsonc` against
+your private config and follow the [D1 upgrade checks](#d1-upgrade-checks)
+before any approved migration. Deploy the Worker and rebuild any connectors from
+the same revision. Keep the prior image until health, sign-in and the model
+catalog are verified. Generate schema changes only with
+`pnpm gateway:db:generate` from the root and review the generated history before
+applying it. Never edit an applied migration.
+
+For an existing private Worker, keep `nodejs_compat` and include
+`fetch_redirect_error` in `compatibility_flags`. With the pinned compatibility
+date, Workers otherwise rejects the GitHub web login, Stripe and Solana RPC
+requests before sending them. The flag lets these requests reject redirects
+without following them. It leaves billing and Stripe activation unchanged.
+
+If the dedicated buyer is unavailable, check the container state, the configured
+origin and the phase of any sanitized diagnostic. Reconnect with the same
+volume. A failed native request does not reroute to a paid service.
+External-enabled keys can continue to work during a buyer outage. If the buyer
+session has expired, the owner can sign in again. Signing out of the console
+does not revoke application keys or delete the node's renewable login.
+
+If a shared slot loses its session, stop the affected service, repeat the
+operator login with the original volume and start it again. A customer cannot
+renew that session through the dashboard. During an outage, check one working
+zero-price listing before attributing an empty catalog to the bridge.
+
+Removing an invitation while public signup is enabled still permits a public
+GitHub registration. To restrict the entire deployment to invitations, disable
+open signup first. To remove private access, remove the numeric ID from the
+Worker invitation list and stop that user's dedicated connector if present.
+Revoke API keys and upstream credentials before retiring an account. Protect old
+volumes and backups. Loss of the volume may prevent recovery of a node-bound
+welcome credit. Rotate a bridge secret in the Worker and its one connector
+together, then restart the connector. Rotating the session secret requires fresh
+logins. To rotate the provider encryption key, remove active connections first,
+rotate the key and have each owner reconnect. Revoke compromised provider keys
+at their issuer.

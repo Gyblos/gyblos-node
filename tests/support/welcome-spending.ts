@@ -35,11 +35,7 @@ import type { Signer } from '@gyblos/protocol/signing';
 
 import { controlFixture } from './control-fixture';
 import { buyer, gyblos, ORIGIN, seller } from './free-credits-fixture';
-import {
-  BUDGET,
-  claimedFixture,
-  remaining,
-} from './free-credits-usage-helpers';
+import { BUDGET, claimedFixture } from './free-credits-usage-helpers';
 import { fakeLiveOffer } from './seller-offers';
 
 export async function authorizeWelcome(
@@ -62,11 +58,13 @@ export async function welcomeFixture(
   reasoning = false,
   options?: RequestOption[],
   cache?: { price?: string },
+  claim?: Awaited<ReturnType<typeof claimedFixture>> & { user: typeof buyer },
 ) {
-  const { credit, grant } = await claimedFixture();
+  const { credit, grant } = claim ?? (await claimedFixture());
+  const user = claim?.user ?? buyer;
   const id = CREDIT_MODELS.QWEN3_8_FLASH;
   const node = bytesHex(publicAddressBytes(seller.address));
-  const peer = bytesHex(publicAddressBytes(buyer.address));
+  const peer = bytesHex(publicAddressBytes(user.address));
   const source = await controlFixture();
   const signed = await createControlQuote(
     source.request,
@@ -118,7 +116,7 @@ export async function welcomeFixture(
         messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
         maxTokens: 10,
       },
-      await authorizeWelcome(signed, own, buyer.signer),
+      await authorizeWelcome(signed, own, user.signer),
     );
   };
   const request = await ask();
@@ -134,7 +132,13 @@ export async function welcomeFixture(
         0,
       );
     assert.ok(held >= 1000);
-    assert.equal(remaining(credit), BUDGET - held);
+    const debited = credit
+      .dump('credit_grants')
+      .reduce(
+        (total, row) => total + BUDGET - Number(row.remaining_usd_micros),
+        0,
+      );
+    assert.equal(debited, held);
     return generate(...args);
   };
   let outage = false;

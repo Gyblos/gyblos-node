@@ -43,6 +43,17 @@ export async function sellerHoldsBlock<Remote extends BatchDestination>(
   );
 }
 
+export async function finishRecoveredWindow(
+  buyer: SessionBlockBuyer,
+  { intent }: SignedBlock,
+) {
+  if (!buyer.blockWindow) return false;
+  const id = intent.bill.requestId;
+  if (!intent.terminal && !buyer.acceptedBill?.(id))
+    await buyer.stopAtPrefix?.(intent);
+  return !!buyer.acceptedBill?.(id);
+}
+
 export async function sendBlockApproval<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   buyer: SessionBlockBuyer,

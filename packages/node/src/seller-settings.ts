@@ -25,7 +25,7 @@ import {
 import type { SellerEngineOffer } from './engine-factory';
 import { engineOfferRefusal } from './engine-registry';
 import { NodeError, type NodeErrorContext } from './errors';
-import type { NodeConfig, NodeOffer } from './node-config';
+import type { NodeConfig, NodeOffer, OfferCost } from './node-config';
 import { readStartupConfig } from './node-config-file';
 import { sellerLimits, type SellerLimits } from './node-config-limits';
 import { pricePerMtokToAtomicPerMtok } from './node-config-price';
@@ -51,6 +51,7 @@ export interface SellerOfferSettings {
   offer: SellerCatalogOffer;
   // The same offer as its engine plugin sees it.
   engine: SellerEngineOffer;
+  cost?: OfferCost;
 }
 
 // Validated keys the daemon does not consume yet: role files own the home, RPC and payout today.
@@ -124,6 +125,7 @@ function offerSettings(
     }),
     ...(options.length ? { options: [...options] } : {}),
   };
+  const privateSettings = { engine, ...(offer.cost && { cost: offer.cost }) };
   const { pricing } = offer;
   if (pricing.kind === OFFER_PRICING_KINDS.PAID) {
     if (!environment.paidSelling)
@@ -146,7 +148,7 @@ function offerSettings(
           outputAtomicPerMtok: atomicRate(pricing.outputPerMtok),
         },
       },
-      engine,
+      ...privateSettings,
     };
   }
   return {
@@ -163,7 +165,7 @@ function offerSettings(
           : { promoRequired: pricing.promoRequired }),
       },
     },
-    engine,
+    ...privateSettings,
   };
 }
 

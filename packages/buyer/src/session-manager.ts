@@ -68,6 +68,7 @@ import {
   createSessionPreflight,
   pickMaximumAtomic,
   questionBoundFor,
+  savedChannelWidth,
   sessionChains,
   type BuyerStartupOptions,
 } from './session-requirements';
@@ -299,11 +300,22 @@ function openingChecks(context: Context, state: SessionState) {
   });
 }
 function sessionPreparation(
-  prepared: Context['prepared'],
+  { prepared, endpoint }: Context,
   loadMeter: ReturnType<typeof sessionMeter>,
+  policy: BuyerSession['policy'],
+  { pool, payer }: BuyerStartupOptions,
 ) {
   const modelId = () => prepared.config.request.selection.modelId;
+  const channelWidth = pool ? undefined : savedChannelWidth(inspectPool);
   return {
+    channelWidth,
+    preflight: createSessionPreflight(
+      loadMeter,
+      policy,
+      () => endpoint.id().toString(),
+      payer,
+      channelWidth,
+    ),
     preparePaidChat: (model?: string) => {
       const selected = model ?? modelId();
       return pinnedTokenizer(selected)
@@ -368,12 +380,6 @@ export function makeManager(
     context.diagnostics,
   );
   state.activeRequest = manager.ownsRequest;
-  const check = createSessionPreflight(
-    loadMeter,
-    policy,
-    () => context.endpoint.id().toString(),
-    options.payer,
-  );
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
@@ -389,7 +395,6 @@ export function makeManager(
     ),
     previousSeller: () => previousSeller(Date.now),
     questionFor: questionBoundFor(loadMeter),
-    ...sessionPreparation(prepared, loadMeter),
-    preflight: check,
+    ...sessionPreparation(context, loadMeter, policy, options),
   };
 }

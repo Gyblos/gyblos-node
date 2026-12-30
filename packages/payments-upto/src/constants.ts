@@ -46,6 +46,7 @@ export const BATCH_BUYER_CHECKPOINTS = {
 } as const;
 export const OPENING_REFUSED_PREFIX = 'refused:';
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
+export const MAX_HOLDS_PER_PUBLICATION = 16;
 export const SESSION_NETWORKS = [
   SOLANA_DEVNET_CAIP2,
   SOLANA_TESTNET_CAIP2,
@@ -126,6 +127,12 @@ export const BATCH_OPENING_FUNDS = {
 
 // Private catalog format, independent of wire/session record versions.
 export const BATCH_POOL_VERSION = 1;
+export const BATCH_JOURNAL = {
+  codec: 'zstd-1',
+  minBytes: 16 * 1024,
+  level: 1,
+  windowLog: 19,
+} as const;
 // Private block checkpoints do not change the native memo, voucher or existing v1 session record.
 export const BATCH_BLOCK_STATE = { version: 2 } as const;
 export const BATCH_QUESTION_STATE = {

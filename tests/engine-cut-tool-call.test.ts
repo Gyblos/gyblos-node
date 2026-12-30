@@ -120,6 +120,10 @@ for (const { name, run } of CASES)
       assert.equal(result.toolCalls, undefined);
       assert.equal(result.usage.inputTokens, PROMPT_TOKENS);
       assert.equal(result.usage.outputTokens, TEXT_TOKENS.get(text));
+      assert.equal(
+        result.usage.outputTokens + (result.usage.additionalOutputTokens ?? 0),
+        MAX_TOKENS,
+      );
     });
 
 void test('a malformed call below the answer limit is still an invalid engine answer', async () => {

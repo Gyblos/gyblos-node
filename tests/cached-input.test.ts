@@ -149,6 +149,8 @@ void test('a Mistral-compatible final choice reports reads within the total prom
   );
   assert.equal(report.final.length, 1);
   checkReads(report, 15, 7);
+  for (const usage of [report.usage, ...report.final])
+    assert.equal(usage.cacheWriteInputTokens, 5);
 });
 
 void test('OpenAI running cache counts cannot stand in for missing terminal evidence', async () => {
@@ -191,13 +193,20 @@ const anthropic = (usage: Record<string, unknown>) =>
     }),
   );
 
-void test('engine-anthropic reports cache reads, not cache writes', async () => {
-  for (const reads of [7, 0, undefined]) {
+void test('engine-anthropic keeps private writes separate from reported cache reads', async () => {
+  for (const [reads, writes] of [
+    [7, 5],
+    [0, 5],
+    [undefined, 5],
+    [7, 0],
+    [7, undefined],
+  ]) {
     const report = await anthropic({
-      cache_creation_input_tokens: 5,
+      cache_creation_input_tokens: writes,
       cache_read_input_tokens: reads,
     });
-    checkReads(report, 8 + (reads ?? 0), reads);
+    checkReads(report, 3 + (writes ?? 0) + (reads ?? 0), reads);
+    assert.equal(report.usage.cacheWriteInputTokens, writes);
   }
   checkReads(await anthropic({}), 3);
 });
@@ -330,4 +339,17 @@ void test('a served answer is counted under its offer, and the warmup is not', a
   } finally {
     await ollama.close();
   }
+});
+
+void test('seller reading speed observation also forwards the current request cache count', async () => {
+  const seen: number[] = [];
+  const seller = readingSpeedEngine(
+    timedEngine([{ cached: 27, durationNs: 10 }]),
+  );
+  await seller.engine.generate({
+    prompt: 'synthetic',
+    maxTokens: 5,
+    onCachedInput: (count) => seen.push(count),
+  });
+  assert.deepEqual(seen, [27]);
 });

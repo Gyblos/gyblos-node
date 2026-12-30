@@ -157,6 +157,19 @@ them and any rejected writes. `FULL` means new receipts can't be saved until som
 release build, status also reports when a newer release exists (see
 [Data and privacy](/en/reference/data-and-privacy#update-checks)).
 
+With [costs configured](/en/reference/configuration#model-costs), `estimated earnings` shows
+each model's estimated costs, net revenue, profit, margin and cache savings over seven UTC days,
+including today. The latest sample is shown separately. Revenue uses the completed channel bill
+less its share of the protocol fee. A bill may still be awaiting buyer approval. If approval
+never arrives, the estimate can exceed the payout. Free and welcome requests count as zero
+revenue. Cache savings can be negative when writes cost more than reads save.
+
+In `gyblos seller status --json`, `estimatedEarnings` groups `reported` and `missing` counts,
+`totals` and `latest` by model. Missing usage or an incomplete bill can leave an estimate
+unavailable. `costPicoUsd`, `revenuePicoUsd`, `profitPicoUsd` and `savingsPicoUsd` are integer strings
+in trillionths of a dollar. `marginBps` is profit divided by revenue in basis points, truncated
+toward zero and `null` when revenue is zero. `loss` flags a negative profit.
+
 `seller register` sends only the public NodeId to the discovery index and, when the seller is not yet in
 the 8004 registry, submits a registration that costs SOL on the seller's configured network. It doesn't
 change `config.toml` or publish. Read [Register and publish](/en/sellers/register-publish) before you run it.
@@ -280,6 +293,12 @@ a service. The local buyer writes this log. The seller records a static code for
 after peer and concurrency checks, including channel preparation, first opening and renewal.
 A simulation failure describes that attempt only. Check confirmed chain state and local recovery
 status before retrying.
+
+For a failed seller `execute`, check the phase. `model` covers generation,
+`stream` covers delivery and `writer` covers payment state updates.
+`exchange` applies when the log has no finer detail. Use the local correlation
+ID to group records from one attempt. Check the channel balance separately
+to determine what was charged.
 
 In Docker, read the seller's channel diagnostics with `docker compose exec seller gyblos logs`.
 Other seller output goes to the service log (`docker compose logs seller`, `service.log` in the

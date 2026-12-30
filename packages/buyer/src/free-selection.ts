@@ -170,7 +170,6 @@ const freeTelemetry = (
         now,
       }
     : undefined;
-
 export { sellerFault, stickySellers } from './free-memory';
 export type PreparedSelection = NonNullable<
   Awaited<ReturnType<typeof prepareBuyerSelection>>
@@ -180,6 +179,7 @@ export interface FreeSelectionOptions {
   telemetry?: TelemetrySink;
   onSellerFailure?: SellerFailureReporter;
   onPinnedBusy?: (nodeId: string) => never;
+  channelWidth?(nodeId: string): Promise<number | undefined>;
   endpoint: Endpoint;
   buyer: string;
   relayOnly: boolean;

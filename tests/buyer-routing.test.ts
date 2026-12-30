@@ -271,3 +271,48 @@ void test('a pooled paid route keeps receiving verified progress after selection
   );
   assert.equal(result.result, 'long answer');
 });
+
+void test('C02 negotiated routing keeps four paid owners and fences overflow', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const router = createBuyerRouter({
+    now: f.source.a.now,
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: f.quotes[0]!.offer.prices,
+    sharing: () => true,
+    windowSize: () => 4,
+    unresolved: async () => false,
+    reference: async () => undefined,
+  });
+  const release = batchDeferred<void>();
+  const full = batchDeferred<void>();
+  let n = 0;
+  const run = () =>
+    router.execute(
+      {
+        ...f.ports,
+        paid: async (w) => {
+          if (++n === 4) full.resolve();
+          await release.promise;
+          return w.nodeId;
+        },
+      },
+      t.signal,
+    );
+  const calls = Array.from({ length: 4 }, run);
+  const all = Promise.allSettled(calls);
+  try {
+    await Promise.race([
+      full.promise,
+      ...calls.map((p) => p.catch(() => undefined)),
+      new Promise<void>((resolve) => setTimeout(resolve, 3000).unref()),
+    ]);
+    assert.equal(n, 4);
+    await assert.rejects(run());
+  } finally {
+    release.resolve();
+    await all;
+    await router.close();
+  }
+  assert.ok((await all).every((r) => r.status === 'fulfilled'));
+});

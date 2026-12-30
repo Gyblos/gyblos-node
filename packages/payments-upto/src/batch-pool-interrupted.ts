@@ -22,7 +22,7 @@ export async function markInterruptedOpenings(
       continue;
     const store = await openBatchStore(
       { terms: row.terms, paths: poolPaths(paths, row), now },
-      initialRecord(row.terms, now()),
+      initialRecord(row.terms, now(), record.maxInFlight),
       true,
     );
     try {

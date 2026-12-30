@@ -78,6 +78,8 @@ export interface OpenAiEngineSettings {
   recountable: boolean;
   thinking?: OpenAiThinkingSwitch;
   sendsOneToolCall?: boolean;
+  promptCache?: boolean;
+  streamOptions?: boolean;
 }
 
 export interface OpenAiOptions {
@@ -324,13 +326,9 @@ async function generate(
   input: EngineInput,
   running: RunningCounts,
 ): Promise<EngineResult> {
-  const { messages, attempt, signal, started, close } = generationAttempt(
-    input,
-    {
-      maxOutputTokens: settings.contextTokens,
-      timeoutMs,
-    },
-  );
+  const limits = { maxOutputTokens: settings.contextTokens, timeoutMs };
+  const generation = generationAttempt(input, limits);
+  const { messages, attempt, signal, started, close } = generation;
   try {
     const send = (counts: boolean) =>
       fetchImpl(providerRoute(settings.base, OPENAI_ROUTES.chat), {
@@ -346,7 +344,10 @@ async function generate(
         ),
         signal,
       });
-    let counts = running.enabled === true && !!input.onRunningUsage;
+    let counts =
+      settings.streamOptions !== false &&
+      running.enabled === true &&
+      !!input.onRunningUsage;
     let response = await send(counts);
     if (counts && response.status === HTTP_STATUS.badRequest) {
       counts = false;

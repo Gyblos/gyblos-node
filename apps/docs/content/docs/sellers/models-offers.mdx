@@ -78,12 +78,10 @@ All offer keys are in the [configuration reference](/en/reference/configuration#
 
 ## Several requests at once [#several-requests-at-once]
 
-By default each offer answers one request at a time. If your engine can work on several, `max_concurrent_requests`
-lets your seller answer up to 16. [How many requests at once](/en/sellers/requests-at-once) explains how to choose
-the number and what to set in your engine.
-
-Set the limit in `[limits]` for the whole seller and under `[[offers]]` to cap a particular model.
-[Welcome credits](/en/sellers/get-paid#welcome-credits) also require a separate budget on each eligible paid model.
+By default each offer answers one request at a time. Set `max_concurrent_requests` in `[[offers]]` for one
+model or in `[limits]` for the whole seller. [Choose both limits](/en/sellers/requests-at-once#model-limit)
+to match your hardware. Designated sellers can [accept welcome credits](/en/sellers/get-paid#welcome-credits)
+with a private daily budget for each priced model.
 
 ## Models and engines [#changing-the-model-or-engine]
 

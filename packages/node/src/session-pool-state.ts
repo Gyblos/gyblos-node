@@ -31,6 +31,7 @@ export type Options<Remote extends BatchDestination> = Omit<
   MeteringPorts & {
     inspect(): Promise<BatchPoolEntry[]>;
     pool(): Promise<BatchBuyerPool>;
+    queueWhenFull?: boolean;
     askedAt?(requestId: string): number | undefined;
     withdrawExpired?: ExpiryOptions['withdrawExpired'];
     probeOpening?: ExpiryOptions['probeOpening'];
@@ -116,6 +117,14 @@ export function manager<Remote extends BatchDestination>(
     found = createBuyerSessionManager({
       ...state.options,
       authorizeRequest: undefined,
+      joinedWindow: (request) =>
+        Boolean(
+          state.admission.leases.get(id)?.children.get(request)?.registered,
+        ),
+      recharger:
+        entry.stored?.blockWindow && !state.options.recharger?.supportsWindow
+          ? undefined
+          : state.options.recharger,
       preparation,
       transport: {
         ...state.options.transport,
@@ -123,6 +132,7 @@ export function manager<Remote extends BatchDestination>(
           state.admission.beforeExecute(id, request.quote.offer.requestId);
           markRequestDispatch(path);
           state.options.transport?.beforeExecute?.(request, path);
+          if (request.quote.offer.blockWindow) state.admission.advance(id);
         },
       },
       inspect: async (signal = state.lifetime.signal) => {

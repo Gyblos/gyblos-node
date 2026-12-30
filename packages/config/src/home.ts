@@ -43,6 +43,7 @@ export const HOME_FILES = {
 export const ROLE_FILES = {
   roleConfig: 'role.json',
   buyerConfig: 'config.toml',
+  gatewayOwner: 'gateway-owner',
   buyerSelectionLegacy: 'selection.json',
   buyerSelectionMigrated: 'selection.json.migrated',
   buyerApiKeys: 'api-keys.json',
@@ -56,6 +57,7 @@ export const ROLE_FILES = {
   trust: 'trust.json',
   status: 'status.json',
   cachedInput: 'cached-input.json',
+  earnings: 'offer-earnings.json',
   telemetry: 'telemetry',
   diagnostics: 'diagnostics',
   receipts: 'receipts',

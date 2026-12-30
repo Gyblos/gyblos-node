@@ -54,6 +54,7 @@ export const ANTHROPIC_ENGINE_FACTORY: EngineFactory = {
           apiKey,
           recountable: recounted,
           sendsOneToolCall: offer.sendsOneToolCall,
+          promptCache: offer.engine.promptCache,
         },
         fetch,
       ),

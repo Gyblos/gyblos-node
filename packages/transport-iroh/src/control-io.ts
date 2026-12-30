@@ -10,8 +10,10 @@ import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 export interface ControlStream {
-  recv: Pick<BiStream['recv'], 'readExact' | 'read'>;
-  send: Pick<BiStream['send'], 'writeAll' | 'finish'>;
+  recv: Pick<BiStream['recv'], 'readExact' | 'read'> &
+    Partial<Pick<BiStream['recv'], 'stop'>>;
+  send: Pick<BiStream['send'], 'writeAll' | 'finish'> &
+    Partial<Pick<BiStream['send'], 'reset'>>;
 }
 export class ResponseWriteError extends Error {}
 export async function writeResponseFrame(

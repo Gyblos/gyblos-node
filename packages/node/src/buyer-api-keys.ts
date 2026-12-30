@@ -32,22 +32,26 @@ import {
   BuyerKeyLimitError,
   buyerKeyReviewQueue,
   buyerKeyState,
+  buyerKeyText,
+  checkKeyRelease,
   keyReservation,
   keysSnapshot,
-  parseCompletedKey,
   provenKeyCharge,
   unusedKey,
+  withCompletedKey,
   withReservation,
   type BuyerApiKeyFiles,
   type BuyerApiKeyQuote,
   type BuyerKeyState,
   type ConfirmKeyCharge,
+  type KeyExecutionRelease,
   type KeyFollowUp,
 } from './buyer-api-key-state';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
 } from './constants';
+import { findReceipt, type ManagedEvidence } from './managed-receipt';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 export {
@@ -58,6 +62,11 @@ export {
   type FollowedKeys,
   type KeyFollowUp,
 } from './buyer-api-key-state';
+type KeyCharge = [
+  charge: string,
+  kind: BuyerKeyCharge,
+  evidence?: ManagedEvidence,
+];
 export class BuyerApiKeys {
   private nextReviewAt = 0;
   private proof?: Promise<void>;
@@ -108,10 +117,12 @@ export class BuyerApiKeys {
       async () => this.closed || this.failed || this.inReview(sellerNodeId),
     );
   }
-  private async save(next: BuyerKeyState) {
+  private async save(next: BuyerKeyState, admitted?: () => void) {
     this.writable();
+    const text = buyerKeyText(this.state, next);
+    admitted?.();
     try {
-      await this.files.write(JSON.stringify(next));
+      await this.files.write(text);
       this.state = next;
     } catch {
       this.failed = true;
@@ -185,6 +196,10 @@ export class BuyerApiKeys {
         if (pending.keyId === id) this.active.get(pending.id)?.abort();
     });
   }
+  managedReceipt(keyId: string, requestId: string) {
+    if (this.failed || this.closed || this.freeOnly(keyId)) return;
+    return findReceipt(this.state, keyId, requestId);
+  }
   private reserve(
     id: string,
     keyId: string,
@@ -196,11 +211,7 @@ export class BuyerApiKeys {
       const key = this.key(keyId);
       if (key.revoked || controller.signal.aborted)
         return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
-      if (this.state.pending.some((item) => item.id === id))
-        return buyerKeyFail();
-      if (this.state.pending.length >= BUYER_API_KEYS.MAX_KEYS)
-        return buyerKeyFail(BUYER_KEY_CODES.CAPACITY);
-      const pending = keyReservation(quote, id, keyId);
+      const pending = keyReservation(this.state, quote, id, keyId);
       if (
         !permitsBuyerKeyReservation(
           key.limitAtomic,
@@ -212,32 +223,14 @@ export class BuyerApiKeys {
         throw new BuyerKeyLimitError(
           this.active.returning(key, this.state.pending, pending.maxAtomic),
         );
-      this.active.set(id, controller);
-      await this.save(withReservation(this.state, pending));
+      await this.save(withReservation(this.state, pending), () =>
+        this.active.set(id, controller),
+      );
     });
   }
-  private complete(id: string, charge: string, kind: BuyerKeyCharge) {
-    return this.serial(() => this.finish(id, charge, kind));
-  }
-  private async finish(id: string, charge: string, kind: BuyerKeyCharge) {
+  private async finish(id: string, ...payment: KeyCharge) {
     this.writable();
-    const pending = this.state.pending.find((entry) => entry.id === id);
-    if (
-      !pending ||
-      !buyerAtomic(charge) ||
-      BigInt(charge) > BigInt(pending.maxAtomic) ||
-      !Object.values(BUYER_KEY_CHARGE).includes(kind)
-    )
-      return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-    await this.save({
-      ...this.state,
-      keys: this.state.keys.map((key) =>
-        key.id === pending.keyId
-          ? parseCompletedKey(key, pending.maxAtomic, charge, kind)
-          : key,
-      ),
-      pending: this.state.pending.filter((entry) => entry.id !== id),
-    });
+    await this.save(withCompletedKey(this.state, id, ...payment));
     this.active.delete(id);
     this.checked.delete(id);
   }
@@ -293,7 +286,6 @@ export class BuyerApiKeys {
     const workers = Math.min(queue.length, BUYER_PAYMENT_REVIEW.concurrency);
     await Promise.all(Array.from({ length: workers }, review));
   }
-
   operation(keyId: string) {
     this.writable();
     if (this.key(keyId).revoked) return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
@@ -350,16 +342,18 @@ export class BuyerApiKeys {
           );
           await this.save({ ...this.state, pending });
         }),
-      complete: async (charge: string, kind: BuyerKeyCharge) => {
+      complete: async (...payment: KeyCharge) => {
         if (finished || !reserved) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-        await this.complete(id, charge, kind);
+        await this.serial(() => this.finish(id, ...payment));
         finished = true;
         reserved = false;
       },
       // Only composition with authoritative proof of no financial obligation may release this.
-      releaseUnsent: async () => {
-        if (finished || !reserved) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-        freeing ??= this.complete(id, '0', BUYER_KEY_CHARGE.SETTLED);
+      releaseUnsent: async (ref?: KeyExecutionRelease) => {
+        checkKeyRelease(this.state, id, ref, !finished && reserved);
+        freeing ??= this.serial(() =>
+          this.finish(id, '0', BUYER_KEY_CHARGE.SETTLED),
+        );
         await freeing;
         reserved = false;
         maximum = undefined;

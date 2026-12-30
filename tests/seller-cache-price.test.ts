@@ -47,9 +47,10 @@ void test('seller prices retain zero, canonical precision and omitted cache pric
   }
 });
 
-void test('a configured seller accepts a cache contract on a signed offer without requiring it from earlier buyers', async () => {
+void test('a seller accepts negotiated cache and window options without requiring them from earlier buyers', async () => {
   const { servesOptions } = await import('@gyblos/node/seller-offer');
   const { CACHE_USAGE_OPTION } = await import('@gyblos/protocol/constants');
+  const { SESSION_BLOCKS } = await import('@gyblos/protocol/session-blocks');
   const { controlFixture } = await import('./support/control-fixture');
   const { createControlQuote } = await import('@gyblos/core/control-quotes');
   const f = await controlFixture();
@@ -64,6 +65,11 @@ void test('a configured seller accepts a cache contract on a signed offer withou
     servesOptions(seller, { ...offer, options: [CACHE_USAGE_OPTION] }),
     true,
   );
+  for (const options of [
+    [SESSION_BLOCKS.windowOption],
+    [SESSION_BLOCKS.windowOption, CACHE_USAGE_OPTION],
+  ])
+    assert.equal(servesOptions(seller, { ...offer, options }), true);
   assert.equal(
     servesOptions(seller, { ...offer, options: ['unknown'] }),
     false,

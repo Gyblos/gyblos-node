@@ -108,6 +108,7 @@ export interface PublicTrustV2 {
   catalog?: PublicCatalogV2;
 }
 export interface InferenceOfferV2 {
+  blockWindow?: number;
   profile?: ExecutionProfile;
   buyerAccess?: true;
   options?: string[];

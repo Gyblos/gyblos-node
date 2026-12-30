@@ -23,6 +23,7 @@ export interface SessionBlockVerification {
   binding: SessionBlockBinding;
   request: SessionRequest;
   baseAtomic: string;
+  channelTotal?(): string;
   depositAtomic: string;
   maxTokens: number;
   blockTargetTokens: number;
@@ -33,6 +34,7 @@ interface Transcript {
   binding: SessionBlockBinding;
   request: SessionRequest;
   base: bigint;
+  channelTotal?: SessionBlockVerification['channelTotal'];
   deposit: bigint;
   maximum: bigint;
   maxTokens: number;
@@ -81,6 +83,9 @@ function checked(
   verified: Verified,
 ) {
   const amount = BigInt(controlAtomic(verified.chargedAtomic));
+  const total = state.channelTotal
+    ? BigInt(controlAtomic(state.channelTotal())) + amount - state.charged
+    : state.base + amount;
   if (
     block.usage.inputTokens !== verified.inputTokens ||
     block.usage.outputTokens !== verified.outputTokens ||
@@ -89,13 +94,13 @@ function checked(
       block.usage.inputTokens !== state.inputTokens) ||
     block.bill.maxAtomic !== state.request.maxAtomic ||
     block.bill.chargedAtomic !== verified.chargedAtomic ||
-    BigInt(block.bill.cumulativeAtomic) !== state.base + amount
+    BigInt(block.bill.cumulativeAtomic) !== total
   )
     return batchFail(SESSION_CODES.BINDING);
   if (
     amount < state.charged ||
     amount > state.maximum ||
-    state.base + amount > state.deposit ||
+    total > state.deposit ||
     verified.outputTokens < state.outputTokens ||
     verified.outputTokens > state.maxTokens ||
     (terminal &&
@@ -256,6 +261,7 @@ export function createSessionBlockVerifier(options: SessionBlockVerification) {
     binding: { ...options.binding },
     request: { ...options.request },
     base: BigInt(controlAtomic(options.baseAtomic)),
+    channelTotal: options.channelTotal,
     deposit: BigInt(controlAtomic(options.depositAtomic)),
     maximum: BigInt(controlAtomic(options.request.maxAtomic)),
     maxTokens: controlInteger(

@@ -17,6 +17,7 @@ import { CONNECTION_FAMILIES, type ConnectionFamily } from './constants';
 const PAID_ALPNS: readonly string[] = [
   BATCH_CHANNEL.alpn,
   SESSION_BLOCKS.alpn,
+  SESSION_BLOCKS.windowAlpn,
   SESSION_STOP.alpn,
   SESSION_TOP_UP.alpn,
 ];

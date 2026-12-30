@@ -18,10 +18,11 @@ import type {
   BatchEndpoint,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { takeFinalBill } from './batch-block-buyer';
+import { isBlockBuyer } from './batch-block-ports';
 import { createBuyerBatchSession } from './batch-buyer';
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
 import {
-  channelTurnAuthority,
   prepareOpening,
   UnsentChannelRequestError,
   UnsentLongRequestError,
@@ -34,6 +35,7 @@ import { verifyPreparationRefusal } from './buyer-paid-error';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { refundableDeposit, spendableTerms } from './buyer-session-consent';
+import { windowExecution } from './buyer-session-permissions';
 import {
   checkInterruptedQuestion,
   prepareRenewal,
@@ -93,6 +95,7 @@ interface BuyerSessionOptionsBase<Remote extends BatchDestination> {
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;
+  joinedWindow?(requestId: string): boolean;
   preparation?: PreparedChannel;
   recharger?: import('./session-backend').ChannelRecharger;
   onWaited?(requestId: string): void;
@@ -121,6 +124,8 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   unreportedRenewal?: string;
   active: boolean;
+  executing?: Set<string>;
+  width?: number;
   recharge?: import('./session-backend').RechargeState;
 }
 export { checkWalletBalance };
@@ -205,6 +210,13 @@ async function run<Remote extends BatchDestination>(
   const { options } = state;
   const extended = await verifyQuestion(state, quote, input, signal);
   const opened = await current(state, quote, signal, start, extended);
+  if (
+    options.openingSupportsBlocks &&
+    (isBlockBuyer(opened.financial)
+      ? opened.financial.blockWindow
+      : undefined) !== quote.offer.blockWindow
+  )
+    return sessionFail(SESSION_CODES.BINDING);
   checkChannelAuthority(
     options.policy,
     opened.terms,
@@ -224,6 +236,10 @@ async function run<Remote extends BatchDestination>(
     : await renew();
   const before = ready.financial.snapshot();
   if (before.channelId) await options.checkReusableChannel?.(quote, signal);
+  state.executing ??= new Set();
+  const window = isBlockBuyer(ready.financial) && ready.financial.blockWindow;
+  state.width = window || 1;
+  if (window) state.executing.add(quote.offer.requestId);
   const value = await start(() =>
     ready.host.execute(quote, input, signal, onDelta),
   ).catch(async (error: unknown) => {
@@ -237,6 +253,12 @@ async function run<Remote extends BatchDestination>(
     throw error;
   });
   const after = ready.financial.snapshot();
+  const bill =
+    window && isBlockBuyer(ready.financial)
+      ? (takeFinalBill(value, quote.offer.requestId) ??
+        ready.financial.acceptedBill?.(quote.offer.requestId))
+      : undefined;
+  if (window && !bill) return sessionFail(SESSION_CODES.UNVERIFIED);
   const { depositAtomic, sellerNodeId } = spendableTerms(ready);
   options.recharger?.afterAnswer(state, ready, quote);
   const continued = state.unreportedRenewal === sellerNodeId;
@@ -244,10 +266,12 @@ async function run<Remote extends BatchDestination>(
   return {
     value,
     approval: sessionApproval({
-      approvedAtomic: String(
-        BigInt(after.cumulativeAtomic) - BigInt(before.cumulativeAtomic),
-      ),
-      cumulativeAtomic: after.cumulativeAtomic,
+      approvedAtomic:
+        bill?.chargedAtomic ??
+        String(
+          BigInt(after.cumulativeAtomic) - BigInt(before.cumulativeAtomic),
+        ),
+      cumulativeAtomic: bill?.cumulativeAtomic ?? after.cumulativeAtomic,
       depositAtomic,
       ...(continued && { continuation: { depositAtomic, sellerNodeId } }),
     }),
@@ -340,34 +364,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       signal: AbortSignal,
     ) => checkInterruptedQuestion(options.inspect, input, keyId, signal),
     unresolved: () => unresolved(state),
-    async execute(
-      quote: SignedOfferV2,
-      data: FreeExecutionBuildInput,
-      signal: AbortSignal,
-      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
-    ) {
-      if (state.active) return sessionFail(SESSION_CODES.BUSY);
-      const currentSignal = AbortSignal.any([signal, state.lifetime.signal]);
-      const authority = channelTurnAuthority(
-        options.authorizeRequest,
-        quote,
-        currentSignal,
-      );
-      state.active = true;
-      try {
-        return await run(
-          state,
-          quote,
-          data,
-          currentSignal,
-          authority.start,
-          onDelta,
-        );
-      } finally {
-        await authority.settled();
-        state.active = false;
-      }
-    },
+    ...windowExecution(state, run),
     async open(quote: SignedOfferV2, signal: AbortSignal) {
       const opened = await current(state, quote, signal);
       await opened.host.open(quote, signal);

@@ -36,6 +36,7 @@ export const OPENAI_TIMEOUTS = {
 
 // The error code OpenAI and compatible providers return with 429 when the account has no credit.
 export const OPENAI_QUOTA_CODE = 'insufficient_quota';
+export const OPENAI_PROMPT_KEY = /^[0-9a-f]{64}$/;
 export const OPENAI_HOST = 'api.openai.com';
 // Finish reasons by server: OpenAI and most servers, TGI and Together (eos), Mistral (model_length).
 export const OPENAI_FINISH_REASONS = {

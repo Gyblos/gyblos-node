@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
+import type { Endpoint } from '@number0/iroh';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
 import { waitingPorts } from '@gyblos/buyer/paid-stop';
@@ -27,6 +28,9 @@ import type { EngineInput } from '@gyblos/protocol/engine';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
+import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 
 import { blockTestMeter } from './batch-block-product';
 import { batchDeferred } from './batch-deferred';
@@ -41,16 +45,49 @@ const TOKEN_ATOMIC = 8;
 const INPUT_TOKENS = 2;
 const DEPOSIT_ATOMIC = '30000';
 
+interface Peers {
+  buyer: Endpoint;
+  seller: Endpoint;
+}
+function nativeWire({ buyer, seller }: Peers, service: BatchChannelService) {
+  const server = serveIroh(
+    seller,
+    'http://127.0.0.1:1',
+    false,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    service,
+  );
+  const destination = { id: () => seller.id(), relayUrl: () => null };
+  return {
+    endpoint: {
+      id: () => buyer.id(),
+      connect(remote: BatchDestination, alpn: number[]) {
+        assert.equal(remote.id().toString(), seller.id().toString());
+        return buyer.connect(seller.addr(), alpn);
+      },
+    },
+    destination,
+    close: () => server.close(),
+    reset: () => assert.fail('The reset fixture requires loopback TCP'),
+  };
+}
+
 export async function rechargingPool(
   t: TestContext,
   {
     topUp = (request, send) => send(request),
     policy: patch,
     supported = true,
+    peers,
     wallet,
     generating,
     retired,
     blocks = false,
+    blockWindow,
+    tokenAtomic = TOKEN_ATOMIC,
     topUpIdleMs,
     openingAtomic = DEPOSIT_ATOMIC,
     onWaited,
@@ -59,10 +96,13 @@ export async function rechargingPool(
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
     supported?: boolean;
+    peers?: Peers;
     wallet?: () => Promise<string | null>;
     generating?: (input: EngineInput) => Promise<void>;
     retired?: () => boolean;
     blocks?: boolean;
+    blockWindow?: number;
+    tokenAtomic?: number;
     topUpIdleMs?: number;
     openingAtomic?: string;
     onWaited?: (requestId: string) => void;
@@ -73,10 +113,14 @@ export async function rechargingPool(
   t.mock.method(Date, 'now', () => clock.now);
   const rig = await batchNativeFinancial(
     () => clock.now,
-    { buyerNodeId: '12'.repeat(32), sellerNodeId: '34'.repeat(32) },
+    {
+      buyerNodeId: peers?.buyer.id().toString() ?? '12'.repeat(32),
+      sellerNodeId: peers?.seller.id().toString() ?? '34'.repeat(32),
+    },
     {
       network: SOLANA_MAINNET_CAIP2,
       depositAtomic: openingAtomic,
+      maxInFlight: blockWindow,
       signers: {
         funds: 200_000n,
         usdc: true,
@@ -86,8 +130,16 @@ export async function rechargingPool(
   );
   t.after(() => rig.dispose());
   rig.sellerOptions.idleMs = 24 * 60 * 60_000;
+  if (blockWindow) rig.sellerOptions.pollMs = 600_000;
   await rig.restart();
   const offer = await batchOfferFixture(rig.terms, rig.owner, () => clock.now);
+  if (tokenAtomic !== TOKEN_ATOMIC) {
+    const price = String(tokenAtomic * 1_000_000);
+    Object.assign(offer.base.prices, {
+      inputAtomicPerMtok: price,
+      outputAtomicPerMtok: price,
+    });
+  }
   const meter = blocks
     ? { ...offer.meter, stablePrefix: blockTestMeter.stablePrefix }
     : offer.meter;
@@ -100,25 +152,22 @@ export async function rechargingPool(
     offers: () => [offer.live],
     now: () => clock.now,
   });
-  const wire = await batchLoopback(
-    {
-      ...service,
-      ...(supported && {
-        topUp: (request, peer) => {
-          sent.push(request);
-          return topUp(request, (each) => {
-            const seller = rig.seller();
-            assert.ok(seller.topUp);
-            return seller.topUp(each, peer);
-          });
-        },
-      }),
-    },
-    rig.terms,
-    blocks,
-    undefined,
-    topUpIdleMs,
-  );
+  const handler: BatchChannelService = {
+    ...service,
+    ...(supported && {
+      topUp: (request, peer) => {
+        sent.push(request);
+        return topUp(request, (each) => {
+          const seller = rig.seller();
+          assert.ok(seller.topUp);
+          return seller.topUp(each, peer);
+        });
+      },
+    }),
+  };
+  const wire = peers
+    ? nativeWire(peers, handler)
+    : await batchLoopback(handler, rig.terms, blocks, undefined, topUpIdleMs);
   t.after(wire.close);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'multi') });
   const policy: Policy = {
@@ -135,6 +184,7 @@ export async function rechargingPool(
   const open = () =>
     createBuyerSessionPool({
       policy,
+      openingSupportsBlocks: blockWindow ? true : undefined,
       recharger: waitingPorts({ selections }).recharger,
       retired,
       onWaited,
@@ -143,6 +193,7 @@ export async function rechargingPool(
       pool: () =>
         openBatchBuyerPool({
           paths,
+          maxInFlight: blockWindow,
           now: () => clock.now,
           totalDepositAtomic: policy.renewalBudgetAtomic,
           backend: async (child) => ({
@@ -200,8 +251,9 @@ export async function rechargingPool(
       };
     });
     const quote = await offer.quote(++asked, {
+      ...(blockWindow && { blockWindow }),
       maxTokens,
-      maxAtomic: String((maxTokens + INPUT_TOKENS) * TOKEN_ATOMIC),
+      maxAtomic: String((maxTokens + INPUT_TOKENS) * tokenAtomic),
     });
     selections.set(
       quote.offer.requestId,

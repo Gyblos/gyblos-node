@@ -3,6 +3,9 @@ import { BATCH_CHANNEL } from './constants';
 
 export const SESSION_BLOCKS = {
   version: 6,
+  maxWindow: 500,
+  windowOption: 'session_window_v1',
+  windowAlpn: 'gyblos/session/7',
   alpn: 'gyblos/session/6',
   digestDomain: 'gyblos/session-block/v6\n',
   requestDomain: 'gyblos/session-request/v6\n',

@@ -156,6 +156,7 @@ export const creditUsage = (
 
 interface Reservation {
   use: FreeCreditUsePayload;
+  most: bigint;
   settle: (spent: bigint) => Promise<void>;
 }
 
@@ -326,7 +327,7 @@ async function reserveWelcome(
     if (error instanceof CreditRefusal) await settle(0n);
     throw error;
   });
-  return { use, settle };
+  return { use, most, settle };
 }
 
 const REPORT_MS = POST_MS * 2;
@@ -357,7 +358,7 @@ export async function serveWelcome(
     inputTokens,
     signal,
   );
-  const { use } = reservation;
+  const { use, most } = reservation;
   const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
   let usage: InferenceUsage | undefined;
@@ -376,7 +377,7 @@ export async function serveWelcome(
     )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
     usage = response.result?.usage;
-    if (!usage || freeCreditCost(use, usage) > BigInt(use.maxUsdMicros))
+    if (!usage || freeCreditCost(use, usage) > most)
       return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
     await reportCut(seller, reservation, progress, inputTokens, request).catch(

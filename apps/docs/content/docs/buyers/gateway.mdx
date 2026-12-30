@@ -1,0 +1,244 @@
+---
+title: Hosted gateway
+description: Sign in with GitHub, try a free model, create an API key and track usage in Gyblos.
+---
+
+Use the [Gyblos console](https://app.gyblos.com) to try a model in your browser or [connect your app](#connect). Free models require no installation, wallet, top-up or external provider key.
+
+**The hosted gateway processes your messages.** Read [what the gateway can see](/en/reference/data-and-privacy#gateway) before sending data or connecting a provider. If you prefer to keep the buyer on your computer, use the [desktop app](/en/buyers/desktop-app).
+
+## Sign in with GitHub [#sign-in]
+
+If the operator enables open signup, select **Continue with GitHub**, authorize the app on GitHub and return to the console. You can sign up without an invitation or device code. The gateway uses your numeric GitHub ID to keep your API keys, limits and activity separate from other accounts.
+
+Private access is still available by invitation. Follow the instructions for your account.
+
+- **Private web access.** Select **Continue with GitHub** and sign in to the invited account. If your invitation only includes [connected providers](#byok) or [managed models](#credits), you can list models before enabling either option.
+- **Access with a device code.** If both options appear, choose the device code option, then **Request a code**. If only device sign-in is available, choose **Continue with GitHub**. Enter the invited GitHub username if prompted. Copy the one-time code, select **Open GitHub**, confirm the code and return to the original tab. Only enter a code you just requested yourself. This invitation gives you a dedicated buyer for free models and eligible [welcome credit](#credit).
+
+If the console denies access after GitHub accepts your sign-in, check whether signup is open or your invitation requires a specific account or sign-in method.
+
+## Make a first request [#first-request]
+
+With open signup, you share the operator’s buyers with other users. The operator selects which sellers can serve each model. For free access, a shared buyer accepts only offers that charge zero for both input and output tokens. Free requests use no welcome credit or prepaid balance. If one fails, the gateway never switches it to a paid model or an external provider.
+
+Some installations offer only models that consume [welcome credit](#credit).
+Review the eligible models and confirm the claim before using one. Signing in
+alone never spends your grant. You can use the Playground without an API key.
+
+To try a free model in your browser, follow these steps.
+
+1. In **Overview**, choose **Open Playground**.
+2. Select a model labeled **Free**. If none is available, try **Refresh data** later.
+3. Send a short message. **New chat** clears the conversation. Changing models also clears it.
+4. In **Activity**, use the arrow at the end of the row to open **Request details**. Check the request ID, result, input and output tokens, time to first token and total duration. A dash means the measurement was unavailable.
+
+On a small screen, use **Toggle navigation** at the top left to open the sidebar. **API health** checks whether the gateway responds. **Gateway online** does not guarantee seller availability.
+
+A seller can go offline or reach its capacity after you select a model. If it disappears, Playground keeps your draft readable in the current tab and pauses sending. Choose **Refresh data** to check again. Copy the draft before switching models, leaving Playground or reloading the page. Gyblos never resends it automatically.
+
+## Connect your app [#connect]
+
+Go to **API keys** and choose **Create API key**. Use a different name for each app and set a daily request limit. For free access with a shared buyer, keep the default settings. Leave **Allow my external providers** and **Allow spending Gyblos credits** off.
+
+Those permissions are independent. Enable the first for [your own provider keys](#byok) or the second for [managed models](#credits). If you have a private web invitation without free access, leaving both off gives you an empty catalog. Keys can still use free models and any [welcome credit](#credit) you have activated for eligible models.
+
+Copy the key when it appears. Store it on your server as `GYBLOS_API_KEY`. Keep it out of client code, screenshots and source control.
+
+In **Playground**, select **Code** to copy a cURL, Python or TypeScript example for the selected model. Each example sends a sample message and reads your key from the environment. The SDK examples disable automatic retries.
+
+Set the OpenAI-compatible base URL to `https://api.gyblos.com/v1`. Open [the health check](https://api.gyblos.com/v1/health) without a key. A `200` response with `{"ok":true}` confirms that the gateway responds. A buyer or seller may still be offline.
+
+Listing models is free and does not use your daily chat allowance. The catalog depends on the permissions of your Gyblos key. Without a key, `GET /v1/models` returns `401`.
+
+```sh
+curl https://api.gyblos.com/v1/models \
+  -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+Before sending a message, check `funding` for the listed model ID.
+
+| `funding` | How the request is paid                                                    |
+| --------- | -------------------------------------------------------------------------- |
+| `free`    | The seller offers the model for free, subject to its usage limits.         |
+| `welcome` | The request uses your [welcome credit](#credit) on this buyer.             |
+| `credits` | A `managed/` model spends [inference credits](#credits) from your account. |
+| `byok`    | Your [connected provider](#byok) bills you under its own terms.            |
+
+With shared access, the catalog response includes `"shared": true` and `"loginRequired": false`. It omits the `buyer` field. The gateway can return `200` with an empty catalog for a valid key when all buyers are busy or no eligible model is online.
+
+If your invitation includes a dedicated buyer and `loginRequired` is true, sign out and repeat the device sign-in.
+
+To send a free Chat Completions request, use the exact model ID listed with `"funding": "free"`. Do not add a prefix. Replace `qwen3-0.6b` below if your catalog lists a different free model.
+
+```sh
+curl https://api.gyblos.com/v1/chat/completions \
+  -H "Authorization: Bearer $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
+```
+
+For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**. This pilot supports model listing and Chat Completions. Clients that require Responses or Anthropic Messages need a different endpoint.
+
+To cap output, set either `max_tokens` or `max_completion_tokens` to a positive integer up to 4,096. Omit both for the default of 512 tokens. The model may have a lower limit. Sending `null` returns `400`.
+
+## Use a provider key [#byok]
+
+Bringing your own key (BYOK) is optional. In **Providers → Bring your own key**, connect OpenAI, OpenRouter or Anthropic. Enter one model ID exactly as your provider lists it and paste a dedicated provider API key. Saving a connection stores the credential encrypted without making an inference request. Check your provider’s spending limits first.
+
+Copy the full model ID shown by Gyblos. For example, a model listed as `vendor/model` on OpenRouter becomes `openrouter/vendor/model`. For direct access use `openai/model` or `anthropic/model`. The final part is the provider's model ID. Anthropic uses its OpenAI compatibility endpoint.
+
+**The external provider can charge your account.** Playground asks before sending the conversation. An API key created with external access can use all connected providers, including ones you add later. The gateway never switches a failed Gyblos request to an external provider. Disconnecting removes the stored connection. Revoke the original provider key at its issuer if it might have been exposed.
+
+For each BYOK Chat Completions request, send a fresh `Idempotency-Key` header of 1 to 128 visible
+ASCII characters without spaces. If two valid submissions use the same account, Gyblos API key and
+identifier, only the first admitted request reaches the provider. The other gets `409 duplicate_request`
+and the original `x-request-id`, even if the first call is still running or failed at the provider.
+Check **Activity** with that ID. A duplicate cannot retrieve the answer.
+
+This protection lasts while the gateway retains the row in its 30-day history. Changing the message
+or provider does not make the identifier new. Switching API keys or omitting the header can trigger
+another charge. Use a new identifier only for a new operation. Free and welcome requests have no
+such guarantee.
+
+## Cached input [#cached-input]
+
+### See how much input was reused
+
+In **Activity**, open **Request details** and find **Cached input tokens**. The count is part of the
+total input. It can appear on free, welcome and paid requests even if the model has no separate cache
+price. A zero means the engine reported no reads. A dash means there was no usable count.
+
+In **Usage breakdown**, compare models or API keys. **Cached input** measures the share of input that
+came from cache. Coverage tells you how many requests reported a count. For example, suppose the same
+key made these three requests.
+
+| Request | Input tokens | Cached input tokens |
+| ------- | ------------ | ------------------- |
+| A       | 800          | 200                 |
+| B       | 200          | 0                   |
+| C       | 1000         | —                   |
+
+Two requests reported counts. Their 200 reads out of 1,000 input tokens give **20%**. B contributes all
+200 input tokens to the denominator. C still counts toward total usage but is excluded from this percentage.
+If none report a count, the percentage shows a dash.
+
+### Check the price
+
+The public catalog lists input and output prices. A seller can include a
+discount for cache reads in a signed welcome quote. Budget for the full input
+price until the final count is available.
+
+For a managed model, `GET /v1/models` can also include
+`cachedInputMicrosPerMillion` in millionths of a US dollar per million tokens.
+A zero rate makes measured cache reads free. Other input and generated tokens
+keep their ordinary rates. Without a separate rate or a valid count, a completed
+answer costs the regular price.
+
+If a managed model's price changes after you review it in Playground, the gateway stops the request before reserving credits. Refresh the page and review the new prices.
+
+The gateway calculates the reservation at the regular input price. A reported read lowers the final
+charge only when the model offers a lower cache price. In Chat Completions, `usage.prompt_tokens_details.cached_tokens`, when present,
+is already part of `usage.prompt_tokens`. Free models still use no credits.
+
+## Welcome credit [#credit]
+
+You can use free models without claiming credit. Signing in with GitHub and creating a key leave the
+campaign untouched. If the operator offers a trial, you can also try selected priced models.
+
+1. With shared access, choose **Overview → Daily allowance → Review welcome credit** or
+   **Providers → Gyblos → Welcome credit → Review credit**. Check eligibility, amount and expiry.
+2. Choose **Claim welcome credit** only if you want this gateway to hold the credit for you. A device-code
+   invitation with a dedicated buyer keeps the **Claim on this buyer** option.
+3. Check the remaining balance under **Providers → Gyblos → Welcome credit**. It shows up to six decimal
+   places in USD. In Playground select **Welcome credit**, or use a model listed with `"funding": "welcome"`
+   through the API. Choose `"funding": "free"` to preserve the balance.
+
+If the models change during confirmation, review the updated offer before claiming.
+
+**One claim per GitHub account.** All your existing and future Gyblos keys and Playground share the same
+balance. Other users on the same buyer cannot spend it. The first claim binds it to one hosted buyer.
+You cannot transfer it to another buyer, the desktop app or the CLI. If that buyer goes offline, contact
+the operator to restore it. Creating another key cannot recover or increase your balance.
+
+The gateway caps each welcome request at the remaining balance or USD 0.10, whichever is lower. A listing
+does not reserve capacity or guarantee the seller has budget left. If you see `insufficient_credits`,
+check the balance and expiry or select a free model. A failed request never switches to prepaid credits,
+a wallet or your provider account. See [what the gateway shares](/en/reference/data-and-privacy#gateway).
+
+## Use inference credits [#credits]
+
+Only use these steps if **Credits** appears in your console. Credits pay for managed inference in USD. They belong to your account and cannot be withdrawn or transferred. All keys with spending permission share the same balance.
+
+### Add USDC on Solana [#add-credits]
+
+1. In **Credits**, select **Add credits**. If **USDC on Solana** is available, choose it, enter an amount from 1 to 100 USD and select **Continue**.
+2. Scan the QR code, choose **Open wallet** or use **Copy payment link** with a wallet that supports Solana Pay. Check the recipient, amount and network before approving. Use the link once, with the exact amount of native USDC on Solana mainnet. A manual transfer to the address can omit the order reference.
+3. Return to **Credits** and select **Check payment**. Each confirmed USDC adds 1 USD of credits. Credits appear after the gateway verifies the finalized transfer. Returning from the wallet alone does not confirm the payment.
+
+If a payment stays pending, check the same order again under **Recent top-ups**. **Do not send a second transfer.** If the payment has finalized and the credits are still missing, give the operator the order ID privately. Never share a private key or recovery phrase.
+
+If the console also offers **Card**, **Continue to Stripe** opens a separate checkout. Return to **Credits** to check the order. Card payments are disabled by default.
+
+### Authorize a request [#spending]
+
+- **Playground** shows the prices per million tokens and the maximum amount it can hold. Review **Spend Gyblos credits?** and choose **Send request** to authorize that request.
+- **API keys** require a separate opt-in. Create a key with **Allow spending Gyblos credits**, then list models with that key. Use the exact `managed/` ID returned by `GET /v1/models`. Existing keys retain their original permissions. A daily request limit counts calls, so it cannot enforce a dollar budget.
+
+For each managed model, `GET /v1/models` lists `maxInputTokens` and `maxOutputTokens`. The prices `inputMicrosPerMillion` and `outputMicrosPerMillion` are in millionths of a USD per million tokens. `maxChargeMicros` is the maximum cost in millionths of a USD when both token limits are reached.
+
+For managed Chat Completions requests, you can set these optional HTTP headers. Use up to 128 printable ASCII characters without spaces for each identifier.
+
+| Header                       | Use                                                                                                                                                                                                               |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key`            | Generate a unique value for each intended request. Reusing it with the same account and key after admission returns `409` and the original `x-request-id`. Without this header, a second POST may cost you again. |
+| `x-gyblos-max-charge-micros` | Set a ceiling in millionths of a USD. For example, `10000` caps the request at 0.01 USD. The maximum hold must fit under this ceiling.                                                                            |
+| `x-gyblos-session`           | Reuse an opaque identifier within your account to prefer the same seller for a conversation. This is a routing preference. Keep sending the conversation history.                                                 |
+
+An admitted request counts once. Repeating it with the same idempotency key still returns the original ID when you reach the daily or parallel limit. It adds no charge or second entry in **Activity**.
+
+Several accounts can use the same operator buyer and payment channel. On a compatible channel,
+requests can run at the same time. Each keeps its own request ID, reservation and usage. Sharing a
+channel does not raise your account limits or give anyone access to your balance.
+
+The gateway sets aside the maximum cost before sending a request. It uses the model's input limit and your requested output limit. If you omit both `max_tokens` and `max_completion_tokens`, the output limit defaults to the smaller of 512 and `maxOutputTokens`. A lower output limit can reduce the hold.
+
+Under **Credits**, **Available** shows what you can spend and **On hold** shows pending reservations. Once the gateway verifies usage, it charges the actual cost and releases the rest. For example, with 10 USD available, a 0.50 USD hold leaves 9.50 USD available during generation. A final charge of 0.10 USD brings the available balance to 9.90 USD.
+
+If a response stops early, the gateway can still charge for delivered tokens. When the outcome is uncertain,
+the gateway can look up an approval without sending your message again. A verified approval can
+resolve the charge even if you lost the text. Without matching evidence, the hold remains.
+Check **Activity** and **Credits** and keep the request ID for support. Avoid sending a second request
+while the first is unresolved.
+
+| Managed response             | What to do                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `402 insufficient_credits`   | Check your available balance and outstanding holds before adding credits.                |
+| `403 access_denied`          | Check the key's spending permission and whether the account is under review.             |
+| `403 spend_limit_exceeded`   | Check your per-request ceiling and the model's maximum cost.                             |
+| `409 duplicate_request`      | Look up the original request ID in Activity.                                             |
+| `429 limit_reached`          | Check your daily allowance. If you have calls left, seller capacity may be full.         |
+| `502 payment_pending_review` | The outcome is uncertain. Keep the request ID and check the hold before retrying.        |
+| `503 payment_pending_review` | The seller has an unresolved payment. Check the existing request before sending another. |
+
+## Manage usage [#usage]
+
+**Overview** shows today's allowance and request volume over 7 or 30 UTC days. In **Activity**, switch between **Models** and **API keys** for a 30-day breakdown. Search the last 80 requests by model, key name or request ID, or filter by status. Totals include only reported tokens. Timing averages include only successful requests with reported measurements. A stream can start with HTTP 200 and still end as interrupted. Check the result in **Activity**. Check your provider for billing details.
+
+The account allows 250 admitted chat requests per UTC day, including Playground and failed attempts. A new key defaults to 100. You can have up to 16 active keys. **Revoke** blocks new calls. To sign out, open the account menu at the bottom of the sidebar and select **Sign out**. Your API keys stay active.
+
+If you see `401`, check the key or sign in again. If an external model returns `403` with `access_denied`, check whether your Gyblos key allows external providers.
+
+If even `/v1/health` returns `403` with [Cloudflare error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), the request stopped before the gateway checked your key. This can happen with Python’s default `urllib` client. Check the public health URL in your browser before changing keys.
+
+Shared buyers can handle a limited number of requests at once. A free chat can return `429` even when you have daily requests left, or `503` when no buyer is connected. Wait and refresh the catalog before trying again.
+
+For `429`, read `error.code`.
+
+| Code                    | What to check                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit_reached`         | Check the key and account limits. Wait for active calls to finish.                                                                            |
+| `seller_token_limit`    | The requested tokens exceed the seller’s remaining free allowance. Shorten the conversation, lower `max_tokens` or wait for the next UTC day. |
+| `provider_rate_limited` | Check the limits of the external account you connected.                                                                                       |
+
+The gateway sends `x-should-retry: false` with error responses. Some clients ignore this hint. Disable automatic retries in your client, especially for managed models and connected providers. A timeout, lost connection or incomplete stream can leave the outcome uncertain. Check **Activity** and any provider charges before sending the request again.

@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { buyerAccess } from '@gyblos/gateway/broker';
+import { record } from '@gyblos/gateway/contract';
+
+import { asMap, sampleChat } from './support/gateway';
+import { freshSecret, openGateway, sharedSlot } from './support/gateway-open';
+
+const access = '/api/console/device';
+
+void test('public GitHub identities share free inference, never keys, counters, prompts or usage', async (t) => {
+  const seen: string[] = [];
+  const f = await openGateway(t, async (account, command, body) => {
+    seen.push(account.id + '/' + command);
+    if (command === 'models')
+      return Response.json({
+        models: [
+          { id: sampleChat.model, trial: false },
+          { id: 'welcome', trial: true },
+          { id: 'unconfigured', trial: false },
+        ],
+      });
+    assert.deepEqual(body, { ...sampleChat, max_tokens: 512 });
+    return Response.json({
+      choices: [{ message: { content: 'answer-canary' } }],
+      usage: { prompt_tokens: 7, completion_tokens: 12 },
+    });
+  });
+  assert.deepEqual(await asMap(await f.request(access)), {
+    multiple: false,
+    github: true,
+    device: false,
+    open: true,
+  });
+  assert.equal((await f.request(access, {})).status, 403);
+  const [a, b] = await Promise.all([f.join(911, 1), f.join(912)]);
+  assert.notEqual(a.secret, b.secret);
+  const summary = await asMap(await a.consoleCall('summary'));
+  assert.equal(summary.shared, true);
+  assert.equal(summary.workspace, 'public-911');
+  assert.equal(summary.creditsEnabled, false);
+  assert.equal(
+    (await a.consoleCall('keys/revoke', { id: b.keyId })).status,
+    404,
+  );
+  assert.equal(
+    (await a.consoleCall('chat', sampleChat, 'public-912')).status,
+    401,
+  );
+  const catalog = await asMap(await a.api('models'));
+  assert.equal(catalog.shared, true);
+  assert.equal(catalog.connected, true);
+  assert.equal(catalog.loginRequired, false);
+  assert.deepEqual(catalog.data, [
+    {
+      id: sampleChat.model,
+      created: 0,
+      object: 'model',
+      owned_by: 'gyblos',
+      funding: 'free',
+    },
+  ]);
+  assert.equal((await a.chat()).status, 200);
+  assert.equal((await a.chat()).status, 429);
+  assert.equal((await b.chat()).status, 200);
+  assert.equal((await b.consoleCall('chat', sampleChat)).status, 200);
+  assert.deepEqual(seen, [
+    'free-a/models',
+    'free-a/chat',
+    'free-a/chat',
+    'free-a/chat',
+  ]);
+  const again = await f.signIn(911);
+  assert.ok(again);
+  const mine = await asMap(
+    await f.request('/api/console/summary', undefined, again),
+  );
+  assert.ok(Array.isArray(mine.recent));
+  assert.equal(mine.recent.length, 1);
+  const [row] = mine.recent.filter(record);
+  assert.equal(row?.keyId, a.keyId);
+  assert.equal(row?.input, 7);
+  assert.equal(row?.output, 12);
+  assert.equal(row?.heldMicros, 0);
+  assert.equal(row?.costMicros, null);
+  for (const value of [
+    a.secret,
+    b.keyId,
+    b.secret,
+    f.slot.secret,
+    f.slot.id,
+    'untrusted-name',
+    'request-canary',
+    'answer-canary',
+  ])
+    assert.ok(!JSON.stringify(mine).includes(value));
+  assert.equal(
+    (await a.consoleCall('keys/revoke', { id: a.keyId })).status,
+    200,
+  );
+  assert.equal((await a.api('models')).status, 401);
+  assert.equal((await b.chat()).status, 200);
+  assert.equal(
+    f.db.raw.prepare('SELECT count(*) AS n FROM managed_calls').get()?.n,
+    0,
+  );
+});
+
+void test('shared listings accept omitted or zero prices but never label a conflicting rate as free', async (t) => {
+  const zero = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
+  const models = [
+    { id: 'legacy', trial: false },
+    { id: 'free', trial: false, prices: zero },
+    { id: 'input', trial: false, prices: { ...zero, inputAtomicPerMtok: '1' } },
+    {
+      id: 'output',
+      trial: false,
+      prices: { ...zero, outputAtomicPerMtok: '1' },
+    },
+    {
+      id: 'cached',
+      trial: false,
+      prices: { ...zero, cachedInputAtomicPerMtok: '1' },
+    },
+    { id: 'missing', trial: false, prices: { outputAtomicPerMtok: '0' } },
+    { id: 'welcome', trial: true },
+  ];
+  const f = await openGateway(t, async () => Response.json({ models }));
+  f.env.SHARED_BUYERS = JSON.stringify([
+    { ...f.slot, models: models.map((model) => model.id) },
+  ]);
+  const actor = await f.join(918);
+  const catalog = await asMap(await actor.api('models'));
+  assert.ok(Array.isArray(catalog.data));
+  assert.deepEqual(
+    catalog.data.filter(record).map(({ id, funding }) => [id, funding]),
+    [
+      ['legacy', 'free'],
+      ['free', 'free'],
+    ],
+  );
+});
+
+void test('no signup through disabled or invalid pools, no paid routes or shared device grants', async (t) => {
+  const f = await openGateway(t);
+  const a = await f.join(318);
+  assert.equal((await a.consoleCall('trial', { confirm: true })).status, 403);
+  assert.equal((await a.consoleCall('credits')).status, 404);
+  assert.equal((await a.consoleCall('topups', {})).status, 404);
+  assert.equal(
+    (
+      await a.consoleCall('keys', {
+        name: 'spend',
+        limit: 1,
+        managed: true,
+        external: false,
+      })
+    ).status,
+    400,
+  );
+  for (const model of ['managed/test', 'openrouter/test', 'not-pinned']) {
+    const reply = await a.chat({ ...sampleChat, model });
+    assert.ok([403, 404].includes(reply.status));
+  }
+  assert.deepEqual(f.calls, []);
+  for (const config of [
+    { OPEN_SIGNUP: '0' },
+    { CREDITS_ENABLED: '1' },
+    { STRIPE_ENABLED: '1' },
+    { GITHUB_CLIENT_SECRET: '' },
+    ...[
+      [],
+      [f.slot, f.slot],
+      [f.slot, { ...f.slot, id: 'free-b' }],
+      [sharedSlot('318')],
+      [{ ...f.slot, models: ['managed/x'] }],
+      [{ ...f.slot, secret: 'short' }],
+    ].map((items) => ({ SHARED_BUYERS: JSON.stringify(items) })),
+  ]) {
+    const initial = { ...f.env };
+    Object.assign(f.env, config);
+    assert.deepEqual(await asMap(await f.request(access)), {
+      multiple: false,
+      device: false,
+    });
+    assert.equal((await f.request('/api/console/github', {})).status, 403);
+    assert.equal((await a.consoleCall('summary')).status, 401);
+    assert.equal((await a.api('models')).status, 401);
+    Object.assign(f.env, initial);
+  }
+  assert.equal(await f.signIn(-1), undefined);
+  assert.equal(await f.signIn(1.5), undefined);
+});
+
+void test('only slot credentials can pair a shared bridge, with no merchant capacity', async (t) => {
+  const { env, slot } = await openGateway(t);
+  const line = 'Bearer ' + slot.secret;
+  assert.equal(await buyerAccess(env.ACCOUNTS, slot.id, line, env), slot.id);
+  assert.equal(await buyerAccess(env.ACCOUNTS, 'free-b', line, env), undefined);
+  assert.equal(
+    await buyerAccess(env.ACCOUNTS, slot.id, line, env, '1'),
+    undefined,
+  );
+  env.ACCOUNTS = JSON.stringify([
+    { login: 'operator', id: '912', secret: slot.secret },
+  ]);
+  assert.equal(await buyerAccess(env.ACCOUNTS, slot.id, line, env), undefined);
+});
+
+void test('an invitation change cannot promote public keys or revive the private keys after removal', async (t) => {
+  const f = await openGateway(t);
+  const a = await f.join(717);
+  const before = await asMap(await a.consoleCall('summary'));
+  assert.ok(typeof before.workspace === 'string');
+  const invite = { login: 'device', id: '717' };
+  f.env.ACCOUNTS = JSON.stringify([{ ...invite, secret: freshSecret() }]);
+  assert.equal(await f.signIn(717), undefined);
+  assert.equal((await a.api('models')).status, 401);
+  f.env.ACCOUNTS = JSON.stringify([{ ...invite, managedOnly: true }]);
+  const invited = await f.join(717);
+  assert.equal(
+    (await invited.consoleCall('chat', sampleChat, before.workspace)).status,
+    401,
+  );
+  assert.equal((await a.consoleCall('summary')).status, 401);
+  assert.equal((await invited.chat()).status, 200);
+  f.env.ACCOUNTS = '[]';
+  assert.equal((await a.consoleCall('chat', sampleChat, '717')).status, 401);
+  assert.equal((await invited.api('models')).status, 401);
+  assert.equal((await invited.consoleCall('summary')).status, 401);
+  assert.equal((await a.chat()).status, 200);
+});
+
+void test('two first sign-ins resolve to one account even when the callbacks overlap', async (t) => {
+  const f = await openGateway(t);
+  const cookies = await Promise.all([f.signIn(714), f.signIn(714)]);
+  for (const cookie of cookies) {
+    assert.ok(cookie);
+    assert.equal(
+      (await f.request('/api/console/summary', undefined, cookie)).status,
+      200,
+    );
+  }
+  assert.equal(f.db.raw.prepare('SELECT count(*) AS n FROM user').get()?.n, 1);
+});

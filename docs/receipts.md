@@ -3,16 +3,25 @@
 A usage receipt is a content-free, signed record of one inference: which seller
 and buyer, which model, how many tokens and bytes, how long it took, how it
 ended and, when paid, the price and charge. The seller signs it and the buyer
-countersigns it. Receipts never contain prompts, answers, keys or endpoint
+can countersign it. Receipts never contain prompts, answers, keys or endpoint
 addresses.
 
-Free requests and [payment sessions](payment-sessions.md) produce receipts. Free
-receipts use `receipt/v1`; paid receipts use `receipt/v2`, which adds the
-payment channel that authorized the request. The wire formats, the receipt
-channel and the upload envelopes are owned by the
-[protocol specification](../packages/protocol/SPEC.md).
+An ordinary free request can produce a `receipt/v1` record. A paid
+[session](payment-sessions.md) can produce a `receipt/v2` record, which
+identifies the channel that authorized the request. A channel can carry many
+requests. An [interleaved request](#concurrent-block-receipts) can complete
+without a representable receipt. The
+[protocol specification](../packages/protocol/SPEC.md) defines both records and
+their upload envelopes.
 
-When peers [negotiate cache accounting](payment-sessions.md#cache-reads), the
+Welcome requests use private [credit reports](free-credits.md) and skip the
+receipt publisher. A managed HTTPS purchase uses the gateway's private operation
+and settlement records. For native purchases by a shared buyer, a receipt
+identifies the operator's buyer and payer. Only the gateway maps a purchase to a
+customer account and API key. These differences make receipt counts unsuitable
+for measuring total gateway traffic or unique customers.
+
+When peers [negotiate `cache_usage_v1`](payment-sessions.md#cache-reads), the
 signed seller record for a free or paid answer can include
 `usage.cachedInputTokens`, a subset of `usage.inputTokens`. A paid record can
 also include `pricing.prices.cachedInputAtomicPerMtok`. The buyer checks the
@@ -22,7 +31,9 @@ engine reported its reads, with a quoted cache rate, records its whole input as
 that count, because it is
 [charged at that rate](payment-sessions.md#block-checkpoints). A signature binds
 the reported count without proving physical reuse. Neither the cached text nor
-the seller's local seven-day summary appears in the receipt.
+the seller's local seven-day summary appears in the receipt. The public catalog
+keeps its ordinary input and output rates. Upstream costs and margin targets
+stay private. A measured read still counts once toward input totals.
 
 ## Lifecycle
 
@@ -126,6 +137,34 @@ Rules for callers:
 - The buyer's digest covers the seller's signing bytes, not the request digest.
 - Invalid signatures, context mismatches and malformed observations never reach
   the buyer's signer. Errors use static protocol codes and never echo input.
+
+## Concurrent block receipts
+
+A paid, recounted offer without tools can negotiate `session_window_v1`. The
+private signed offer includes both this option and `blockWindow`. The
+[public seller policy](../packages/protocol/SPEC.md#seller-policy-declaration-v1)
+does not activate the window. Without agreement a new channel uses the existing
+sequential path.
+
+A reservation can precede other requests' charges. For a completed stream, each
+peer derives the starting channel balance from the first signed block's
+cumulative authorization minus its charge. A v2 receipt is valid when this
+balance plus the stream's full charge equals the terminal authorization.
+
+When another request spends between two blocks of the same stream, v2 cannot
+represent the separated intervals. Both peers omit that stream's receipt.
+Receipt totals can therefore undercount completed work on shared channels.
+Signed authorizations and settlement are unaffected.
+
+For example, at a protocol fee of 400 basis points on the net amount, a stream
+covering 90–126 and 216–270 atomic units pays 90 units including a fee of 3. A
+single interval of 180–270 would overlap the intervening request and attribute a
+fee of 4. The seller can
+[estimate its net earnings](adr/0105-hosted-model-economics.md) by summing the
+fee increments for its actual checkpoints as they are accepted. A v2 receipt
+still lacks the fields to attest those separate intervals. The
+[concurrent receipt tests](../tests/paid-session-receipts.test.ts) cover both
+cases.
 
 ## Local store and upload cursor
 

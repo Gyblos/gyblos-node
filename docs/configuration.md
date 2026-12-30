@@ -260,11 +260,20 @@ At most 32 entries. Each model may appear once; aliases count as the same model.
 | `engine`    | yes      | Engine table, below                                                                                                                                                                                    |
 | `reasoning` | no       | Non-empty list of distinct levels from `off`, `low`, `medium`, `high`; see [Reasoning levels](#reasoning-levels-per-model)                                                                             |
 | `options`   | no       | Request options this offer applies; see [Request options](#request-options)                                                                                                                            |
+| `cost`      | no       | Local [costs and margin](#cost) for this model                                                                                                                                                         |
 | `price`     | one of   | Paid offer, below                                                                                                                                                                                      |
 | `free`      | one of   | Free offer, below                                                                                                                                                                                      |
 
 An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 `PRICING_CONFLICT`).
+
+Two other optional settings apply to an individual offer.
+
+- `max_concurrent_requests` belongs directly under `[[offers]]`. It caps that
+  model at 1–16 simultaneous generations within the
+  [seller limits](#seller-limits).
+- `[offers.promotions]` enables [welcome credit](#welcome-credit) for a
+  designated priced offer. It has no effect on other offers.
 
 #### Request options
 
@@ -327,6 +336,33 @@ The decision is in [ADR 0068](adr/0068-signed-request-options.md).
 | `context_tokens` | `openai`, `anthropic`: yes          | Context size, 1,024 to 2,000,000, because remote APIs do not report it. On `ollama` it is optional and sets `num_ctx`, 1,024 to 32,768; the seller uses 8,192 when it is omitted                                                                                                                                                                                                |
 | `thinking`       | no (required for a non-`off` level) | `openai` only. `enable_thinking` sends `enable_thinking` and `thinking_budget` to a hosted provider that accepts them (Alibaba Model Studio's compatible mode documents `enable_thinking` for its hybrid models); `chat_template` sends `chat_template_kwargs` and `reasoning.effort` to a local server. Unset by default: the field is not sent. `disable_thinking` is removed |
 
+The optional boolean `prompt_cache` defaults to false and is accepted only on
+`openai` and `anthropic`. It controls requests to the seller's engine. It has no
+effect on the buyer's price or on whether valid read counts are reported.
+Providers may cache automatically. A provider that rejects either field below
+may refuse generation.
+
+- For an OpenAI-compatible API such as Mistral, the seller supplies an opaque
+  `prompt_cache_key` scoped to the buyer node, model and running seller. A
+  restart changes it. A shared buyer can represent multiple users. Routing hints
+  cannot enforce isolation or guarantee a cache hit.
+- For Anthropic Messages, the seller sets top-level `cache_control` to
+  `{"type":"ephemeral"}`. Providers can charge for writes even without any
+  subsequent reads. Check the provider's pricing and data policy before opting
+  in.
+
+For a Chat Completions endpoint that reports usage in its final event without
+extra options, set `stream_options = false` in the `engine` table to omit the
+`stream_options` extension. This keeps streaming and the requirement for a
+terminal count. The default is true. Only `kind = "openai"` accepts the setting.
+The [Mistral schema](https://docs.mistral.ai/api/endpoint/chat) documents
+`prompt_cache_key` but does not list `stream_options`. Confirm final usage with
+the chosen upstream before listing a model.
+
+The node ignores cache hints from buyers. It keeps the provider's write counts
+local. The seller guide describes
+[provider caching](https://docs.gyblos.com/en/sellers/requests-at-once#provider-cache).
+
 A larger Ollama context uses more memory.
 
 #### `price`
@@ -349,10 +385,113 @@ apply to all three fields.
 - A cache rate above `input_per_mtok` is `PRICE_OUT_OF_RANGE`.
 - Input and output both zero is `PRICE_ZERO`.
 
+Public listings and their history contain the regular input and output rates.
+The seller includes `prices.cachedInputAtomicPerMtok` in the signed quote only
+if it has a cache rate and the peers agree on `cache_usage_v1`. A buyer that
+does not request it or a seller that does not accept it keeps the original
+two-rate contract. The option also lets a free, paid or welcome answer report a
+valid engine count in its [final usage](running-a-node.md#endpoint-behavior)
+without a separate price. Zero means the engine reported no reads. Omission
+means unknown.
+
+For example, replace the inline `price = { ... }` entry with this table after
+the offer's other fields.
+
+```toml
+[offers.price]
+input_per_mtok = "0.05"
+cached_input_per_mtok = "0.01"
+output_per_mtok = "0.20"
+currency = "USDC"
+```
+
+With a negotiated cache rate, the protocol fee and any seller discount apply to
+the cached rate as well. With no discount, 5,000 input tokens including 4,000
+measured reads and 500 output tokens cost 198 atomic units, versus 364 without
+cache reads. The charge rounds up once after combining ordinary input, cached
+input and output. The reservation covers all input at the ordinary rate. A
+completed answer without a valid reported count gets no read discount. Writes
+have no separate buyer price. A pinned tokenizer can verify the input count but
+cannot establish how many tokens the provider reused.
+
 Protocol v2 charges USDC atomic units (10^-6 USDC) per million tokens. Because a
 price has at most 6 decimals, the conversion is exact.
 `pricePerMtokToAtomicPerMtok` (from `@gyblos/node/node-config`) performs it:
 `"0.1"` → `100000n`, `"1.5"` → `1500000n`, `"0.000001"` → `1n`.
+
+#### `cost`
+
+This optional table enables
+[local earnings estimates](running-a-node.md#seller-status) on one free or paid
+model. Rates are quoted USD per million tokens using the same decimal format and
+bounds as `price`. Calculations assume 1 USDC equals 1 USD. The operator
+supplies the rates and updates them when the provider changes its terms.
+
+- Require `input_per_mtok` and `output_per_mtok`.
+- `cached_input_per_mtok` and `cache_write_per_mtok` default to the input cost.
+  Set the write cost explicitly if `engine.kind = "anthropic"` and
+  `engine.prompt_cache = true`.
+- Omit `target_margin_bps` to observe costs at the configured prices. Set this
+  integer to 0 through 9999 on a paid offer to enforce a rate floor at load
+  time. Zero targets break-even.
+
+For example, append this to the offer in [price](#price).
+
+```toml
+[offers.cost]
+input_per_mtok = "0.04"
+cached_input_per_mtok = "0.004"
+cache_write_per_mtok = "0.05"
+output_per_mtok = "0.12"
+target_margin_bps = 2000
+```
+
+In millionths of a dollar per million tokens, the minimum net rate is
+`ceil(cost * 10000 / (10000 - target_margin_bps))`. Keep the higher of this
+floor and the configured rate. Use the greatest of the ordinary input, write and
+read costs for the regular input floor. A separate cached input price uses only
+the read cost. When it is omitted, the regular price covers reads. The example
+sets the net input rate to 0.0625 and leaves reads at 0.01 and output at 0.20.
+The protocol fee is added after this calculation.
+
+A discount code that would put any rate below its floor is refused before
+redemption. Cost changes take effect when the seller loads the file and do not
+reprice prior requests. Cost fields and targets stay out of signed public
+records. Rounding, incomplete output and external billing policies can make the
+realized margin differ from the target.
+
+#### Welcome credit
+
+Add the optional table after all the fields of the priced offer it belongs to.
+This fragment opts one model into the campaign, subject to seller eligibility.
+
+```toml
+[offers.promotions]
+accepts_gyblos_credits = true
+daily_budget_usd = "20"
+```
+
+Enabling the switch requires a positive USD decimal string with up to six
+fractional digits and a maximum of `"9007199254.740991"`. Omit the budget with a
+disabled switch. An empty or missing table disables credits for that model. The
+seller must use mainnet USDC, set `GYBLOS_WELCOME_CREDIT=1` and have the exact
+NodeId and model designated for the campaign.
+
+The seller reserves the maximum cost of the admitted input and requested output
+in its private per-model UTC budget. The credit service checks the buyer's grant
+separately. The seller releases the unused part of the local reservation after
+an accepted report and counts uncertain reservations for their original day. The
+[signed policy](discovery-index.md#seller-policy-declarations) can announce
+eligibility even when the budget is exhausted. Neither the credit service nor
+discovery receives the seller's budget or remaining balance. Ordinary paid
+requests can continue. See [seller execution](free-credits.md#seller-execution)
+for recovery and accounting.
+
+Upgrade before adding `[offers.promotions]` or a model's own
+`max_concurrent_requests`. Version `0.1.0-beta.20` refuses files with either
+setting. Remove them before rolling back. On upgrade, opt each participating
+priced offer in explicitly. Before switching an offer to free, remove
+`[offers.promotions]` and any `target_margin_bps` from `[offers.cost]`.
 
 #### `free`
 
@@ -684,60 +823,67 @@ seller registration. On mainnet:
 
 ## Seller limits
 
-`[limits]` sets how much one seller accepts. Every key is optional; an omitted
-key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
-so a typo cannot let one seller exhaust its machine. A value out of range is
-`INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
+`[limits]` sets how much one seller accepts. Each key is optional. Counts are
+integers starting at 1 except `session_window`, which starts at 2. A value out
+of range is `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
 | Key                          | Default           | Ceiling | Meaning                                                                               |
 | ---------------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------- |
-| `max_concurrent_requests`    | unset             | 16      | Shared limit on simultaneous requests across all free, credit and paid seller offers. |
+| `max_concurrent_requests`    | unset             | 500     | Shared limit on simultaneous requests across all free, credit and paid seller offers. |
 | `max_connections`            | 8                 | 64      | Open buyer connections in total                                                       |
 | `requests_per_minute`        | 120 paid, 30 free | 120     | Requests per buyer NodeId per minute; a value in the file applies to both             |
 | `global_requests_per_minute` | 330               | 1024    | Requests per minute across all buyers                                                 |
 | `max_free_buyers_per_day`    | 1024              | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
 | `max_sessions`               | 16                | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
+| `session_window`             | unset             | 500     | Maximum simultaneous paid requests per negotiated channel                             |
 
-`max_concurrent_requests` is one number for the whole seller: free, paid and
-welcome-credit requests share it, and a buyer still has one request at a time. A
-request that finds the seller full is refused before anything is reserved, and
-the seller stays listed. `1` means one request in total, even with several
-offers. The engine must accept at least as many requests, for example with
-`OLLAMA_NUM_PARALLEL`. In each `[[offers]]` table, `max_concurrent_requests`
-sets a model limit from 1 to 16 before any nested table. The shared limit caps
-each model. A model without an override inherits the shared limit or defaults to
-one. Without a shared limit, use the sum of the model limits up to 16. The
-doctor and status commands report the configured limits. The
-[public declaration](discovery-index.md#seller-policy-declarations) describes
-ceilings, even when a seller is full. Payment channel limits stay separate.
+The seller-wide `[limits]` table accepts `max_concurrent_requests` from 1
+to 500. A single `[[offers]]` entry accepts 1 through 16. Free, paid and
+welcome-credit traffic share the same capacity.
 
-Above one simultaneous request, omitted keys are derived from that number:
+| Configuration     | Seller ceiling                                                   | Model ceiling                                                                   |
+| ----------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Neither limit     | Number of offers, at most 16                                     | 1 per offer                                                                     |
+| Seller limit only | Configured total                                                 | Any model can use all available places                                          |
+| Model limits only | Sum of offer limits, counting 1 for an omitted limit, at most 16 | Configured value or 1                                                           |
+| Both              | Configured total                                                 | Lower of model and seller limits, or the seller limit for an unconfigured model |
 
-- `max_connections` is 4 per request, and at least 8. An explicit value below 3
-  per request is `INVALID_LIMIT`: each request can use one connection to ask for
-  a price, one for the answer and one for its receipt. The notice that stops an
-  answer and a recharge take no place in this limit. With no concurrency setting
-  on either the seller or its models, a lower value is accepted. Without a node
-  limit, `global_requests_per_minute` in the file caps the derived connections.
-  With explicit model limits, the resulting pool must still cover three
-  connections for each simultaneous request above one.
+For example, with a seller limit of 5 and two models limited to 2 and 4, two
+requests for the first leave three places for the second. Setting the seller
+limit to 1 serializes all offers. Engines must support the effective
+concurrency. If several models share an engine or GPU, size the seller limit
+accordingly. A full model can refuse a quote while another model still serves
+traffic. When the seller is full, all offers refuse new work before reservation.
+The public catalog stays listed. Buyers can request the
+[signed declaration](discovery-index.md#seller-policy-declarations) for the
+effective ceilings. It does not track occupancy.
+
+Omitting `session_window` keeps the sequential `session/4` and `session/6`
+paths. Setting `session_window = 4` permits a window of up to four on a new
+channel. Allowed values are 2 through 500. Both peers must negotiate `session/7`
+for an eligible paid offer with recounted usage and no callable tools. Engine
+capacity, transport limits and `max_sessions` apply independently.
+
+An existing buyer and seller keep one channel with its original negotiated
+terms. Before reducing or removing the window or downgrading, finish active
+requests, close affected channels and reconcile outstanding payments.
+
+Above one simultaneous request, omitted keys are derived from capacity.
+
+- `max_connections` defaults to 4 per place, bounded between 8 and 64. If you
+  configure a seller or model limit, allow at least 3 connections per place for
+  the first 16. From 16 places up, the minimum stays at 48. With neither limit
+  set, a lower value is accepted. Without a seller-wide limit,
+  `global_requests_per_minute` in the file caps the derived connection pool. A
+  pool below the minimum for explicit model limits fails with `INVALID_LIMIT`.
 - `global_requests_per_minute` covers that pool, plus one paying buyer at its
   higher limit for each request answered at once, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no
   value in the file covers the default pool: leave the key out, or set a lower
   `max_connections` or `requests_per_minute`.
-- The transport runs two operations per request. Answers, approvals and channel
-  openings share them; openings run beside the answers and use at most half.
-
-On a priced offer, `[offers.promotions]` with `accepts_gyblos_credits = true`
-requires a private `daily_budget_usd` string such as `"20.00"`. Use a positive
-amount with at most six decimals, up to `"9007199254.740991"`. Omit the budget
-when disabled. Omitting the section disables credits for that model. A seller on
-`0.1.0-beta.20` refuses a file with this section or with
-`max_concurrent_requests` inside `[[offers]]`: upgrade before adding them, and
-remove them before going back. See
-[seller execution](free-credits.md#seller-execution) for the additional campaign
-requirements and UTC accounting.
+- The transport budgets two concurrent operations per place. Control operations
+  are capped at 32. For paid streams on a negotiated window, the seller uses the
+  generation ceiling instead of the control-operation limit.
 
 The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 

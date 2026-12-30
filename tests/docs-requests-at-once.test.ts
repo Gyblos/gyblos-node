@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import {
   DOCTOR_CODES,
@@ -22,6 +23,7 @@ const LOCALES = [
     suffix: '',
     locale: 'en',
     bounds: `from 1 to ${MOST}`,
+    modelBounds: `from 1 to ${BATCH_SESSION_DEFAULTS.maxSessions}`,
     unset: '1 per offer',
     poll: (seconds: number) => `every ${seconds} seconds`,
   },
@@ -29,6 +31,7 @@ const LOCALES = [
     suffix: '.es',
     locale: 'es',
     bounds: `de 1 a ${MOST}`,
+    modelBounds: `de 1 a ${BATCH_SESSION_DEFAULTS.maxSessions}`,
     unset: '1 por oferta',
     poll: (seconds: number) => `cada ${seconds} segundos`,
   },
@@ -82,6 +85,46 @@ void test('docs: the requests-at-once guide states the key, bounds and default o
   }
   const contributor = await read('docs/configuration.md');
   assert.match(contributor, new RegExp(`\`${KEY}\` +\\| [^|]+\\| ${MOST} `));
+});
+
+void test('docs: model overrides and the connection minimum stay bounded at the maximum seller limit', async () => {
+  const { maximum } = JSON.parse(
+    await read('packages/node/schemas/gyblos.schema.json'),
+  ).definitions.offer.properties[KEY];
+  assert.equal(maximum, BATCH_SESSION_DEFAULTS.maxSessions);
+  const minimum = maximum * MIN_CONNECTIONS_PER_SLOT;
+  const example = (count: number) =>
+    limits(`[limits]\n${KEY} = ${MOST}\nmax_connections = ${count}\n`);
+  assert.ok(example(minimum).ok);
+  assert.ok(!example(minimum - 1).ok);
+  for (const { suffix, modelBounds } of LOCALES) {
+    const guide = await read(`${DOCS}/sellers/requests-at-once${suffix}.mdx`);
+    const reference = await read(
+      `${DOCS}/reference/configuration${suffix}.mdx`,
+    );
+    for (const text of [guide, reference]) {
+      assert.ok(text.includes(modelBounds), modelBounds);
+      assert.ok(text.split(/\D+/u).includes(String(minimum)), suffix);
+      assert.ok(text.includes('0.1.0-beta.20'), suffix);
+    }
+  }
+});
+
+void test('docs: the optional payment window has its own range in both guides', async () => {
+  for (const { suffix, locale } of LOCALES) {
+    const range = locale === 'en' ? '2 to ' : '2 a ';
+    for (const slug of [
+      'sellers/requests-at-once',
+      'reference/configuration',
+    ]) {
+      const text = await read(`${DOCS}/${slug}${suffix}.mdx`);
+      assert.ok(text.includes('`session_window`'), slug);
+      assert.ok(
+        text.includes(range + BATCH_SESSION_DEFAULTS.maxActiveRequests),
+        slug,
+      );
+    }
+  }
 });
 
 void test('docs: the pages about a full seller state how often the buyer asks again', async () => {

@@ -50,6 +50,7 @@ export {
   type PriceDecimal,
 } from './node-config-price';
 export type { NodeLimits } from './node-config-limits';
+export type { OfferCost } from './offer-cost';
 export type { OfferEngine } from './node-config-engine';
 export type { NodeOffer, OfferModel, OfferPricing } from './node-config-offers';
 

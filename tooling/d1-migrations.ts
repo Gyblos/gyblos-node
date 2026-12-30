@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ const D1_APPS = [
   'apps/metrics-collector',
   'apps/buyer-auth',
   'apps/free-credits',
+  'apps/gateway',
 ] as const;
 
 function record(appDir: string) {
@@ -30,12 +32,50 @@ function generate(appDir: string, drizzleArguments: string[]) {
   record(appDir);
 }
 
+function stop(message: string) {
+  console.error(`Stop. ${message}`);
+  process.exitCode = 1;
+}
+
+function preflight(requested: string | undefined) {
+  const app = D1_APPS.find((name) => name === requested);
+  if (!app) return stop('Choose a D1 application in this repository.');
+  let applied: unknown;
+  try {
+    applied = JSON.parse(readFileSync(0, 'utf8'));
+  } catch {
+    return stop(
+      'Provide an ordered JSON array of applied migration filenames.',
+    );
+  }
+  const files = readdirSync(join(ROOT, app, 'migrations'))
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
+  if (
+    !Array.isArray(applied) ||
+    applied.some((name: unknown, i) => name !== files[i])
+  )
+    return stop(
+      'The applied names differ from this release. Reconcile the history before upgrading.',
+    );
+  if (
+    app === 'apps/free-credits' &&
+    applied.length > 0 &&
+    !applied.includes('0002_welcome_expiry.sql')
+  )
+    return stop(
+      'Existing credits databases must already include the welcome expiry migration.',
+    );
+  for (const file of files.slice(applied.length)) console.log(file);
+}
+
 const [command, ...rest] = process.argv.slice(2);
 if (command === 'hashes' && rest.length === 0)
   for (const app of D1_APPS) record(join(ROOT, app));
 else if (command === 'generate' && rest[0] !== undefined)
   generate(resolve(rest[0]), rest.slice(1));
+else if (command === 'preflight' && rest.length === 1) preflight(rest[0]);
 else
   throw new Error(
-    'Usage: d1-migrations.ts hashes | generate <app dir> [drizzle-kit options]',
+    'Usage: d1-migrations.ts hashes | generate <app dir> [drizzle-kit options] | preflight <app dir>',
   );

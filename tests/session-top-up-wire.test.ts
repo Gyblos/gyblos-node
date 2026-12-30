@@ -7,6 +7,7 @@ import { canonicalJson } from '@gyblos/protocol';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import {
   parseSessionTopUpReply,
@@ -21,6 +22,7 @@ import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 import { batchDeferred } from './support/batch-deferred';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
+import { endpointProbe } from './support/relay-fixture';
 
 interface Vector {
   alpn: string;
@@ -153,6 +155,7 @@ async function native(
       exchange: () => assert.fail('no paid request'),
       channelOpen: () => true,
       topUp,
+      ...(alpns.includes(SESSION_BLOCKS.windowAlpn) && { blockWindow: 2 }),
     },
   );
   t.after(async () => {
@@ -254,5 +257,37 @@ void test(
     const started = performance.now();
     await assert.rejects(within(send(vector.requestFrameHex)));
     assert.ok(performance.now() - started < 3000);
+  },
+);
+
+void test(
+  'F06 a window seller negotiates native top-up alongside sequential execution',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const { alpns } = endpointProbe({
+      GYBLOS_RELAY_TOKEN: 'synthetic-session-relay-token-only-for-tests',
+      PROBE_BATCH_SESSIONS: '1',
+      PROBE_BLOCKS: '1',
+      PROBE_WINDOW: '1',
+      PROBE_HTTP: '0',
+    });
+    assert.ok(alpns?.includes(SESSION_BLOCKS.windowAlpn));
+    assert.ok(alpns);
+    assert.ok(alpns.includes(BATCH_CHANNEL.alpn));
+    assert.ok(alpns.includes(SESSION_BLOCKS.alpn));
+    const peers: string[] = [];
+    const { buyerId, send } = await native(
+      t,
+      async (_request, peer) => {
+        peers.push(peer);
+        return '1250000';
+      },
+      alpns,
+    );
+    assert.equal(
+      await within(send(vector.requestFrameHex)),
+      vector.confirmedFrameHex,
+    );
+    assert.deepEqual(peers, [buyerId]);
   },
 );

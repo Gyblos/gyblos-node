@@ -34,9 +34,12 @@ import {
 import { createSellerEngine } from './engine-registry';
 import { NodeError, startupErrorCode, type StartupErrorCode } from './errors';
 import { DECLARED_METER, recountedMeter, type FreeMeter } from './free-meter';
+import { minimumOfferPrices } from './offer-cost';
+import type { EarningsRecorder } from './offer-earnings';
 import { readingSpeedEngine } from './reading-speed';
 import type { LiveSellerOffer } from './seller-offer-set';
 import type { SellerOfferSettings, SellerSettings } from './seller-settings';
+import { upstreamFor } from './upstream-run';
 
 export interface SellerOfferDependencies extends EngineDependencies {
   snapshot: () => Promise<MemorySnapshot>;
@@ -47,6 +50,7 @@ export interface SellerOfferDependencies extends EngineDependencies {
   capacity?: { perOffer: number; slots?: GenerationSlots };
   now?: () => number;
   cachedInput?: CachedInputRecorder;
+  earnings?: EarningsRecorder;
 }
 
 export interface PendingSellerOffer {
@@ -155,7 +159,7 @@ export async function liveSellerOffer(
   warmed: WarmedSellerOffer,
   dependencies: Pick<
     SellerOfferDependencies,
-    'snapshot' | 'now' | 'capacity' | 'cachedInput'
+    'snapshot' | 'now' | 'capacity' | 'cachedInput' | 'earnings'
   >,
 ): Promise<LiveSellerOffer> {
   const { prepared, settings } = warmed;
@@ -183,7 +187,11 @@ export async function liveSellerOffer(
     { perOffer, slots },
   );
   const meter = await offerMeter(prepared.metering);
+  const minimum = minimumOfferPrices(settings.cost);
+  const upstream = upstreamFor(settings, dependencies.earnings);
   const live: LiveSellerOffer = {
+    ...(upstream && { upstream }),
+    ...(minimum && { minimumNetPrices: minimum }),
     index: settings.engine.index,
     selection: prepared.selection,
     offer: settings.offer,

@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { modelTitle } from '@gyblos/desktop/model-title';
+
 import type { JourneyApp } from './desktop-journey-app';
 import {
   JOURNEY_COMMANDS,
@@ -11,6 +13,10 @@ import {
 const CLICKABLE =
   'button,a,input,textarea,[role=button],[role=tab],[role=menuitemradio]';
 const MODEL_BUTTON = "button[aria-label^='Choose composer model']";
+const MODEL_MENU =
+  ".preview-model-menu[aria-label^='Choose composer model']:popover-open";
+const PAID = "section[aria-label='Paid models']";
+const ANSWER = ".chat-root:not([hidden]) article[aria-label='Assistant']";
 const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
 
@@ -93,9 +99,7 @@ export function journeyScreen(app: JourneyApp) {
       options.ms ?? JOURNEY_TIMES.findMs,
     );
     if (!clicked)
-      throw new Error(
-        `No "${label}" on screen:\n${(await text()).slice(-600)}`,
-      );
+      throw new Error(`Could not click ${label || 'the selected control'}.`);
   }
   async function clickUntil(
     selector: string,
@@ -112,6 +116,70 @@ export function journeyScreen(app: JourneyApp) {
   const type = (value: string) =>
     app.send({ kind: JOURNEY_COMMANDS.TYPE, text: value });
   const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
+  async function menu() {
+    if (await exists(MODEL_MENU)) return;
+    await clickUntil('The model list', MODEL_MENU, () =>
+      click('Choose composer model', {
+        selector: MODEL_BUTTON,
+        exact: false,
+      }),
+    );
+  }
+  async function paidLimits(perAnswer: string, input: string, output: string) {
+    process.stdout.write('# Billing · Use paid models\n');
+    const toggle = PAID + ' [role=switch]';
+    await clickUntil(
+      'Paid model limits',
+      toggle + '[aria-checked=true]',
+      async () => {
+        await app.evaluate(
+          `document.querySelector("${toggle}")?.scrollIntoView({ block: 'center', behavior: 'instant' })`,
+        );
+        await click('Use paid models', {
+          selector: toggle + '[aria-checked=false]',
+        });
+      },
+    );
+    const fields = [
+      ['paid-per-answer', perAnswer],
+      ['paid-input', input],
+      ['paid-output', output],
+    ] as const;
+    for (const [id, value] of fields) {
+      process.stdout.write(`# Billing · ${id}\n`);
+      const field = `document.getElementById('${id}')`;
+      const typed = await until(async () => {
+        const focused = await app.evaluate(`(() => {
+          const field = ${field};
+          if (!field?.getClientRects().length || field.disabled) return false;
+          field.focus();
+          field.select();
+          return field === document.activeElement;
+        })()`);
+        if (focused !== true) return false;
+        await type(value);
+        return (await read(`${field}?.value`)) === value;
+      }, JOURNEY_TIMES.findMs);
+      if (!typed) throw new Error(`The buyer did not take the ${id} limit.`);
+    }
+    process.stdout.write('# Billing · Save\n');
+    await click('Save', { selector: PAID + ' button' });
+    process.stdout.write('# Billing · Check saved limits\n');
+    return until(async () => {
+      const on = await read(
+        `document.querySelector("${PAID} .pk-tag")?.textContent`,
+      );
+      if (
+        on !== 'On' ||
+        !(await exists(PAID + ' [role=switch][aria-checked=true]:enabled'))
+      )
+        return false;
+      for (const [id, value] of fields)
+        if ((await read(`document.getElementById('${id}')?.value`)) !== value)
+          return false;
+      return true;
+    }, JOURNEY_TIMES.sentMs);
+  }
   return {
     text,
     dialog,
@@ -167,19 +235,28 @@ export function journeyScreen(app: JourneyApp) {
         "[role=tab][aria-selected=true][id*='channels' i]",
         () => click('Channels'),
       ),
-    menu: () =>
-      clickUntil('The model list', '[data-model-row]', () =>
-        click('Choose composer model', {
-          selector: MODEL_BUTTON,
-          exact: false,
-        }),
-      ),
+    menu,
+    paidLimits,
+    answer: () => read(`document.querySelector("${ANSWER}")?.innerText ?? ''`),
+    async answerCost() {
+      const amount = await read(
+        `document.querySelector("${ANSWER} [title='Response cost']")?.innerText ?? ''`,
+      );
+      return /^\d+(?:\.\d{1,6})? USDC$/.test(amount) ? atomic(amount) : null;
+    },
     chooseRow: async (model: string) => {
-      await click('', {
-        selector: `[data-model-row=${JSON.stringify(model)}] .model-mark`,
-        exact: false,
-      });
-      await point('[data-strategy]', 'Cheapest', false);
+      await menu();
+      const selector = `${MODEL_MENU} [data-model-row=${JSON.stringify(model)}]`;
+      const sellers = await exists(selector + '[aria-haspopup=menu]');
+      process.stdout.write('# Chat · Select model row\n');
+      await click(modelTitle(model), { selector, exact: false });
+      if (sellers) {
+        process.stdout.write('# Chat · Cheapest seller\n');
+        await click('Cheapest', {
+          selector: '.preview-seller-flyout:popover-open [data-strategy]',
+          exact: false,
+        });
+      }
     },
     focusComposer: () =>
       point(COMPOSER, 'Your message', true).then(() =>

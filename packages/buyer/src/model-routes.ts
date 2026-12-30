@@ -58,6 +58,7 @@ export type RoutedModel = Pick<
 };
 
 export interface ChatRequestDispatch {
+  ownerQueueId?: string;
   paid: boolean;
   dispatched: boolean;
   askedAt?: number;

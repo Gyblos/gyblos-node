@@ -1,17 +1,15 @@
 ---
 title: Datos y privacidad
-description: Qué guardan en tu equipo el nodo vendedor, el comprador local y la app de escritorio, qué envían y a quién, y qué nunca sale de tu equipo.
+description: Qué pueden ver tu comprador, el vendedor y el gateway alojado, qué guardan y qué datos se hacen públicos.
 ---
 
-Los servicios de Gyblos nunca reciben tus prompts, respuestas ni llaves. En cambio, el vendedor que
-responde una solicitud sí la lee. Esta página explica qué envía cada parte de Gyblos, adónde va y cómo
-desactivar lo que es opcional.
+Con la app de escritorio o la CLI, tu comprador envía la solicitud al vendedor. El índice de descubrimiento y el recolector de métricas nunca reciben el texto de los mensajes. Si eliges el [gateway alojado](#gateway), este también procesa tus mensajes.
 
 ## Resumen [#resumen]
 
 | Qué                                                         | Adónde va                                                                                                                 | Cuándo                                                                                                  | Cómo desactivarlo                                                                                      |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Tus prompts y las respuestas                                | El vendedor que atiende la solicitud y su proveedor de motor                                                              | En cada solicitud                                                                                       | No se puede: un vendedor tiene que leer el prompt para responder                                       |
+| Tus prompts y las respuestas                                | El [gateway](#gateway) si lo usas, el vendedor y su proveedor, o tu proveedor conectado                                   | En cada solicitud                                                                                       | El servicio que responde necesita leer el mensaje                                                      |
 | [Recibos firmados](#recibos)                                | El recolector de métricas, `collector-mainnet.gyblos.com` (`collector.gyblos.com` para un vendedor o comprador en devnet) | Versiones publicadas, más o menos una vez por minuto                                                    | No se puede                                                                                            |
 | [Observaciones de telemetría](#observaciones)               | El recolector de métricas                                                                                                 | Versiones publicadas, junto con los recibos                                                             | Sí: `GYBLOS_OBSERVATIONS=off`                                                                          |
 | [Registros públicos del vendedor](#descubrimiento)          | El índice de descubrimiento de tu red                                                                                     | Mientras el vendedor está listado; la lista de la red y el historial de precios, más tiempo             | En parte: pon `publish = false`                                                                        |
@@ -29,7 +27,54 @@ desactivar lo que es opcional.
 Una versión de desarrollo, ejecutada desde el código fuente, no sube recibos ni observaciones salvo que
 definas `GYBLOS_COLLECTOR_URL`.
 
-## Qué nunca sale de tu equipo [#lo-que-nunca-sale]
+## Gateway alojado [#gateway]
+
+En el [gateway alojado](/es/buyers/gateway), el operador y Cloudflare pueden leer las solicitudes y respuestas en tránsito. Para un modelo de Gyblos, el comprador alojado, el vendedor seleccionado y su proveedor de motor pueden leer la conversación, incluidos los argumentos y resultados de herramientas. Para un proveedor conectado, el gateway envía la conversación directamente a ese proveedor. Se aplican sus reglas de privacidad y cobro.
+
+El gateway guarda tu identificador numérico de GitHub, una sesión de consola de siete días y registros de las claves con su resumen criptográfico, nombre, fragmentos visibles, permisos y límites. Usa una cookie temporal durante el acceso y una cookie de sesión HTTP-only. Cerrar la sesión de la consola deja activas las claves de API.
+
+Los demás datos que necesita el gateway dependen del [método de acceso](/es/buyers/gateway#sign-in).
+
+- **Acceso web.** El gateway lee el identificador numérico de tu perfil público de GitHub para identificar tu cuenta. Si el registro es privado, también comprueba tu invitación. No solicita permisos para acceder a tu correo ni a repositorios privados. Descarta el token de acceso de GitHub después de verificar tu identidad. No tienes un comprador exclusivo ni una sesión de comprador persistente.
+- **Código de dispositivo.** Tu comprador exclusivo conserva su identidad de nodo y una sesión renovable en un volumen privado. Este comprador no tiene una clave de billetera. Si reclamas crédito de bienvenida, queda ligado a ese comprador. Su sesión puede seguir activa aunque salgas de la consola.
+
+Si se habilita la [campaña de bienvenida](/es/buyers/gateway#credit) compartida, el gateway guarda la fecha
+de creación de tu cuenta de GitHub para comprobar su antigüedad. Envía al servicio de créditos una declaración
+firmada con tu identificador numérico de GitHub, la fecha de creación y la dirección pública del nodo comprador
+compartido. El servicio verifica la antigüedad y vincula el crédito a tu identificador. El gateway recuerda
+el comprador asignado a tu cuenta al reclamarlo. El navegador recibe el saldo y el vencimiento. El crédito
+firmado y las claves de firma del comprador quedan fuera del navegador.
+[El vendedor y el servicio de créditos](#buyer-github) intercambian los mismos datos de uso que con un comprador local.
+
+Cuando usas un modelo gratuito o con crédito de bienvenida a través de un comprador compartido, el vendedor ve la identidad del comprador del operador. El gateway no le envía tu identificador de GitHub ni tu clave de API de Gyblos. El gateway puede asociar la solicitud con tu cuenta y con la clave que hayas usado. El vendedor puede leer los datos personales que incluyas en la conversación.
+
+Cuando usas [créditos de inferencia](/es/buyers/gateway#credits), el comprador del operador puede atender a varias cuentas con el mismo canal de pago. Cuando el vendedor firma un [recibo de pago](#recibos), el canal y la billetera que figuran en él pertenecen al operador. El gateway registra por separado a qué cuenta y clave corresponde cada cargo. Con un vendedor gestionado por HTTPS, el gateway y el vendedor usan registros privados del canal. Incluyen el identificador del modelo acordado, el conteo de tokens y el motivo de finalización para recuperar el recibo sin guardar la respuesta. Esa ruta no publica un recibo en el recolector de métricas. El vendedor no necesita tus credenciales de GitHub, tu clave del gateway ni tus datos de pago. Evita incluir nombres, correos electrónicos u otros datos personales en las cabeceras de enrutamiento e idempotencia.
+
+En un chat con BYOK e `Idempotency-Key`, el gateway guarda un resumen criptográfico de la cabecera,
+la cuenta y el identificador de la clave de Gyblos en el historial de 30 días. No reenvía la cabecera
+al proveedor. Los chats gestionados conservan un registro de la operación junto a los créditos.
+Para una solicitud gestionada nativa, el operador puede consultar una aprobación registrada con
+la clave delegada original y el identificador de solicitud. La comprobación privada incluye el
+vendedor, el modelo, las tarifas, el límite del cargo y el consumo medido. No envía el mensaje
+ni devuelve el texto generado. El comprador conserva hasta 128 aprobaciones recientes en el
+registro local de claves delegadas y puede descartar las más antiguas antes para dar espacio
+a las reservas activas.
+
+El gateway puede guardar el conteo de caché de cada solicitud en tu
+[historial de Activity](/es/buyers/gateway#entrada-en-cache) de 30 días. También agrupa estas mediciones
+por modelo y clave de API. Un cero indica que el motor no registró lecturas. Si falta el dato, la
+cantidad se desconoce. En las solicitudes gestionadas, el gateway puede conservar el conteo y la
+tarifa junto al cargo. Estos registros excluyen tus mensajes y el contenido de la caché.
+
+**Las recargas en USDC son públicas.** Solana registra las direcciones de origen y destino, el importe y la referencia de la orden. El gateway consulta un servicio RPC de Solana y puede vincular la transferencia con tu cuenta. Nunca ingreses una clave de billetera ni una frase de recuperación en la consola. Si aparece la opción de pagar con tarjeta, Stripe procesa los datos de la tarjeta en su propia página de pago.
+
+El gateway conserva las órdenes, las referencias de pago, los movimientos de saldo, las reservas, los cargos y las revisiones de pagos por separado del historial de uso de 30 días. La limpieza del historial de uso no borra estos registros ni las transacciones públicas.
+
+El gateway cifra la clave del proveedor conectado en la base de datos. El operador controla el secreto de descifrado. El gateway la descifra para comunicarse con ese proveedor y nunca la envía al vendedor. Desconectar elimina la conexión activa. Para invalidar otras copias, revoca la clave en el proveedor.
+
+El gateway registra identificadores de solicitud, referencias a claves, proveedor, modelo, tiempos, resultado, estado HTTP y tokens informados. El panel cubre 30 días en UTC. Una limpieza cada hora elimina los registros de uso antiguos y las sesiones caducadas. El operador conserva durante 90 días UTC desde la actividad los recuentos de cuentas y solicitudes exitosas de API externas al Playground, agrupados por día de registro y día de uso. Estos recuentos no incluyen identificadores de cuenta, de clave ni de solicitud. La base de uso excluye prompts, respuestas y contenido de herramientas. El vendedor puede publicar los [metadatos habituales del recibo](#recibos). Las copias de seguridad y la retención del proveedor se gestionan por separado.
+
+## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 
 - **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la
   billetera de escritorio se quedan en tu equipo. En la app de escritorio, la llave que paga también está
@@ -49,6 +94,11 @@ definas `GYBLOS_COLLECTOR_URL`.
   públicos: la `deposit_address` pública de la wallet, los montos requerido y actual, la red y el mint.
   Nunca contiene una llave privada, semilla o credencial.
 
+Al configurar costes por modelo, el vendedor conserva en `offer-earnings.json` las estimaciones
+de rentabilidad de siete días UTC y la última muestra por modelo y día. El archivo no incluye
+mensajes ni identificadores de compradores. Las estimaciones, los costes y el margen objetivo se
+quedan en el equipo. Los compradores ven los precios resultantes.
+
 ## Descarga del tokenizador en escritorio [#tokenizador-de-escritorio]
 
 Al iniciar el comprador, la app comprueba los artefactos locales del modelo recontable predeterminado si el perfil tiene el chat pagado activado, y otra vez cuando otro modelo pagado necesita artefactos que todavía no están locales. Si falta un archivo público requerido, la app descarga los archivos fijados desde Hugging Face: dos para el tokenizador Qwen3 compartido o DeepSeek V4.1, o tres para un modelo como Qwen3.6 o Qwen4 que publica una
@@ -65,13 +115,27 @@ sesión. La cotización firmada puede indicar que se verificó el acceso.
 La solicitud de cotización también lleva la dirección de tu billetera, el ID de tu nodo, el modelo y las opciones que
 pides, una estimación del tamaño de la entrada y tu código promocional, si guardaste uno. Nunca lleva el prompt.
 
+Para una solicitud de pago sin herramientas, tu comprador y un vendedor que vuelve a contar los
+tokens pueden acordar que varias solicitudes compartan el canal al mismo tiempo. El vendedor firma
+la opción `session_window_v1` y el límite (`blockWindow`) en la misma cotización privada.
+Sin ese acuerdo, un canal nuevo tramita una solicitud a la vez. Los
+[límites públicos del vendedor](#descubrimiento) indican su capacidad y no revelan este ajuste
+del canal.
+
 - **El vendedor.** El vendedor que atiende tu solicitud ejecuta el modelo, así que puede leer tu prompt y
   la respuesta. Una respuesta gratis no es una respuesta privada. El cifrado protege los mensajes en el
   camino, no frente al vendedor.
 - **El proveedor del motor del vendedor.** Un vendedor que sirve un modelo mediante una API compatible con
   OpenAI o Anthropic reenvía tu prompt a ese proveedor.
-- **Ni los relays ni los servicios de Gyblos.** Los relays solo transportan tráfico cifrado, y el índice y
+- **Relays, descubrimiento y métricas.** Los relays solo transportan tráfico cifrado, y el índice y
   el recolector nunca reciben texto de mensajes.
+
+El vendedor puede [pedir a su proveedor que guarde un prefijo en caché](/es/sellers/requests-at-once#cache-del-proveedor).
+El proveedor puede conservar una representación reutilizable de tu entrada. Una API compatible con
+OpenAI también puede recibir un `prompt_cache_key` que vincula solicitudes de un mismo nodo comprador
+para un modelo hasta que se reinicie el vendedor. Este valor opaco no incluye mensajes, credenciales
+ni el identificador original del comprador. Un gateway compartido puede aparecer como un solo
+comprador. El vendedor ignora las indicaciones de caché que envían los clientes.
 
 No envíes contraseñas, llaves ni otros secretos a ningún modelo.
 
@@ -105,9 +169,14 @@ proveedor de su motor.
 
 ## Recibos [#recibos]
 
-Por cada respuesta, gratuita o de pago, el vendedor firma un
-recibo. El comprador puede añadir su propio veredicto firmado
-sobre lo que recibió. Un recibo contiene:
+El vendedor puede firmar un recibo por solicitud y el comprador puede añadir su veredicto firmado.
+Un solo canal puede tener muchos recibos. Si entre dos aprobaciones de tu respuesta se cobra otra
+solicitud, el formato actual no puede representar los cobros separados. Ambas partes omiten ese
+recibo. Los cargos firmados se mantienen. El crédito de bienvenida usa un
+[informe privado](#buyer-github). Las compras gestionadas por HTTPS usan
+[registros privados del gateway](#gateway).
+
+Estos son los datos que pueden aparecer en un recibo.
 
 - los dos NodeId (vendedor y comprador) y la dirección del dueño del vendedor;
 - el modelo, su configuración y el tipo de motor;
@@ -118,12 +187,14 @@ sobre lo que recibió. Un recibo contiene:
   antes y después de esta solicitud, y la tasa de comisión del canal;
 - un digest (un hash) de la solicitud, nunca su texto.
 
-Si ambas partes acuerdan contar las lecturas de caché, el recibo de una respuesta gratuita o de pago puede
-incluir `cachedInputTokens`, la cantidad de tokens de entrada que el motor informa haber leído de su caché.
-Si falta el conteo, se desconoce la medición. Un cero medido se conserva como `0`. Una respuesta cortada antes de
-que el motor informe sus lecturas, con una tarifa menor en la cotización, muestra la entrada completa como conteo. Un recibo de pago también
-puede incluir la tarifa cotizada `cachedInputAtomicPerMtok`. El índice de descubrimiento solo publica los precios
-normales de entrada y salida. El recibo no contiene el texto en caché.
+Los recibos gratuitos y de pago pueden incluir `cachedInputTokens` si ambas partes acuerdan usar
+`cache_usage_v1`, incluso sin descuento. Ese conteo forma parte de la entrada. Si falta, se desconoce
+la medición. Un cero medido se conserva como `0`. Si la respuesta se interrumpe antes de que el motor
+informe las lecturas y la cotización incluye una tarifa de lectura, para calcular el cobro se cuenta
+toda la entrada a esa tarifa. Esa cifra no demuestra que el motor haya reutilizado el mensaje.
+Un recibo de pago también puede incluir la tarifa cotizada `cachedInputAtomicPerMtok`. El índice
+de descubrimiento solo publica los precios normales de entrada y salida. El recibo excluye el
+texto en caché, la clave de caché del proveedor y la tabla de costes del vendedor.
 
 El razonamiento se trata como contenido de la respuesta. Los recibos pueden incluir el nivel y la cantidad de tokens de razonamiento. El texto queda fuera de los recibos, los diagnósticos y la telemetría.
 
@@ -305,7 +376,8 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 
 ## Inicio de sesión del comprador con GitHub [#buyer-github]
 
-Durante la prueba limitada, solo las cuentas de GitHub invitadas pueden reclamar crédito o consultar su saldo.
+Durante la prueba limitada, solo las cuentas de GitHub admitidas en la campaña pueden reclamar crédito o consultar su saldo.
+El registro abierto del gateway no garantiza el acceso a la campaña.
 
 El servicio de sesión también guarda la fecha de creación de tu cuenta de
 GitHub. Durante la campaña, al abrir Billing se envía al servicio de créditos
@@ -317,10 +389,11 @@ autorización de un solo uso vinculada a su cotización. El crédito incluye la
 dirección del nodo comprador, el identificador del crédito, el importe inicial
 y la fecha de emisión. El vendedor informa del número de tokens de entrada y de salida. Si ambas partes
 acuerdan contar las lecturas de caché, el servicio de créditos también recibe la tarifa de caché y el conteo
-de lecturas. El vendedor envía `null` cuando falta la medición, `0` cuando midió cero y la entrada completa cuando la respuesta se
-cortó antes de que el motor informara sus lecturas. El registro de uso incluye el nodo vendedor, el modelo,
-los precios, la reserva y el coste final. El servicio
-de créditos no recibe tus preguntas ni el token de acceso de GitHub.
+de lecturas. El vendedor envía `null` si falta la medición y `0` si midió cero. Se aplica la misma
+[regla de cobro por interrupción](#recibos). El registro de uso incluye el nodo vendedor, el modelo,
+los precios, la reserva y el coste final. El vendedor guarda en su equipo el límite diario que destina
+a la campaña y su saldo disponible. El servicio de créditos no recibe esos importes, tus mensajes
+ni el token de acceso de GitHub.
 
 El comprador firma cada consulta de autorización y renovación con la clave local del nodo. El servicio verifica la firma sin guardar la prueba. La clave privada permanece en tu dispositivo. El servicio limita las solicitudes por IP, identificador de nodo verificado e identificador numérico de GitHub.
 

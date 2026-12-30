@@ -98,14 +98,15 @@ async function connect<Remote extends BatchDestination>(
     throw new BatchChannelError(PAID_EXECUTION_CODES.PEER);
   if (!state.connection) {
     let expired = false;
+    const alpn = state.options.windowPrepare
+      ? SESSION_BLOCKS.windowAlpn
+      : state.options.blocks
+        ? SESSION_BLOCKS.alpn
+        : BATCH_CHANNEL.alpn;
     const connecting = track(
       state,
       state.endpoint
-        .connect(state.destination, [
-          ...Buffer.from(
-            state.options.blocks ? SESSION_BLOCKS.alpn : BATCH_CHANNEL.alpn,
-          ),
-        ])
+        .connect(state.destination, [...Buffer.from(alpn)])
         .then((value) => {
           try {
             if (expired)
@@ -351,6 +352,7 @@ function resumeBlock<Remote extends BatchDestination>(
     external,
   );
 }
+export { windowEndpoint } from './batch-window';
 export function createBatchChannelClient<Remote extends BatchDestination>(
   endpoint: BatchEndpoint<Remote>,
   destination: Remote,

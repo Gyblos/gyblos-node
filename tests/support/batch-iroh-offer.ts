@@ -14,6 +14,7 @@ import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import type { EngineInput, EngineResult } from '@gyblos/protocol/engine';
 import { signOfferV2 } from '@gyblos/protocol/offer-v2';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 
 import { batchQuote } from './batch-quote';
 
@@ -21,7 +22,9 @@ export async function batchOfferFixture(
   terms: PaymentSessionTerms,
   owner: MessagePartialSigner,
   now: () => number,
+  maxInFlight?: number,
 ) {
+  const blockWindow = maxInFlight === 1 ? undefined : maxInFlight;
   const source = await batchQuote();
   let generations = 0;
   let busy = false;
@@ -134,6 +137,15 @@ export async function batchOfferFixture(
           requestId: index.toString(16).padStart(32, '0'),
           ...lifetime(),
           ...patch,
+          ...((patch.blockWindow ?? blockWindow) !== undefined && {
+            blockWindow: patch.blockWindow ?? blockWindow,
+            options: [
+              ...new Set([
+                ...(patch.options ?? base.options ?? []),
+                SESSION_BLOCKS.windowOption,
+              ]),
+            ],
+          }),
         },
         async (bytes) =>
           (await owner.signMessages([createSignableMessage(bytes)]))[0]![

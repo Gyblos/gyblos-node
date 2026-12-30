@@ -147,6 +147,10 @@ export function reportTurn(
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
     );
+  if (result.usage?.cachedInputTokens !== undefined)
+    write(
+      `Cached input: ${result.usage.cachedInputTokens} of ${result.usage.input} tokens\n`,
+    );
   if (result.reasoningLevel)
     write(`Reasoning level used: ${result.reasoningLevel}\n`);
   const continuation = result.payment?.session?.continuation;

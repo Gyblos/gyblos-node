@@ -103,6 +103,9 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm channels:check
+        env:
+          CHANNEL_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
       - if: needs.changes.outputs.code == 'true'
         run: pnpm warnings:check
       - if: needs.changes.outputs.code == 'true'

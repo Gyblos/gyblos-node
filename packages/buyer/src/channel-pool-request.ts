@@ -25,6 +25,33 @@ export function opensHere(
       stored.snapshot.state === SESSION_STATES.OPEN)
   );
 }
+export function joinsHere(
+  row: BatchPoolEntry | undefined,
+  selection: PoolRequestSelection,
+) {
+  const stored = row?.stored;
+  if (
+    !row?.requestId ||
+    !stored?.blockWindow ||
+    row.terms.sellerNodeId !== selection.nodeId ||
+    stored.snapshot.state !== SESSION_STATES.OPEN ||
+    !selection.activeRequest?.(row.requestId, row.terms.sellerNodeId)
+  )
+    return false;
+  if (
+    !stored.pending &&
+    !stored.recoverable &&
+    stored.snapshot.reservedAtomic === '0'
+  )
+    return true;
+  return (
+    !!stored.availableBlockSlot &&
+    !!stored.liveBlockRequests?.length &&
+    stored.liveBlockRequests.every((id) =>
+      selection.activeRequest?.(id, row.terms.sellerNodeId),
+    )
+  );
+}
 export function blocksPoolRequest(
   row: BatchPoolEntry,
   selection: PoolRequestSelection,
@@ -34,6 +61,8 @@ export function blocksPoolRequest(
   return (
     !row.requestId ||
     !selection.activeRequest?.(row.requestId, row.terms.sellerNodeId) ||
-    (row.requestId !== selection.requestId && !opensHere(row, selection))
+    (row.requestId !== selection.requestId &&
+      !opensHere(row, selection) &&
+      !joinsHere(row, selection))
   );
 }

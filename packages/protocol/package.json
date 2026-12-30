@@ -69,6 +69,7 @@
     "./payment-binding": "./src/payment-binding.ts",
     "./paid/constants": "./src/paid/constants.ts",
     "./payment-session": "./src/payment-session.ts",
+    "./vectors/merchant-batch-v1.json": "./vectors/merchant-batch-v1.json",
     "./payments/constants": "./src/payments/constants.ts",
     "./batch-channel": "./src/batch-channel.ts",
     "./batch-stream": "./src/batch-stream.ts",

@@ -25,7 +25,9 @@ export const PRODUCT_PATH = '^(?:packages/|apps/)';
 const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
 const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
 const BUNDLED_APP_PATH =
-  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|buyer-auth/|free-credits/|metrics-collector/|explorer/)';
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|buyer-auth/|free-credits/|metrics-collector/|gateway/src/(?:edge|web)/|explorer/)';
+const OUTSIDE_BUYERS =
+  '^apps/(?!buyer/|seller-probe/|gateway/src/host/|node/src/buyer-)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -103,6 +105,18 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
 function workerRules(): IRegularForbiddenRuleType[] {
   return [
     rule(
+      'gateway-isolate-merchant',
+      { path: '^apps/gateway/src/(?!(?:merchant|host)/)' },
+      { path: '^apps/gateway/src/merchant/' },
+    ),
+    ...['edge', 'host', 'web'].map((area) =>
+      rule(
+        'gateway-isolate-' + area,
+        { path: '^apps/gateway/src/(?!' + area + '/)' },
+        { path: '^apps/gateway/src/' + area + '/' },
+      ),
+    ),
+    rule(
       'worker-is-independent',
       { path: '^packages/worker/' },
       {
@@ -112,7 +126,7 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'only-apps-import-the-worker',
       {
-        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits|rpc-proxy)/)|lab/|tests/|tooling/)',
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits|rpc-proxy|gateway/src/edge)/)|lab/|tests/|tooling/)',
       },
       { path: '^packages/worker/' },
     ),
@@ -239,7 +253,7 @@ export function boundaryConfig(
       ),
       rule(
         'only-buyer-executables-import-the-buyer-package',
-        { path: '^apps/(?!buyer/|seller-probe/|node/src/buyer-)' },
+        { path: OUTSIDE_BUYERS },
         { path: '^packages/buyer/' },
       ),
       rule(

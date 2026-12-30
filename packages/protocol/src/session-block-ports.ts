@@ -28,11 +28,23 @@ export interface SessionBlockIntent {
   bill: SessionBill;
   terminal: boolean;
 }
-export interface SessionBlockBuyer extends SessionBuyer {
+interface BlockReservation {
+  readonly request: SessionRequest;
+  readonly fresh: boolean;
+}
+interface BlockWindow {
+  readonly blockWindow?: number;
+  stopAtPrefix?(prefix: SessionBlockIntent): Promise<void>;
+}
+export interface SessionBlockBuyer extends SessionBuyer, BlockWindow {
   open(check?: () => void, blocks?: boolean): Promise<string>;
+  acceptedBill?(requestId: string): SessionBill | undefined;
   usesBlocks(): boolean;
   pendingBlockRequest(): SessionRequest | undefined;
-  beginBlocks(request: SessionRequest, questionDigest?: string): Promise<void>;
+  beginBlocks(
+    request: SessionRequest,
+    questionDigest?: string,
+  ): Promise<BlockReservation>;
   approveBlock(
     intent: SessionBlockIntent,
     verifiedAtomic: string,
@@ -45,13 +57,17 @@ export interface SessionBlockBuyer extends SessionBuyer {
 }
 export type SessionApproval =
   { bill: SessionBill; voucher: SessionVoucher } | SessionBlockApproval;
-export interface SessionBlockSeller extends SessionSeller {
+export interface SessionBlockSeller extends SessionSeller, BlockWindow {
   awaitsApproval?(approval: SessionApproval, peer: string): Promise<boolean>;
+  absentRequest?(requestId: string): { releasedDigest?: string } | undefined;
   resumeBlock(
     approval: SessionBlockApproval,
     peer: string,
   ): Promise<SessionBlockIntent>;
-  reserveBlocks(request: SessionRequest, peer: string): Promise<void>;
+  reserveBlocks(
+    request: SessionRequest,
+    peer: string,
+  ): Promise<BlockReservation>;
   checkpoint(intent: SessionBlockIntent): Promise<void>;
   acceptBlock(
     intent: SessionBlockIntent,

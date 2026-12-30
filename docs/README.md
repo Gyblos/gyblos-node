@@ -18,6 +18,14 @@ is [apps/docs](../apps/docs/README.md).
 
 ## Run a node
 
+- [Run a gateway](gateway.md) with GitHub sign-in, optional open registration,
+  shared free buyers, BYOK or private managed inference. See
+  [native buyer capacity](gateway.md#configure-a-shared-buyer) and
+  [request reconciliation](gateway.md#charge-a-request-and-reconcile-the-seller).
+- [Verify open signup and free inference](gateway-free-acceptance.md) before
+  inviting users to a deployment.
+- [Connect an HTTPS seller](managed-merchant.md) to an operator-funded payment
+  channel.
 - [Running a node from a checkout](running-a-node.md): a seller or buyer from a
   checkout, the Docker seller, the install script and the packaged seller.
 - [Configuration](configuration.md): the `config.toml` file, its validation and
@@ -36,6 +44,8 @@ is [apps/docs](../apps/docs/README.md).
   metering, signed evidence and local validation.
 - [Payment sessions](payment-sessions.md): reusable buyer-authorized payment
   sessions, seller capacity and buyer routing.
+- [Concurrent channel acceptance](channel-acceptance.md) tracks the 26 required
+  cases, executable evidence and remaining gaps.
 - [Buyer channel view states](payment-sessions-states.md): the seven derived
   channel states, the transition table behind them and its checked diagram.
 - [Recovery and reconciliation](recovery.md): what to do when a paid call fails

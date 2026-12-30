@@ -72,6 +72,7 @@ export function firstCallEnded(
 }
 
 interface CountedOutput {
+  additionalOutputTokens?: number;
   outputTokens: number;
   reasoningTokens?: number;
 }
@@ -143,14 +144,20 @@ export function endedToolAnswer<Usage extends CountedOutput>(
     if (finish === TOOL_CALLS_DONE) throw new FrameFailure();
     return { finishReason: finish, usage };
   }
-  const cut = () => ({
-    finishReason: ENGINE_DONE_REASONS.LENGTH,
-    usage: {
-      ...usage,
-      reasoningTokens: answer.reasoning ? usage.reasoningTokens : undefined,
-      outputTokens: deliveredTokens(answer),
-    },
-  });
+  const cut = () => {
+    const outputTokens = deliveredTokens(answer);
+    const extra =
+      (usage.additionalOutputTokens ?? 0) + (usage.outputTokens - outputTokens);
+    return {
+      finishReason: ENGINE_DONE_REASONS.LENGTH,
+      usage: {
+        ...usage,
+        reasoningTokens: answer.reasoning ? usage.reasoningTokens : undefined,
+        ...(extra > 0 && { additionalOutputTokens: extra }),
+        outputTokens,
+      },
+    };
+  };
   if (finish === ENGINE_DONE_REASONS.LENGTH) return cut();
   if (finish !== TOOL_CALLS_DONE) throw new FrameFailure();
   const [first, second] = calls;

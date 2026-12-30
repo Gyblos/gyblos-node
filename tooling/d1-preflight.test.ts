@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { test } from 'node:test';
+
+function history(app: string) {
+  return readdirSync(`apps/${app}/migrations`)
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
+}
+
+function check(app: string, input: string) {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'tooling/d1-migrations.ts', 'preflight', `apps/${app}`],
+    { input, encoding: 'utf8' },
+  );
+  assert.ifError(result.error);
+  return result;
+}
+
+void test('D1 preflight lists only the remaining files for each supported history', () => {
+  for (const [app, last] of [
+    ['gateway', '0004_gateway_cohorts.sql'],
+    ['free-credits', '0002_welcome_expiry.sql'],
+    ['discovery-index', '0015_open-registrations.sql'],
+  ] as const) {
+    const all = history(app);
+    const count = all.indexOf(last) + 1;
+    assert.ok(count > 0);
+    const result = check(app, JSON.stringify(all.slice(0, count)));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.trim().split(/\r?\n/), all.slice(count));
+  }
+});
+
+void test('D1 preflight distinguishes a current history from a new database', () => {
+  const files = history('gateway');
+  const empty = check('gateway', '[]');
+  assert.equal(empty.status, 0);
+  assert.deepEqual(empty.stdout.trim().split(/\r?\n/), files);
+  const current = check('gateway', JSON.stringify(files));
+  assert.equal(current.status, 0);
+  assert.equal(current.stdout, '');
+});
+
+void test('D1 preflight stops before suggesting SQL for divergent pilot or legacy histories', () => {
+  const credits = history('free-credits').slice(0, 3);
+  const discovery = history('discovery-index').slice(0, 15);
+  for (const [app, applied] of [
+    ['free-credits', [...credits, '0003_credit_usage_totals.sql']],
+    [
+      'free-credits',
+      [
+        ...credits,
+        '0003_credit_usage_totals.sql',
+        '0004_promotion_reservations.sql',
+        '0005_cache_input_rate.sql',
+      ],
+    ],
+    ['discovery-index', [...discovery, '0016_cache_input_rate.sql']],
+    ['free-credits', credits.slice(0, 2)],
+    ['free-credits', [...credits, ...credits]],
+    ['gateway', history('gateway').slice(1)],
+  ] as const) {
+    const result = check(app, JSON.stringify(applied));
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Stop/);
+    assert.equal(result.stdout, '');
+  }
+});
+
+void test('D1 preflight stops on malformed or non-list input without printing it', () => {
+  for (const input of [
+    'private-canary',
+    '{"name":"private-canary"}',
+    '[null]',
+  ]) {
+    const result = check('gateway', input);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Stop/);
+    assert.doesNotMatch(result.stderr, /private-canary/);
+    assert.equal(result.stdout, '');
+  }
+});

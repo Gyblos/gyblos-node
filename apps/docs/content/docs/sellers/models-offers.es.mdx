@@ -78,13 +78,10 @@ Todas las claves de una oferta están en la [referencia de configuración](/es/r
 
 ## Varias solicitudes a la vez [#varias-solicitudes-a-la-vez]
 
-Por defecto, cada oferta responde una solicitud a la vez. Si tu motor puede trabajar en varias,
-`max_concurrent_requests` permite que tu vendedor responda hasta 16.
-[Cuántas solicitudes a la vez](/es/sellers/requests-at-once) explica cómo elegir el número y qué configurar en tu motor.
-
-Fija el límite en `[limits]` para todo el vendedor y bajo `[[offers]]` para limitar un modelo concreto.
-Los [créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida) también requieren un presupuesto
-independiente en cada modelo de pago autorizado.
+Por defecto, cada oferta responde una solicitud a la vez. Define `max_concurrent_requests` en `[[offers]]`
+para limitar un modelo o en `[limits]` para todo el vendedor. [Ajusta ambos límites](/es/sellers/requests-at-once#limite-del-modelo)
+según la capacidad de tu equipo. Los vendedores autorizados pueden [aceptar créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida)
+con un presupuesto diario privado por cada modelo de pago.
 
 ## Modelos y motores [#cambiar-de-modelo-o-motor]
 

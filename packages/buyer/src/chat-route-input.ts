@@ -34,6 +34,7 @@ export interface ChatSettings {
   maxTokens: number;
   sellerChoice?: boolean;
   parallel?: number;
+  windowSize?: () => number;
   paidAuto?: true;
   tools?: boolean;
   // The models served by name; absent, `selection` is the one model.

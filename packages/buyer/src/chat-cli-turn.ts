@@ -2,6 +2,7 @@
 import { LOCALHOST, PORTS, ROUTES } from '@gyblos/config';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { cachedInput } from '@gyblos/core/engine-provider';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import {
   sessionApproval,
@@ -56,7 +57,7 @@ export interface ChatTurnOptions {
 interface ChatAccounting extends ShortfallFields {
   requestDigest?: string;
   code?: string;
-  usage?: { input: number; output: number };
+  usage?: { input: number; output: number; cachedInputTokens?: number };
   reasoningLevel?: ReasoningLevel;
   payment?: {
     session?: SessionApproval;
@@ -168,9 +169,17 @@ function completeResult(
     !count(usage.completion_tokens)
   )
     throw new Error('usage');
+  const cachedInputTokens = cachedInput(
+    record(usage.prompt_tokens_details)?.cached_tokens,
+    usage.prompt_tokens,
+  );
   const terminal: ChatTerminal = {
     status: CHAT_TURN_STATUSES.COMPLETE,
-    usage: { input: usage.prompt_tokens, output: usage.completion_tokens },
+    usage: {
+      input: usage.prompt_tokens,
+      output: usage.completion_tokens,
+      ...(cachedInputTokens !== undefined && { cachedInputTokens }),
+    },
   };
   const level = Object.values(REASONING_LEVELS).find(
     (item) => item === body[BUYER_API.REASONING_LEVEL_FIELD],

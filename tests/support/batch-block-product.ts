@@ -91,19 +91,28 @@ export async function blockProduct(
     meterFor?: (modelId: string) => ChatTokenizer;
     blockTargetTokens?: number;
     depositAtomic?: string;
+    maxInFlight?: number;
     onUndelivered?: (nodeId: string) => void;
     onOverbilled?: (nodeId: string, kind: OverbilledKind) => void;
     stopping?: (requestId: string) => BuyerStopping | undefined;
     olderSeller?: boolean;
   } = {},
 ) {
+  await using setup = new AsyncDisposableStack();
   const f = await sessionRig({
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     transaction: 'SyntheticClose',
     depositAtomic: options.depositAtomic,
+    maxInFlight: options.maxInFlight,
   });
-  const offers = await batchOfferFixture(f.terms, f.owner, f.now);
+  setup.defer(() => f.dispose());
+  const offers = await batchOfferFixture(
+    f.terms,
+    f.owner,
+    f.now,
+    options.maxInFlight,
+  );
   configureBlockEngine(offers);
   options.offer?.(offers);
   const stops = createSellerStops();
@@ -114,7 +123,8 @@ export async function blockProduct(
     terms: f.terms,
     offers: () => [offers.live],
     now: f.now,
-    blockTargetTokens: options.blockTargetTokens ?? 2,
+    blockTargetTokens:
+      'blockTargetTokens' in options ? options.blockTargetTokens : 2,
   });
   const service: BatchChannelService = {
     ...session,
@@ -153,6 +163,7 @@ export async function blockProduct(
     undefined,
     options.enter,
   );
+  setup.defer(() => wire.close());
   const openingQuote = await offers.quote(
     0,
     options.declared ? { meteringMode: CONTROL_METERING_MODES.DECLARED } : {},
@@ -178,17 +189,15 @@ export async function blockProduct(
     onOverbilled: options.onOverbilled,
     stopping: options.stopping,
   });
+  setup.defer(() => buyer.settled());
+  setup.defer(() => buyer.disconnect());
+  const resources = setup.move();
   return {
     f,
     buyer,
     offers,
     service,
     wire,
-    async close() {
-      await buyer.disconnect();
-      await buyer.settled();
-      await wire.close();
-      await f.dispose();
-    },
+    close: () => resources.disposeAsync(),
   };
 }

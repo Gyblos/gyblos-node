@@ -73,7 +73,11 @@ export interface ChannelTopUp {
 }
 export interface BatchSellerBackend {
   inspect(): Promise<BatchStoredSession | undefined>;
-  create(terms: PaymentSessionTerms, payload?: string): Promise<SessionSeller>;
+  create(
+    terms: PaymentSessionTerms,
+    payload?: string,
+    blockWindow?: number,
+  ): Promise<SessionSeller>;
   renew?(
     expectedChannelId: string,
     terms: PaymentSessionTerms,
@@ -107,6 +111,7 @@ export interface FoldedQuestions {
   count: number;
   atomic: string;
   rows: string;
+  points?: string;
 }
 export interface BatchArchive {
   spentAtomic: string;
@@ -130,6 +135,7 @@ export interface ChannelDeposit {
   blockHeight: bigint;
 }
 interface BatchFinancialRecord {
+  maxInFlight?: number;
   terms: PaymentSessionTerms;
   channelId: string;
   state: SessionState;
@@ -164,6 +170,7 @@ export interface BatchRecord extends BatchFinancialRecord {
 }
 export type AwaitedQuestions = () => readonly string[] | undefined;
 export interface BatchCommonOptions {
+  maxInFlight?: number;
   terms: PaymentSessionTerms;
   paths: BatchPaths;
   now: () => number;

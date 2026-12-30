@@ -26,9 +26,10 @@ import {
   sessionTerms,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
-import type {
-  AwaitedQuestions,
-  BatchBuyerPool,
+import {
+  batchSessionTerminal,
+  type AwaitedQuestions,
+  type BatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
@@ -192,17 +193,36 @@ const NO_METER = {
   output: () => batchFail(PAID_EXECUTION_CODES.UNSUPPORTED),
 };
 
+export function savedChannelWidth(inspect: BatchBuyerPool['list']) {
+  let reading: ReturnType<typeof inspect> | undefined;
+  return async (nodeId: string) => {
+    reading ??= inspect().finally(() => (reading = undefined));
+    const row = (await reading).find(
+      ({ terms }) => terms.sellerNodeId === nodeId,
+    );
+    const saved = row?.stored;
+    if (!saved || saved.openingReturned || batchSessionTerminal(saved)) return;
+    if (saved.empty && Date.now() >= saved.terms.expiresAt) return;
+    return saved.blockWindow ?? 1;
+  };
+}
+
 export function createSessionPreflight(
   load: MeterLoader,
   policy: BuyerSessionPolicy,
   peer: () => string,
   payer?: BuyerPayer,
+  channelWidth?: ReturnType<typeof savedChannelWidth>,
 ) {
   const check = async (
     quote: SignedOfferV2,
     input: Parameters<typeof recountSessionInput>[1],
   ) => {
-    if (!metersAsItsModel(quote.offer))
+    const width = await channelWidth?.(quote.offer.nodeId);
+    if (
+      (width !== undefined && width !== (quote.offer.blockWindow ?? 1)) ||
+      !metersAsItsModel(quote.offer)
+    )
       batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
     await payer?.();
     // Only a recounted quote needs the pinned tokenizer; a declared one is bounded by bytes.

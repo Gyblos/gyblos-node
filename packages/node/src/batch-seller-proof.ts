@@ -9,7 +9,10 @@ import {
   type SellerProof,
 } from '@gyblos/protocol/payment-session';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
-import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+import {
+  BatchClientError,
+  type BatchDestination,
+} from '@gyblos/transport-iroh/batch-client';
 
 import { closeBatchChannel } from './batch-buyer-close';
 import { stopAbandoned } from './batch-buyer-stop';
@@ -19,6 +22,44 @@ import type {
 } from './batch-buyer-types';
 import { BUYER_SELLER_PROOF_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
+
+export async function verifiedWindowRelease<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  {
+    channelId,
+    requestId,
+    requestDigest,
+  }: Pick<SellerProof, 'channelId' | 'requestId' | 'requestDigest'>,
+  signal: AbortSignal,
+) {
+  if (!requestDigest) return false;
+  await stopAbandoned(context, { channelId, requestId }, signal);
+  const result = await context
+    .rpc(
+      BATCH_METHODS.SNAPSHOT,
+      { channelId, absentRequestId: requestId },
+      signal,
+    )
+    .catch((error: unknown) => {
+      if (
+        error instanceof BatchClientError &&
+        error.remote &&
+        error.code === SESSION_CODES.UNVERIFIED
+      )
+        return undefined;
+      throw error;
+    });
+  return (
+    !!result &&
+    'snapshot' in result &&
+    result.snapshot.channelId === channelId &&
+    result.snapshot.state === SESSION_STATES.OPEN &&
+    result.snapshot.cumulativeAtomic ===
+      context.options.buyer.snapshot().cumulativeAtomic &&
+    result.absentRequestId === requestId &&
+    result.releasedDigest === requestDigest
+  );
+}
 
 export function sellerProof<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -82,6 +123,11 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
   let unproven: unknown;
   try {
     await options.buyer.releaseAbandoned?.(async (proof) => {
+      if (proof.requestDigest) {
+        const confirmed = await verifiedWindowRelease(context, proof, current);
+        refused ||= !confirmed;
+        return confirmed;
+      }
       const answer = await proven(proof);
       refused ||= !answer.confirmed;
       held = answer.held;

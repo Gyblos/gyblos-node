@@ -6,6 +6,9 @@ import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 
+export function routeCapacity(options: { windowSize?: () => number }) {
+  return Math.max(BUYER_LIMITS.maxConcurrent, options.windowSize?.() ?? 1);
+}
 interface Waiter {
   owner: symbol;
   signal: AbortSignal;
@@ -50,6 +53,7 @@ export function createBuyerQueue(
   owners: Map<string, symbol>,
   released: () => void = () => {},
 ) {
+  const claims = routeClaims(owners);
   const waiters = new Map<string, Waiter>();
   const scopes = new Map<AbortController, () => void>();
   return {
@@ -98,7 +102,9 @@ export function createBuyerQueue(
         if (signal.aborted) abort();
       });
     },
+    claim: claims.claim,
     release(nodeId: string, owner: symbol) {
+      if (claims.retained(nodeId, owner)) return;
       if (owners.get(nodeId) !== owner) return;
       owners.delete(nodeId);
       const waiting = waiters.get(nodeId);
@@ -147,4 +153,32 @@ export async function waitForRemoteSeller(signal: AbortSignal) {
   } catch {
     signal.throwIfAborted();
   }
+}
+function routeClaims(owners: Map<string, symbol>) {
+  const additional = new Map<string, Set<symbol>>();
+  return {
+    claim(nodeId: string, owner: symbol, paid: boolean) {
+      const primary = owners.get(nodeId);
+      if (primary === undefined || primary === owner) owners.set(nodeId, owner);
+      else if (!paid) return false;
+      else {
+        const group = additional.get(nodeId) ?? new Set<symbol>();
+        additional.set(nodeId, group.add(owner));
+      }
+      return true;
+    },
+    retained(nodeId: string, owner: symbol) {
+      const group = additional.get(nodeId);
+      if (!group) return false;
+      if (!group.delete(owner)) {
+        if (owners.get(nodeId) !== owner) return false;
+        const next = group.values().next().value;
+        if (!next) return false;
+        owners.set(nodeId, next);
+        group.delete(next);
+      }
+      if (!group.size) additional.delete(nodeId);
+      return true;
+    },
+  };
 }

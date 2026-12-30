@@ -15,6 +15,7 @@
   },
   "include": [
     "apps/**/*.ts",
+    "apps/gateway/**/*.tsx",
     "apps/desktop/src/ui/MessageText.tsx",
     "apps/desktop/src/ui/ComposerFunding.tsx",
     "apps/desktop/src/ui/AnswerModel.tsx",

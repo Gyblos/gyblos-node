@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -74,3 +74,37 @@ void test('a mainnet seller hands mainnet to payments and refuses payment terms 
     }
     assert.deepEqual(networks, ['mainnet', 'mainnet']);
   }));
+
+for (const [compute, window] of [
+  [8, undefined],
+  [1, 4],
+] as const) {
+  void test(`seller startup passes session window ${window ?? 'off'} through chain payments with max_concurrent_requests = ${compute}`, () =>
+    withMainnetSeller(async () => {
+      await appendFile(
+        process.env.GYBLOS_CONFIG!,
+        `[limits]\nmax_concurrent_requests = ${compute}\n` +
+          (window === undefined ? '' : `session_window = ${window}\n`),
+      );
+      const engine = paidAcceptanceEngine();
+      const observed: (number | undefined)[] = [];
+      const node = createNode({
+        createEngine: () => engine.create(),
+        payments: async (sellerRole, context) => {
+          const payments = await sellerChainPayments(
+            async () => MAINNET.genesis,
+            offline().rpc,
+          )(sellerRole, context);
+          observed.push(context.blockWindow, payments.sessions.blockWindow);
+          return {
+            ...payments,
+            description: { ...payments.description, network: DEVNET.caip2 },
+          };
+        },
+      });
+      await assert.rejects(node.start(), {
+        code: NODE_ERROR_CODES.SELLER_PAYMENT_DESCRIPTION_INVALID,
+      });
+      assert.deepEqual(observed, [window, window]);
+    }));
+}

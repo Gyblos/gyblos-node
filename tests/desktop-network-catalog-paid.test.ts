@@ -89,6 +89,13 @@ void test('desktop announcements show paid USDC listings apart from free ones, w
   assert.equal(
     parseNetworkCatalog({
       ...snapshot,
+      models: [{ ...snapshot.models[1], cachedInputAtomicPerMtok: '0' }],
+    }).state,
+    CATALOG_STATE.ERROR,
+  );
+  assert.equal(
+    parseNetworkCatalog({
+      ...snapshot,
       models: [{ ...snapshot.models[1], free: true }],
     }).state,
     CATALOG_STATE.ERROR,

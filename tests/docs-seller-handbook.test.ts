@@ -5,9 +5,13 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
+import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { parseNodeConfig } from '@gyblos/node/node-config';
+import { listedPrices } from '@gyblos/node/seller-offer';
 import { sellerSettings } from '@gyblos/node/seller-settings';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+
+import { BASE, offer } from './support/node-config-fixtures';
 
 const CONTENT = join(import.meta.dirname, '../apps/docs/content/docs');
 const JOURNEY = [
@@ -28,6 +32,7 @@ const JOURNEY = [
   'sellers/model-verification',
   'buyers/desktop-app',
   'buyers/use-from-code',
+  'buyers/gateway',
   'buyers/command-line',
   'buyers/payment-channel-settings',
   'reference/cli',
@@ -123,6 +128,67 @@ void test('docs handbook: complete configuration examples validate and resolve f
     assert.ok(
       checked >= 2,
       `${locale}: expected complete configuration and edited-offer examples`,
+    );
+  }
+});
+
+void test('docs handbook: the cached input example charges each input token once', async () => {
+  for (const locale of ['en', 'es']) {
+    const text = await page('sellers/get-paid', locale);
+    const pricing = text.match(/```toml\n(\[offers\.price\][^`]+)```/u)?.[1];
+    assert.ok(pricing, locale);
+    const config = parseNodeConfig(
+      BASE + offer({ model: 'qwen3:0.6b', pricing }),
+    );
+    assert.ok(config.ok, locale);
+    const model = sellerSettings(config.config, {}, { paidSelling: true })
+      .offers[0]?.offer;
+    assert.ok(model, locale);
+    const prices = listedPrices(model);
+    const usage = { input: 5000, output: 500 };
+    const full = chargeV2(usage, prices);
+    const warm = chargeV2({ ...usage, cachedInputTokens: 4000 }, prices);
+    assert.equal(full, 364n);
+    assert.equal(warm, 198n);
+    assert.ok(
+      text.includes(full.toString()) && text.includes(warm.toString()),
+      locale,
+    );
+  }
+});
+
+void test('docs handbook: cache coverage includes reported zero and excludes unknown input', async () => {
+  for (const locale of ['en', 'es']) {
+    const gateway = await page('buyers/gateway', locale);
+    const rows = [
+      ...gateway.matchAll(/^\| [ABC] +\| +(\d+) +\| +(\d+|—) +\|$/gm),
+    ];
+    assert.equal(rows.length, 3, locale);
+    const measured = rows.filter((row) => row[2] !== '—');
+    assert.equal(measured.length, 2, locale);
+    assert.ok(
+      measured.some((row) => row[2] === '0'),
+      locale,
+    );
+    const total = measured.reduce((sum, row) => sum + Number(row[1]), 0);
+    const hits = measured.reduce((sum, row) => sum + Number(row[2]), 0);
+    assert.ok(gateway.includes((100 * hits) / total + '%'), locale);
+    assert.ok(gateway.includes('Cached input tokens'), locale);
+    const cli = await page('buyers/command-line', locale);
+    assert.ok(cli.includes('data.usage.cachedInputTokens'), locale);
+    const api = await page('buyers/use-from-code', locale);
+    for (const key of [
+      'prompt_tokens_details.cached_tokens',
+      'input_tokens_details.cached_tokens',
+      'cache_read_input_tokens',
+    ])
+      assert.ok(api.includes(key), key);
+    const privacy = await page('reference/data-and-privacy', locale);
+    assert.match(
+      privacy,
+      locale === 'en'
+        ? /Free and paid receipts[^.]*cachedInputTokens/
+        : /Los recibos gratuitos y de pago[^.]*cachedInputTokens/,
     );
   }
 });

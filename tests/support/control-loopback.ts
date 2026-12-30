@@ -2,6 +2,7 @@
 // All identities/signers are ephemeral, and no engine, payment or filesystem is involved.
 import { once } from 'node:events';
 import { connect, createServer, type Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 import { LOCALHOST } from '@gyblos/config';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
@@ -16,7 +17,7 @@ import {
   type ControlService,
 } from '@gyblos/transport-iroh/control-server';
 
-export function socketStream(socket: Socket): ControlStream {
+export function socketStream(socket: Duplex): ControlStream {
   let buffered = Buffer.alloc(0);
   let ended = false;
   let failure: Error | undefined;

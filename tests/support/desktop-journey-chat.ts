@@ -103,6 +103,7 @@ export function journeyChat(
   }
   return {
     ask,
+    send,
     stop,
     async pick(model: string) {
       await screen.open('Chat');

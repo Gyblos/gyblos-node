@@ -105,6 +105,10 @@ index could not be read. `data.sellers` then holds only the configured sellers a
 Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
 NodeId and owner wallet from an independent, trusted source.
 
+The catalog lists input and output rates. The seller can offer a
+[cache read discount](/en/sellers/get-paid#cache-reads) in a signed quote for a
+specific request. Check the amount approved for the request to see its effect.
+
 ## Chat in the terminal [#chat]
 
 ```sh
@@ -122,6 +126,11 @@ You can authorize one pricing option for a `chat` or `start` process.
 
 - For paid Auto, stop the buyer, set a maximum per answer above 0 with `gyblos buyer max`, then set the maximum input and output rates with `gyblos buyer auto <input> <output>` in USDC per million tokens. Then add `--auto-price-ceilings` without `--seller`. Auto can choose another seller before sending if a price exceeds either limit. Auto checks these limits independently of the seller prices you previously confirmed and leaves them unchanged.
 - For a fixed seller, use `--seller <nodeId> --price-tolerance 5` to allow up to 5% above each previously confirmed rate for that model. A confirmed rate of 1.00 permits 1.05. The next question still has a limit of 1.05. A zero rate must stay zero.
+
+To cap cache reads separately, set `cached_input_usdc_per_mtok` in
+`[request.price_ceilings]` in your buyer configuration. Use a decimal string
+such as `"0.01"`. If the signed quote omits that price, the regular input price
+must fit this limit.
 
 Neither option combines with `--accept-price-change`. Your spending limits still apply, including when a quote expires.
 
@@ -171,6 +180,11 @@ and carries `gyblos_never_sent`, the wallet shortfall fields when there are any,
 seller reported one. Before `gyblos buyer init`, every command that needs a buyer answers with the same sentence, exits 1 and, with `--json`, writes `code` `CLI_CONFIG_MISSING`; `doctor` reports it in its own document. An unknown or missing buyer command with `--json` writes one failure document, with
 `code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
 usage prints as text.
+
+When the engine reports cache use, the chat shows the count and `buyer chat --json` includes
+`data.usage.cachedInputTokens` in the result. These tokens already count toward total input. Zero means
+no reads. If the field is missing, the count is unknown. This works even on free offers. See
+[Read cache usage](/en/buyers/use-from-code#cache-usage).
 
 `--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
 without asking anything, and on mainnet `buyer withdraw --json` needs `--yes` to sign; `channels close --json`

@@ -29,7 +29,11 @@ import { PAYMENT_SESSION, SESSION_CODES } from './payment-session';
 import { cacheUsageEnabled } from './pricing-v2';
 import { checkToolCalls } from './tools';
 
-function parsedResult(value: unknown, request: BatchChannelRequest) {
+function parsedResult(
+  value: unknown,
+  request: BatchChannelRequest,
+  expectedReservedAtomic: string,
+) {
   if (request.method === BATCH_METHODS.PREPARE) {
     const row = controlObject(value, ['terms']);
     return { terms: batchTerms(row.terms) };
@@ -75,7 +79,27 @@ function parsedResult(value: unknown, request: BatchChannelRequest) {
       },
     };
   }
-  const row = controlObject(value, ['snapshot']);
+  return snapshotResult(request, value, expectedReservedAtomic);
+}
+function snapshotResult(
+  request: BatchChannelRequest,
+  value: unknown,
+  expectedReservedAtomic: string,
+) {
+  const absentRequestId =
+    request.method === BATCH_METHODS.SNAPSHOT
+      ? request.params.absentRequestId
+      : undefined;
+  const released =
+    absentRequestId &&
+    value !== null &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'releasedDigest');
+  const row = controlObject(value, [
+    'snapshot',
+    ...(absentRequestId ? ['absentRequestId'] : []),
+    ...(released ? ['releasedDigest'] : []),
+  ]);
   const snapshot = batchSnapshot(row.snapshot);
   const channel =
     request.method === BATCH_METHODS.APPROVE
@@ -88,14 +112,29 @@ function parsedResult(value: unknown, request: BatchChannelRequest) {
   if (
     request.method === BATCH_METHODS.APPROVE &&
     (snapshot.cumulativeAtomic !== request.params.voucher.maxClaimableAmount ||
-      snapshot.reservedAtomic !== '0')
+      snapshot.reservedAtomic !== expectedReservedAtomic)
   )
     return batchFail(SESSION_CODES.BINDING);
+  if (absentRequestId) {
+    if (row.absentRequestId !== absentRequestId)
+      return batchFail(SESSION_CODES.BINDING);
+    return {
+      snapshot,
+      absentRequestId,
+      ...(released && {
+        releasedDigest: controlHex(
+          row.releasedDigest,
+          PAYMENT_SESSION.digestBytes,
+        ),
+      }),
+    };
+  }
   return { snapshot };
 }
 export async function batchChannelResponse(
   request: BatchChannelRequest,
   value: unknown,
+  expectedReservedAtomic = '0',
 ): Promise<BatchChannelResponse> {
   const header = {
     version: BATCH_CHANNEL.version,
@@ -104,12 +143,13 @@ export async function batchChannelResponse(
   };
   return batchBoundary(() => ({
     ...header,
-    result: parsedResult(value, request),
+    result: parsedResult(value, request, expectedReservedAtomic),
   }));
 }
 export async function matchBatchChannelResponse(
   value: unknown,
   request: BatchChannelRequest,
+  expectedReservedAtomic = '0',
 ): Promise<BatchChannelResponse> {
   const row = batchBoundary(() =>
     controlObject(value, [
@@ -130,7 +170,11 @@ export async function matchBatchChannelResponse(
   if (row.error !== undefined) {
     return batchRefusal(row.error);
   }
-  const response = await batchChannelResponse(request, row.result);
+  const response = await batchChannelResponse(
+    request,
+    row.result,
+    expectedReservedAtomic,
+  );
   if (
     response.result &&
     'bill' in response.result &&

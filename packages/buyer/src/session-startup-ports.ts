@@ -117,6 +117,7 @@ export function sessionSelection(
   choice?: BuyerSellerChoice,
   renewal?: ListingRenewal,
   answers?: Pick<ReturnType<typeof answeredSellers>, 'known' | 'watching'>,
+  channelWidth?: ReturnType<typeof makeManager>['channelWidth'],
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
   const { promoCode } = prepared.config;
@@ -124,6 +125,7 @@ export function sessionSelection(
   const { optionRefusals } = context.dependencies;
   const shared = {
     endpoint,
+    channelWidth,
     buyer,
     relayOnly,
     renewal,

@@ -23,10 +23,15 @@ export const requestsKey = (value: unknown) =>
 export function requestsField(
   row: Record<string, unknown>,
   requests: BatchRecord['requests'],
+  limit: number,
 ) {
   return {
     ...(Object.hasOwn(row, 'releasedRequests') && {
-      releasedRequests: parseReleasedRequests(row.releasedRequests, requests),
+      releasedRequests: parseReleasedRequests(
+        row.releasedRequests,
+        requests,
+        limit,
+      ),
     }),
     ...foldedField(row),
     ...parseArchive(row),
@@ -79,35 +84,32 @@ export function makeRoom(
 function parseReleasedRequests(
   value: unknown,
   requests: BatchRecord['requests'],
+  limit: number,
 ): NonNullable<BatchRecord['releasedRequests']> {
   if (
     !value ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
-    Object.keys(value).length > BATCH_SESSION_DEFAULTS.maxRequests
+    Object.keys(value).length > limit
   )
     sessionFail();
   const parsed: NonNullable<BatchRecord['releasedRequests']> = {};
-  const digests = new Set<string>();
+  const digests = new Set(
+    Object.values(requests).map((request) => request.requestDigest),
+  );
   for (const [key, raw] of Object.entries(value)) {
     const requestId = controlHex(key, PAYMENT_SESSION.requestIdBytes);
     const requestDigest = controlHex(raw, PAYMENT_SESSION.digestBytes);
     if (
       key !== requestId ||
       Object.hasOwn(requests, requestId) ||
-      Object.values(requests).some(
-        (request) => request.requestDigest === requestDigest,
-      ) ||
       digests.has(requestDigest)
     )
       sessionFail();
     digests.add(requestDigest);
     parsed[requestId] = requestDigest;
   }
-  if (
-    Object.keys(requests).length + Object.keys(parsed).length >
-    BATCH_SESSION_DEFAULTS.maxRequests
-  )
+  if (Object.keys(requests).length + Object.keys(parsed).length > limit)
     sessionFail();
   return parsed;
 }

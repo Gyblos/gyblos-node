@@ -146,10 +146,10 @@
           "description": "Total simultaneous generations across all offers. Without this limit each offer defaults to one generation unless it sets its own limit.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 16
+          "maximum": 500
         },
         "max_connections": {
-          "description": "Open buyer connections in total (default 8, or 4 per concurrent request when that is more). With max_concurrent_requests above 1, at least 3 per request.",
+          "description": "Open buyer connections in total (default 4 per generation slot, minimum 8, maximum 64). With max_concurrent_requests above 1, at least 3 per request for the first 16 slots.",
           "type": "integer",
           "minimum": 1,
           "maximum": 64
@@ -178,6 +178,12 @@
           "minimum": 1,
           "maximum": 16,
           "default": 16
+        },
+        "session_window": {
+          "description": "Opt in to concurrent requests per payment channel when negotiated with the buyer. Generation and transport limits still apply.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 500
         },
         "long_requests": {
           "description": "Accept paid requests above 128 output tokens or 64 KiB of input (default true). false refuses them before any deposit.",
@@ -269,6 +275,44 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": ["cost"],
+            "properties": {
+              "cost": {
+                "required": ["target_margin_bps"]
+              }
+            }
+          },
+          "then": {
+            "required": ["price"]
+          }
+        },
+        {
+          "if": {
+            "required": ["cost", "engine"],
+            "properties": {
+              "engine": {
+                "required": ["prompt_cache"],
+                "properties": {
+                  "kind": {
+                    "const": "anthropic"
+                  },
+                  "prompt_cache": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "cost": {
+                "required": ["cache_write_per_mtok"]
+              }
+            }
+          }
         }
       ],
       "properties": {
@@ -326,6 +370,9 @@
         },
         "free": {
           "$ref": "#/definitions/free"
+        },
+        "cost": {
+          "$ref": "#/definitions/cost"
         }
       }
     },
@@ -380,6 +427,22 @@
               "required": ["thinking"]
             }
           }
+        },
+        {
+          "if": { "required": ["stream_options"] },
+          "then": { "properties": { "kind": { "const": "openai" } } }
+        },
+        {
+          "if": {
+            "required": ["prompt_cache"]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": ["openai", "anthropic"]
+              }
+            }
+          }
         }
       ],
       "properties": {
@@ -415,6 +478,15 @@
         "thinking": {
           "enum": ["enable_thinking", "chat_template"],
           "description": "Only for kind openai: how requests switch the model's thinking. enable_thinking sends enable_thinking and thinking_budget to a hosted provider that accepts them; chat_template sends chat_template_kwargs and reasoning.effort to a local server. Required for any non-off reasoning level on the offer; a recounted local model always uses chat_template."
+        },
+        "stream_options": {
+          "type": "boolean",
+          "default": true,
+          "description": "For openai engines only. Set false to omit stream_options when a provider sends final usage by default. The seller still requires usage."
+        },
+        "prompt_cache": {
+          "type": "boolean",
+          "description": "Opt into a peer-scoped prompt_cache_key on compatible Chat Completions services or ephemeral prompt caching on Anthropic Messages. Cache writes can cost more. Omit to leave provider requests unchanged."
         }
       }
     },
@@ -508,6 +580,32 @@
         "level": {
           "enum": ["debug", "info", "warn", "error"],
           "default": "warn"
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "description": "Private upstream cost in USD per million tokens for seller estimates. Unspecified read and write rates use the input cost. Explicit Anthropic caching requires a write cost here.",
+      "additionalProperties": false,
+      "required": ["input_per_mtok", "output_per_mtok"],
+      "properties": {
+        "input_per_mtok": {
+          "$ref": "#/definitions/decimal"
+        },
+        "output_per_mtok": {
+          "$ref": "#/definitions/decimal"
+        },
+        "cached_input_per_mtok": {
+          "$ref": "#/definitions/decimal"
+        },
+        "cache_write_per_mtok": {
+          "$ref": "#/definitions/decimal"
+        },
+        "target_margin_bps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "Raise paid seller rates at configuration load to maintain this gross margin in basis points. Leave out for estimates only."
         }
       }
     }

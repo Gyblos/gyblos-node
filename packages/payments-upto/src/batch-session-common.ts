@@ -1,4 +1,6 @@
 // Shared session accounting and lifecycle guards; no engine calls or payment broadcasts.
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
   PAYMENT_SESSION,
   SESSION_CODES,
@@ -10,7 +12,7 @@ import {
 
 import { blockCharge } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
-import { requestFor } from './batch-session-checks';
+import { atomic, requestFor } from './batch-session-checks';
 import { confirmedDeposit } from './batch-session-deposit';
 import { repeatedQuestion } from './batch-session-questions';
 import {
@@ -18,19 +20,30 @@ import {
   requestLimitReached,
 } from './batch-session-released-requests';
 import type { BatchStore } from './batch-session-store';
-import type { BatchRecord } from './batch-session-types';
+import type { BatchRecord, BatchSellerOptions } from './batch-session-types';
+import { windowJournalBytes } from './batch-session-window';
 import {
   BATCH_BLOCK_STATE,
   BATCH_BUYER_CHECKPOINTS,
   BATCH_RENEWAL_STATE,
 } from './constants';
 
+export const UNCHANGED = Symbol();
+
 export function initialRecord(
   terms: PaymentSessionTerms,
   now: number,
+  maxInFlight = 1,
 ): BatchRecord {
+  if (
+    !Number.isSafeInteger(maxInFlight) ||
+    maxInFlight < 1 ||
+    maxInFlight > BATCH_SESSION_DEFAULTS.maxActiveRequests
+  )
+    sessionFail(SESSION_CODES.LIMIT);
   return {
     version: PAYMENT_SESSION.version,
+    ...(maxInFlight > 1 ? { maxInFlight } : {}),
     terms,
     channelId: '',
     state: SESSION_STATES.OPENING,
@@ -63,8 +76,7 @@ export function reserved(record: BatchRecord): bigint {
     }, 0n);
 }
 
-export function snapshot(store: BatchStore): SessionSnapshot {
-  const state = store.read();
+export function snapshot(state: BatchRecord): SessionSnapshot {
   return {
     expiresAt: state.terms.expiresAt,
     channelId: state.channelId,
@@ -115,7 +127,7 @@ export async function recordOwnerClose(store: BatchStore) {
     next.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER] = next.channelId;
   });
 }
-export async function reserve(
+export function planReservation(
   store: BatchStore,
   input: unknown,
   now: number,
@@ -124,14 +136,36 @@ export async function reserve(
   release?: (state: BatchRecord) => void,
 ) {
   const request = requestFor(input);
-  await store.update((state) => {
+  let fresh = true;
+  const change = (state: BatchRecord): void | typeof UNCHANGED => {
     active(state, now);
+    if (
+      state.maxInFlight &&
+      (state.blocks
+        ? !blocks
+        : blocks && Object.keys(state.requests).length > 0)
+    )
+      sessionFail(SESSION_CODES.BINDING);
     release?.(state);
+    if (blocks && sameHold(state, request, questionDigest)) {
+      fresh = false;
+      return UNCHANGED;
+    }
     if (repeatedQuestion(state, request)) sessionFail(SESSION_CODES.BINDING);
     if (requestLimitReached(state)) sessionFail(SESSION_CODES.LIMIT);
     makeRoom(state, request.requestId, store.awaited());
-    // Stage one is sequential; reservations remain separate records for future concurrency.
-    if (Object.values(state.requests).some((previous) => !previous.accepted))
+    const holds = Object.values(state.requests).filter(
+      (previous) => !previous.accepted,
+    );
+    if (
+      state.maxInFlight &&
+      Object.values(state.blocks ?? {}).some((row) => row.pending)
+    )
+      sessionFail(SESSION_CODES.BUSY);
+    if (
+      holds.length >= (state.maxInFlight ?? 1) ||
+      holds.some((row) => row.bill !== null)
+    )
       sessionFail(SESSION_CODES.BUSY);
     if (
       BigInt(state.cumulativeAtomic) +
@@ -162,5 +196,50 @@ export async function reserve(
       };
     }
     state.lastActivity = now;
-  });
+    if (
+      state.maxInFlight &&
+      windowJournalBytes(state) > BATCH_SESSION_DEFAULTS.stateBytes
+    )
+      sessionFail(SESSION_CODES.LIMIT);
+  };
+  return { change, grant: () => ({ request, fresh }) };
+}
+
+export function sameHold(
+  state: BatchRecord,
+  request: ReturnType<typeof requestFor>,
+  questionDigest?: string,
+) {
+  const existing = state.requests[request.requestId];
+  const block = state.blocks?.[request.requestId];
+  return (
+    state.maxInFlight &&
+    existing &&
+    !existing.accepted &&
+    !existing.bill &&
+    block &&
+    !block.pending &&
+    !block.accepted &&
+    existing.requestDigest === request.requestDigest &&
+    existing.maxAtomic === request.maxAtomic &&
+    block.questionDigest === questionDigest
+  );
+}
+
+export function checkSellerOptions(options: BatchSellerOptions) {
+  controlInteger(options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs, 1);
+  controlInteger(
+    options.unusedIdleMs ?? BATCH_SESSION_DEFAULTS.unusedIdleMs,
+    1,
+  );
+  controlInteger(options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs, 1);
+  controlInteger(options.operationMs ?? BATCH_SESSION_DEFAULTS.operationMs, 1);
+  controlInteger(
+    options.openingConfirmMs ?? BATCH_SESSION_DEFAULTS.openingConfirmMs,
+    0,
+    BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs,
+  );
+  atomic(
+    options.minSettlementAtomic ?? BATCH_SESSION_DEFAULTS.minSettlementAtomic,
+  );
 }

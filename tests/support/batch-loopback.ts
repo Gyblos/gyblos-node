@@ -223,6 +223,9 @@ export async function batchLoopback(
           const { recv, send } = stream;
           return {
             recv: {
+              async stop() {
+                socket.destroy();
+              },
               readExact: (size) => recv.readExact(size),
               async read(size) {
                 const bytes = await recv.read(size);

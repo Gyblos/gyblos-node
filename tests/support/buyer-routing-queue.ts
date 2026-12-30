@@ -15,6 +15,7 @@ export async function routingQueueFixture(
   unresolved: () => Promise<boolean> = async () => false,
   allowPinnedFallback = true,
   noCandidates?: (error: unknown) => boolean,
+  sharing?: (id: string) => boolean,
 ) {
   const source = await multisellerSession();
   let quotes = 0;
@@ -33,6 +34,7 @@ export async function routingQueueFixture(
       outputAtomicPerMtok: '9000000',
     },
     unresolved,
+    sharing,
     noCandidates,
     reference: async () => source.offers[0]!.base.prices,
   });

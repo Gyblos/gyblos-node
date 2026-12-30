@@ -148,23 +148,23 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     return undefined;
   }
   if (
+    !state.executing?.size &&
     !known &&
     opened.financial.snapshot().channelId &&
     !(await options.channelCurrent?.(quote, signal))
   )
     await opened.host.reconcile(signal);
   const snapshot = opened.financial.snapshot();
-  if (
-    !known &&
-    !switching &&
+  const fits = () =>
     canUseCurrent(
       spendableTerms(opened),
       snapshot,
       quote.offer.maxAtomic,
       options.now(),
-    )
-  )
-    return undefined;
+    );
+  if (!known && !switching && fits()) return undefined;
+  if (state.executing?.size)
+    throw new UnsentSellerBusyError(quote.offer.nodeId);
   if (!known && snapshot.channelId)
     await options.checkReusableChannel?.(quote, signal);
   const retired = known || retiredChannel(options, opened);

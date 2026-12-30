@@ -306,12 +306,12 @@ void test('validate shows the configured rate for reading cached input including
   });
 });
 
-void test('validate reports model limits without the private promotion amount', async () => {
+void test('validate reports model limits without private costs or promotion amounts', async () => {
   const text =
     BASE +
     offer({
       extra:
-        'max_concurrent_requests = 4\n[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
+        'max_concurrent_requests = 4\ncost = { input_per_mtok = "2.127", output_per_mtok = "3.129", target_margin_bps = 5000 }\n[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
     });
   await withFile(text, async (path) => {
     const result = await run([
@@ -325,7 +325,7 @@ void test('validate reports model limits without the private promotion amount', 
     assert.match(result.output, /"maxConcurrentRequests":\s*4/);
     assert.doesNotMatch(
       result.output,
-      /17111111|17\.111111|promotionBudgetUsdMicros/,
+      /17111111|17\.111111|promotionBudgetUsdMicros|2\.127|3\.129|targetMarginBps|"cost"/,
     );
   });
 });

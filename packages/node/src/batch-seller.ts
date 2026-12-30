@@ -40,16 +40,20 @@ import type {
   BatchChannelService,
 } from '@gyblos/transport-iroh/batch-server';
 
-import { isBlockSeller } from './batch-block-ports';
-import { createSellerBlockPlan } from './batch-block-seller';
+import { isBlockSeller, sellerBlockProfile } from './batch-block-ports';
+import {
+  createSellerBlockPlan,
+  releaseFailed,
+  sellerSnapshot,
+} from './batch-block-seller';
 import { batchLiveOffer, generateBatch } from './batch-generation';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
-import { SELLER_UNBILLED_RELEASE_FAILED } from './constants';
 import { sellerExecutionTelemetry } from './free-telemetry';
 import { paidEnding } from './paid-answer-time';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
+import { withChannelEarnings } from './upstream-run';
 
 export interface SellerBatchSessionOptions {
   receipts?: (index: number) => PaidSellerReceiptOptions;
@@ -95,25 +99,6 @@ interface ExecutionTransport {
   route?: RouteProbe;
   halt?: AbortSignal;
 }
-const UNBILLED: readonly string[] = [
-  PAID_EXECUTION_CODES.ENGINE,
-  PAID_EXECUTION_CODES.UNSUPPORTED,
-  SESSION_CODES.REQUEST_DECLINED,
-];
-async function releaseFailed(
-  session: SessionSeller,
-  requestId: string | undefined,
-  signal: AbortSignal,
-  error: unknown,
-) {
-  if (requestId && !signal.aborted && UNBILLED.includes(batchError(error).code))
-    await session.releaseUnbilled?.(requestId).catch(() => {
-      if (error && typeof error === 'object' && Object.isExtensible(error))
-        Object.defineProperty(error, SELLER_UNBILLED_RELEASE_FAILED, {
-          value: true,
-        });
-    });
-}
 function refuseReasoning(
   event: BatchStreamTextEvent,
   plan: unknown,
@@ -132,7 +117,7 @@ function publishExecution(
     requestDigest: string;
     value: ExecutionResult;
     bill: SessionBill;
-    base: string;
+    base: string | SessionBill | undefined;
     receivedAt: number;
     first: number | null;
     started: number;
@@ -163,8 +148,8 @@ async function executeObserved(
   options: SellerBatchSessionOptions,
   live: LiveSellerOffer,
   transport: ExecutionTransport,
+  accepted?: (bill: SessionBill) => void,
 ) {
-  const { onDelta, blocks } = transport;
   const receivedAt = options.now();
   const started = performance.now();
   let first: number | null = null;
@@ -175,17 +160,17 @@ async function executeObserved(
   let plan: Awaited<ReturnType<typeof createSellerBlockPlan>> | undefined;
   let requestId: string | undefined;
   try {
-    plan = blocks
-      ? await createSellerBlockPlan(
-          request,
-          options,
-          live,
-          peer,
-          signal,
-          blocks,
-          halt,
-        )
-      : undefined;
+    if (transport.blocks)
+      plan = await createSellerBlockPlan(
+        request,
+        options,
+        live,
+        peer,
+        signal,
+        transport.blocks,
+        halt,
+        accepted,
+      );
     const pending = plan?.pending ?? (await batchSessionRequest(request));
     requestId = pending.requestId;
     const result = await generateBatch(
@@ -196,12 +181,12 @@ async function executeObserved(
       live,
       options.now,
       signal,
-      plan || onDelta
+      plan || transport.onDelta
         ? async (text, check, event) => {
             if (text) first ??= Math.floor(performance.now() - started);
             refuseReasoning(event, plan, request.quote);
             if (plan) await plan.delta(text, check);
-            else await onDelta?.(text, event);
+            else await transport.onDelta?.(text, event);
             if (text && !signal.aborted) observer?.firstToken();
           }
         : undefined,
@@ -216,7 +201,7 @@ async function executeObserved(
       requestDigest: pending.requestDigest,
       value: result.value,
       bill: completed.bill,
-      base,
+      base: plan ? plan.firstBill() : base,
       receivedAt,
       first,
       started,
@@ -229,7 +214,7 @@ async function executeObserved(
         ? FREE_EXECUTION_CODES.CANCELLED
         : FREE_EXECUTION_CODES.ENGINE,
     );
-    await releaseFailed(options.session, requestId, signal, error);
+    await releaseFailed(options.session, requestId, signal, error, plan);
     throw error;
   } finally {
     close();
@@ -242,7 +227,7 @@ async function executeHeld(
   signal: AbortSignal,
   options: SellerBatchSessionOptions,
   live: LiveSellerOffer,
-  transport: ExecutionTransport,
+  wire: ExecutionTransport,
 ) {
   const hold = live.reserve();
   if (!hold) return batchFail(PAID_EXECUTION_CODES.BUSY);
@@ -250,13 +235,13 @@ async function executeHeld(
   const { onUndeliveredUnbilled } = options;
   const held = { ...live, engine, readiness, onUndeliveredUnbilled };
   try {
-    return await executeObserved(
-      request,
-      peer,
-      signal,
-      options,
+    return await withChannelEarnings(
       held,
-      transport,
+      peer,
+      options.terms.protocolFeeBps,
+      Boolean(wire.blocks && request.quote.offer.blockWindow),
+      (offer, onBill) =>
+        executeObserved(request, peer, signal, options, offer, wire, onBill),
     );
   } finally {
     hold.release();
@@ -301,6 +286,8 @@ async function exchange(
         throw batchError(error);
       }
     }
+    const width = isBlockSeller(session) ? session.blockWindow : undefined;
+    if (offer.blockWindow !== width) return batchFail(SESSION_CODES.BINDING);
     const live = batchLiveOffer(offer, options.offers(), options.now());
     if (
       (blockMode || blocks) &&
@@ -338,41 +325,54 @@ async function exchange(
       return batchFail(SESSION_CODES.UNVERIFIED);
     return { settlement: { ...settled, refundedAtomic, transaction } };
   }
-  return { snapshot: session.snapshot() };
+  return sellerSnapshot(session, request.params.absentRequestId);
 }
 export function createSellerBatchSession(
   input: SellerBatchSessionOptions,
 ): BatchChannelService {
-  const options = {
-    ...input,
-    terms: matchBatchTerms(input.terms, input.terms),
-  };
-  let active = false;
+  const terms = matchBatchTerms(input.terms, input.terms);
+  const options = { ...input, terms };
+  const { session } = options;
+  const profile = sellerBlockProfile(session, terms, options.now);
+  const limit = profile.blockWindow ?? 1;
+  let active = 0;
+  let managing = false;
   const run = async <T>(
     peer: string,
     signal: AbortSignal,
     operation: () => Promise<T>,
+    shared = false,
   ) => {
     if (peer !== options.terms.buyerNodeId)
       throw new BatchChannelError(PAID_EXECUTION_CODES.PEER);
     signal.throwIfAborted();
-    if (active) return batchFail(SESSION_CODES.BUSY);
-    active = true;
+    if (managing || active >= (shared ? limit : 1))
+      return batchFail(SESSION_CODES.BUSY);
+    managing = !shared;
+    active++;
     try {
       return await operation();
     } finally {
-      active = false;
+      active--;
+      managing = false;
     }
   };
-  const { session } = options;
   return {
+    ...profile,
     awaitsApproval: (approval, peer) =>
       isBlockSeller(session)
         ? session.awaitsApproval?.(approval, peer)
         : undefined,
     exchange: (request, peer, signal, ...tail) =>
-      run(peer, signal, () =>
-        exchange(request, peer, signal, options, ...tail),
+      run(
+        peer,
+        signal,
+        () => exchange(request, peer, signal, options, ...tail),
+        request.method === BATCH_METHODS.SNAPSHOT ||
+          (Boolean(tail[1] || tail[2]) &&
+            (request.method === BATCH_METHODS.EXECUTE ||
+              request.method === BATCH_METHODS.PREPARE ||
+              request.method === BATCH_METHODS.OPEN)),
       ),
     resumeBlock: (approval, peer, signal) =>
       run(peer, signal, async (): Promise<SessionBlockAck> => {

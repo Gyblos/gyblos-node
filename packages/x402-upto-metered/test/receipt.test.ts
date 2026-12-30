@@ -8,12 +8,14 @@ import {
   CHANNEL,
   CLAIM,
   claimed,
+  PAY_TO,
   PAYER,
   receiptQuery,
   RELEASED,
   required,
   SIGNATURE,
   transaction,
+  TREASURY,
 } from './escrow-fixture';
 
 for (const side of ['preTokenBalances', 'postTokenBalances'] as const) {
@@ -254,4 +256,18 @@ void test('a pending receipt keeps the original query values', async () => {
     }),
   });
   assert.deepEqual((await reader.transfer(query)).released, RELEASED);
+});
+
+void test('a partial payout never proves final escrow release from balance movements', async () => {
+  for (const amount of [95n, 96n, 97n]) {
+    const movement = await required(
+      transaction([
+        { owner: CHANNEL, before: 1000n, after: 900n },
+        { owner: PAY_TO, before: 0n, after: amount },
+        { owner: TREASURY, before: 0n, after: 4n },
+      ]),
+    );
+    assert.equal(movement.released, undefined);
+    assert.equal(movement.increased, false);
+  }
 });

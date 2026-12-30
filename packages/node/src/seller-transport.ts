@@ -20,7 +20,10 @@ export function serveSellerTransport(
   },
   options: {
     relayOnly: boolean;
-    limits: Pick<SellerLimits, 'transport' | 'maxFreeBuyers'>;
+    limits: Pick<
+      SellerLimits,
+      'transport' | 'maxFreeBuyers' | 'maxConcurrentRequests'
+    >;
   },
 ) {
   return serveIroh(
@@ -31,6 +34,15 @@ export function serveSellerTransport(
     services.free,
     options.limits.transport,
     services.receipts,
-    services.batchSessions,
+    services.batchSessions?.blockWindow
+      ? {
+          ...services.batchSessions,
+          blockWindow: Math.min(
+            services.batchSessions.blockWindow,
+            options.limits.maxConcurrentRequests ?? 1,
+            options.limits.transport.maxConcurrent,
+          ),
+        }
+      : services.batchSessions,
   );
 }

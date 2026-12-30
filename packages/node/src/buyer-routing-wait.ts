@@ -41,6 +41,7 @@ export interface RouteCore {
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
     priceCeilings: TokenPricesV2;
+    sharing?(nodeId: string): boolean;
     unresolved(nodeId: string): Promise<boolean>;
     noCandidates?(error: unknown): boolean;
   };
@@ -260,7 +261,8 @@ export function occupied(
   nodeId: string,
 ) {
   const owner = state.owners.get(nodeId);
-  return owner !== undefined && owner !== request.owner;
+  const heldByAnother = owner !== undefined && owner !== request.owner;
+  return heldByAnother && !state.options.sharing?.(nodeId);
 }
 export function leaveGranted(
   state: RouteCore,

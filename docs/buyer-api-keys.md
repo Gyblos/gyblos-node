@@ -320,6 +320,16 @@ A key does not allocate wallet funds or replace session collateral. Other
 configured free models do not prevent a compatible paid request. Desktop Chat
 has its own budget and does not consume a delegated key.
 
+In a concurrent block window the buyer tracks both the channel reservation and
+the delegated allowance. A local cancellation before submission must release
+only the matching key and execution. After an interrupted execution, require the
+seller's recorded release for the same request digest before returning the
+unused allowance. If the channel write succeeds and the key write fails, restart
+recovery checks both current and legacy channel records and the pool. A
+conflicting digest or missing financial evidence requires review. A halt during
+a refusal is insufficient proof by itself. See
+[request-specific recovery](adr/0097-window-request-recovery.md).
+
 ## Persistence and interruption
 
 The buyer saves only a digest of each delegated key and its last four characters

@@ -112,6 +112,10 @@ ejecución diferente.
 más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera
 propietaria desde una fuente independiente y de confianza.
 
+El catálogo muestra las tarifas de entrada y salida. El vendedor puede ofrecer un
+[descuento por lecturas de caché](/es/sellers/get-paid#cache-reads) en la oferta
+firmada de una solicitud concreta. Revisa el importe aprobado para conocer el cobro.
+
 ## Chatea en la terminal [#chat]
 
 ```sh
@@ -130,6 +134,11 @@ Puedes autorizar una opción de precios por cada proceso de `chat` o `start`.
 
 - En Auto de pago, detén el comprador, fija un máximo por respuesta mayor que 0 con `gyblos buyer max` y luego establece los máximos de entrada y salida con `gyblos buyer auto <entrada> <salida>` en USDC por millón de tokens. Luego añade `--auto-price-ceilings` sin `--seller`. Si alguna tarifa supera el límite, Auto puede elegir otro vendedor antes de enviar la pregunta. Auto comprueba estos límites independientemente de los precios que confirmaste antes y los conserva sin cambios.
 - Para un vendedor fijo, usa `--seller <nodeId> --price-tolerance 5` para autorizar hasta un 5 % por encima de cada tarifa confirmada para ese modelo. Una tarifa confirmada de 1,00 permite 1,05. La siguiente pregunta sigue teniendo un límite de 1,05. Una tarifa de cero debe mantenerse en cero.
+
+Para limitar por separado el precio de las lecturas de caché, configura
+`cached_input_usdc_per_mtok` en `[request.price_ceilings]` en la configuración del
+comprador. Usa un decimal entre comillas, como `"0.01"`. Si la oferta firmada
+omite esa tarifa, el precio normal de entrada debe respetar este límite.
 
 Ninguna opción se combina con `--accept-price-change`. Los límites de gasto siguen vigentes, incluso si caduca una cotización.
 
@@ -179,6 +188,11 @@ vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de
 haya, y `payment` cuando el vendedor lo reportó. Antes de `gyblos buyer init`, todos los comandos que necesitan un comprador responden con la misma frase, salen con 1 y, con `--json`, escriben `code` `CLI_CONFIG_MISSING`; `doctor` lo informa en su propio documento. Un comando de comprador desconocido o ausente con `--json`
 escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor
 desconocido; sin `--json` el uso se imprime como texto.
+
+Cuando el motor informa el uso de la caché, el chat muestra el conteo y `buyer chat --json` incluye
+`data.usage.cachedInputTokens` en el resultado. Estos tokens ya forman parte del total de entrada. Cero
+significa que no hubo lecturas. Si falta el campo, el conteo es desconocido. Esto también funciona en
+ofertas gratuitas. Consulta [el uso de la caché](/es/buyers/use-from-code#uso-de-cache).
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
 defecto sin preguntar nada, y en mainnet `buyer withdraw --json` necesita `--yes` para firmar;

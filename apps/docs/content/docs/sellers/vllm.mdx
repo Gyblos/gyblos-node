@@ -442,6 +442,10 @@ Tokens of a catalog Qwen3 model, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` or `deepseek
 vLLM reports, up to a maximum that depends on the length of the text. How payments work, and what to do before
 going back to free, is in [Get paid](/en/sellers/get-paid).
 
+With the Qwen3.6 model above, a paid stream can show provisional text as vLLM generates it.
+The buyer verifies the completed result and signs at the end. A text fragment is not a payment
+approval. This model has no intermediate payment blocks.
+
 ## 11. Protect your GPU [#protect]
 
 ### Serve several buyers at once [#several-requests]
@@ -461,8 +465,13 @@ Maximum concurrency for 65,536 tokens per request: 2.40x
 ```
 
 It means that 2 requests fit if both fill the whole context. That is the safe number. Real requests are usually
-shorter, so you can start there and go up, to 16 at most, while the speed is still good. If vLLM's log shows
+shorter, so you can start there and go up while the speed is still good. If vLLM's log shows
 `Preempt` warnings, the number is too high: answers get slower, but they don't fail.
+
+Set `[limits]` from 1 to 500 across all offers. In `[[offers]]` you can set a model limit from
+1 to 16. Each model inherits the shared limit unless you set a lower one. If you omit the global
+setting, add the model limits, counting one for each model without a limit, up to 16 in total.
+A standard payment channel still handles one request at a time.
 
 You don't need to change vLLM's own limit, `--max-num-seqs`, unless you set it below your number.
 

@@ -202,7 +202,7 @@ void test('[limits] refuses values outside the ceilings and budgets that cannot 
       'limits.global_requests_per_minute',
     ],
     ['max_concurrent_requests = 0', 'limits.max_concurrent_requests'],
-    ['max_concurrent_requests = 17', 'limits.max_concurrent_requests'],
+    ['max_concurrent_requests = 501', 'limits.max_concurrent_requests'],
     [
       'max_concurrent_requests = 5\nmax_connections = 14',
       'limits.max_connections',
@@ -235,4 +235,14 @@ void test('[limits] refuses values outside the ceilings and budgets that cannot 
     !notTable.ok && notTable.issues.map(({ code, path }) => ({ code, path })),
     [{ code: 'WRONG_TYPE', path: 'limits' }],
   );
+});
+
+void test('C03 a configured engine may admit 500 generations without growing the connection pool unboundedly', () => {
+  for (const n of [32, 128, 200, 500]) {
+    const limits = settings('max_concurrent_requests = ' + n);
+    assert.equal(limits.maxConcurrentRequests, n);
+    assert.ok(limits.transport.maxConnections <= 64);
+    assert.ok(limits.transport.maxConcurrent >= n);
+  }
+  assert.ok(issues('max_concurrent_requests = 501'));
 });

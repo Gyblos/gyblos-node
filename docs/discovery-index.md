@@ -592,6 +592,20 @@ that start at its own midnight:
   one or two. A cron run reads the hourly rows of the last 92 days and the
   uptime and heartbeat rows of the hours it summarizes.
 
+## Live offer limits and campaign eligibility
+
+Request the [seller policy declaration](#seller-policy-declarations) to read the
+shared generation limit, effective per-model limits and welcome-credit
+eligibility. The [seller configuration](configuration.md#seller-limits)
+determines these ceilings. An offer can still be busy or have exhausted its
+private daily budget.
+
+The signed catalog and price history carry the regular input and output rates. A
+[negotiated cache rate](payment-sessions.md#cache-reads) belongs to a signed
+quote. The index receives neither that rate nor per-request usage counts.
+Changing only a policy declaration or a negotiated cache rate leaves the public
+price history period open.
+
 ## Offer history
 
 The index keeps every catalog it accepts as a validity period, so a seller's

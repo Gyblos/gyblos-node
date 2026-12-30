@@ -12,6 +12,7 @@ const WORKERS = [
   { dir: 'apps/discovery-index', env: '' },
   { dir: 'apps/discovery-index', env: 'mainnet' },
   { dir: 'apps/buyer-auth', env: '' },
+  { dir: 'apps/gateway', env: '' },
   { dir: 'apps/free-credits', env: '' },
   { dir: 'apps/free-credits', env: 'mainnet' },
   { dir: 'apps/rpc-proxy', env: '' },

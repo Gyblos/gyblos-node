@@ -306,9 +306,10 @@ export function observeOutput(
       ? (
           checkpoint: Parameters<BatchBlockExchange>[0],
           accept: Parameters<BatchBlockExchange>[1],
+          acknowledged?: () => void,
         ) =>
           deliver(!checkpoint.terminal && Boolean(checkpoint.text), () =>
-            blocks(checkpoint, accept),
+            blocks(checkpoint, accept, acknowledged),
           )
       : undefined,
   };

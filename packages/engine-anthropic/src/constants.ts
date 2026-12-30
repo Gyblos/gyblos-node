@@ -13,6 +13,10 @@ export const ANTHROPIC_ROUTES = {
 // The API version every request names.
 export const ANTHROPIC_VERSION = '2023-06-01';
 
+export const ANTHROPIC_PROMPT_CACHE = {
+  cache_control: { type: 'ephemeral' },
+} as const;
+
 export const ANTHROPIC_LIMITS = {
   // One streamed event and the whole stream, the visible output, a model record and an error body read
   // for its type.

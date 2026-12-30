@@ -2,6 +2,7 @@ import {
   parseWelcome,
   LOGIN_STATE as S,
   WELCOME_STATUS as W,
+  WELCOME_OFFER,
   type LoginState,
   type Welcome,
 } from '@gyblos/config/desktop-login';
@@ -276,8 +277,6 @@ function creditReader(
   }
   return { welcome, cancel };
 }
-const OFFER_MICROS = 5_000_000;
-const OFFER_DAYS = 30;
 const REFUSED_CLAIM: ReadonlySet<string> = new Set([
   W.FULL,
   W.YOUNG,
@@ -287,7 +286,7 @@ const REFUSED_CLAIM: ReadonlySet<string> = new Set([
   ERROR.EXPIRED,
   ERROR.RATE_LIMITED,
 ]);
-async function readWelcome(
+export async function readWelcome(
   request: SessionRequest,
   claim: boolean,
   refreshToken: string,
@@ -309,9 +308,9 @@ async function readWelcome(
     (!data ||
       typeof data !== 'object' ||
       !('valueUsdMicros' in data) ||
-      data.valueUsdMicros !== OFFER_MICROS ||
+      data.valueUsdMicros !== WELCOME_OFFER.valueUsdMicros ||
       !('grantTtlDays' in data) ||
-      data.grantTtlDays !== OFFER_DAYS)
+      data.grantTtlDays !== WELCOME_OFFER.grantTtlDays)
       ? { status: W.UNAVAILABLE }
       : parsed;
   return { status, refused: REFUSED_CLAIM.has(refusal || status.status) };

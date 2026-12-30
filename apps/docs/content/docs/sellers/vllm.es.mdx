@@ -449,6 +449,10 @@ Los tokens de un modelo Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b
 tokens que informa vLLM, hasta un máximo que depende del largo del texto. Cómo funcionan los pagos, y qué hacer
 antes de volver a la oferta gratuita, está en [Cobra](/es/sellers/get-paid).
 
+Con el modelo Qwen3.6 del ejemplo, un stream de pago puede mostrar texto provisional mientras
+vLLM lo genera. El comprador verifica el resultado completo y firma al final. Recibir un fragmento
+de texto no implica una aprobación de pago. Este modelo no usa bloques de pago intermedios.
+
 ## 11. Protege tu GPU [#protege]
 
 ### Atiende a varios compradores a la vez [#varias-solicitudes]
@@ -468,9 +472,14 @@ Maximum concurrency for 65,536 tokens per request: 2.40x
 ```
 
 Significa que caben 2 solicitudes si las dos llenan todo el contexto. Ese es el número seguro. Las solicitudes
-reales suelen ser más cortas, así que puedes empezar ahí y subir, hasta 16 como máximo, mientras la velocidad siga
+reales suelen ser más cortas, así que puedes empezar ahí y subir mientras la velocidad siga
 siendo buena. Si el registro de vLLM muestra avisos `Preempt`, el número es demasiado alto: las respuestas se
 vuelven más lentas, pero no fallan.
+
+En `[limits]` puedes fijar de 1 a 500 solicitudes entre todas las ofertas. En `[[offers]]` puedes
+fijar de 1 a 16 para un modelo. Cada modelo hereda el límite compartido salvo que tenga uno menor.
+Si omites el ajuste global, suma los límites de los modelos, cuenta uno por cada modelo sin límite
+y aplica un máximo total de 16. Un canal de pago estándar sigue procesando una solicitud a la vez.
 
 No necesitas cambiar el límite propio de vLLM, `--max-num-seqs`, salvo que lo hayas puesto por debajo de tu número.
 

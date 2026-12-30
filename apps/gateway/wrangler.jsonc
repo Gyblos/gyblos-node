@@ -1,0 +1,50 @@
+{
+  "name": "gyblos-gateway",
+  "main": "src/edge/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+  "build": {
+    "command": "node --import tsx scripts/build.ts",
+    "watch_dir": ["src/web", "public"],
+  },
+  "assets": {
+    "directory": "./dist/site",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gyblos-gateway",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "HOSTS", "class_name": "BuyerBridge" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BuyerBridge"] }],
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMITER",
+      "namespace_id": "75319042",
+      "simple": { "limit": 5, "period": 60 },
+    },
+  ],
+  "triggers": { "crons": ["17 * * * *", "*/2 * * * *"] },
+  "vars": {
+    "ORIGIN": "https://localhost:8787",
+    "API_ORIGIN": "https://localhost:8787",
+    "CREDITS_ENABLED": "0",
+    "OPEN_SIGNUP": "0",
+    "STRIPE_ENABLED": "0",
+  },
+  "dev": { "local_protocol": "https", "port": 8787 },
+}

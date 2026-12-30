@@ -129,6 +129,7 @@ async function prepareQuotedChannel(
       chosen?.prepared ?? prepared,
       {
         endpoint,
+        channelWidth: manager.channelWidth,
         buyer: role.buyer,
         relayOnly,
         promoCode: prepared.config.promoCode,

@@ -3,16 +3,23 @@ import type { BiStream, Connection } from '@number0/iroh';
 
 import { TRANSPORT_LIMITS } from '@gyblos/config';
 
-import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
+import { resetStream } from './batch-window';
+import {
+  HTTP_OVER_IROH,
+  IROH_DEADLINES,
+  WINDOW_STREAMS_PER_SPARE_CREDIT,
+} from './constants';
 import { markQuiet } from './quiet-places';
 
-export function boundStreams(connection: Connection, receiveBytes: number) {
-  connection.setReceiveWindow(
-    BigInt(receiveBytes) * BigInt(TRANSPORT_LIMITS.maxPeerConcurrent),
-  );
-  connection.setMaxConcurrentBiStreams(
-    BigInt(TRANSPORT_LIMITS.maxPeerConcurrent),
-  );
+export function boundStreams(
+  connection: Connection,
+  receiveBytes: number,
+  window: number = TRANSPORT_LIMITS.maxPeerConcurrent,
+) {
+  connection.setReceiveWindow(BigInt(receiveBytes) * BigInt(window));
+  const spare =
+    window > 1 ? Math.ceil(window / WINDOW_STREAMS_PER_SPARE_CREDIT) : 0;
+  connection.setMaxConcurrentBiStreams(BigInt(window + spare));
   connection.setMaxConcurrentUniStreams(0n);
 }
 
@@ -20,7 +27,12 @@ export async function handleIrohConnection(
   connection: Connection,
   respond: (stream: BiStream) => Promise<void>,
   isClosed: () => boolean,
-  options: { idleMs?: number; receiveBytes?: number; first?: BiStream } = {},
+  options: {
+    idleMs?: number;
+    receiveBytes?: number;
+    first?: BiStream;
+    window?: number;
+  } = {},
 ) {
   let inFlight = 0;
   let retiring = false;
@@ -50,6 +62,7 @@ export async function handleIrohConnection(
       connection,
       options.receiveBytes ??
         HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes,
+      options.window,
     );
     armIdle();
     let { first } = options;
@@ -70,7 +83,11 @@ export async function handleIrohConnection(
       inFlight++;
       markQuiet(connection, false);
       void respond(stream)
-        .catch(() => connection.close(HTTP_OVER_IROH.streamCloseCode, []))
+        .catch(() =>
+          options.window
+            ? resetStream(stream)
+            : connection.close(HTTP_OVER_IROH.streamCloseCode, []),
+        )
         .finally(() => {
           inFlight--;
           armIdle();

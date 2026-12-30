@@ -33,8 +33,10 @@ export async function multisellerSession(
   depositAtomic = '10000',
   fund?: BatchPoolOptions['fund'],
   wallet?: string | BatchBuyerBackend['availableBalance'],
+  maxInFlight?: number,
 ) {
   const a = await sessionRig({
+    maxInFlight,
     depositAtomic,
     buyerNodeId: nodes.buyerNodeId,
     sellerNodeId: nodes.sellers[0]!,
@@ -44,6 +46,7 @@ export async function multisellerSession(
   const others = await Promise.all(
     nodes.sellers.slice(1).map((sellerNodeId) =>
       sessionRig({
+        maxInFlight,
         depositAtomic,
         buyerNodeId: a.terms.buyerNodeId,
         sellerNodeId,
@@ -59,7 +62,9 @@ export async function multisellerSession(
   const rigOf = (sellerNodeId: string) =>
     rigs.find((rig) => rig.terms.sellerNodeId === sellerNodeId) ?? b;
   const offers = await Promise.all(
-    rigs.map((rig) => batchOfferFixture(rig.terms, rig.owner, rig.now)),
+    rigs.map((rig) =>
+      batchOfferFixture(rig.terms, rig.owner, rig.now, maxInFlight),
+    ),
   );
   const paths = batchPoolPathsIn({ GYBLOS_HOME: join(a.root, 'multi') });
   let prepared = 0;
@@ -67,6 +72,7 @@ export async function multisellerSession(
   const observations = new Map<string, number>();
   const pool = (total = totalDepositAtomic) =>
     openBatchBuyerPool({
+      maxInFlight,
       paths,
       ...(total !== null && { totalDepositAtomic: total }),
       ...(fund && { fund }),
@@ -150,6 +156,8 @@ export async function multisellerLoopback(
   nodes?: Parameters<typeof multisellerSession>[0],
   wallet?: Parameters<typeof multisellerSession>[4],
   blocks = false,
+  maxInFlight?: number,
+  blockTargetTokens = 2,
 ) {
   const fixture = await multisellerSession(
     nodes,
@@ -157,6 +165,7 @@ export async function multisellerLoopback(
     depositAtomic,
     fund,
     wallet,
+    maxInFlight,
   );
   const services = fixture.rigs.map((rig, index) =>
     createSellerBatchSession({
@@ -164,7 +173,7 @@ export async function multisellerLoopback(
       terms: rig.terms,
       offers: () => [fixture.offers[index]!.live],
       now: rig.now,
-      ...(blocks && { blockTargetTokens: 2 }),
+      ...(blocks && { blockTargetTokens }),
     }),
   );
   const wires = await Promise.all(

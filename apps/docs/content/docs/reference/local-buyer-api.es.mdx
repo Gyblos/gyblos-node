@@ -19,7 +19,7 @@ Consulta `usage` en la respuesta completa o en el último evento de uso de un st
 
 ## Rutas del operador [#rutas-del-operador]
 
-Un token de propietario alcanza todas las rutas. Una clave de API delegada alcanza `GET /v1/models` y `POST /v1/messages/count_tokens`; alcanza `POST /v1/chat/completions`, `POST /v1/messages` y `POST /v1/responses` bajo su propio límite, y `POST /v1/gyblos/chat` solo con el `If-Match` vigente. Las rutas solo del propietario la rechazan.
+El token del propietario da acceso a las rutas de esta tabla. Una clave de API delegada alcanza `GET /v1/models` y `POST /v1/messages/count_tokens`; alcanza `POST /v1/chat/completions`, `POST /v1/messages` y `POST /v1/responses` bajo su propio límite, y `POST /v1/gyblos/chat` solo con el `If-Match` vigente. Las rutas solo del propietario la rechazan.
 
 | Método y ruta                         | Propósito                                                                                                                            | Éxito                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -39,6 +39,28 @@ En `POST /v1/gyblos/channel-eligibility`, la app de escritorio envía `gyblos-ch
 
 El documento de estado también anuncia en las cabeceras `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` y `gyblos-paid-preparation` las rutas que sirve este comprador.
 
+Varias solicitudes de pago pueden esperar a que se abra un mismo canal. Si el vendedor admite solicitudes simultáneas y todos los cupos acordados están ocupados, el comprador también puede poner las solicitudes en una cola local hasta que se libere un cupo. La espera no reserva capacidad de generación. Cancelar una solicitud en espera solo retira esa solicitud. Si la cola está llena o la cotización vence, es posible que la solicitud no se envíe.
+
+## Inferencia gestionada [#managed]
+
+El [gateway alojado](/es/buyers/gateway#credits) usa una ruta local independiente en el comprador del operador. Esta ruta solo acepta una clave delegada con un límite de gasto superior a cero. El comprador debe usar canales de pago en USDC en mainnet y tener fijado el vendedor solicitado. Una clave de API del gateway solo sirve para autenticarse ante el gateway público.
+
+- `GET /v1/gyblos/managed-chat` comprueba el comprador antes de que el conector envíe el mensaje. Si la comprobación tiene éxito, devuelve `204` con el identificador de la solicitud, el vendedor y la etiqueta `ETag` de la política.
+- `POST /v1/gyblos/managed-chat` acepta una solicitud de Chat Completions con la etiqueta `ETag` recibida en la cabecera `If-Match`. Una política desactualizada impide el envío. Si la solicitud tiene éxito, la respuesta llega completa o por streaming.
+
+Ambas solicitudes llevan los mismos valores en `x-request-id` (UUID v4), `gyblos-managed-seller` (identificador de nodo), `gyblos-managed-model` (identificador de modelo), `gyblos-managed-max-atomic` (máximo por solicitud en micro-USDC), `gyblos-managed-input-per-mtok` y `gyblos-managed-output-per-mtok` (tarifas brutas en micro-USDC por millón de tokens). Estos límites protegen el canal del operador. El gateway registra por separado el saldo de créditos del usuario en USD.
+
+Si la cotización incluye una tarifa de entrada en caché, envía también
+`gyblos-managed-cached-input-per-mtok`, incluso si vale cero. Omite la cabecera si la tarifa no existe.
+
+Para recuperar una aprobación registrada, envía `GET /v1/gyblos/managed-chat` sin cuerpo con
+`gyblos-managed-receipt: 1`. Usa la clave delegada original como token de portador y repite las
+cabeceras originales de identificador de solicitud, vendedor, modelo, máximo y tarifas brutas.
+Esta consulta no requiere `If-Match`. Si coincide la aprobación, devuelve el consumo y la evidencia
+del pago sin mensajes ni texto generado. El `204` de la comprobación previa no confirma un pago.
+Si la aprobación falta o no coincide, la reserva del gateway sigue pendiente. Nunca reenvíes un
+mensaje para consultar su cargo.
+
 ## Documento de política [#documento-de-política]
 
 `GET /v1/gyblos/status` responde la política que aplica el comprador: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` y `payer`, más `depositAtomic` y `lifetimeMs` cuando hay términos de pago, y `renewalBudgetAtomic` cuando hay uno. También puede llevar `paidAuto`, `autoPrices`, `autoRoutes` y `automaticChannels: false`. `policyId` cambia cuando el comprador se reinicia o cambia su configuración. Las rutas de chat del propietario (`POST /v1/gyblos/chat`, `POST /v1/gyblos/channel-chat`, `POST /v1/messages` y `POST /v1/chat/completions`) no comparan `If-Match` con él: una petición se ejecuta con la política vigente cuando llega. Una clave delegada debe enviar el `If-Match` vigente en `POST /v1/gyblos/chat`: un valor ausente o viejo recibe `412 BUYER_POLICY_CHANGED` antes de que nada se ejecute. En `POST /v1/messages` y `POST /v1/chat/completions`, una clave delegada que envíe un `If-Match` viejo recibe la misma respuesta; una petición sin él no se comprueba, como antes. Las demás rutas que llevan `If-Match` mantienen su comprobación y rechazan un `"<policyId>"` viejo sin actuar. Sin política de escritorio, un llamador con token de portador válido recibe `412 BUYER_POLICY_CHANGED` antes de que nada se ejecute en `POST /v1/gyblos/chat` y `POST /v1/gyblos/channel-chat`, y en `POST /v1/chat/completions` y `POST /v1/messages` cuando llevan `If-Match`.
@@ -50,3 +72,5 @@ Los rechazos de inferencia conservan la forma de error de la ruta que responden,
 ## Registro de clave de API [#registro-de-clave-de-api]
 
 La instantánea tiene `version`, `scope` (`network`, `mint`, `payer`), `keys`, `blocked` y, si aplica, `stopped: true`. Cada clave registra `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`, `approvedAtomic`, `reservedAtomic`, `revoked` y un `hint` opcional de cuatro caracteres. Crear una clave añade `created: {id, secret}` a esa respuesta una sola vez; la instantánea y todas las respuestas posteriores no llevan el secreto.
+
+Si varias solicitudes comparten un canal, `reservedAtomic` incluye las solicitudes pendientes de esta clave. Si cancelas antes del envío, el comprador puede liberar la reserva correspondiente. Si la solicitud pudo llegar al vendedor, el comprador mantiene la reserva hasta verificar el resultado. Cerrar el cliente por sí solo no demuestra que el cargo sea cero.

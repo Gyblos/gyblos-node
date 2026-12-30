@@ -201,3 +201,43 @@ void test('free.promo_required is a boolean in schema and validator and reaches 
     undefined,
   );
 });
+
+void test('the seller schema describes optional hosted caching and private model costs', () => {
+  const costs = 'input_per_mtok = "1", output_per_mtok = "2"';
+  const valid = (kind: string, extra: string, free = false) =>
+    validate(
+      parse(
+        BASE +
+          offer({
+            engine: `{ kind = "${kind}", url = "https://example.com/v1", context_tokens = 8192, prompt_cache = true }`,
+            ...(free && {
+              pricing:
+                'free = { daily_token_cap = 20000, per_buyer_cap = 1000 }',
+            }),
+            extra: `cost = { ${costs}${extra} }`,
+          }),
+      ),
+    );
+  assert.equal(valid('openai', ', target_margin_bps = 0'), true);
+  assert.equal(
+    valid(
+      'anthropic',
+      ', cache_write_per_mtok = "1.25", cached_input_per_mtok = "0.1"',
+    ),
+    true,
+  );
+  assert.equal(valid('anthropic', ''), false);
+  assert.equal(valid('openai', ', target_margin_bps = 10000'), false);
+  assert.equal(valid('openai', ', target_margin_bps = 3', true), false);
+  assert.equal(valid('openai', '', true), true);
+  assert.equal(valid('ollama', ''), false);
+  for (const kind of ['openai', 'anthropic', 'ollama']) {
+    const row = parse(
+      BASE +
+        offer({
+          engine: `{ kind="${kind}", url="https://example.com", context_tokens=4096, stream_options=false }`,
+        }),
+    );
+    assert.equal(validate(row), kind === 'openai');
+  }
+});

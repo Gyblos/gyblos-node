@@ -23,19 +23,44 @@ import type { BuyerBatchSessionOptions } from './batch-buyer-types';
 import type { PaidBuyerReceiptEvidence } from './receipt-buyer';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 
+function feeIncrement(bill: SessionBill, base: string, protocolFeeBps: number) {
+  const before = settlementShares(base, protocolFeeBps);
+  const after = settlementShares(bill.cumulativeAtomic, protocolFeeBps);
+  return BigInt(after.feeAtomic) - BigInt(before.feeAtomic);
+}
+export function billRevenue(
+  bill: SessionBill,
+  protocolFeeBps: number,
+  previous?: SessionBill,
+) {
+  const amount =
+    BigInt(bill.chargedAtomic) - BigInt(previous?.chargedAtomic ?? '0');
+  const base = String(BigInt(bill.cumulativeAtomic) - amount);
+  return amount - feeIncrement(bill, base, protocolFeeBps);
+}
 export function sessionReceiptPayment(
   request: BatchExecutionRequest,
   terms: PaymentSessionTerms,
-  base: string,
+  start: string | SessionBill | undefined,
   bill: SessionBill,
 ): PaidReceiptPayment {
+  if (
+    start === undefined ||
+    (typeof start !== 'string' &&
+      (start.requestId !== bill.requestId ||
+        start.requestDigest !== bill.requestDigest ||
+        start.maxAtomic !== bill.maxAtomic))
+  )
+    throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
+  const base =
+    typeof start === 'string'
+      ? start
+      : String(BigInt(start.cumulativeAtomic) - BigInt(start.chargedAtomic));
   if (
     BigInt(base) + BigInt(bill.chargedAtomic) !==
     BigInt(bill.cumulativeAtomic)
   )
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
-  const before = settlementShares(base, terms.protocolFeeBps);
-  const after = settlementShares(bill.cumulativeAtomic, terms.protocolFeeBps);
   return {
     pricing: {
       kind: OFFER_PRICING_KINDS.PAID,
@@ -44,7 +69,7 @@ export function sessionReceiptPayment(
       asset: terms.mint,
     },
     amountAtomic: bill.chargedAtomic,
-    feeAtomic: String(BigInt(after.feeAtomic) - BigInt(before.feeAtomic)),
+    feeAtomic: String(feeIncrement(bill, base, terms.protocolFeeBps)),
     channel: {
       channelId: request.channelId,
       payer: terms.buyer,
