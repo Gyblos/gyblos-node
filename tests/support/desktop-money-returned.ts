@@ -37,8 +37,6 @@ const recharged = { ...moneyChannel(false, '0'), depositAtomic: '500000' };
 export function returnedStart(name: string) {
   scansStart(name);
   if (name === MONEY_CASE.OUTAGE) wallet.atomic = null;
-  if (name === MONEY_CASE.UNSEEN_REFUND)
-    wallet.channels = [moneyChannel(false, '200000')];
   if (name === MONEY_CASE.RECHARGE_LANDED) {
     wallet.atomic = '1000000';
     wallet.channels = [recharged];

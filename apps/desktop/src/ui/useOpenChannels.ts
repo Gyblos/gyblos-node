@@ -12,7 +12,6 @@ import {
   CHANNEL_ROWS,
   channelMoneyKey,
   hasOpeningChannel,
-  landedChannels,
   landedChannelsKey,
   openingChannelsAtomic,
   unreadPollMs,
@@ -26,7 +25,6 @@ import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
 type OpenChannels = {
   list: DesktopChannelList | null;
   balanceAtomic: string | null;
-  balanceSince: number;
   startedSince: number;
   moneyKey: string;
   changedAfter: number;
@@ -35,7 +33,6 @@ type OpenChannels = {
 const NONE_READ: OpenChannels = {
   list: null,
   balanceAtomic: null,
-  balanceSince: 0,
   startedSince: 0,
   moneyKey: '',
   changedAfter: 0,
@@ -52,15 +49,6 @@ function channelMoney(list: DesktopChannelList | null) {
     opening,
     waits: !!list?.waits,
     channels: rows ? landedChannelsKey(rows) : '',
-    landed: [
-      ...(rows ? landedChannels(rows) : []),
-      ...(list?.elsewhere ?? []).map(({ channelId, heldAtomic }) => ({
-        channelId,
-        depositAtomic: heldAtomic,
-        usedAtomic: '0',
-        elsewhere: true,
-      })),
-    ],
   };
 }
 
@@ -149,12 +137,11 @@ export function useOpenChannels(
     count();
     settled.current = id;
     const newest = reading.current;
-    const same = newest.balanceAtomic === listedWith.balanceAtomic;
     const key = channelMoneyKey(list);
     const started = balanceReadsStarted();
     setRead(({ moneyKey, changedAfter, misses }) => ({
       list,
-      ...(same ? newest : listedWith),
+      balanceAtomic: listedWith.balanceAtomic,
       startedSince: listedWith.balanceSince,
       moneyKey: key ?? moneyKey,
       misses: missesAfter(misses, list, newest.balanceAtomic),
@@ -188,6 +175,5 @@ export function useOpenChannels(
     poll,
     changedAfter: read.changedAfter,
     balanceAtomic: read.balanceAtomic,
-    balanceSince: read.balanceSince,
   };
 }

@@ -7,7 +7,6 @@ import { useChannels } from '@gyblos/desktop/use-channels';
 
 import {
   MONEY_CASE,
-  MONEY_PAGE,
   moneyChannel,
   OTHER_PAYER,
   READ_MS,
@@ -18,8 +17,6 @@ import { seen, SETTLE_MS, sleep } from './desktop-money-host';
 const WATCHED = [
   MONEY_CASE.WATCH_RETURN,
   MONEY_CASE.WATCH_SLOW_LIST,
-  MONEY_CASE.WATCH_SLOW_REFUND,
-  MONEY_CASE.WATCH_HIDDEN_REFUND,
   MONEY_CASE.WATCH_CROSSED_LIST,
 ] as const;
 
@@ -126,36 +123,6 @@ export const watchCases = (
     wallet.listMs = 3 * READ_MS;
     wallet.atomic = '5000000';
     await sleep(4 * SETTLE_MS);
-  },
-  [MONEY_CASE.WATCH_SLOW_REFUND]: async () => {
-    wallet.listMs = 3 * READ_MS;
-    wallet.atomic = '1000000';
-    wallet.channels = [moneyChannel(false)];
-    setBusy(true);
-    await sleep(3 * SETTLE_MS);
-    setBusy(false);
-    await sleep(3 * SETTLE_MS);
-    wallet.atomic = '1990000';
-    await sleep(3 * SETTLE_MS);
-    wallet.channels = [];
-    await sleep(3 * SETTLE_MS);
-  },
-  [MONEY_CASE.WATCH_HIDDEN_REFUND]: async () => {
-    wallet.atomic = '1000000';
-    wallet.channels = [moneyChannel(false)];
-    setBusy(true);
-    await sleep(SETTLE_MS);
-    setBusy(false);
-    await sleep(SETTLE_MS);
-    wallet.atomic = '1990000';
-    show(false);
-    await comeBack();
-    show(false);
-    wallet.channels = [];
-    await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
-    wallet.listMs = SETTLE_MS;
-    await comeBack();
-    await sleep(2 * SETTLE_MS);
   },
   [MONEY_CASE.WATCH_CROSSED_LIST]: async () => {
     wallet.listMs = SETTLE_MS;

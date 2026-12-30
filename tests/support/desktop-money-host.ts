@@ -28,7 +28,6 @@ const UNLIMITED = [
   MONEY_CASE.WATCH_RETURN,
   MONEY_CASE.WATCH_OUTAGE,
   MONEY_CASE.WATCH_SLOW_LIST,
-  MONEY_CASE.WATCH_SLOW_REFUND,
   MONEY_CASE.ELSEWHERE_BALANCE_BEHIND,
 ] as const;
 
@@ -38,7 +37,6 @@ const asks = () => location.hash.slice(1).startsWith(MONEY_PAGE.ASK);
 function shortened(ms: number) {
   if (asks()) return ms / SPEED;
   const limit = MONEY_PAGE.OPENING_LIMIT_MS;
-  if (ms === CHANNEL_ROWS.unseenRefundMs) return limit;
   const early = CHANNEL_ROWS.openingTotalMs - ms;
   const name = location.hash.slice(1);
   return early < limit && !UNLIMITED.some((other) => other === name)

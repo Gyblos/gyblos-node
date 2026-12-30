@@ -35,7 +35,6 @@ import {
   openingCases,
   reopenedWith,
 } from './desktop-money-opening';
-import { refundCases } from './desktop-money-refund';
 import { returnedCases, returnedStart } from './desktop-money-returned';
 import { asksWith, watchCases, WatchedWallet } from './desktop-money-watch';
 
@@ -135,7 +134,6 @@ async function openLong() {
 }
 
 const cases: Record<string, () => Promise<void>> = {
-  ...refundCases(listAgain, (active) => setActive(active)),
   ...elsewhereCases(listAgain, (payer) => setPayer(payer)),
   ...returnedCases(listAgain, (busy) => setBusy(busy)),
   ...openingCases(
