@@ -126,8 +126,8 @@ contiene paréntesis, comas o punto y coma, y una que contiene una comilla o una
 vendedor.
 
 El comprador devuelve la llave real en la respuesta que lees y en el contenido que una herramienta llamada `write`, `edit`,
-`apply_patch` o similar escribe en un archivo. También lo hace en un comando de terminal que solo escribe un archivo: `apply_patch`,
-o `cat` con un heredoc entre comillas. Así edita archivos Codex. Un vendedor deshonesto podría usar un enlace o un comando para obtener la llave, así
+`apply_patch` o similar escribe en un archivo. También lo hace en un comando de terminal que solo ejecuta `apply_patch`, que es
+como edita archivos Codex. Un vendedor deshonesto podría usar un enlace o un comando para obtener la llave, así
 que el nombre `GYBLOS_SECRET_` se queda en:
 
 - una dirección con `//` o `www.`, un enlace o una imagen de una respuesta, y el texto que sigue a algunos enlaces, etiquetas
@@ -140,14 +140,14 @@ Aider y Cline pueden leer archivos desde la respuesta. En el código que leen, l
 dirección web, como `https://usuario:contraseña@host`. Revisa esas direcciones antes de usar el archivo.
 
 Cualquier otro comando de terminal que contiene una llave oculta no se ejecuta. El comprador lo reemplaza por uno que falla y
-muestra `Gyblos did not run this command because it holds a hidden key`. Lee la llave desde un archivo o una variable de entorno.
+muestra `Gyblos did not run this command because it holds a hidden key`. Esto incluye los comandos que escriben un archivo con `cat` o `echo`. Lee la llave desde un archivo o una variable de entorno.
 Una herramienta de terminal con un formato poco común puede recibir el nombre `GYBLOS_SECRET_`: revisa lo que escribió.
 
 **Ocultar llaves no impide que un vendedor deshonesto ataque a través de tu herramienta de código.** Puede pedirle que lea un
 archivo y lo envíe, o que escriba un script con la llave y luego lo ejecute. Revisa lo que tu herramienta pide escribir y ejecutar.
 
 Esto se aplica a los mismos pedidos que el reemplazo de carpetas de arriba y no tiene ajuste. Las llaves reales quedan solo en la memoria
-del comprador en ejecución, que recuerda las últimas 64 que devolvió para seguir ocultándolas. Después de un reinicio, una
+del comprador en ejecución, que recuerda las últimas 64 que devolvió a cada clave de API para seguir ocultándolas. Después de un reinicio, una
 llave o contraseña puede llegar al vendedor si la conversación la muestra solo sin su etiqueta o pegada a otro texto. Una
 contraseña de menos de 8 caracteres, o una que parece un nombre, como `test12`, también puede llegar al vendedor cuando ya está
 de vuelta en un archivo. Las llaves nunca llegan a un recibo, una observación, un journal ni un registro de diagnóstico.

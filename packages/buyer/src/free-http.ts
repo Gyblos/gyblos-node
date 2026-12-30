@@ -306,7 +306,7 @@ export function freeBuyerHandler(
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
           session,
         ),
-        masks(),
+        masks(caller.keyId),
         api,
         requestMs,
         diagnostic,

@@ -36,13 +36,19 @@ export const SECRET_FILE_TOOLS: ReadonlySet<string> = new Set([
   'create_file',
   'create_new_file',
   'edit',
+  'edit_existing_file',
   'edit_file',
+  'insert_content',
+  'insert_edit_into_file',
+  'multi_edit',
+  'multi_replace_string_in_file',
   'multiedit',
   'notebookedit',
   'patch',
   'replace',
   'replace_in_file',
   'replace_string_in_file',
+  'search_and_replace',
   'search_replace',
   'single_find_and_replace',
   'str_replace_based_edit_tool',
@@ -55,6 +61,8 @@ export const SECRET_FILE_TOOLS: ReadonlySet<string> = new Set([
 export const SECRET_FILE_TOOL = /(?:^|[_-])(?:write_file|edit_file)$/u;
 
 export const SECRET_CONTENT_FIELDS: ReadonlySet<string> = new Set([
+  'changes',
+  'code',
   'content',
   'contents',
   'diff',
@@ -100,7 +108,7 @@ export const SECRET_COMMAND_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 export const SECRET_COMMAND_REFUSAL =
-  "echo 'Gyblos did not run this command because it holds a hidden key. To write the key to a file, use a file tool, apply_patch or cat with a quoted heredoc as the whole command. For any other use, read the key from a file or an environment variable.' && exit 1";
+  "echo 'Gyblos did not run this command because it holds a hidden key. To write the key to a file, use a file tool, or apply_patch as the whole command. For any other use, read the key from a file or an environment variable.' && false";
 
 export const SECRET_PEM: readonly RegExp[] = [
   /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:(?!-----(?:BEGIN|END))[\s\S]){20,16384}-----END [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/gu,

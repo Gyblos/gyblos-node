@@ -25,12 +25,14 @@ export function writesFile({ name }: ToolCall): boolean {
   return SECRET_FILE_TOOLS.has(tool) || SECRET_FILE_TOOL.test(tool);
 }
 
-function leavesMachine(json: string): boolean {
+export const isNetworkPath = (path: string) => NETWORK_PATH.test(path);
+
+export function leavesMachine(json: string): boolean {
   return [...json.matchAll(JSON_FIELD)].some(
     ([, name = '', , literal]) =>
       literal !== undefined &&
       !SECRET_CONTENT_FIELDS.has(name.slice(1, -1)) &&
-      NETWORK_PATH.test(String(JSON.parse(literal))),
+      isNetworkPath(String(JSON.parse(literal))),
   );
 }
 

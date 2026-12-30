@@ -190,7 +190,7 @@ function recognizer({
       );
     for (const rule of Object.values(SECRET_KEYPAIR))
       result = result.replace(rule, (secret) =>
-        keypair(secret) ? hide(secret) : secret,
+        keypair(secret) ? hideLabelled(secret) : secret,
       );
     return result;
   };

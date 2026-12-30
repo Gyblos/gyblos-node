@@ -120,8 +120,7 @@ password made only of letters, a password with spaces, a key split in parts or e
 contains brackets, commas or semicolons, and one that contains a quote or a backslash, can reach the seller in part.
 
 The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
-similar writes to a file. It also does so in a terminal command that only writes a file: `apply_patch`, or `cat` with a quoted
-heredoc. That is how Codex edits files. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
+similar writes to a file. It also does so in a terminal command that only runs `apply_patch`, which is how Codex edits files. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
 
 - an address with `//` or `www.`, a link or an image of an answer, and the text that follows some links, HTML tags and code
   with `<`, such as `cat <<EOF`. A database address such as `postgres://` does get the key;
@@ -133,14 +132,15 @@ Aider and Cline can read files from the answer. In the code they read, the key i
 such as `https://user:password@host`. Check those addresses before you use the file.
 
 Any other terminal command that holds a hidden key does not run. The buyer replaces it with one that fails and shows
-`Gyblos did not run this command because it holds a hidden key`. Read the key from a file or an environment variable instead.
+`Gyblos did not run this command because it holds a hidden key`. This includes commands that write a file with `cat` or `echo`.
+Read the key from a file or an environment variable instead.
 A terminal tool with an unusual format can receive the `GYBLOS_SECRET_` name instead, so check what it wrote.
 
 **Hiding keys does not stop a dishonest seller from attacking through your coding tool.** It can ask the tool to read a file
 and send it, or to write a script that contains the key and then run it. Review what your tool asks to write and run.
 
 This applies to the same requests as the folder replacement above and has no setting. The real keys stay only in the memory of the
-running buyer, which remembers the last 64 it gave back so that it can keep hiding them. After a restart, a key or password
+running buyer, which remembers the last 64 it gave back to each API key so that it can keep hiding them. After a restart, a key or password
 can reach the seller if the conversation shows it only without its label or joined to other text. A password shorter than 8
 characters, or one that reads like a name, such as `test12`, can also reach the seller once it is back in a file. The keys never reach a receipt, an observation, a journal or a diagnostic log.
 

@@ -12,6 +12,7 @@ const patterns = (sources: readonly string[]) =>
 
 export interface SecretMemory {
   add(secret: string): void;
+  has(secret: string): boolean;
   patterns(): GivenPatterns;
 }
 
@@ -27,6 +28,7 @@ export function secretMemory(): SecretMemory {
       if (given.size > SECRET_LIMITS.givenValues && oldest !== undefined)
         given.delete(oldest);
     },
+    has: (secret) => given.has(secret),
     patterns() {
       const values = [...given];
       current ??= {

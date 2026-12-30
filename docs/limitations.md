@@ -361,14 +361,16 @@ For seller fees and channel closure, see
   `i<n;`). Code that Aider or Cline reads from an answer does get it back there,
   but not in a web address, such as `https://user:password@host`, or after one
   in the same quotes.
-- A shell command gets the key back only when it is `apply_patch` or `cat` with
-  a quoted heredoc and does nothing else. The buyer replaces any other command
-  that holds a hidden key with one that says why and fails. It finds the command
-  in fields such as `command`, `cmd` or `script`; a tool that uses another
-  field, or that types into a running program, receives the `GYBLOS_SECRET_`
-  name.
-- The buyer remembers the last 64 keys it gave back so that they stay hidden,
-  and forgets them when it stops. After a restart, a key or password can reach
+- A shell command gets the key back only when it is `apply_patch` with a quoted
+  heredoc and does nothing else, except a `cd` before it. A tool that writes
+  files only with `cat` or `echo` cannot write a hidden key. The buyer replaces
+  any other command that holds a hidden key with one that says why and fails. It
+  finds the command in fields such as `command`, `cmd` or `script`; a tool that
+  uses another field, or that types into a running program, receives the
+  `GYBLOS_SECRET_` name.
+- The buyer remembers the last 64 keys it gave back to each API key so that they
+  stay hidden, and forgets them when it stops. A value that the model itself
+  wrote first is not remembered. After a restart, a key or password can reach
   the seller when the conversation shows it only without its label or with text
   joined to it, and the original message is gone. A returned value longer than
   8,192 characters is not remembered. One shorter than 8 characters, or one that

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
@@ -18,35 +17,19 @@ import {
   USAGE,
 } from './support/personal-fixtures';
 import {
+  base58,
   body,
   GITHUB,
   only,
   PEM,
   PLACEHOLDER,
+  solanaKeypair,
   user,
 } from './support/secret-fixtures';
 
 const names = (text: string) =>
   new Set(text.match(new RegExp(PLACEHOLDER, 'gu')));
 const PASSWORD = ['canary', 'Pa55', 'w0rd', 'x9'].join('-');
-
-const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-function base58(bytes: Uint8Array) {
-  let value = BigInt(`0x${Buffer.from(bytes).toString('hex')}`);
-  let text = '';
-  while (value > 0n) {
-    text = `${ALPHABET[Number(value % 58n)]}${text}`;
-    value /= 58n;
-  }
-  return text;
-}
-function solanaKeypair() {
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  return Buffer.concat([
-    privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32),
-    publicKey.export({ format: 'der', type: 'spki' }).subarray(-32),
-  ]);
-}
 
 interface Turn {
   readonly messages: readonly unknown[];
@@ -132,14 +115,10 @@ void test('a streamed answer for an editor ends like the whole one', async () =>
     const { text } = await asked({
       messages,
       stream,
-      reply: (seen) => fragments(answerOf(only(seen))),
+      reply: (seen) => answerOf(only(seen)).match(/[^]{1,7}/gu) ?? [],
     });
     assert.doesNotMatch(text, /"error"/u);
-    const shown = stream
-      ? [...text.matchAll(/^data: (\{.*)$/gmu)]
-          .map(([, data = '']) => JSON.parse(data).choices[0]?.delta.content)
-          .join('')
-      : contentOf(text).content;
+    const shown = stream ? fragments(text).join('') : contentOf(text).content;
     assert.equal(shown, answerOf(GITHUB));
   }
 });

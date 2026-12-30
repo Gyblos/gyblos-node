@@ -65,6 +65,22 @@ function withinLimits(
   return sent;
 }
 
+function givenBack(known: ReadonlyMap<string, string>, memory: SecretMemory) {
+  const own = new Set<string>();
+  return {
+    seen(message: ToolChatMessage) {
+      if (message.role !== FREE_CHAT_ROLES.ASSISTANT)
+        for (const [name] of message.content.matchAll(PLACEHOLDER))
+          own.add(name);
+      return message;
+    },
+    remember(name: string, secret: string) {
+      if (own.has(name) || memory.has(known.get(name) ?? secret))
+        memory.add(secret);
+    },
+  };
+}
+
 function secretMask(
   key: Buffer,
   personal: PersonalMask,
@@ -72,6 +88,7 @@ function secretMask(
   memory: SecretMemory,
 ): PersonalMask {
   const known = new Map<string, string>();
+  const back = givenBack(known, memory);
   let editor = false;
   const restorer = (): Rewrite => {
     let left: number = SECRET_LIMITS.restoredCharacters;
@@ -80,14 +97,14 @@ function secretMask(
         const secret = known.get(name);
         if (secret === undefined || secret.length > left) return name;
         left -= secret.length;
-        memory.add(secret);
+        back.remember(name, secret);
         return secret;
       });
   };
   const holdsKey = (text: string) =>
     (text.match(PLACEHOLDER) ?? []).some((name) => known.has(name));
   const stream = () =>
-    secretStream(restorer(), memory.add, () => known.size > 0, editor);
+    secretStream(restorer(), back.remember, () => known.size > 0, editor);
   const shown = (text: string) => {
     const whole = stream();
     return whole.next(text) + whole.flush();
@@ -101,7 +118,7 @@ function secretMask(
       const messages = input.messages.map((message) => {
         const { text, json } =
           message.role === FREE_CHAT_ROLES.ASSISTANT ? inAnswers : elsewhere;
-        return rewritten(message, text, json);
+        return back.seen(rewritten(message, text, json));
       });
       editor = messages.some(
         ({ role, content }) =>
@@ -130,7 +147,6 @@ function secretMask(
           ? { ...call, arguments: inContentFields(call, content) }
           : shownCommand(call, {
               holdsKey,
-              content,
               patch: (text) => inPatch(text, content),
             });
       }),
@@ -148,10 +164,14 @@ function secretMask(
 export function secretMasks(
   identity: PersonalIdentity | undefined,
   declaredValues: readonly string[] = [],
-): () => PersonalMask {
+): (keyId?: string) => PersonalMask {
   const personal = personalMask(identity);
   const key = randomBytes(SECRET_LIMITS.keyBytes);
   const declared = declaredPatterns(declaredValues);
-  const memory = secretMemory();
-  return () => secretMask(key, personal, declared, memory);
+  const memories = new Map<string | undefined, SecretMemory>();
+  return (keyId) => {
+    const memory = memories.get(keyId) ?? secretMemory();
+    memories.set(keyId, memory);
+    return secretMask(key, personal, declared, memory);
+  };
 }

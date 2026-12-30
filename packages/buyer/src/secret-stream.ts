@@ -26,7 +26,7 @@ function heldLength(text: string): number {
 
 export function secretStream(
   restored: Rewrite,
-  remember: (secret: string) => void,
+  remember: (name: string, secret: string) => void,
   active: () => boolean,
   editor: boolean,
 ): PersonalStream {
@@ -46,7 +46,7 @@ export function secretStream(
     const secret = restored(name);
     if (!JSON_START.test(start)) return secret;
     const escaped = JSON.stringify(secret).slice(1, -1);
-    if (escaped !== secret) remember(escaped);
+    if (escaped !== secret) remember(name, escaped);
     return escaped;
   };
   const settle = (text: string, next = '') => {
