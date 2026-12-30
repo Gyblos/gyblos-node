@@ -364,9 +364,10 @@ For seller fees and channel closure, see
 - A shell command gets the key back only when it is `apply_patch` with a quoted
   heredoc and does nothing else, except a `cd` before it. A tool that writes
   files only with `cat` or `echo` cannot write a hidden key. The buyer replaces
-  any other command that holds a hidden key with one that says why and fails. It
-  finds the command in fields such as `command`, `cmd` or `script`; a tool that
-  uses another field, or that types into a running program, receives the
+  any other command that holds a hidden key with one that says why and fails,
+  and the model still reads its own command in the next request. It finds the
+  command in fields such as `command`, `cmd` or `script`; a tool that uses
+  another field, or that types into a running program, receives the
   `GYBLOS_SECRET_` name.
 - The buyer remembers the last 1,024 keys it gave back to each API key so that
   they stay hidden, and forgets them when it stops. A value that the model

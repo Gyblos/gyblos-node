@@ -22,6 +22,8 @@ export const SECRET_LIMITS = {
   givenCharacters: 8192,
   givenTotalCharacters: 524_288,
   restoredCharacters: 1_000_000,
+  refusedCalls: 256,
+  refusedCharacters: 262_144,
 } as const;
 
 export const HIDDEN_VALUES = {

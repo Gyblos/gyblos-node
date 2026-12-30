@@ -67,7 +67,13 @@ seller is asked, for every request to the local endpoint and without a setting.
   holds a hidden key with one that prints the reason and fails, without closing
   a shell that stays open. With the name left in place, a command such as
   `echo KEY=GYBLOS_SECRET_... > .env` would report success and damage the file,
-  and `go test -run GYBLOS_SECRET_...` would report success without a test.
+  and `go test -run GYBLOS_SECRET_...` would report success without a test. In
+  the next request the seller reads the command it wrote, with the name, and the
+  notice only as its result. With the notice shown as its own command, a model
+  repeated the notice instead of trying another way. The buyer keeps the last
+  256 such commands of each API key, up to 262,144 characters in total, in
+  memory only; for an older one, a reused call id or after a restart, the seller
+  reads the notice as the command.
 - **The link check fails closed.** Markdown decodes entities and escapes, so the
   buyer does not try to recognize every spelling of an address. The name stays
   in a word that holds `//`, `www.` or their escaped forms, for up to two line
