@@ -27,7 +27,9 @@ Repeat them after a change to the relevant paths. Reopen a check if any linked
 assertion fails. The [channel roadmap](channel-acceptance.md) tracks separate
 load and crash targets.
 
-- [x] **B22-1 · Integration.** Upgrade both empty and populated databases with
+- [x] **B22-1 · Integration.** Start from a fresh checkout, verify the
+      [socket dependency](../tooling/gateway-dependencies.test.ts) and exercise
+      the installed bridge. Upgrade both empty and populated databases with
       [preserved histories](../tests/gateway-d1-upgrades.test.ts). Apply
       `0009_gateway_analytics.sql` after `0008_gateway_byok_operation.sql` and
       `0004_credit_analytics.sql` after the credit cache migration. Preserve
@@ -98,12 +100,14 @@ GPU. Leave the [live checks](#checks-before-promotion) open.
 
 ## Repeat locally
 
-Use the repository's pinned Node and pnpm with installed dependencies and fresh,
+Use the repository's pinned Node and pnpm in a clean checkout with fresh,
 disposable `GYBLOS_HOME` and `GYBLOS_LAB_HOME`. Run from the root. The native
 cases require local Iroh sockets and the platform's native binding. Run the
 checks without real credentials, seller traffic, funding or deployments.
 
 ```sh
+pnpm install --frozen-lockfile
+node --import tsx --test tooling/gateway-dependencies.test.ts
 pnpm gateway:build
 pnpm --filter @gyblos/gateway db:check
 node --import tsx --test --test-concurrency=1 tests/gateway*.test.ts

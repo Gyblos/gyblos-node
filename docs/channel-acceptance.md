@@ -236,6 +236,7 @@ every charge and show isolation under failures before any rollout decision.
 | H163 | 4     | Resolved | G04  | Reporting guides omitted migration tails and conflated signed public receipts with Analytics consent. Verify all required files and both independent data flows.                                                                     |
 | H164 | 2     | Resolved | R01  | The child process lost its parent’s observation of the deposit. Validate the original opening before restart and bind its proof to that channel, amount and transaction.                                                             |
 | H165 | 4     | Resolved | G04  | Removing the last finding could preserve a continuous sequence and pass. Compare every previous finding ID with the proposed checklist.                                                                                              |
+| H166 | 4     | Resolved | G03  | A lockfile merge removed the socket package used by the hosted buyer. Verify its direct resolution, install with the frozen lockfile in a clean checkout and exercise the local bridge.                                              |
 
 ## Concurrency and cancellation
 
@@ -1082,8 +1083,10 @@ separately. H88 still applies.
       a dedicated ledger for each seller and one Gateway database. The safeguard
       preserves available evidence. It cannot restore lost volumes or resolve an
       unknown charge without a valid receipt.
-- [x] **G03** Verified. Follow the
-      [native masking rollout](gateway.md#shared-buyer-masking) and
+- [x] **G03** Verified. Check the
+      [hosted buyer socket](../tooling/gateway-dependencies.test.ts) and install
+      from the frozen lockfile in a fresh checkout before testing the bridge.
+      Follow the [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket
       must keep separate private histories for two accounts, including the two
