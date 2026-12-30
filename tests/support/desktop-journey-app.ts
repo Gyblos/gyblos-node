@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { existsSync, rmSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -214,7 +214,9 @@ async function windowReady(
     await delay(JOURNEY_TIMES.pollMs);
   }
   const state = await send({ kind: JOURNEY_COMMANDS.STATE }).catch(String);
-  throw new Error(`${last}, ${JSON.stringify(state)}`);
+  throw new Error(
+    `${last}, machine load ${Math.round(loadavg()[0]!)}, ${JSON.stringify(state)}`,
+  );
 }
 
 export async function launchJourneyApp(options: JourneyLaunch) {
