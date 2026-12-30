@@ -210,7 +210,12 @@ open for packaged peers and deployed services.
       [nine local engine and route combinations](managed-channel-lab.md#local-engine-routes)
       on Qwen3-0.6B. Use one seller position, two keys, JSON and SSE with
       Ollama, llama.cpp and CPU vLLM. Check independent input metering, channel
-      accounting and credits. These are functional checks on a local machine.
+      accounting and credits. Repeat with two accounts sharing a cold channel.
+      Verify all callers enter within the negotiated capacity, the healthy Iroh
+      route uses the window protocol and the HTTPS listener respects the same
+      model limits. Check
+      [listener shutdown](../tests/https-listener-lifecycle.test.ts) and
+      [capacity derivation](../tests/seller-model-transport-capacity.test.ts).
       Validate external providers and target capacity separately.
 
 ### Managed buyers
@@ -218,7 +223,10 @@ open for packaged peers and deployed services.
 - [x] Run the [bundled local Worker](../tests/lab/gateway-workerd.ts) and
       [four sandboxed coding clients](../tests/lab/gateway-coding-clients.ts).
       Verify key and billing scope, cached input, revocation and isolation of
-      both accounts. The local identity issuer and upstream are fixtures.
+      both accounts. The local identity issuer and upstream are fixtures. Check
+      [buffered responses and capture](../tests/gateway-clients-fallback.test.ts)
+      separately from
+      [stream termination](../tests/gateway-responses-terminal.test.ts).
 - [x] Reconcile
       [concurrent managed usage](../tests/lab/managed-channel-local.ts) with
       three approvals, one deposit, cancellation isolation, recovery and no
@@ -231,6 +239,10 @@ open for packaged peers and deployed services.
       creation, revocation, shared buyer isolation and per-request credits.
       Simulate separately priced routes and upstream credentials owned by the
       caller. Reconcile the buyer ledger with signed seller usage.
+- [x] Compare
+      [three approval profiles](managed-channel-lab.md#cpu-profile-comparison)
+      on a single local CPU buyer. Reconcile each signed increment, settlement
+      and refund. Record opening separately from time to first visible text.
 - [ ] Rehearse a paid seller benchmark with a local validator, synthetic
       balances, a real inference engine and a configured spend cap. Include
       settlement, receipt recovery and a balance check after restart. A local

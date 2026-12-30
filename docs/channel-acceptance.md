@@ -185,8 +185,18 @@ every charge and show isolation under failures before any rollout decision.
 | H112 | 4     | Resolved | G03  | A test index omitted the automatic transport and returned HTTP 503 before discovery. With the correct route contract, two simulated accounts shared a buyer for nine CPU vLLM generations. Only two promotional calls spent credit.  |
 | H113 | 3     | Resolved | T01  | The desktop CommonJS bundle lost the module location needed to load Iroh. Resolve the binding from the bundle file. Keep HTTPS independent of the optional dependency.                                                               |
 | H114 | 3     | Resolved | T03  | The desktop driver could click a neighboring control before a paid selection was saved. Wait for the billing state and hit-test the row. Auto and Cheapest each reached A, B, C and A with one deposit and verified balances.        |
-| H115 | 3     | Open     | T03  | A CPU vLLM run used most of the twenty-minute allowance on the direct baseline. Separate engine throughput from the network before comparing all three profiles under the same configuration.                                        |
+| H115 | 3     | Resolved | T03  | One CPU thread exhausted the test budget during the baseline. Use three threads and the lab deadline. Each profile completed direct and channel samples with exact settlement.                                                       |
 | H116 | 1     | Resolved | C01  | Overlapping validator fixtures could query the wrong ledger after a long direct run. Serialize startup and refuse occupied local RPC ports before setup. Keep the existing listener untouched and repeat with a fresh ledger.        |
+| H117 | 4     | Resolved | G04  | Responses could treat a transport terminator as completion or return incomplete tool calls. Require an explicit matching finish reason for text, truncation and tools.                                                               |
+| H118 | 4     | Resolved | G04  | Unindexed streaming arguments could join the wrong function. Require the tool index on each fragment. Only complete JSON calls use array order.                                                                                      |
+| H119 | 4     | Resolved | G01  | A delivery conversion failure left a verified charge on hold. Capture once, record the error and usage, then admit a second account. Invalid approval still needs review.                                                            |
+| H120 | 4     | Resolved | G04  | A streaming client could receive JSON from a buffered provider. Convert a complete reply to the requested events without a second dispatch.                                                                                          |
+| H121 | 1     | Resolved | C03  | A model with two slots but no global override got one transport slot. Pass the derived seller capacity to both listeners and retain the negotiated and transport bounds.                                                             |
+| H122 | 3     | Resolved | T02  | A failed listener could remain bound after withdrawal. Close it once, keep its sibling live and await every close before reporting cleanup failure.                                                                                  |
+| H123 | 1     | Resolved | C02  | A request waiting at cold start missed the confirmed paid window. Notify local waiters for that seller on dispatch without replacing the active owner.                                                                               |
+| H124 | 1     | Resolved | C02  | An initial HTTP queue could remain at two callers after a wider negotiation. Recheck its fair queue at paid dispatch and keep key, account and byte limits.                                                                          |
+| H125 | 3     | Resolved | T03  | Qwen3 could give no usable answer within a short text budget. Explicitly disable thinking on the local llama.cpp and vLLM fixtures and test visible output.                                                                          |
+| H126 | 3     | Resolved | T02  | A local Iroh fixture omitted the negotiated window protocol. Bind the production protocol set and check the actual route so dual fallback cannot mask a missing protocol.                                                            |
 
 ## Concurrency and cancellation
 
@@ -197,11 +207,14 @@ every charge and show isolation under failures before any rollout decision.
       then cancel C. Only A's maximum remains reserved on both peers before A
       resumes. Require three dispatches, one channel, zero final holds, the sum
       of three accepted bills before the recovery probe and a matching final
-      close and refund. B uses llama.cpp or local vLLM. C uses llama.cpp. The
-      seller admits three operations under a signed window of 500. The word
-      meter belongs to the lab. This checks profile compatibility on a local
-      validator. Run both settlement schedules and reopen the buyer after a
-      fourth request loses its ACK. This tests three live requests.
+      close and refund. C starts second on llama.cpp or local vLLM and B runs
+      third on llama.cpp. Check
+      [visible output](../tests/lab/channel-engine-check.ts) under a 16-token
+      limit with Qwen2.5 and Qwen3. The seller admits three operations under a
+      signed window of 500. The word meter belongs to the lab. This checks
+      profile compatibility on a local validator. Run both settlement schedules
+      and reopen the buyer after a fourth request loses its ACK. This tests
+      three live requests.
       [Validator cleanup](../tests/lab/channel-validator-cleanup.test.ts) checks
       a setup failure and preserves a sibling directory. The
       [port conflict test](../tests/lab/channel-validator-busy.ts) verifies both
@@ -255,6 +268,13 @@ every charge and show isolation under failures before any rollout decision.
       after restart on the original deposit and a desktop chat under a four-slot
       profile. The desktop fixture exercises one chat. It does not establish
       four simultaneous UI chats.
+      [Cold shared admission](../tests/seller-model-transport-capacity.test.ts)
+      dispatches two keys on one account and four keys across two accounts. Hold
+      each generation until every caller enters. Require a single opening, a
+      capture per call and zero outstanding account holds. Check both waiting
+      policies in the [router](../tests/buyer-routing.test.ts). The first
+      dispatch wakes eligible waiters. A cold channel with no negotiated width
+      remains exclusive.
 - [ ] **C03** Partial. [Seller bursts](../tests/lab/channel-capacity.ts) submit
       N+1 twice. Omission defaults to one for a single offer. At default, 1, 2,
       8 and 16, hold N llama.cpp adapter calls in flight, reject overflow
@@ -262,6 +282,12 @@ every charge and show isolation under failures before any rollout decision.
       and 500. Use the configured slots with a controlled engine at these
       widths. [CPU vLLM](../tests/lab/channel-vllm.ts) completes ten bursts of
       eight with overflow denied, percentile timing and sampled JS heap.
+      [Model capacity](../tests/seller-model-transport-capacity.test.ts) starts
+      the full seller with a two-slot offer and no global override. Require
+      concurrent engine entries via Iroh, HTTPS and Auto on a dual seller.
+      Verify the route, one funded channel and zero final reservations. The
+      [real engine matrix](../tests/lab/gateway-engine-transports.ts) repeats
+      the barrier with two accounts at negotiated widths of two or four.
       [Configuration](../tests/seller-limits.test.ts) rejects 501. These measure
       admission and adapter responses, not paid channel widths.
       [Slot model](../tests/lab/channel-concurrency.test.ts) covers monetary
@@ -576,7 +602,11 @@ every charge and show isolation under failures before any rollout decision.
       evidence, including the incremental 80,000 and 120,000 steps. A partial
       [token movement](../packages/x402-upto-metered/test/receipt.test.ts)
       cannot by itself prove a release. Reject an unknown refund in this lab.
-      The inputs are deterministic signed bills.
+      The inputs are deterministic signed bills. For comparison, the
+      [mixed engine schedules](channel-concurrency-lab.md#interleaved-block-validation)
+      with Qwen3 and Qwen2.5 settled 300,000 and returned 700,000 at close, then
+      settled 320,000 and returned 680,000 on a fresh incremental channel.
+      Generated lengths can vary. Recount each signed prefix independently.
       [Block deltas](../tests/batch-block-window.test.ts) include duplicate
       verification at zero additional charge.
       [Key release](../tests/buyer-api-key-window-release.test.ts) compares the
@@ -764,7 +794,10 @@ every charge and show isolation under failures before any rollout decision.
       voucher, no extra inference and matching signed totals at closure. Reopen
       the buyer journal before retrying. Deny the first status proof and reject
       a fifth reservation. Record elapsed time since both the cut and proof
-      restoration. Run on final-only and incremental distributions.
+      restoration. With Qwen3 on llama.cpp and vLLM and Qwen2.5 on Ollama,
+      recovery took 116 and 109 ms from the cut, 72 and 64 ms from restart, and
+      27 and 20 ms from proof availability for final-only and incremental
+      distribution respectively. These are local observations.
 - [ ] **R03** Partial. Race two recovering owners and restore a stale copy. Only
       one may sign. Both must stop if current authority cannot be proven.
       [Process lock interleavings](../tests/process-lock-crash.test.ts) cover
@@ -820,6 +853,13 @@ or exercise GitHub, Cloudflare or a remote provider. Follow the
 separately. H88 still applies.
 
 - [x] **G01** Verified.
+      [Verified usage after a delivery error](../tests/gateway-clients-fallback.test.ts)
+      exercises a failed tool conversion after approval. Verify one capture, no
+      held balance and a successful second account on the same seller.
+      [Shared routes](../tests/lab/gateway-engine-transports.ts) reconcile two
+      owners by request ID, key ID, Activity cost and ledger reference. Compare
+      the sum of gross approvals with the shared journal independently of each
+      customer's retail price.
       [A delegated question](../tests/buyer-opening-probe-order.test.ts) cannot
       initiate a release after its key is blocked. If the block happens during
       release, the same question cannot issue a second balance probe.
@@ -911,6 +951,13 @@ separately. H88 still applies.
 - [x] **G04** Verified. [Agent routes](../tests/gateway-clients.test.ts) bind
       one Activity record to a key for each admitted call. Check cancellation
       and holds across translated responses.
+      [Terminal validation](../tests/gateway-responses-terminal.test.ts) rejects
+      an absent finish reason, incomplete tools, missing fragment indices and
+      tools after truncation.
+      [Buffered providers](../tests/gateway-clients-fallback.test.ts) must
+      produce one terminal stream event for text or tools. A failed conversion
+      retains the verified cost in Activity. A claimed charge without valid
+      final evidence remains under review.
       [Bundled Worker](../tests/lab/gateway-workerd.ts) exercises four requests
       in two isolated accounts across three API styles.
       [CLI clients](../tests/lab/gateway-coding-clients.ts) check SSE, cached
@@ -991,6 +1038,12 @@ separately. H88 still applies.
       keep charges separate even with the same request ID.
       [Two listeners](../tests/https-seller-availability.test.ts) verify
       discovery and status when either listener retires.
+      [Retirement](../tests/https-listener-lifecycle.test.ts) checks acceptance
+      failure and a normal end before shutdown. Close only the retired endpoint
+      and wait for its sibling during shutdown even when cleanup fails. The
+      [native transport check](../tests/seller-model-transport-capacity.test.ts)
+      verifies actual Iroh dials and rules out an accidental HTTPS fallback
+      while using the production protocol list.
       [TLS and relay checks](../tests/seller-https-settings.test.ts) run
       independently. This proof uses local endpoints and synthetic balances.
 - [ ] **T03** Partial. Exercise a controlled engine, Ollama, vLLM and an
@@ -1021,6 +1074,10 @@ separately. H88 still applies.
       selection on a dual seller. Recount input and separate customer credits
       from the signed gross cost. See the
       [shared buyer lab](managed-channel-lab.md#local-engine-routes).
+      [Short text](../tests/lab/channel-engine-check.ts) requires a visible
+      answer at the same 16-token cap as the cancellation scenario. Run with
+      Qwen2.5 and Qwen3. Set the template switch before comparing a single
+      engine with the three-engine recovery test.
       [Qwen3 native metering](../tests/lab/channel-qwen.ts) loads independent
       pinned tokenizers for buyer and seller with `channel-qwen-engine.ts`. The
       [native benchmark](../tests/lab/channel-benchmark.ts) shares
@@ -1041,7 +1098,10 @@ separately. H88 still applies.
       [Paid serial rehearsal](../tests/lab/multiplychain-local.ts) compares one
       smoke and six independent prompts per path. Verify exact channel deltas
       and a local settlement. Compare final-only approvals, sequential blocks
-      and the negotiated early prefix with one client. Check that
+      and the negotiated early prefix with one client. Record first visible text
+      separately from whole-answer time and opening. The
+      [CPU comparison](managed-channel-lab.md#cpu-profile-comparison) retains
+      the variable baseline and its repeat. Check that
       [split UTF-16 pairs](../tests/buyer-sse-accounting.test.ts) still fit at
       the exact streaming byte limit.
       [Interleaved prices](../tests/batch-block-window-native.test.ts) cover

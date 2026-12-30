@@ -118,6 +118,10 @@ skipped native test leaves OPEN07 open.
       The [bundled Worker](../tests/lab/gateway-workerd.ts) runs all three
       routes through the same Durable Object with two distinct accounts, four
       admissions, cached usage, private summaries and revocation.
+      [Buffered replies](../tests/gateway-clients-fallback.test.ts) must emit
+      the requested event format without a second dispatch. If conversion fails
+      after valid approval, record the usage, capture once and show the delivery
+      error. Let another account proceed. Invalid approval remains under review.
 - [x] **CLIENT02 · Local agent clients.**
       [Sandboxed clients](../tests/lab/gateway-coding-clients.ts) check one SSE
       response per real CLI, model and key identity, Activity, absence of prompt
@@ -128,6 +132,9 @@ skipped native test leaves OPEN07 open.
       [stream tests](../tests/gateway-messages-stream.test.ts) and
       [function history tests](../tests/gateway-responses.test.ts) for tool call
       and result translation.
+      [Terminal events](../tests/gateway-responses-terminal.test.ts) require an
+      explicit finish reason matching the content. Reject a bare stream
+      terminator, missing tool indices and partial tool arguments.
 - [x] **CLIENT03 · Pinned discovery.**
       [Hosted catalog](../tests/gateway-https-host.test.ts) verifies automatic,
       relay-only and explicit selection, limits pagination and follows a signed
@@ -144,7 +151,14 @@ skipped native test leaves OPEN07 open.
       [engine matrix](../tests/lab/gateway-engine-transports.ts) repeats the
       two-key sequence on actual Qwen3 with Ollama, llama.cpp and CPU vLLM.
       Verify the two independent counters, gross channel amounts, retail
-      charges, unchanged channel ID and zero held credits for each route.
+      charges, unchanged channel ID and zero held credits for each route. Repeat
+      from a cold opening with two independent accounts and a barrier before
+      engine execution. Match each request and capture to the correct key and
+      owner. Check
+      [two or four overlapping admissions](managed-channel-lab.md#local-engine-routes)
+      with at most two per account and a single negotiated channel.
+      [Per-model limits](../tests/seller-model-transport-capacity.test.ts) apply
+      even when the seller omits the global limit.
       [Free transport](../tests/gateway-free-transport.test.ts) checks the final
       seller receipt as well as the stream. Fail on a dropped or failed receipt
       even if the text arrived. The
@@ -158,7 +172,9 @@ skipped native test leaves OPEN07 open.
       undelayed stream on both listeners. The
       [stalled store](../tests/free-receipt-seller.test.ts) keeps the work
       bounded even if the disk never returns. A receipt remains best effort and
-      cannot authorize billing.
+      cannot authorize billing. The
+      [listener lifecycle](../tests/https-listener-lifecycle.test.ts) checks
+      withdrawal, closure and continued service on the healthy sibling.
 
 To repeat CLIENT02 on macOS with `sandbox-exec`, supply the approved versions
 from the [lab lockfile](../lab/tools/coding-agents/pnpm-lock.yaml) in a

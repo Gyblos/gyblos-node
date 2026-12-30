@@ -149,6 +149,7 @@ node --import tsx --test tests/batch-block-window-native.test.ts tests/session-p
 node --import tsx --test tests/batch-endpoint.test.ts tests/buyer-routing-owner-release.test.ts
 node --import tsx --test tests/channel-loss.test.ts
 node --import tsx --test packages/x402-upto-metered/test/receipt.test.ts
+node --import tsx --test tests/lab/channel-engine-check.ts
 node --import tsx --test --test-concurrency=1 tests/lab/channel-distribution.ts tests/lab/channel-local-blocks.ts
 ```
 
@@ -162,11 +163,19 @@ acknowledgement may only recover the original voucher.
 
 C01 opens a fresh validator channel with a signed width of 500 and limits the
 host and Iroh transport to three concurrent operations. Ollama pauses during A's
-first output. C uses llama.cpp. B uses a second llama.cpp process or local vLLM
-as described below. Cancel C and check both reservations before resuming A.
-Compare the individual bills with the channel total and the refund. This uses
-synthetic input usage and a synthetic word meter. This fixture bypasses the
-outer buyer router.
+first output. C starts second on llama.cpp or local vLLM and pauses at its
+acknowledged prefix. B starts third on a separate llama.cpp process and must
+complete while A and C are paused. Cancel C and check both peers' reservations
+before resuming A. Compare the individual bills with the channel total and the
+refund. This uses synthetic input usage and a synthetic word meter. This fixture
+bypasses the outer buyer router.
+
+For a second engine mix, keep Ollama on Qwen2.5-0.5B and use Qwen3-0.6B for
+llama.cpp and the local vLLM alias. The lab disables thinking on these last two
+adapters. A short generation could otherwise use the entire 16-token limit
+without producing visible text. Check that the streamed fragments account for
+the complete visible answer before starting the native schedule. This setting
+belongs to the lab and leaves seller model policy untouched.
 
 F02 uses two fresh ledgers with the same deterministic block amounts. Run the
 validator fixtures serially because they share ports. One settles at close. The

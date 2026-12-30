@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { OPENAI_THINKING_SWITCHES } from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 
 export async function localEngine(
@@ -69,6 +70,7 @@ export async function localEngineEndpoint(
     model,
     contextTokens: 2048,
     recountable: false,
+    ...(!ollama && { thinking: OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE }),
   });
   for (let i = 0; i < 120; i++) {
     assert.equal(child.exitCode, null);
@@ -85,5 +87,6 @@ export function localVllm() {
     model: 'local-qwen',
     contextTokens: 1024,
     recountable: false,
+    thinking: OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE,
   });
 }

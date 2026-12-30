@@ -136,7 +136,8 @@ endpoint. With `GYBLOS_LAB_VLLM_PORT` set it tests just the CPU service above.
 For Ollama and llama.cpp, run the following separately with the same pinned
 Qwen3 tokenizer and a preinstalled Qwen3 0.6B Ollama manifest. Leave loopback
 ports 18570 and 18571 free. The test stages copies of the verified model files
-for its own processes. Each process serves one slot.
+for its own processes. The sequential check uses one seller slot. The overlap
+check separately configures the engine and seller for the requested width.
 
 ```sh
 (
@@ -169,6 +170,25 @@ Each cell shows cumulative signed units after the JSON reply and after the
 stream on the same channel. Token counts can change with decoding. Check the
 formulas and accounting identities independently of these example totals. The
 vLLM container was limited to four virtual CPUs and 7 GiB of memory.
+
+Repeat the nine combinations with two separate accounts. Start on a cold buyer
+and delay engine execution until all requests reach its entry point. Require one
+opening, the negotiated window, one dispatch per request and unique IDs. Release
+the barrier and match each ID to its owner's Activity, key and capture. Require
+zero remaining holds for both accounts and the sum of the individually rounded
+channel charges. An automatic dual buyer uses Iroh while it is healthy. Fail if
+a missing protocol silently moves that run to HTTPS.
+
+| Local server  | Iroh   | HTTPS  | Dual with Auto |
+| ------------- | ------ | ------ | -------------- |
+| Ollama        | 2 / 68 | 2 / 68 | 4 / 128        |
+| llama.cpp     | 2 / 68 | 2 / 68 | 4 / 128        |
+| vLLM 0.35 CPU | 2 / 68 | 2 / 68 | 2 / 68         |
+
+Cells give concurrent admissions and cumulative signed test units. The
+four-request case uses two keys per account, preserving the two-request account
+limit. The barrier measures concurrent admission to the engine. It cannot
+establish simultaneous GPU execution or production throughput.
 
 ## Paid benchmark
 
@@ -205,6 +225,32 @@ sides, zero outstanding reservations, closure on the validator and an
 independently reconciled buyer balance. Exclude stopped and incomplete responses
 from a completed comparison. Preserve financial evidence for any failed run and
 investigate before considering a retry.
+
+### CPU profile comparison
+
+Use Qwen3-0.6B, local vLLM 0.35.0 in FP32, three inference threads, four virtual
+CPUs and 7 GiB of memory. The channel uses direct Iroh and a local
+`solana-test-validator`. Times below are milliseconds. Opening is a single
+measurement per channel. Other columns are medians of six requests per path,
+excluding the smoke, discovery, quoting and opening.
+
+| Approval profile              | Open | Direct first text | Iroh first text | Direct total | Iroh total |
+| ----------------------------- | ---: | ----------------: | --------------: | -----------: | ---------: |
+| Final only, variable CPU load |  510 |              1262 |          1242.5 |        63766 |    54845.5 |
+| Final only, repeat            |  534 |             252.5 |             305 |      12638.5 |      16118 |
+| Two slots, target 8 tokens    |  713 |             213.5 |          1331.5 |        11885 |    11828.5 |
+| Sequential, target 64 tokens  |  794 |               207 |          7972.5 |        12052 |    14586.5 |
+
+The first direct series ranged from 24,092 to 74,472 ms. Retain it separately to
+make host variability visible. All samples had 33 input and 128 output tokens.
+All seven channel requests in each profile approved 82 test units per request.
+Settlement charged 574 and refunded 999,426 of the 1,000,000 deposit. Final-only
+streams before its last approval. The two block profiles wait for a verified
+prefix before showing it. Compare their first-text times independently of
+opening. These measurements cannot isolate signing cost, predict a remote GPU's
+speed or justify changing a seller's negotiated guarantees.
+
+### Offline kit and evidence
 
 The local exercise uses the CLI formatter over actual execution results and the
 benchmark parser. It does not launch an interactive CLI or exercise remote
