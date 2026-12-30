@@ -57,6 +57,7 @@
     "./chat-error-reason": "./src/chat-error-reason.ts",
     "./chat-fields": "./src/chat-fields.ts",
     "./personal-data": "./src/personal-data.ts",
+    "./secret-mask": "./src/secret-mask.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./http-diagnostics": "./src/http-diagnostics.ts",
     "./slow-seller": "./src/slow-seller.ts",
