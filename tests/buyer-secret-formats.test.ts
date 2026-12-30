@@ -315,12 +315,22 @@ void test('a password with separators or the other quote is hidden whole', () =>
 });
 
 void test('a declared value is hidden in the encodings tools print', () => {
-  const value = 'ñandú pa"ss/wo+rd?9';
+  const value = 'ñandú🐴 pa"ss/wo+rd?9';
   const base64 = Buffer.from(value).toString('base64').replace(/=+$/u, '');
   const escaped = JSON.stringify(value).slice(1, -1);
   const percent = encodeURIComponent(value);
+  const ascii = escaped
+    .replaceAll('ñ', '\\u00f1')
+    .replaceAll('ú', '\\u00fa')
+    .replaceAll('🐴', '\\ud83d\\udc34');
   for (const form of [
     escaped,
+    ascii,
+    ascii
+      .replaceAll('00fa', '00FA')
+      .replaceAll('00f1', '00F1')
+      .replaceAll('ud83d', 'uD83D')
+      .replaceAll('udc34', 'uDC34'),
     percent.replace(/%[0-9A-F]{2}/gu, (code) => code.toLowerCase()),
     percent.replaceAll('%20', '+'),
     base64,
