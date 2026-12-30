@@ -101,6 +101,11 @@ or provider does not make the identifier new. Switching API keys or omitting the
 another charge. Use a new identifier only for a new operation. Free and welcome requests have no
 such guarantee.
 
+If you stop a stream, check **Activity** using the request ID before trying again.
+Cancellation stops delivery. A provider may already have billed a BYOK request.
+For managed credits, approved usage still counts. If the final charge is uncertain,
+the reservation stays under review until the gateway can verify the outcome.
+
 ## Cached input [#cached-input]
 
 ### See how much input was reused

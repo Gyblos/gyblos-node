@@ -311,6 +311,15 @@ additional charge, deposit or execution. Loss before dispatch or after a
 checkpoint can require further evidence. A timeout alone never releases an
 unknown hold.
 
+For the CLI renewal check, keep one seller and buyer identity throughout. Start
+the seller without a window, send one question, stop the buyer and use its
+channels command to settle. Set the next profile only after the two peers agree
+on the close. Restart the same seller and repeat with widths 4, 2 and then the
+default. This exercises the TOML reader, signed discovery and the actual Iroh
+sessions. Check one new deposit, no held requests and distinct channel IDs.
+After each close, the wallet must equal its initial balance minus all approvals
+so far. The test runs llama.cpp on the loopback VM setup.
+
 In Electron, explicitly enable paid models and check the saved limits before
 selecting the cheapest eligible seller. Require an answer from llama.cpp, the
 exact USDC amount displayed in the assistant response, agreement with the

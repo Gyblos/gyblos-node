@@ -26,8 +26,11 @@ Distinguish three situations.
    including a late grant after cancellation. Preserve the original failure on
    cleanup errors and leave uncertain holds committed.
 2. After an explicit refusal with no delivered output, check the open channel
-   and agreed total. A zero remote reserve leaves no outstanding seller hold.
-   Otherwise ask for the absence of the refused request by ID.
+   and agreed total. Ask for absence of the refused request by ID whenever
+   either side reports other reservations. A zero seller reserve alone cannot
+   clear a refusal beside an acknowledged live prefix. Check the proof against
+   the current journal when releasing the request, as described in
+   [ADR 0108](0108-interleaved-block-approvals.md).
 3. If an execution may have been sent without a reply, stop only that ID.
    Require the seller's persisted release digest matching the original request
    before freeing an unbilled hold. An execution still in flight may be absent

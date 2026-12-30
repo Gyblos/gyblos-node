@@ -53,7 +53,9 @@ dedicated engine after the run.
   lab_test tests/gateway-channel-acceptance.test.ts tests/gateway-channel-routing.test.ts \
     tests/buyer-managed-receipt.test.ts tests/gateway-native-recheck.test.ts \
     tests/gateway-native-bridge.test.ts tests/gateway-cache-activity.test.ts
+  pnpm gateway:build
   lab_test tests/lab/gateway-cache-view.ts
+  lab_test tests/lab/gateway-workerd.ts
   lab_test tests/lab/gateway-credits-local.ts
   lab_test tests/lab/cache-policy-local.ts
   lab_test tests/lab/managed-channel-local.ts
@@ -84,15 +86,16 @@ reservations left and a refund equal to the one million test units less the
 cumulative approval. Settlement can vary with output. Keep counts and amounts
 separate from direct, free and BYOK usage.
 
-The Worker, bridge handler, delegated HTTP API, concurrent pool, native Iroh
-transport and engine execute locally. The link between Worker and host is in
-memory. The lab supplies synthetic credit, a pinned offer, a controlled clock
-for eligibility, a short four-token checkpoint and local test identities. Free
-and BYOK upstreams are controlled. The browser check uses deterministic approved
-usage. Expect an unknown cache count to show a dash, zero to show zero and six
-reads out of ten inputs to show 60%. Across those three requests only twenty
-measured inputs belong in the denominator. Do not infer a Cloudflare deployment,
-remote GitHub login or support for a production load from these checks.
+In the paid-channel exercise the Worker, bridge handler, delegated HTTP API,
+concurrent pool, native Iroh transport and engine execute locally. The paid
+exercise connects the Worker and host in memory. The lab supplies synthetic
+credit, a pinned offer, a controlled clock for eligibility, a short four-token
+checkpoint and local test identities. Free and BYOK upstreams are controlled.
+The browser check uses deterministic approved usage. Expect an unknown cache
+count to show a dash, zero to show zero and six reads out of ten inputs to show
+60%. Across those three requests only twenty measured inputs belong in the
+denominator. Do not infer a Cloudflare deployment, remote GitHub login or
+support for a production load from these checks.
 
 ## Compare the five offers
 
@@ -110,7 +113,9 @@ stop and await the dedicated engines before removing their data.
 
 The [shared credit exercise](../tests/lab/gateway-credits-local.ts) uses the
 same vLLM alias with two test identities, synthetic grants and a real Iroh
-buyer. It does not require a funded channel. Check that two free generations
+buyer. Build the console first. The local bundle runs in workerd with disposable
+D1 and a Durable Object WebSocket. The OAuth exchange and credit issuer are
+local fixtures. No funded channel is required. Check that all free generations
 leave both balances unchanged and that each signed promotional charge changes
 the correct account by exactly its measured cost. It uses a zero read rate on
 the promotional model. Keep a missing counter distinct from zero. See the

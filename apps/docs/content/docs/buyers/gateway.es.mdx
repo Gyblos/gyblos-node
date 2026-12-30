@@ -101,6 +101,11 @@ mensaje o el proveedor no cambia el identificador. Usar otra clave de API u omit
 provocar otro cargo. Usa un identificador nuevo solo para una operación nueva. Las solicitudes
 gratuitas y con crédito de bienvenida no tienen esta garantía.
 
+Si detienes una respuesta en curso, busca su identificador en **Activity** antes de reintentar.
+La cancelación detiene la entrega. Si usas BYOK, tu proveedor puede haber cobrado la solicitud.
+Con créditos gestionados se descuenta el consumo aprobado. Si falta confirmar el cargo,
+la reserva queda en revisión hasta que el gateway pueda comprobar el resultado.
+
 ## Entrada en caché [#entrada-en-cache]
 
 ### Consulta cuánta entrada se reutilizó

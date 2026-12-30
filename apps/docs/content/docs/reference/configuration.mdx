@@ -104,7 +104,7 @@ All `[limits]` keys are optional and set only in the file. Counts start at 1 exc
 Set `session_window` from 2 to 500 to enable
 [window negotiation](/en/sellers/requests-at-once#channel-window) on new channels.
 Omit it for sequential channels. Existing channels retain their agreed terms. Close them and
-reconcile any unresolved payments before reducing or removing this option or downgrading.
+reconcile any unresolved payments before changing or removing this option or downgrading.
 
 Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to 120 when your seller answers and
 charges them. If you set it, that number applies to free and paid requests alike. A buyer that reaches the limit

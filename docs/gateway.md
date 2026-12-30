@@ -416,6 +416,11 @@ announcing signup.
   `openrouter/<model>` or `anthropic/<model>` and the configured model must
   match exactly. One model is configured per provider. A request never falls
   back across providers or funding methods.
+- When the Worker observes a disconnected stream, it cancels the reader and
+  records the delivery outcome even if the client never reads the next chunk.
+  A managed charge already being recorded can still complete once. Without a
+  verified outcome the reservation stays in review. Look up the original
+  request before choosing whether to submit a new one.
 - The Worker stores no conversation content in D1. It stores Better Auth session
   data, key records, encrypted connections, key and model usage, request IDs,
   HTTP outcomes, duration and time to first token. Unknown counts stay null. The

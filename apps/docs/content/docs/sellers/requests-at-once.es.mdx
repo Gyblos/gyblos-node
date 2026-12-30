@@ -75,9 +75,10 @@ ofertas de pago que permitan a ambos recontar los tokens y en solicitudes sin he
 Con una ventana de 4 y un límite de generación de 2, tu vendedor puede generar dos respuestas a la vez.
 La ventana no aumenta la capacidad del motor, las conexiones ni el número de canales abiertos.
 
-Cada comprador mantiene un solo canal contigo. Los canales abiertos conservan sus condiciones.
-Antes de reducir o quitar `session_window` o de volver a una versión anterior, deja que terminen las
-solicitudes, cierra los canales afectados y concilia cualquier pago pendiente.
+Los canales abiertos conservan la capacidad acordada. Antes de cambiar o quitar `session_window`
+o de volver a una versión anterior, deja que terminen las solicitudes, cierra los canales afectados
+y concilia los pagos pendientes. Tras la liquidación, el mismo comprador puede abrir otro canal
+con la nueva capacidad. Ambas partes conservan el historial de cargos.
 
 ## Conexiones [#conexiones]
 

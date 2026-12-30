@@ -16,7 +16,7 @@ require separate evidence from the intended installation.
 | Area                           | Acceptance evidence                                                                                                          | Limits                                                                                                       |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | GW1 · Database upgrades        | [Populated D1 fixtures](../tests/gateway-d1-upgrades.test.ts) and [history checks](../tooling/d1-preflight.test.ts)          | Verify each deployed history against the [upgrade guide](gateway.md#d1-upgrade-checks) before any migration. |
-| GW2 · GitHub and shared buyers | OPEN01–OPEN07 cover identity, keys, quotas, cancellation, discovery, native use and Activity.                                | Local OAuth responses and bridge connections are fixtures.                                                   |
+| GW2 · GitHub and shared buyers | OPEN01–OPEN07 cover identity, keys, quotas, cancellation, discovery, native use and Activity.                                | The local OAuth issuer and inference backend are fixtures. The Worker and WebSocket run locally.             |
 | GW3 · Offers and credits       | MODEL01–MODEL07 and CACHE01–CACHE06d separate free traffic, promotional balances and managed charges.                        | Campaign enrollment and a real provider invoice require separate checks.                                     |
 | GW4 · Concurrent paid channels | [G01–G04](channel-acceptance.md#managed-gateway) cover independent budgets, partial delivery, approval recovery and metrics. | Local Solana, a CPU model and synthetic funds. Keep billing and Stripe off.                                  |
 
@@ -31,12 +31,17 @@ checks without real credentials, seller traffic, funding or deployments.
 pnpm gateway:build
 pnpm --filter @gyblos/gateway db:check
 node --import tsx --test --test-concurrency=1 tests/gateway*.test.ts
+node --import tsx --test tests/lab/gateway-workerd.ts
 pnpm typecheck
 ```
 
-The tests use an in-memory database initialized from the Gateway migrations, a
-simulated GitHub issuer and ephemeral buyer identities. Read the individual
-results, including the native test. A skipped native test leaves OPEN07 open.
+The product tests use an in-memory database initialized from the Gateway
+migrations, a simulated GitHub issuer and ephemeral buyer identities. The
+[Worker test](../tests/lab/gateway-workerd.ts) needs the built console and a
+loopback socket. It bundles the Worker locally, applies nine Gateway, four
+promotion and sixteen discovery migrations to disposable D1 bindings, and checks
+foreign keys. Read the individual results, including the native test. A skipped
+native test leaves OPEN07 open.
 
 - [x] **OPEN01 · Operator setup.** [Installer](../tests/gateway-init.test.ts)
       emits one private environment and volume per slot, permits an empty
@@ -44,14 +49,22 @@ results, including the native test. A skipped native test leaves OPEN07 open.
       and rejects duplicate IDs, slots without any funding source and operator
       welcome mode. A campaign-only installation requires an explicit buyer
       identity and promotion on every slot. Without a valid issuer it cannot
-      open signup.
+      open signup. The
+      [connector bundle](../tests/gateway-connector-bundle.test.ts) also checks
+      startup and inert imports without launching a real buyer.
 - [x] **OPEN02 · GitHub onboarding.**
       [Public access](../tests/gateway-open.test.ts) and
       [OAuth checks](../tests/gateway-web-auth.test.ts) exercise empty
       invitations, concurrent first sign-ins, stable account identity, state,
       PKCE, replay and invalid scopes. Invalid pools and billing switches
       disable public access. With no invitations, disabled access offers no
-      device sign-in. A changed workspace rejects stale tabs and credentials.
+      device sign-in. A changed workspace rejects stale tabs and credentials. In
+      [workerd](../tests/lab/gateway-workerd.ts), two simultaneous local
+      sign-ins obtain separate keys and share one Durable Object WebSocket.
+      Require public health, authenticated model listings, independent usage,
+      rejection of cross-account revocation and HTTP 401 after revocation. The
+      OAuth exchange and chat response are simulated. Check actual GitHub and
+      the seller path separately before opening registration.
 - [x] **OPEN03 · Key and quota isolation.**
       [Two accounts](../tests/gateway-open.test.ts) issue different keys, share
       the same slot, hit one key's daily limit, reject cross-account revocation
@@ -72,6 +85,11 @@ results, including the native test. A skipped native test leaves OPEN07 open.
       cancellation and reuse, 429 on saturation and 503 on outage. A failed send
       produces a cancellation frame without a second inference. Losing the
       operator login never asks a customer to renew it.
+      [Unread streams](../tests/gateway-stream-disconnect.test.ts) extend
+      disconnect coverage to BYOK, dedicated and managed buyers. Verify that
+      Activity ends without another read. A managed reservation stays in review
+      without approval. A capture in progress completes exactly once before the
+      Worker finishes the cancellation task.
 - [x] **OPEN06 · Console.** [Shared UI](../tests/gateway-shared-ui.test.ts) and
       [private login](../tests/gateway-login-ui.test.ts) cover method selection,
       key permissions, empty catalogs and stale paid or welcome state. The
@@ -84,7 +102,10 @@ results, including the native test. A skipped native test leaves OPEN07 open.
       deterministic engine reports 4 input and 2 output tokens for the first
       account and 6 and 3 for the second. The test injects the bridge and uses a
       local signed buyer session. It does not reach GitHub, Cloudflare or an
-      external model.
+      external model. The
+      [catalog test](../tests/gateway-native-listing.test.ts) crosses the signed
+      expiration without waiting on a timer. Readiness renewal must also refresh
+      an expired listing before the next lookup.
 
 ## Per-model offers and shared welcome credit
 
@@ -284,7 +305,8 @@ measurements. They provide no public network or GPU throughput guarantee.
       showed 200, 0 and a dash. Both Models and API keys showed 20% with reports
       on two of three requests. All 2,000 input tokens remain in the totals.
       Check the UTC daily summary as well. Never backfill a missing observation
-      with zero.
+      with zero. A [Chromium check](../tests/lab/gateway-cache-view.ts) repeats
+      all three states against the built console at 1,440 pixels.
 
 - [ ] **CACHE07 · Rollout.** Compare all three migration histories with
       [the supported prefixes](gateway.md#d1-upgrade-checks). Stop on
@@ -379,14 +401,16 @@ samples above use controlled provider responses.
 Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the
 [shared vLLM setup](managed-channel-lab.md#compare-the-five-offers). Two
 simulated GitHub identities each claimed 5,000,000 microdollars, used a single
-wallet-free buyer over native Iroh and submitted four requests in total. Each
+wallet-free buyer over native Iroh and submitted nine requests in total. Each
 campaign request used 239 input tokens including 128 reads at a signed zero read
 rate and 3 output tokens. Each cost 117 microdollars, leaving 4,999,883 per
-account. Both free calls left the balances unchanged. The first free call
+account. All seven free calls left the balances unchanged. The first free call
 reported zero reads and the last reported 128. Recalculate from actual counts on
-repetition. This uses a local issuer, test keys, SQLite and an in-process
-bridge. It checks attribution and spending, with concurrent paid inference
-covered separately by G01.
+repetition, including when the first prefix is already warm. The bundled Worker
+runs locally in workerd with D1, a Durable Object socket, synthetic GitHub
+identities and a local credit issuer. Check five calls for the first key, four
+for the second, measured read totals by key, no managed charge and HTTP 401
+after each revocation. G01 separately covers concurrent paid inference.
 
 ## Checks before promotion
 

@@ -97,11 +97,15 @@ unavailable for new reservations.
 
 Allow a read-only snapshot beside a running block request. A remote refusal
 before output can release an unsigned request alongside a sibling only when the
-channel and cumulative amount match and the remaining reservation matches the
-other holds. The adapter must still check the exact request and digest, and
-reject any pending or accepted checkpoint for that request. A live sibling
-cannot clear the seller's blocked state. Keep the durable marker through
-recovery while any child still needs proof.
+channel and cumulative amount match. Recheck the current journal inside the
+release operation. For an admitted request the remaining seller reserve must
+match the other local holds. Concurrent busy or expired refusals before
+admission can leave several unsigned holds known only to the buyer. With an
+explicit absence proof for this request the seller may report less in that case,
+down to the outstanding reserve of acknowledged siblings. Reject any excess.
+Check the exact request and digest and reject any pending or accepted checkpoint
+for that request. A live sibling cannot clear the seller's blocked state. Keep
+the durable marker through recovery while any child needs proof.
 
 Before admitting a new concurrent block request, budget one full checkpoint per
 active request, the terminal bills that must stay whole and the existing closing

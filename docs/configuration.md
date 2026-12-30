@@ -865,8 +865,10 @@ for an eligible paid offer with recounted usage and no callable tools. Engine
 capacity, transport limits and `max_sessions` apply independently.
 
 An existing buyer and seller keep one channel with its original negotiated
-terms. Before reducing or removing the window or downgrading, finish active
+terms. Before changing or removing the window or downgrading, finish active
 requests, close affected channels and reconcile outstanding payments.
+After final settlement, the same peers can negotiate a different width on
+the next channel without resetting their identities or their spending history.
 
 Above one simultaneous request, omitted keys are derived from capacity.
 

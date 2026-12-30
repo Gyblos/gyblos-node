@@ -74,9 +74,10 @@ recount the tokens qualify, and the request must have no callable tools.
 With a window of 4 and a generation limit of 2, your seller can generate two answers at once.
 The window leaves engine capacity, connection limits and the number of open channels unchanged.
 
-Each buyer keeps one channel with you. Open channels retain their agreed terms. Before lowering
-or removing `session_window` or downgrading, let active requests finish, close affected channels
-and reconcile any unresolved payments.
+Open channels keep their agreed capacity. Before changing or removing `session_window`
+or downgrading, let active requests finish, close affected channels and reconcile outstanding
+payments. After settlement, the same buyer can open a new channel at the new capacity.
+Both sides retain the earlier charges.
 
 ## Connections [#connections]
 
