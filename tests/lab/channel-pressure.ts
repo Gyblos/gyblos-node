@@ -8,25 +8,19 @@ import type { Engine } from '@gyblos/protocol/engine';
 
 import { failureCode, issueBurst } from './channel-benchmark-stats';
 import { traceLaunch } from './channel-burst-proof';
+import {
+  lengths,
+  percentiles,
+  pressureProfile,
+  terminalSummary,
+} from './channel-pressure-profile';
 import { launch, benchmarkMessages as messages } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
 
-const width = 500;
-const count = width * 2;
-const lengths = [8, 32, 64, 96] as const;
+const profile = pressureProfile(process.env.GYBLOS_LAB_PRESSURE_WIDTH);
+const { width, count } = profile;
 const timeoutMs = 900000;
 type Channel = Awaited<ReturnType<typeof qwenChannel>>;
-
-function percentiles(samples: number[]) {
-  assert.ok(
-    samples.length &&
-      samples.every((value) => Number.isFinite(value) && value >= 0),
-  );
-  samples.sort((a, b) => a - b);
-  return [0.5, 0.95, 0.99, 1].map((p) =>
-    Math.round(samples[Math.ceil(samples.length * p) - 1]!),
-  );
-}
 
 function stages(channel: Channel, engine: Engine) {
   const { f, offers, service } = channel;
@@ -110,7 +104,6 @@ function stages(channel: Channel, engine: Engine) {
         longestCallback: Math.ceil(longestCallback),
       };
     assert.equal(model.length, count);
-    assert.equal(terminal.length, count);
     assert.equal(times.size, 0);
     assert.equal(expires.size, 0);
     assert.ok(Number.isFinite(headroom) && Number.isFinite(budget));
@@ -119,14 +112,12 @@ function stages(channel: Channel, engine: Engine) {
       'Minimum reservation margin in ms: ' + String(headroom),
     );
     return {
-      peak,
-      backlog,
+      ...terminalSummary(profile, peak, backlog, terminal),
       headroom,
       budget,
       longestCallback: Math.ceil(longestCallback),
       model: percentiles(model),
       callbacks: percentiles(callbacks),
-      terminal: percentiles(terminal),
     };
   };
 }
@@ -181,9 +172,16 @@ async function measure(
     assert.equal(tokens, maxTokens);
     charges[i] = (inputTokens + tokens) * 8;
   }
-  const results = await issueBurst(count, width, run).finally(() =>
-    trace?.restore(),
-  );
+  let active = 0;
+  let requestPeak = 0;
+  const results = await issueBurst(count, width, async (index) => {
+    requestPeak = Math.max(requestPeak, ++active);
+    try {
+      await run(index);
+    } finally {
+      active--;
+    }
+  }).finally(() => trace?.restore());
   const elapsed = Math.round(performance.now() - start);
   const proof = trace?.report(
     order.map((i) => results[i]!),
@@ -220,6 +218,8 @@ async function measure(
     assert.fail('Incomplete rolling load');
   }
   assert.equal(results.length, count);
+  assert.equal(requestPeak, width);
+  assert.equal(active, 0);
   assert.equal(first.length, count);
   assert.equal(total.length, count);
   assert.ok(firstRefill > 0 && lastLaunch < elapsed);
@@ -228,10 +228,12 @@ async function measure(
   const max = Math.max(...total);
   if (phases) assert.ok(max < phases.budget);
   const charged = charges.reduce((sum, c) => sum + c, 0);
-  assert.equal(charged, 648000);
+  assert.equal(charged, profile.charged);
   return {
     peer,
     elapsed,
+    requestPeak,
+    budgetMarginMs: phases && Math.floor(phases.budget - max),
     firstRefill: Math.round(firstRefill),
     lastLaunch: Math.round(lastLaunch),
     first: percentiles(first),
@@ -244,13 +246,15 @@ async function measure(
 for (const ollama of [true, false]) {
   const name = ollama ? 'Ollama' : 'llama.cpp';
   void test(
-    'H62 rolling 500 with variable lengths on ' + name,
+    (width === 32 ? 'H87 rolling 32' : 'H62 rolling 500') +
+      ' with variable lengths on ' +
+      name,
     { timeout: timeoutMs },
     async (t) => {
       const engine = await launch(t, ollama, { slots: 32, timeoutMs });
       const session = await qwenChannel(t, engine, width, {
         timeoutMs,
-        requestsPerMinute: count + 1,
+        requestsPerMinute: profile.requestsPerMinute,
         observeFailures: true,
       });
       const { f, meter, quote, buyer, offers } = session;
@@ -279,17 +283,18 @@ for (const ollama of [true, false]) {
       await buyer.settled();
       const closed = await f.seller().close();
       assert.equal(closed.chargedAtomic, paid);
-      assert.equal(closed.refundedAtomic, '350984');
+      assert.equal(closed.refundedAtomic, profile.refund);
       assert.equal(
         (await f.buyer.reconcile(f.observe))?.transaction,
         closed.transaction,
       );
-      assert.equal(await f.balance(f.terms.buyer), 1350984n);
+      assert.equal(await f.balance(f.terms.buyer), profile.balance);
       t.diagnostic(
         JSON.stringify({
           name,
           width,
           count,
+          requestsPerMinute: profile.requestsPerMinute,
           paid,
           refund: closed.refundedAtomic,
           direct,
