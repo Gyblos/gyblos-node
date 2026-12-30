@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { day } from './support/analytics-market';
+import worker from '@gyblos/gateway/worker';
+
+import {
+  capture,
+  config,
+  day,
+  market,
+  monday,
+} from './support/analytics-market';
 import { latch } from './support/desktop-stream';
 import { order, topupPath, withCard } from './support/gateway-credits';
 import { journey } from './support/gateway-journey';
@@ -146,6 +154,59 @@ void test('an observed BYOK-first transition survives gateway history expiry wit
   );
   await f.request(consent, { enabled: false }, session, '', f.env.ORIGIN, '7');
   assert.equal(read(), undefined);
+});
+
+void test('BYOK conversion requires a matched positive capture and approval for the same admitted call', async (t) => {
+  const f = market(t);
+  const source = await journey(t);
+  const first = monday - 34 * day;
+  const at = first + day;
+  t.mock.timers.enable({ apis: ['Date'], now: at + day });
+  const drain = () =>
+    worker.queue(
+      { messages: [{ body: 'analytics-drain-v1' }] },
+      {
+        ...source.enable(),
+        ...config,
+        DB: f.db,
+        ANALYTICS_QUEUE: { send: async () => assert.fail() },
+      },
+    );
+  const invalid = [
+    "UPDATE managed_calls SET approved='0' WHERE id=?",
+    'UPDATE managed_calls SET cost=cost+1 WHERE id=?',
+    'DELETE FROM managed_calls WHERE id=?',
+    "UPDATE managed_calls SET key_id='other' WHERE id=?",
+    "UPDATE managed_calls SET alias='other' WHERE id=?",
+    "DELETE FROM credit_ledger WHERE ref=? AND kind='hold'",
+    "UPDATE managed_calls SET cumulative='invalid' WHERE id=?",
+    'UPDATE managed_calls SET resolved=resolved+1 WHERE id=?',
+  ];
+  const owners = Array.from({ length: 10 }, (_, i) =>
+    f.member(i + 1, first - day),
+  );
+  for (const [i, owner] of owners.entries()) {
+    f.request(owner, first);
+    const id = capture(
+      f,
+      owner,
+      at,
+      i === invalid.length ? { approved: 0, amount: 0 } : {},
+    );
+    const change = invalid[i];
+    if (change) f.sql.prepare(change).run(id);
+  }
+  await drain();
+  await drain();
+  assert.deepEqual(
+    { ...(await f.report()).friction?.switching },
+    { eligible: 10, network: 10, paid: 1 },
+  );
+  const retry = owners[0];
+  assert.ok(retry);
+  capture(f, retry, at + day - 2000, {});
+  await drain();
+  assert.equal((await f.report()).friction?.switching?.paid, 2);
 });
 
 void test('a busy first seller sends exactly one call to the alternate with a separately matched capture', async (t) => {
