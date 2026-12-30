@@ -104,7 +104,38 @@ identity="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 cat >"$out/notes.md" <<EOF
 Gyblos $version: the desktop app for buyers and the seller node.
 
-## Changes in 0.1.0-beta.21
+## Changes in 0.1.0-beta.22
+
+Updating from beta.21 needs no configuration change or other preparation. beta.21 buyers and sellers work with beta.22
+ones, so the order of updates does not matter.
+
+**Buyers**
+
+- Gyblos now hides the keys and passwords it recognizes before a question leaves your computer. The seller reads a
+  name such as \`GYBLOS_SECRET_3f9a1c07be52\`, and you still see the real value in the answer. It works in the app, in
+  \`gyblos buyer\` and in coding tools connected with an API key.
+- It does not recognize every key: in our test with made-up data it found about 3 of every 4. Do not rely on it for a
+  secret that no seller may ever read. To always hide a value, add it to \`hidden-values.txt\`. See
+  [what a seller can read](https://docs.gyblos.com/en/reference/data-and-privacy).
+- If a coding tool asks for a command that holds a hidden key, Gyblos does not run it with the key and tells the model
+  what to do instead. Writing the key to a file with the tool's own file editor works.
+- There are guides for [OpenClaw](https://docs.gyblos.com/en/buyers/openclaw) and
+  [Hermes](https://docs.gyblos.com/en/buyers/hermes). The guides now use an API key with its own limit for coding tools.
+- A buyer that was stopped at the exact moment it was saving its settings, its token or a payment channel starts again
+  by itself. Before, someone had to repair a file by hand.
+- In the app, opening it again right after it was closed by force no longer leaves the balance as **Unknown**. Escape
+  closes one dialog at a time, and the message box keeps the focus while you type.
+
+**Sellers**
+
+- \`gyblos seller service stop\` stops a background seller and \`gyblos seller service start\` starts it again, without
+  removing the service or its limits. A stopped seller also starts again with the machine; \`uninstall\` keeps it off.
+- A seller that was stopped at the exact moment it was saving a payment channel starts again by itself and can collect
+  that channel. Before, it refused to start.
+
+## Coming from beta.20 or earlier
+
+These are the beta.21 changes. Skip them if you already run beta.21.
 
 Updating from beta.20 needs no configuration change or other preparation, except for sellers that accept Gyblos
 welcome credits (see below). beta.20 buyers and sellers work with beta.21 ones, so the order of updates does not
