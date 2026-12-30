@@ -69,6 +69,7 @@ async function namedWindowRelease<Remote extends BatchDestination>(
   return !!result &&
     'snapshot' in result &&
     result.snapshot.channelId === channelId &&
+    result.snapshot.expiresAt === context.terms.expiresAt &&
     result.snapshot.state === SESSION_STATES.OPEN &&
     result.absentRequestId === requestId &&
     result.releasedDigest === requestDigest
