@@ -23,7 +23,7 @@ import {
   type Chat,
 } from '../contract';
 import { StreamMeter, usage, type Counts } from '../usage';
-import type { Scope } from './auth';
+import { buyerPorts, type Scope } from './auth';
 import {
   bufferedStream,
   clientFailure,
@@ -318,7 +318,7 @@ export async function chat(
   const destination = await route(
     context,
     actor,
-    ports,
+    buyerPorts(ports, actor),
     input,
     signal,
     implicitLimit,

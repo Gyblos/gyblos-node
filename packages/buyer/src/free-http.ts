@@ -299,7 +299,7 @@ export function freeBuyerHandler(
         response,
         visible,
         scoped,
-        masks(keyId),
+        masks(keyId, admission.maskScope),
         api,
         requestMs,
         diagnostic,

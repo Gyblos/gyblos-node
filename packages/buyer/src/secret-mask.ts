@@ -169,12 +169,30 @@ function secretMask(
 export function secretMasks(
   identity: PersonalIdentity | undefined,
   declaredValues: readonly string[] = [],
-): (keyId?: string) => PersonalMask {
+): (keyId?: string, scope?: string | string[] | null) => PersonalMask {
   const personal = personalMask(identity);
   const key = randomBytes(SECRET_LIMITS.keyBytes);
   const declared = declaredPatterns(declaredValues);
   const memories = new Map<string | undefined, SecretMemory>();
-  return (keyId) => {
+  const shared = new Map<string, { key: Buffer; memory: SecretMemory }>();
+  return (keyId, scope) => {
+    if (scope !== undefined) {
+      const id =
+        typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope)
+          ? JSON.stringify([keyId, scope])
+          : undefined;
+      const state = (id && shared.get(id)) || {
+        key: randomBytes(SECRET_LIMITS.keyBytes),
+        memory: secretMemory(),
+      };
+      if (id) {
+        shared.delete(id);
+        shared.set(id, state);
+        if (shared.size > SECRET_LIMITS.sharedScopes)
+          shared.delete(shared.keys().next().value!);
+      }
+      return secretMask(state.key, personal, declared, state.memory);
+    }
     const memory = memories.get(keyId) ?? secretMemory();
     memories.set(keyId, memory);
     return secretMask(key, personal, declared, memory);

@@ -5,6 +5,7 @@ export const SECRET_PLACEHOLDER = {
 
 export const SECRET_LIMITS = {
   keyBytes: 32,
+  sharedScopes: 128,
   minDigits: 2,
   minEntropyBits: 3,
   minPasswordEntropyBits: 2,

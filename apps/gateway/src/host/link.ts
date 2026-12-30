@@ -92,7 +92,7 @@ export function receiver(
       id,
       async () => {
         try {
-          return await run(item.command, item.body, signal);
+          return await run(item.command, item.body, signal, item.maskScope);
         } catch {
           if (!signal.aborted) fault(DIAG.phase.REQUEST);
           return Response.json({}, { status: STATUS.DOWN });
@@ -128,6 +128,7 @@ function join(settings: Connector, run: Run, signal: AbortSignal) {
     headers: {
       authorization: TOKEN_PREFIX + settings.token,
       [BUS.ACCOUNT]: settings.account,
+      ...(!policy.merchant && { [BUS.MASK_SCOPES]: BUS.maskVersion }),
       ...(policy.header !== null && {
         [BUS.CAPACITY]: policy.header,
       }),

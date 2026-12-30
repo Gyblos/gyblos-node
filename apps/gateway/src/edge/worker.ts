@@ -68,7 +68,13 @@ async function serve(
       request.headers.get('upgrade')?.toLowerCase() !== UPGRADE
     )
       return problem(ERRORS.MISSING, STATUS.MISSING);
-    return pairBuyer(bindings.HOSTS, id, capacity, line);
+    return pairBuyer(
+      bindings.HOSTS,
+      id,
+      capacity,
+      line,
+      request.headers.get(BUS.MASK_SCOPES) === BUS.maskVersion,
+    );
   }
   if (
     origin === bindings.ORIGIN &&

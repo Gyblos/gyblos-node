@@ -28,6 +28,7 @@ interface RequestFrame {
   type: typeof WIRE.REQUEST;
   command: Command;
   body: Record<string, unknown>;
+  maskScope?: string;
 }
 type Frame = RequestFrame | Reply | { id: string; type: typeof WIRE.CANCEL };
 function command(name: unknown): name is Command {
@@ -39,13 +40,17 @@ export function frame(raw: unknown): Frame | undefined {
   if (!record(parsed) || !uuid(parsed.id)) return;
   const { id, type, command: task, body, status, sse, data } = parsed;
   const size = Object.keys(parsed).length;
-  if (
-    type === WIRE.REQUEST &&
-    size === BUS.fields.request &&
-    command(task) &&
-    record(body)
-  )
-    return { id, type, command: task, body };
+  if (type === WIRE.REQUEST && command(task) && record(body)) {
+    const { maskScope } = parsed;
+    if (size === BUS.fields.request) return { id, type, command: task, body };
+    if (
+      size === BUS.fields.request + 1 &&
+      task === COMMANDS.CHAT &&
+      typeof maskScope === 'string' &&
+      /^[a-f0-9]{64}$/.test(maskScope)
+    )
+      return { id, type, command: task, body, maskScope };
+  }
   if (
     type === WIRE.HEAD &&
     size === BUS.fields.head &&

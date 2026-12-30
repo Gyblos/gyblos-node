@@ -251,16 +251,6 @@ function durable(name: string) {
   };
   return { wake, join };
 }
-void test('a reconnect can remove the negotiated mask capability after hibernation', () => {
-  const name = 'free-west';
-  const { wake, join } = durable(name);
-  for (const supported of [true, false]) {
-    join(wake().connect(name, null, binding, supported));
-    const call = wake().call(randomUUID(), binding);
-    assert.equal(call?.maskScopes, supported);
-  }
-});
-
 void test('durable saturation survives hibernation and a dropped caller returns only one slot', () => {
   for (const [name, capacity, limit] of [
     [account, '200', 200],
@@ -291,7 +281,10 @@ void test('durable saturation survives hibernation and a dropped caller returns 
 void test('shared catalogs have a separate slot and cannot smuggle a second inference across wakeups', () => {
   const name = 'free-west';
   const { wake, join } = durable(name);
+  join(wake().connect(name, null, binding, true));
+  assert.equal(wake().call(randomUUID(), binding)?.maskScopes, true);
   const buyer = join(wake().connect(name, null, binding));
+  assert.equal(wake().call(randomUUID(), binding)?.maskScopes, false);
   let busy = 0;
   const catalog = {
     catalog: true,

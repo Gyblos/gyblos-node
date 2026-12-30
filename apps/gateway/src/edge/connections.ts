@@ -56,6 +56,7 @@ export class Connections<P extends Peer> {
         limits,
         generation: data.generation,
         binding: data.binding,
+        maskScopes: data.maskScopes === true && !limits.merchant,
       };
     drop(socket);
   }
@@ -67,6 +68,7 @@ export class Connections<P extends Peer> {
     account: string | null,
     capacity: string | null,
     binding: string | null,
+    maskScopes = false,
   ) {
     if (
       !account ||
@@ -82,6 +84,7 @@ export class Connections<P extends Peer> {
         account,
         capacity,
         binding,
+        maskScopes,
         generation: crypto.randomUUID(),
       },
     };
@@ -110,6 +113,7 @@ export class Connections<P extends Peer> {
     }
     return {
       tag: id,
+      maskScopes: buyer.maskScopes,
       attachment: {
         generation: buyer.generation,
         sent: false,

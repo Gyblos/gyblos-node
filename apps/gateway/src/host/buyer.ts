@@ -1,3 +1,4 @@
+import { MANAGED_CHAT } from '@gyblos/buyer/constants';
 import { startFreeBuyer, type BuyerHost } from '@gyblos/buyer/free-startup';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
@@ -94,7 +95,12 @@ async function connector(
       : [];
   const policy = execution([...nodes, ...extra], list, grants);
   const host = hostedBuyer(policy);
-  async function run(command: Command, body: unknown, signal: AbortSignal) {
+  async function run(
+    command: Command,
+    body: unknown,
+    signal: AbortSignal,
+    maskScope?: string,
+  ) {
     if (
       command === COMMANDS.RECEIPT ||
       (shared && command !== COMMANDS.MODELS && command !== COMMANDS.CHAT)
@@ -130,7 +136,7 @@ async function connector(
         : target.trial && !(await trial.active(signal)))
     )
       return Response.json({}, { status: STATUS.MISSING });
-    const dispatch = (id?: string) => host.send(data, signal, id);
+    const dispatch = (id?: string) => host.send(data, signal, id, maskScope);
     return wrapped && grants
       ? grants.send(target.id, wrapped.promotion, dispatch)
       : dispatch();
@@ -140,7 +146,12 @@ async function connector(
 
 function hostedBuyer(policy: ReturnType<typeof execution>) {
   let running: Promise<BuyerHost> | undefined;
-  async function send(data: Chat, signal: AbortSignal, queueId?: string) {
+  async function send(
+    data: Chat,
+    signal: AbortSignal,
+    queueId?: string,
+    maskScope?: string,
+  ) {
     signal.throwIfAborted();
     running ??= startFreeBuyer({ port: 0, execution: policy }).catch(
       (err: unknown) => {
@@ -155,6 +166,7 @@ function hostedBuyer(policy: ReturnType<typeof execution>) {
       headers: {
         'content-type': JSON_TYPE,
         ...(queueId && { [BUYER_API.QUEUE_ID_HEADER]: queueId }),
+        [MANAGED_CHAT.maskScope]: maskScope ?? MANAGED_CHAT.singleRequest,
       },
       body: JSON.stringify(data),
       signal,

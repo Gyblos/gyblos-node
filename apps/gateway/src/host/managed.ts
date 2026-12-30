@@ -209,6 +209,7 @@ async function forward(
   data: ReturnType<typeof prepare>,
   signal: AbortSignal,
   send: Send,
+  maskScope?: string,
 ) {
   const { headers, requestId, chat } = data;
   let submitted = false;
@@ -236,7 +237,12 @@ async function forward(
       return unsent(STATUS.DOWN);
     const request = new Request(endpoint.url, {
       method: 'POST',
-      headers: { ...headers, 'if-match': tag, 'content-type': JSON_TYPE },
+      headers: {
+        ...headers,
+        'if-match': tag,
+        'content-type': JSON_TYPE,
+        ...(maskScope && { [fields.maskScope]: maskScope }),
+      },
       body: JSON.stringify(chat),
       signal,
       redirect: 'error',
@@ -273,7 +279,12 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
   }
   return {
     nativeCapacity: nativeCapacity(settings.GATEWAY_MANAGED_CAPACITY),
-    async run(command: Command, body: unknown, signal: AbortSignal) {
+    async run(
+      command: Command,
+      body: unknown,
+      signal: AbortSignal,
+      maskScope?: string,
+    ) {
       if (command === COMMANDS.RECEIPT)
         return lookupReceipt(endpoint, body, signal, send);
       if (command !== COMMANDS.CHAT) return unsent(STATUS.MISSING);
@@ -283,7 +294,7 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
       } catch {
         return unsent(STATUS.BAD);
       }
-      return forward(endpoint, data, signal, send);
+      return forward(endpoint, data, signal, send, maskScope);
     },
     close: async () => {},
   };

@@ -35,6 +35,7 @@ export class BuyerBridge {
             request.headers.get(BUS.ACCOUNT),
             request.headers.get(BUS.CAPACITY),
             binding,
+            request.headers.get(BUS.MASK_SCOPES) === BUS.maskVersion,
           )
         : this.connections.call(id, binding, {
             catalog: request.headers.get(BUS.COMMAND) === COMMANDS.MODELS,
@@ -47,7 +48,14 @@ export class BuyerBridge {
     const pair = new WebSocketPair();
     this.state.acceptWebSocket(pair[1], [slot.tag]);
     pair[1].serializeAttachment(slot.attachment);
-    const init = { status: STATUS.UPGRADE, webSocket: pair[0] };
+    const init = {
+      status: STATUS.UPGRADE,
+      webSocket: pair[0],
+      ...('maskScopes' in slot &&
+        slot.maskScopes && {
+          headers: { [BUS.MASK_SCOPES]: BUS.maskVersion },
+        }),
+    };
     return new Response(null, init);
   }
   webSocketMessage(socket: Peer, raw: string | ArrayBuffer) {

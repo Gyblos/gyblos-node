@@ -120,6 +120,8 @@ export const BUS = {
   PONG: 'pong',
   ACCOUNT: 'x-gyblos-account',
   CAPACITY: 'x-gyblos-capacity',
+  MASK_SCOPES: 'x-gyblos-mask-scopes',
+  maskVersion: '1',
   BINDING: 'x-gyblos-binding',
   COMMAND: 'x-gyblos-command',
   fields: { request: 4, head: 4, chunk: 3, control: 2 },

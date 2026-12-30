@@ -61,6 +61,7 @@ export interface GatewayPorts {
     command: Command,
     body: unknown,
     signal: AbortSignal,
+    maskScope?: string,
   ) => Promise<Response>;
   upstream: (request: Request) => Promise<Response>;
 }

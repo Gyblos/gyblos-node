@@ -12,6 +12,7 @@ import type { createDesktopApi } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
 import { OversizedRequest } from './free-chat-error';
 import { managedAdmission, type ManagedAccess } from './managed-chat';
+import { MANAGED_CHAT } from './managed-constants';
 import { queuedRequest } from './queued-cancellation';
 import { routeVisibility } from './route-visibility';
 
@@ -108,5 +109,13 @@ export function admitChat(
     return;
   }
   const api = admit(request, response, full, localApi);
-  return api && { api, selectedSellerAllowed, cancellation, managed };
+  const header = request.headers[MANAGED_CHAT.maskScope];
+  const maskScope = managed
+    ? (header ?? null)
+    : access.keyId === undefined
+      ? header
+      : undefined;
+  return (
+    api && { api, selectedSellerAllowed, cancellation, managed, maskScope }
+  );
 }

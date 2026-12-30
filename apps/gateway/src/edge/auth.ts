@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import { apiKey } from '@better-auth/api-key';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthEndpoint } from 'better-auth/api';
@@ -222,6 +224,30 @@ export async function complete(context: Scope, ports: GatewayPorts) {
   deleteCookie(context, DEVICE_COOKIE, cookie);
   return response;
 }
+export function buyerPorts(
+  ports: GatewayPorts,
+  actor: Principal,
+): GatewayPorts {
+  return {
+    ...ports,
+    bridge(account, command, body, signal) {
+      if (command !== COMMANDS.CHAT)
+        return ports.bridge(account, command, body, signal);
+      const scope = createHmac('sha256', account.secret)
+        .update(
+          JSON.stringify([
+            'gyblos/buyer-mask/1',
+            account.id,
+            actor.owner,
+            actor.keyId,
+          ]),
+        )
+        .digest('hex');
+      return ports.bridge(account, command, body, signal, scope);
+    },
+  };
+}
+
 export async function browser(context: Scope): Promise<Principal> {
   const session = await auth(context.env).api.getSession({
     headers: context.req.raw.headers,

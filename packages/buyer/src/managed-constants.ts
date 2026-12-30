@@ -1,6 +1,8 @@
 export const MANAGED_CHAT = {
   path: '/v1/gyblos/managed-chat',
   requestId: 'x-request-id',
+  maskScope: 'gyblos-mask-scope',
+  singleRequest: 'once',
   receipt: 'gyblos-managed-receipt',
   seller: 'gyblos-managed-seller',
   model: 'gyblos-managed-model',

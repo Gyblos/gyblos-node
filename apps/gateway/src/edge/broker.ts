@@ -119,13 +119,14 @@ export function bridgePort(
   channels: Channels,
   bindings: GatewayEnv,
 ): GatewayPorts['bridge'] {
-  return async (account, command, body, signal) => {
+  return async (account, command, body, signal, maskScope) => {
     const managed = account.id.startsWith(MANAGED_ACCOUNT_PREFIX);
     const inference = managed && command === COMMANDS.CHAT;
     const shared = sharedBuyer(account.id);
     let busy = false;
     const id = crypto.randomUUID();
     let socket: Peer | undefined | null;
+    let scoped = false;
     try {
       const route = managed
         ? managedRoutes(bindings).find((row) => row.account.id === account.id)
@@ -147,6 +148,10 @@ export function bridgePort(
         },
       });
       socket = response.webSocket;
+      scoped =
+        command === COMMANDS.CHAT &&
+        route?.transport !== MANAGED_TRANSPORT.HTTPS &&
+        response.headers.get(BUS.MASK_SCOPES) === BUS.maskVersion;
       busy = response.status === STATUS.BUSY;
     } catch {
       if (shared) throw new NoSlot(false);
@@ -154,7 +159,15 @@ export function bridgePort(
     }
     if (!socket && shared) throw new NoSlot(busy);
     if (!socket) return unavailable(inference);
-    return tunnel(channel(socket), id, command, body, signal, inference);
+    return tunnel(
+      channel(socket),
+      id,
+      command,
+      body,
+      signal,
+      inference,
+      scoped ? maskScope : undefined,
+    );
   };
 }
 export async function pairBuyer(
@@ -162,6 +175,7 @@ export async function pairBuyer(
   id: string,
   capacity: string | null,
   line: string,
+  maskScopes = false,
 ) {
   const binding = await bridgeBinding(id, capacity, line);
   return channels.getByName(id).fetch(internal + BUS.CONNECT, {
@@ -169,6 +183,7 @@ export async function pairBuyer(
       ...upgrade.headers,
       [BUS.ACCOUNT]: id,
       [BUS.BINDING]: binding,
+      ...(maskScopes && { [BUS.MASK_SCOPES]: BUS.maskVersion }),
       ...(capacity !== null && { [BUS.CAPACITY]: capacity }),
     },
   });
@@ -185,6 +200,14 @@ function disconnect(peer: BridgeSocket, id: string, cancel: boolean) {
     peer.close();
   } catch {}
 }
+function requestFrame(
+  id: string,
+  command: Command,
+  body: unknown,
+  maskScope?: string,
+) {
+  return JSON.stringify({ id, type: WIRE.REQUEST, command, body, maskScope });
+}
 export function tunnel(
   peer: BridgeSocket,
   id: string,
@@ -192,6 +215,7 @@ export function tunnel(
   body: unknown,
   abort: AbortSignal,
   managedInference = false,
+  maskScope?: string,
 ): Promise<Response> {
   return new Promise((resolve) => {
     let closed = false;
@@ -255,7 +279,7 @@ export function tunnel(
       peer.accept();
       if (closed || signal.aborted) return fail();
       signal.addEventListener('abort', fail, { once: true });
-      const request = JSON.stringify({ id, type: WIRE.REQUEST, command, body });
+      const request = requestFrame(id, command, body, maskScope);
       if (closed || signal.aborted) return fail();
       attempted = true;
       peer.send(request);
