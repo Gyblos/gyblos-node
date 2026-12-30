@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { globSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { shardIndexes } from './affected-tests';
 import durations from './ci-shard-durations.json' with { type: 'json' };
 import { TEST_SUITES } from './test-suites';
 
@@ -24,4 +25,17 @@ void test('every recorded duration is a positive integer of nanoseconds', () => 
     ([, value]) => !Number.isSafeInteger(value) || value <= 0,
   );
   assert.deepEqual(invalid, []);
+});
+
+void test('the desktop journeys never share a single lab runner', () => {
+  const tests = globSync('tests/lab/desktop-journey*.test.ts').map((file) =>
+    file.replaceAll('\\', '/'),
+  );
+  assert.ok(tests.length > 1);
+  const shards = shardIndexes(
+    { tests, build: false, windows: false },
+    true,
+    durations,
+  );
+  assert.ok(shards.length > 1, `${tests.length} journeys on one runner`);
 });
