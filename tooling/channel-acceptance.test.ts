@@ -49,7 +49,7 @@ function scope(file: string) {
     return 'F';
   if (
     /^tooling\/analytics-reconciliation\//.test(file) ||
-    /^tests\/(?:lab\/gateway-(?:scale|route-)|analytics-(?:cache-reconciliation|settlement|reconciliation)|gateway-analytics-)/.test(
+    /^tests\/(?:lab\/gateway-(?:scale|route-)|analytics-(?:cache-reconciliation|interleaved|settlement|reconciliation)|gateway-analytics-)/.test(
       file,
     ) ||
     /^apps\/gateway\/src\/(?:edge\/(?:settlement|performance)|reconciliation)\.ts$/.test(
@@ -95,7 +95,7 @@ function scope(file: string) {
     /^packages\/(?:buyer\/src\/(?:api-key-execution|managed-|paid-execution)|node\/src\/managed-receipt)/.test(
       file,
     ) ||
-    /^tests\/(?:lab\/(?:managed-channel-|gateway-cache-view|gateway-credits-local|gateway-workerd)|support\/gateway-seller\.ts|gateway-(?:channel-|native\b|stream-disconnect\b|managed-|cache-)|buyer-managed-receipt)/.test(
+    /^tests\/(?:lab\/(?:managed-channel-|gateway-cache-view|gateway-credits-local|gateway-workerd)|support\/gateway-seller\.ts|gateway-(?:channel-|native\b|stream-disconnect\b|managed-|cache-)|buyer-managed-(?:receipt|release))/.test(
       file,
     )
   )

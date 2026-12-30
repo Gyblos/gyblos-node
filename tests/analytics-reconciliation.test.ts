@@ -410,6 +410,15 @@ void test('mixed invoices preserve the whole reservation but count only positive
   assert.equal(verified.channels[0]!.requests.length, 2);
   const rejects = () =>
     assert.rejects(reconcile(bundle, now), /Evidence rejected/);
+  const reused = await pilot().merchant(1, [requestId]);
+  for (const channels of [
+    [channel, reused],
+    [reused, channel],
+  ])
+    await assert.rejects(
+      reconcile({ through, channels }, now),
+      /Evidence rejected/,
+    );
   const missing = captures.pop()!;
   await rejects();
   captures.push(missing, { ...missing, id: requestId });

@@ -203,22 +203,29 @@ function merchant(
   item: unknown,
   offset: number,
   now: number,
+  ids: Set<string>,
 ): Line[] {
   const data = controlObject(item, ['manifest', 'invoice', 'captures']);
   const manifest = parseBatch(data.manifest);
   const { charges, bill } = readInvoice(manifest, data.invoice);
+  const paid = charges.filter((row) => {
+    if (row.chargedAtomic !== '0') return true;
+    if (ids.has(row.requestId)) return controlFail();
+    ids.add(row.requestId);
+    return false;
+  });
   const captures = readCaptures(data.captures);
   const deposit = captures[0]?.deposit;
   if (
     manifest.channelId !== pin.channel ||
-    captures.length !== charges.length ||
+    captures.length !== paid.length ||
     !deposit ||
     BigInt(manifest.baseAtomic) + BigInt(bill.maxAtomic) > BigInt(deposit) ||
     captures.some((row) => row.deposit !== deposit)
   )
     controlFail();
   return captures.map((row, index) => {
-    const line = charges[index];
+    const line = paid[index];
     const { input, output } = row;
     const approved = verifiedCharge(pin, row, now);
     if (
@@ -287,14 +294,14 @@ function ordered(lines: Line[], maxInFlight: number) {
   return current;
 }
 
-async function collect(channel: Channel, now: number) {
+async function collect(channel: Channel, now: number, ids: Set<string>) {
   const lines: Line[] = [];
   for (const item of channel.items) {
     if (channel.source === PATH.DIRECT)
       lines.push(await direct(channel.pin, item, lines.length + 1, now));
     else if (channel.source === PATH.NATIVE)
       lines.push(await native(channel.pin, item, lines.length + 1, now));
-    else lines.push(...merchant(channel.pin, item, lines.length, now));
+    else lines.push(...merchant(channel.pin, item, lines.length, now, ids));
     if (lines.length > channel.expected) controlFail();
   }
   if (lines.length !== channel.expected) controlFail();
@@ -313,7 +320,7 @@ export async function collectEvidence(channels: Channel[], now: number) {
   const all: Evidence[] = [];
   const ids = new Set<string>();
   for (const channel of channels) {
-    const evidence = await collect(channel, now);
+    const evidence = await collect(channel, now, ids);
     for (const line of evidence.lines) {
       if (ids.has(line.id)) controlFail();
       ids.add(line.id);
