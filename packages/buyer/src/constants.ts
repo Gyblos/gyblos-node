@@ -170,6 +170,7 @@ export const BUYER_CHANNEL_OBSERVATION = {
   staleMs: 60_000,
   refreshMs: 40_000,
   idleMs: 480_000,
+  retryMs: [250, 1_000],
 } as const;
 
 export type ErrorDiagnosticCode =

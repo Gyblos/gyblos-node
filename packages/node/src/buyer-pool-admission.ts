@@ -64,6 +64,8 @@ function createSummaryGate(
   const recoveries = createRecoveries();
   const touched = new Set<string>();
   let summarizing = false;
+  const reserved = new Map<string, bigint>();
+  const releases = createReleases(reserved);
   const touch: PoolTouch = async (sellerNodeId, work, signal) => {
     const recovered = recoveries.recovered(sellerNodeId);
     if (recovered) await (signal ? bounded(recovered, signal) : recovered);
@@ -93,7 +95,12 @@ function createSummaryGate(
     releaseEnded: expiries.ended,
     checksOverlap: expiries.overlap,
     checksEnded: expiries.settled,
-    releases: createReleases(),
+    releases,
+    reserved,
+    spent(sellerNodeId: string) {
+      reserved.delete(sellerNodeId);
+      releases.freed.spent(sellerNodeId);
+    },
     summarizing: () => summarizing,
     maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
       closing() ? forbid() : track(run()),
@@ -124,6 +131,18 @@ function prepareSeller<T>(
     }),
   );
 }
+function createOwners(
+  leases: ReadonlyMap<string, PoolLease>,
+  preparing: ReadonlyMap<string, SellerPreparation>,
+) {
+  return {
+    ownsRequest: (id: string | null, seller: string) =>
+      ownsRequest(leases.get(seller), id) ||
+      (id !== null && preparing.get(seller)?.requestId === id),
+    opensSeller: (seller: string) =>
+      preparing.has(seller) || leases.get(seller)?.running === true,
+  };
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const preparing = new Map<string, SellerPreparation>();
@@ -140,13 +159,12 @@ export function createPoolAdmissions() {
     () => closing,
     preparing,
   );
+  const owners = createOwners(leases, preparing);
   return {
     leases,
-    reserved: new Map<string, bigint>(),
     ...gate,
-    ownsRequest: (id: string | null, seller: string) =>
-      ownsRequest(leases.get(seller), id) ||
-      (id !== null && preparing.get(seller)?.requestId === id),
+    owners,
+    ...owners,
     prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {
@@ -159,6 +177,7 @@ export function createPoolAdmissions() {
       return lease;
     },
     leave(id: string, lease: PoolLease) {
+      gate.reserved.delete(id);
       if (leases.get(id) === lease) leases.delete(id);
     },
     resolving: expiries.resolving,
@@ -305,7 +324,7 @@ export function allocateFunded(
 export async function poolChannelBackend(
   pool: BatchBuyerPool,
   id: string,
-  reserved: ReadonlyMap<string, bigint>,
+  heldFrom: (sellerNodeId: string) => bigint,
 ): Promise<BuyerSessionBackend> {
   const backend = await pool.backend(id);
   return {
@@ -316,12 +335,13 @@ export async function poolChannelBackend(
     admitRenewal: (terms, retire) => pool.admitRenewal(id, terms, retire),
     topUp:
       pool.topUp &&
-      ((terms, request, sign, signal) => {
-        let reservedAtomic = 0n;
-        for (const [seller, held] of reserved)
-          if (seller !== id) reservedAtomic += held;
-        return pool.topUp!(terms, { ...request, reservedAtomic }, sign, signal);
-      }),
+      ((terms, request, sign, signal) =>
+        pool.topUp!(
+          terms,
+          { ...request, reservedAtomic: heldFrom(id) },
+          sign,
+          signal,
+        )),
     renew: (channelId, terms, switchSeller, retire) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)
