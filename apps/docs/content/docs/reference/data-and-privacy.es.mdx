@@ -73,7 +73,8 @@ pides, una estimación del tamaño de la entrada y tu código promocional, si gu
 - **Ni los relays ni los servicios de Gyblos.** Los relays solo transportan tráfico cifrado, y el índice y
   el recolector nunca reciben texto de mensajes.
 
-No envíes contraseñas, llaves ni otros secretos a ningún modelo.
+No envíes contraseñas, llaves ni otros secretos a ningún modelo. El comprador oculta [las llaves que reconoce](#llaves-reconocidas),
+pero no puede reconocerlas todas.
 
 La app de escritorio guarda tus conversaciones y borradores en su propia carpeta de tu equipo. No se
 sincronizan con ningún lugar y la app no las cifra por separado: protégelas como cualquier otro archivo
@@ -99,9 +100,73 @@ El nombre de usuario se reemplaza solo dentro de una ruta, y solo como un segmen
 palabras normales de tu pedido quedan intactas y un nombre dentro de un nombre de archivo más largo se
 conserva; el nombre del equipo se reemplaza solo cuando tiene al menos seis caracteres y lleva un punto,
 un guion o un dígito. Restaurar también reescribe un `/home/user` o un `/user` literal de una respuesta,
-porque el comprador no puede distinguirlo de su propio marcador. Nada de lo demás que escribas se
-reescribe: un nombre, una dirección o un secreto que escribas los siguen leyendo el vendedor y el
-proveedor de su motor.
+porque el comprador no puede distinguirlo de su propio marcador. Lo único más que reescribe es
+[una llave que reconoce](#llaves-reconocidas): un nombre, una dirección o cualquier otro secreto que escribas los
+siguen leyendo el vendedor y el proveedor de su motor.
+
+## Llaves y contraseñas que el comprador reconoce [#llaves-reconocidas]
+
+Antes de que un pedido salga de tu equipo, el comprador busca llaves en la conversación, incluidos los archivos y las salidas
+de comandos que agrega una herramienta de código. Reemplaza cada una por un nombre como `GYBLOS_SECRET_3f9a1c07be52`. Reconoce:
+
+- llaves con un formato o comienzo conocido: AWS, GitHub, GitLab, OpenAI, Anthropic, Stripe, Google, Slack, npm, Hugging Face
+  y unos 60 servicios más, direcciones de webhook de Slack y Discord, JSON Web Tokens, llaves privadas y llaves privadas de
+  Solana;
+- un valor de al menos 12 caracteres, con letras y dígitos, junto a una etiqueta como `token`, `secret` o `api_key`, o después
+  de `Bearer`;
+- un valor de al menos 6 caracteres, con un dígito o un símbolo, junto a una etiqueta como `password`, `pwd` o `passphrase`;
+- el usuario y la contraseña dentro de una URL, como la dirección de una base de datos.
+
+**No encuentra todas las llaves.** En una prueba pública con llaves inventadas encontró cerca de 3 de cada 4, y cerca de 6 de
+cada 10 contraseñas. Estas siguen llegando al vendedor y al proveedor de su motor: un valor aleatorio sin etiqueta ni comienzo
+conocido, la mayoría de las contraseñas en una frase normal, una contraseña formada por palabras comunes, una contraseña sin comillas formada por palabras con mayúscula, una frase de
+recuperación, un valor más corto que los límites de arriba, una contraseña de URL formada solo por letras, una contraseña con
+espacios, una llave partida o codificada y una llave en la definición de una herramienta. Una contraseña sin comillas que
+contiene paréntesis, comas o punto y coma, y una que contiene una comilla o una barra invertida, puede llegar en parte al
+vendedor.
+
+El comprador devuelve la llave real en la respuesta que lees y en el contenido que una herramienta llamada `write`, `edit`,
+`apply_patch` o similar escribe en un archivo. También lo hace en un comando de terminal que solo ejecuta `apply_patch`, que es
+como edita archivos Codex. Un vendedor deshonesto podría usar un enlace o un comando para obtener la llave, así
+que el nombre `GYBLOS_SECRET_` se queda en:
+
+- una dirección con `//` o `www.`, un enlace o una imagen de una respuesta, y el texto que sigue a algunos enlaces, etiquetas
+  HTML y código con `<`, como `cat <<EOF`. Una dirección de base de datos como `postgres://` sí recibe la llave;
+- un lugar de la respuesta donde el nombre tiene pegada una letra, un dígito o `_`;
+- un archivo en una ruta de red;
+- cualquier otra llamada a herramientas, salvo un comando de terminal.
+
+Aider y Cline pueden leer archivos desde la respuesta. En el código que leen, la llave se devuelve salvo en una
+dirección web, como `https://usuario:contraseña@host`. Revisa esas direcciones antes de usar el archivo.
+
+Cualquier otro comando de terminal que contiene una llave oculta no se ejecuta. El comprador lo reemplaza por uno que falla y
+muestra `Gyblos did not run this command because it holds a hidden key`. Esto incluye los comandos que escriben un archivo con `cat` o `echo`. Lee la llave desde un archivo o una variable de entorno.
+Una herramienta de terminal con un formato poco común puede recibir el nombre `GYBLOS_SECRET_`: revisa lo que escribió.
+
+**Ocultar llaves no impide que un vendedor deshonesto ataque a través de tu herramienta de código.** Puede pedirle que lea un
+archivo y lo envíe, o que escriba un script con la llave y luego lo ejecute. Revisa lo que tu herramienta pide escribir y ejecutar.
+
+Esto se aplica a los mismos pedidos que el reemplazo de carpetas de arriba y no tiene ajuste. Las llaves reales quedan solo en la memoria
+del comprador en ejecución, que recuerda las últimas 1.024 que devolvió a cada clave de API para seguir ocultándolas. Después de un reinicio, una
+llave o contraseña puede llegar al vendedor si la conversación la muestra solo sin su etiqueta o pegada a otro texto. Una
+contraseña de menos de 8 caracteres, o una que parece un nombre, como `test12`, también puede llegar al vendedor cuando ya está
+de vuelta en un archivo. Las llaves nunca llegan a un recibo, una observación, un journal ni un registro de diagnóstico.
+
+### Oculta tus propios valores [#valores-ocultos]
+
+Puedes listar valores para que el comprador los oculte, como una contraseña que no reconoce. Crea un archivo de texto
+llamado `hidden-values.txt` con un valor por línea:
+
+- **comprador de línea de comandos:** en `~/.gyblos/buyer`;
+- **app de escritorio:** en `gyblos-desktop/mainnet/buyer`, o `gyblos-desktop/buyer` en devnet, dentro de
+  [la carpeta de datos de aplicaciones del sistema](/es/buyers/desktop-app#datos).
+
+En macOS y Linux, haz privado el archivo con `chmod 600 hidden-values.txt`. Luego reinicia el comprador o la app. Cada valor necesita entre 6 y 1.024 caracteres y el archivo admite 256 valores. El comprador no arranca si el archivo no cumple estas reglas.
+
+El comprador oculta cada valor en tus mensajes y en las llamadas a herramientas, tal como lo escribiste y también en su forma
+JSON, codificado para URL y en Base64. No encuentra un valor partido, escrito en otra codificación o que esté en la definición
+de una herramienta. El archivo no está cifrado:
+protégelo como cualquier otro archivo con contraseñas. La app todavía no tiene una pantalla para esta lista.
 
 ## Recibos [#recibos]
 

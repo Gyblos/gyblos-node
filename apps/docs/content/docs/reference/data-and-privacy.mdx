@@ -72,7 +72,8 @@ input size and your promo code, if you saved one. It never carries the prompt.
 - **Not the relays or Gyblos services.** Relays carry only encrypted traffic, and the index and the
   collector never receive message text.
 
-Do not send passwords, keys or other secrets to any model.
+Do not send passwords, keys or other secrets to any model. The buyer hides [the keys it recognizes](#recognized-keys), but
+it cannot recognize every one.
 
 The desktop app saves your conversations and drafts in its own folder on your computer. They are not
 synchronized anywhere, and the app does not encrypt them separately: protect them like any other file
@@ -96,9 +97,67 @@ seller, a receipt, an observation, a journal or a diagnostic log.
 A user name is replaced only inside a path, and only as a whole segment, so ordinary words in your prompt
 are left alone and a name inside a longer file name stays; a machine name is replaced only when it is at
 least six characters long and carries a dot, a hyphen or a digit. Restoring also rewrites a literal
-`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. Nothing
-else you write is rewritten: a name, an address or a secret you type still reach the seller and its
-engine provider.
+`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. The
+only other thing it rewrites is [a key it recognizes](#recognized-keys): a name, an address or any other secret you type
+still reaches the seller and its engine provider.
+
+## Keys and passwords the buyer recognizes [#recognized-keys]
+
+Before a request leaves your machine, the buyer looks for keys in the conversation, including files and command output
+that a coding tool adds to it. It replaces each one with a name such as `GYBLOS_SECRET_3f9a1c07be52`. It recognizes:
+
+- keys with a known format or start: AWS, GitHub, GitLab, OpenAI, Anthropic, Stripe, Google, Slack, npm, Hugging Face and
+  about 60 other services, Slack and Discord webhook addresses, JSON Web Tokens, private keys and Solana private keys;
+- a value of at least 12 characters, with letters and digits, next to a label such as `token`, `secret` or `api_key`, or
+  after `Bearer`;
+- a value of at least 6 characters, with a digit or a symbol, next to a label such as `password`, `pwd` or `passphrase`;
+- the user and password inside a URL, such as a database address.
+
+**It does not find every key.** In a public test with made-up keys it found about 3 of every 4, and about 6 of every 10
+passwords. These still reach the seller and its engine provider: a random value with no label or known start, most passwords
+in an ordinary sentence, a password made of common words, a password without quotes made of capitalized words, a recovery phrase, a value shorter than the limits above, a URL
+password made only of letters, a password with spaces, a key split in parts or encoded, and a key in a tool's definition. A password without quotes that
+contains brackets, commas or semicolons, and one that contains a quote or a backslash, can reach the seller in part.
+
+The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
+similar writes to a file. It also does so in a terminal command that only runs `apply_patch`, which is how Codex edits files. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
+
+- an address with `//` or `www.`, a link or an image of an answer, and the text that follows some links, HTML tags and code
+  with `<`, such as `cat <<EOF`. A database address such as `postgres://` does get the key;
+- a place in an answer where a letter, a digit or `_` is joined to the name;
+- a file on a network path;
+- any other tool call, except a terminal command.
+
+Aider and Cline can read files from the answer. In the code they read, the key is put back except in a web address,
+such as `https://user:password@host`. Check those addresses before you use the file.
+
+Any other terminal command that holds a hidden key does not run. The buyer replaces it with one that fails and shows
+`Gyblos did not run this command because it holds a hidden key`. This includes commands that write a file with `cat` or `echo`.
+Read the key from a file or an environment variable instead.
+A terminal tool with an unusual format can receive the `GYBLOS_SECRET_` name instead, so check what it wrote.
+
+**Hiding keys does not stop a dishonest seller from attacking through your coding tool.** It can ask the tool to read a file
+and send it, or to write a script that contains the key and then run it. Review what your tool asks to write and run.
+
+This applies to the same requests as the folder replacement above and has no setting. The real keys stay only in the memory of the
+running buyer, which remembers the last 1,024 it gave back to each API key so that it can keep hiding them. After a restart, a key or password
+can reach the seller if the conversation shows it only without its label or joined to other text. A password shorter than 8
+characters, or one that reads like a name, such as `test12`, can also reach the seller once it is back in a file. The keys never reach a receipt, an observation, a journal or a diagnostic log.
+
+### Hide your own values [#hidden-values]
+
+You can list values for the buyer to hide, such as a password it does not recognize. Create a text file named
+`hidden-values.txt` with one value per line:
+
+- **command-line buyer:** in `~/.gyblos/buyer`;
+- **desktop app:** in `gyblos-desktop/mainnet/buyer`, or `gyblos-desktop/buyer` on devnet, inside
+  [the system's application-data folder](/en/buyers/desktop-app#data).
+
+On macOS and Linux, make the file private with `chmod 600 hidden-values.txt`. Then restart the buyer or the app. Each value needs 6 to 1,024 characters, and the file can hold 256 values. The buyer does not start if the file breaks these rules.
+
+The buyer hides each value in your messages and in tool calls, exactly as you wrote it and also in its JSON, URL-encoded and
+Base64 forms. It does not find a value that is split, written in another encoding or part of a tool's definition. The file is not encrypted:
+protect it like any other file with passwords. The app has no screen for this list yet.
 
 ## Receipts [#receipts]
 

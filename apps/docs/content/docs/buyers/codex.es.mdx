@@ -109,12 +109,13 @@ la key es lo máximo que puede gastar en total. Para usar modelos pagados, el co
 
 ## Errores comunes [#errors]
 
-| Qué ves                                                                        | Qué hacer                                                                                                       |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Codex avisa que no tiene metadatos del modelo                                  | Codex no conoce el modelo por su nombre. Puedes seguir trabajando: el perfil ya fija su contexto                |
-| `This API key was not issued by this Gyblos buyer or is for the other network` | Elige **Connect again** en la app o crea otra key en la terminal. Comprueba también que tu sesión siga iniciada |
-| Un 404 para el modelo                                                          | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Elige otro                                   |
-| Un 503                                                                         | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                               |
+| Qué ves                                                                        | Qué hacer                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex avisa que no tiene metadatos del modelo                                  | Codex no conoce el modelo por su nombre. Puedes seguir trabajando: el perfil ya fija su contexto                                                                                               |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Elige **Connect again** en la app o crea otra key en la terminal. Comprueba también que tu sesión siga iniciada                                                                                |
+| Un 404 para el modelo                                                          | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Elige otro                                                                                                                  |
+| Un 503                                                                         | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                                                                                                              |
+| `Gyblos did not run this command because it holds a hidden key`                | El comando contiene [una llave que Gyblos oculta](/es/reference/data-and-privacy#llaves-reconocidas). Guarda la llave en un archivo o una variable de entorno y pide a Codex que la lea de ahí |
 
 Para los demás, consulta [Opciones y errores](/es/buyers/use-from-code#opciones-y-errores).
 
