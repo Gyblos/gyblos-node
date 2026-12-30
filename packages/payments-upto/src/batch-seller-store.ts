@@ -24,11 +24,12 @@ import {
   ensurePrivatePaymentPaths,
   readPrivateFile,
   writePrivateFile,
+  type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
 import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
-import { withBatchState } from './batch-session-io';
+import { finishBatchSeed, withBatchState } from './batch-session-io';
 import {
   batchSessionHoldsNothing,
   inspectBatchSession,
@@ -178,7 +179,7 @@ export async function openSellerRegistryStore(
   }
   async function prepare(row: SellerRegistryRow) {
     if (row.prepared === null) return;
-    await seed(paths, row, now);
+    await seed(paths, row, now, lock);
     await update((draft) => {
       draft.entries.find(
         (entry) => entry.buyerNodeId === row.buyerNodeId,
@@ -213,10 +214,12 @@ async function seed(
   paths: BatchSellerPaths,
   row: SellerRegistryRow,
   now: () => number,
+  lock: ProcessLock,
 ) {
   const terms = row.prepared;
   if (terms === null) return;
   const own = sellerRegistryPaths(paths, row);
+  await finishBatchSeed(own, lock);
   await ensurePrivatePaymentPaths(own);
   const existing = await readBatchRecord(own);
   if (

@@ -238,6 +238,16 @@ Setup makes key files the same way. If an earlier version left an empty key
 file, run setup again: it replaces the file under the same two conditions, and
 never one that has any content. It holds `key-repair.lock` while it does so.
 
+## A channel journal left with two names
+
+A stop at the instant a channel journal is created can leave it with two names:
+its own and that of its temporary file. The next buyer or seller that opens the
+payment records and holds their lock removes only the temporary name and goes
+on. Nothing was sent for that channel yet. A journal with any other second name,
+or with three, is refused as `PAYMENT_SESSION_UNAVAILABLE` and nothing is
+removed. Commands that only read, such as `gyblos buyer channels`, change
+nothing and show the channel as `opening`.
+
 ## Offline abrupt-exit acceptance
 
 The batch crash suite tests reusable-channel recovery offline (see

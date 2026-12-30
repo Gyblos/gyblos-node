@@ -51,9 +51,10 @@ export function installKillAtWrite(plan: string) {
     return new Promise(() => {});
   };
   filesystem.rename = async (...args) => {
-    const left = PAYMENT_FILES.includes(basename(String(args[1])))
-      ? writesLeft(plan)
-      : undefined;
+    const counted =
+      process.argv[2] === P2P_ROLES.BUYER &&
+      PAYMENT_FILES.includes(basename(String(args[1])));
+    const left = counted ? writesLeft(plan) : undefined;
     if (left === 0) {
       rmSync(plan);
       process.kill(process.pid, 'SIGKILL');

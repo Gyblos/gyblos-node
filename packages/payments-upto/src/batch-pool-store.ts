@@ -26,6 +26,7 @@ import {
   ensurePrivatePaymentPaths,
   readPrivateFile,
   writePrivateFile,
+  type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
@@ -34,7 +35,11 @@ import { priorBatchSpent, watermarkBatchSpent } from './batch-session-archive';
 import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
-import { CancelledPublication, withBatchState } from './batch-session-io';
+import {
+  CancelledPublication,
+  finishBatchSeed,
+  withBatchState,
+} from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import { hasQuestions } from './batch-session-questions';
 import { legacyWithdrawable, readBatchRecord } from './batch-session-state';
@@ -267,8 +272,14 @@ export async function poolChildRecovery(paths: BatchPoolPaths, row: PoolRow) {
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return record;
 }
-async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
+async function seed(
+  paths: BatchPoolPaths,
+  row: PoolRow,
+  now: number,
+  lock: ProcessLock,
+) {
   const pathsFor = poolPaths(paths, row);
+  await finishBatchSeed(pathsFor, lock);
   const found = await readBatchRecord(pathsFor);
   if (found) {
     // A crash before the child rotated leaves the original proof intact. Restore its row.
@@ -345,7 +356,7 @@ export async function openPoolStore(
       await childCheck(paths, row);
       return;
     }
-    const previous = await seed(paths, row, now());
+    const previous = await seed(paths, row, now(), lock);
     await update((next) => {
       const entry = next.entries.find(
         (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
