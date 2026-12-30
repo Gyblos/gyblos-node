@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { connect, createSecureServer } from 'node:http2';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { LOCALHOST, TRANSPORT_LIMITS } from '@gyblos/config';
+import { TRANSPORT_LIMITS } from '@gyblos/config';
 import { GenerationSlots } from '@gyblos/core/generation-slots';
 import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
@@ -19,13 +15,13 @@ import {
   BATCH_METHODS,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { verifyOfferV2 } from '@gyblos/protocol/offer-v2';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
-import type { BatchEndpoint } from '@gyblos/transport-iroh/batch-client';
-import {
-  serveBatchChannelStream,
-  type BatchChannelService,
-} from '@gyblos/transport-iroh/batch-server';
+import { createHttpsBuyer } from '@gyblos/transport-https';
+import type { TransportRoute } from '@gyblos/transport-iroh';
+import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
 
 import {
   BLOCK_TEXT,
@@ -35,112 +31,38 @@ import {
 import { batchDeferred } from '../support/batch-deferred';
 import { batchOfferFixture } from '../support/batch-iroh-offer';
 import { sessionRig } from '../support/batch-session';
-import { socketStream } from '../support/control-loopback';
-import { endpoint } from '../support/native-fixture';
+import { peerIdentity } from '../support/https-peer';
+import { peer } from '../support/https-recovery';
+import { endpoint, within } from '../support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from '../support/native-runtime';
 
 type Rig = Awaited<ReturnType<typeof sessionRig>>;
-async function secureLoopback(service: BatchChannelService, f: Rig) {
-  const dir = await mkdtemp(join(tmpdir(), 'gyb-h2-'));
-  const pem = join(dir, 'cert.pem');
-  const file = join(dir, 'key.pem');
-  const credentials = await (async () => {
-    try {
-      execFileSync(
-        'openssl',
-        [
-          'req',
-          '-new',
-          '-x509',
-          '-newkey',
-          'rsa:2048',
-          '-nodes',
-          '-days',
-          '1',
-          '-subj',
-          '/CN=localhost',
-          '-keyout',
-          file,
-          '-out',
-          pem,
-        ],
-        { stdio: 'ignore' },
-      );
-      const cert = await readFile(pem);
-      return { cert, ca: cert, key: await readFile(file) };
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  })();
-  const server = createSecureServer({
-    ...credentials,
-    requestCert: true,
-    rejectUnauthorized: true,
-  });
-  server.on('stream', (stream) => {
-    const ended = new AbortController();
-    stream.once('close', () => ended.abort());
-    void serveBatchChannelStream(
-      socketStream(stream),
-      service,
-      f.terms.buyerNodeId,
-      () => stream.destroy(),
-      ended.signal,
-      () => () => {},
-      () => true,
-      { blocks: true },
-    ).then(
-      () => stream.end(),
-      () => stream.destroy(),
-    );
-  });
-  server.listen(0, LOCALHOST);
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address && typeof address !== 'string');
-  const client = connect('https://' + LOCALHOST + ':' + address.port, {
-    ...credentials,
-    servername: 'localhost',
-  });
-  await once(client, 'connect');
-  const destination = {
-    id: () => ({ toString: () => f.terms.sellerNodeId }),
-    relayUrl: () => null,
-  };
-  const adapter: BatchEndpoint<typeof destination> = {
-    id: () => ({ toString: () => f.terms.buyerNodeId }),
-    async connect() {
-      const closed = batchDeferred<void>();
-      return {
-        remoteId: destination.id,
-        paths: () => [],
-        closed: () => closed.promise,
-        close: () => closed.resolve(),
-        async openBi() {
-          return socketStream(
-            client.request({ ':method': 'POST' }, { endStream: false }),
-          );
-        },
-      };
-    },
-  };
-  return {
-    endpoint: adapter,
-    destination,
-    close() {
-      client.destroy();
-      server.close();
-    },
-  };
-}
 
 void test(
   'C04 one seller counts two buyers and offers across native Iroh and HTTPS',
   { ...NATIVE_TEST_OPTIONS, timeout: 30000 },
   async (t) => {
-    const seller = await endpoint(undefined, [SESSION_BLOCKS.windowAlpn]);
-    const left = await endpoint(undefined, [SESSION_BLOCKS.windowAlpn]);
-    const right = await endpoint(undefined, [SESSION_BLOCKS.windowAlpn]);
+    const cleanup = new AsyncDisposableStack();
+    t.after(() => cleanup.disposeAsync());
+    t.mock.method(globalThis, 'fetch', async () =>
+      assert.fail('External request forbidden'),
+    );
+    const protocols = [SESSION_BLOCKS.windowAlpn];
+    const sellerKey = randomBytes(32);
+    const buyerKey = randomBytes(32);
+    const secure = await peer(cleanup, sellerKey, protocols);
+    const https = createHttpsBuyer(await peerIdentity(buyerKey), secure.dial);
+    cleanup.defer(() => https.close());
+    const seller = await endpoint([...sellerKey], protocols);
+    cleanup.defer(() => seller.close());
+    const left = await endpoint([...buyerKey], protocols);
+    cleanup.defer(() => left.close());
+    const right = await endpoint(undefined, protocols);
+    cleanup.defer(() => right.close());
+    assert.equal(seller.id().toString(), secure.seller.nodeId);
+    assert.equal(left.id().toString(), https.id().toString());
+    assert.notEqual(left.id().toString(), right.id().toString());
+    assert.equal(seller.addr().relayUrl(), null);
     const shared = {
       sellerNodeId: seller.id().toString(),
       maxInFlight: 2,
@@ -150,6 +72,8 @@ void test(
       ...shared,
       buyerNodeId: left.id().toString(),
     });
+    cleanup.defer(() => rm(a.root, { recursive: true, force: true }));
+    cleanup.defer(a.dispose);
     const b = await sessionRig({
       ...shared,
       buyerNodeId: right.id().toString(),
@@ -159,10 +83,17 @@ void test(
       treasury: a.terms.treasury,
       authorizer: a.sellerOptions.authorizer,
     });
+    cleanup.defer(() => rm(b.root, { recursive: true, force: true }));
+    cleanup.defer(b.dispose);
     const rigs = new Map([a, b].map((f) => [f.terms.buyerNodeId, f]));
     const slots = new GenerationSlots(2);
     async function offer(f: Rig, index: number) {
-      const o = await batchOfferFixture(f.terms, f.owner, f.now);
+      const o = await batchOfferFixture(
+        f.terms,
+        f.owner,
+        f.now,
+        shared.maxInFlight,
+      );
       if (index)
         o.base.selection = { ...o.base.selection, modelId: 'qwen3-8b' };
       configureBlockEngine(o);
@@ -200,8 +131,9 @@ void test(
       now: a.now,
       blockTargetTokens: 2,
     });
+    cleanup.defer(host.close);
     const server = serveSellerTransport(
-      seller,
+      [seller, secure.server],
       { free: undefined, batchSessions: host.service },
       {
         relayOnly: false,
@@ -212,45 +144,68 @@ void test(
         },
       },
     );
-    const https = await secureLoopback(host.service, a);
+    cleanup.defer(server.close);
+    const paths: TransportRoute[] = [];
     const options = async (f: Rig, o: typeof x) => ({
       terms: f.terms,
       buyer: f.buyer,
       meter: blockTestMeter,
       now: f.now,
       unresolved: async () => false,
-      verify: async () => {},
+      verify: async (quote: SignedOfferV2) => {
+        const verified = await verifyOfferV2(quote, {
+          nodeId: f.terms.sellerNodeId,
+          owner: f.terms.owner,
+          now: f.now(),
+        });
+        assert.equal(verified.buyerNodeId, f.terms.buyerNodeId);
+        assert.equal(verified.blockWindow, shared.maxInFlight);
+      },
       observe: f.sellerOptions.observe,
       openingQuote: await o.quote(0),
     });
-    const one = await options(a, x);
-    const first = createBuyerBatchSession({
-      ...one,
-      endpoint: left,
-      destination: seller.addr(),
-    });
-    const other = createBuyerBatchSession({
-      ...(await options(b, y)),
-      endpoint: right,
-      destination: seller.addr(),
-    });
-    const web = createBuyerBatchSession({
-      ...one,
-      endpoint: https.endpoint,
-      destination: https.destination,
-    });
-    t.after(async () => {
-      for (const buyer of [first, web, other]) {
+    function track(buyer: ReturnType<typeof createBuyerBatchSession>) {
+      cleanup.defer(async () => {
         await buyer.disconnect();
         await buyer.settled();
-      }
-      https.close();
-      await Promise.all([left.close(), right.close(), server.close()]);
-      await host.close();
-      await Promise.all([a.dispose(), b.dispose()]);
-    });
+      });
+      return buyer;
+    }
+    const one = await options(a, x);
+    const first = track(
+      createBuyerBatchSession({
+        ...one,
+        endpoint: left,
+        destination: seller.addr(),
+        transport: {
+          beforeExecute: (_request, path) => paths.push(path.route),
+        },
+      }),
+    );
+    const other = track(
+      createBuyerBatchSession({
+        ...(await options(b, y)),
+        endpoint: right,
+        destination: seller.addr(),
+      }),
+    );
+    const web = track(
+      createBuyerBatchSession({
+        ...one,
+        endpoint: https,
+        destination: secure.destination,
+        transport: {
+          beforeExecute: (_request, path) => paths.push(path.route),
+        },
+      }),
+    );
     await first.execute(await x.quote(1), x.input, t.signal);
+    const channel = a.buyer.snapshot().channelId;
+    assert.ok(channel);
+    first.releaseConnection();
+    assert.equal((await web.status(t.signal)).channelId, channel);
     await other.execute(await y.quote(1), y.input, t.signal);
+    assert.notEqual(b.buyer.snapshot().channelId, channel);
     const hold = batchDeferred<void>();
     const ready = batchDeferred<void>();
     const pending = web.execute(
@@ -264,13 +219,21 @@ void test(
     );
     try {
       await Promise.race([ready.promise, pending]);
+      const duplicate = await within(
+        left.connect(seller.addr(), [
+          ...Buffer.from(SESSION_BLOCKS.windowAlpn),
+        ]),
+        30000,
+      );
+      await within(duplicate.closed(), 30000);
+      assert.ok(duplicate.closeReason());
       assert.equal(
         (await other.execute(await y.quote(2), y.input, t.signal)).text,
         BLOCK_TEXT,
       );
       const pause = batchDeferred<void>();
       const next = batchDeferred<void>();
-      const sibling = first.execute(
+      const sibling = web.execute(
         await x.quote(3),
         x.input,
         t.signal,
@@ -313,6 +276,14 @@ void test(
       await pending;
     }
     assert.equal(y.generations(), 2);
+    assert.equal(slots.full, false);
+    assert.deepEqual(paths, [
+      TRANSPORT_ROUTES.DIRECT,
+      TRANSPORT_ROUTES.HTTPS,
+      TRANSPORT_ROUTES.HTTPS,
+    ]);
+    assert.equal(a.buyer.snapshot().channelId, channel);
+    web.releaseConnection();
     assert.deepEqual(a.calls, ['deposit']);
     assert.deepEqual(b.calls, ['deposit']);
     assert.equal((await first.close()).chargedAtomic, '240');
