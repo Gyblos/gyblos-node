@@ -136,3 +136,14 @@ void test('a chain read that is still waiting to be sent is not in the log yet',
   await waiting;
   assert.equal(await readChainLog(log), 'untimed getSlot\n');
 });
+
+void test('a chain read aborted while it waits to be sent is never in the log', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-chain-log-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const log = join(directory, 'reads.log');
+  const ended = new AbortController();
+  const waiting = logChainRead(log, 'getSlot', 50, ended.signal);
+  ended.abort();
+  await waiting;
+  assert.equal(await readChainLog(log), '');
+});

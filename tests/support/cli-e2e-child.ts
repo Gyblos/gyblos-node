@@ -107,7 +107,7 @@ export function installCliE2eHooks() {
         ? chainReadMethods(init?.body)
         : undefined;
     if (methods !== undefined)
-      await logChainRead(readLog, methods, chainReadMs);
+      await logChainRead(readLog, methods, chainReadMs, init?.signal);
     return original(input, init);
   };
   const messageMs = Number(process.env[CLI_E2E_ENV.sellerMessageMs] ?? 0);

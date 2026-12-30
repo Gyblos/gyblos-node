@@ -41,10 +41,11 @@ export async function logChainRead(
   file: string | undefined,
   methods: string,
   delayMs: number,
+  signal?: AbortSignal | null,
 ) {
   const kind = currentRequestTimer() ? 'timed' : 'untimed';
   if (delayMs > 0) await delay(delayMs);
-  if (file) appendFileSync(file, `${kind} ${methods}\n`);
+  if (file && !signal?.aborted) appendFileSync(file, `${kind} ${methods}\n`);
 }
 
 export const readChainLog = (file: string) =>
