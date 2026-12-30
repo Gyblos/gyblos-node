@@ -115,19 +115,21 @@ de comandos que agrega una herramienta de código. Reemplaza cada una por un nom
   `secret` o `api_key`, o después de `Bearer`;
 - el usuario y la contraseña dentro de una URL, como la dirección de una base de datos.
 
-**No encuentra todas las llaves.** Una contraseña en una frase normal, una frase de recuperación, una contraseña corta, una llave
-partida o codificada y una llave en la definición de una herramienta siguen llegando al vendedor y al proveedor de su motor.
+**No encuentra todas las llaves.** Estas siguen llegando al vendedor y al proveedor de su motor: una contraseña en una frase
+normal, una frase de recuperación, un valor con etiqueta de menos de 12 caracteres o con menos de dos dígitos, una contraseña
+de URL formada solo por letras, una contraseña con paréntesis, comillas o espacios, una llave partida o codificada y una llave
+en la definición de una herramienta.
 
-El comprador devuelve la llave real en la respuesta que lees y cuando una herramienta llamada `write`, `edit`,
-`apply_patch` o similar escribe un archivo. Deja el nombre `GYBLOS_SECRET_` en dos lugares, porque un vendedor
-deshonesto podría usarlos para obtener la llave:
+El comprador devuelve la llave real en la respuesta que lees y en el contenido que una herramienta llamada `write`, `edit`,
+`apply_patch` o similar escribe en un archivo. Un vendedor deshonesto podría usar un enlace o un comando para obtener la llave, así
+que el nombre `GYBLOS_SECRET_` se queda en:
 
-- en un enlace dentro de una respuesta;
-- en cualquier otra llamada a herramientas, como un comando de terminal. Un comando que necesita la llave falla con ese nombre en su
+- una dirección web, un enlace o una imagen de una respuesta, y las líneas o el texto que siguen a algunos enlaces y etiquetas HTML;
+- cualquier otra llamada a herramientas, como un comando de terminal. Un comando que necesita la llave falla con ese nombre en su
   lugar: lee la llave desde un archivo o una variable de entorno.
 
-Ocultar llaves no impide que un vendedor le pida a tu herramienta de código leer un archivo y enviarlo a otro lugar. Revisa los
-comandos que tu herramienta pide ejecutar.
+**Ocultar llaves no impide que un vendedor deshonesto ataque a través de tu herramienta de código.** Puede pedirle que lea un
+archivo y lo envíe, o que escriba un script con la llave y luego lo ejecute. Revisa lo que tu herramienta pide escribir y ejecutar.
 
 Esto se aplica a los mismos pedidos que el reemplazo de carpetas de arriba y no tiene ajuste. Las llaves reales quedan en la memoria
 del comprador mientras responde. Nunca llegan a un recibo, una observación, un journal ni un registro de diagnóstico.

@@ -3,6 +3,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { ToolCall, ToolChatMessage } from '@gyblos/protocol/tools';
 
+import { linkTracker } from './link-tracker';
 import {
   personalMask,
   type PersonalIdentity,
@@ -10,12 +11,14 @@ import {
   type PersonalStream,
 } from './personal-data';
 import {
+  SECRET_CONTENT_FIELDS,
   SECRET_FILE_TOOLS,
   SECRET_FORMATS,
   SECRET_KEYPAIR,
   SECRET_LIMITS,
   SECRET_LOGIN,
   SECRET_NAMED,
+  SECRET_PEM,
   SECRET_PLACEHOLDER,
 } from './secret-constants';
 import { isSolanaKeypair } from './solana-keypair';
@@ -26,11 +29,13 @@ const { prefix: PREFIX, hexCharacters: HEX } = SECRET_PLACEHOLDER;
 const PLACEHOLDER = new RegExp(`${PREFIX}[0-9a-f]{${HEX}}`, 'gu');
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/gu;
 const PATTERN_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
-const DOTTED_NAME = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/u;
-const PATH_START = /^(?:[/~$@]|\.{1,2}\/)/u;
-const LINK_START =
-  /(?:https?|wss?|ftp):|www\.|(?<=[\s("'<=\]])\/\/(?=[^\s/])/iu;
-const LINK_OVERLAP = 8;
+const JSON_FIELD = /("(?:[^"\\]|\\.)*")(?:(\s*:\s*)("(?:[^"\\]|\\.)*")?)?/gu;
+const DOTTED_NAME = /^[A-Za-z_$][\w$]{0,23}(?:\??\.[A-Za-z_$][\w$]{0,23})+$/u;
+const AWS_SECRET = /^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{40}$/u;
+const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
+const CODE_AFTER = /^[<([{]/u;
+const PATCH_PATH = /^(?:\*\*\* |--- |\+\+\+ |diff |rename |copy )/u;
+const LINE_PREFIXES = [/^\s*\d+(?:\t|→|\||: ?) ?/u, /^[-+]/u] as const;
 
 function entropyBits(text: string): number {
   const counts = new Map<string, number>();
@@ -45,7 +50,7 @@ function entropyBits(text: string): number {
 function looksSecret(value: string): boolean {
   return (
     !value.includes(PREFIX) &&
-    !PATH_START.test(value) &&
+    (!PATH_START.test(value) || AWS_SECRET.test(value)) &&
     !value.includes('://') &&
     !DOTTED_NAME.test(value) &&
     /[A-Za-z]/u.test(value) &&
@@ -73,6 +78,34 @@ function inStrings(json: string, rewrite: Rewrite): string {
   });
 }
 
+function inContentFields(json: string, rewrite: Rewrite): string {
+  if (!isJson(json)) return json;
+  return json.replace(
+    JSON_FIELD,
+    (whole, name: string, colon?: string, literal?: string) => {
+      if (!colon || !literal || !SECRET_CONTENT_FIELDS.has(name.slice(1, -1)))
+        return whole;
+      return `${name}${colon}${inStrings(literal, rewrite)}`;
+    },
+  );
+}
+
+function outsidePatchPaths(text: string, rewrite: Rewrite): string {
+  return text
+    .split('\n')
+    .map((line) => (PATCH_PATH.test(line) ? line : rewrite(line)))
+    .join('\n');
+}
+
+function plainPem(text: string): string {
+  const [first = '', ...rest] = text.split('\n');
+  const prefix = LINE_PREFIXES.find(
+    (pattern) => rest.length > 0 && rest.every((line) => pattern.test(line)),
+  );
+  if (!prefix) return text;
+  return [first, ...rest.map((line) => line.replace(prefix, ''))].join('\n');
+}
+
 function rewritten(
   message: ToolChatMessage,
   text: Rewrite,
@@ -88,39 +121,6 @@ function rewritten(
       ...call,
       arguments: json(call.arguments),
     })),
-  };
-}
-
-function linkTracker() {
-  let recent = '\n';
-  let wordLinks = false;
-  let lineLinks = false;
-  let bracketOpen = false;
-  const passLine = (part: string) => {
-    const linked = LINK_START.test(recent + part);
-    const space = part.search(/\s\S*$/u);
-    if (space < 0) wordLinks ||= linked;
-    else {
-      lineLinks ||= wordLinks || linked;
-      wordLinks = LINK_START.test(part.slice(space));
-    }
-    const opened = part.lastIndexOf('<');
-    const closed = part.lastIndexOf('>');
-    if (opened !== closed) bracketOpen = opened > closed;
-    recent = (recent + part).slice(-LINK_OVERLAP);
-  };
-  return {
-    pass(text: string) {
-      const end = text.lastIndexOf('\n');
-      if (end >= 0) {
-        recent = '\n';
-        wordLinks = false;
-        lineLinks = false;
-        bracketOpen = false;
-      }
-      passLine(text.slice(end + 1));
-    },
-    inside: () => wordLinks || (lineLinks && bracketOpen),
   };
 }
 
@@ -159,28 +159,37 @@ function secretFinder(key: Buffer, known: Map<string, string>) {
     checked.set(text, result);
     return result;
   };
-  const named = (text: string) =>
+  const named = (text: string, quoted = false) =>
     SECRET_NAMED.reduce(
       (result, rule) =>
-        result.replace(rule, (match, head: string, value: string) =>
-          looksSecret(value) ? `${head}${hideLabelled(value)}` : match,
+        result.replace(
+          rule,
+          (match, head: string, value: string, at: number) =>
+            looksSecret(value) &&
+            (!quoted || head.endsWith('"')) &&
+            !CODE_AFTER.test(result.charAt(at + match.length))
+              ? `${head}${hideLabelled(value)}`
+              : match,
         ),
       text,
     );
   const found = (text: string) => {
     let result = text;
+    for (const rule of SECRET_PEM)
+      result = result.replace(rule, (secret) => hide(plainPem(secret)));
+    result = result.replace(
+      SECRET_LOGIN,
+      (match, head: string, login: string) =>
+        login.includes(PREFIX) ? match : `${head}${hideLabelled(login)}`,
+    );
+    result = named(result);
     for (const format of SECRET_FORMATS)
       result = result.replace(format, (secret) => hide(secret));
     for (const rule of Object.values(SECRET_KEYPAIR))
       result = result.replace(rule, (secret) =>
         keypair(secret) ? hide(secret) : secret,
       );
-    result = result.replace(
-      SECRET_LOGIN,
-      (match, head: string, login: string) =>
-        login.includes(PREFIX) ? match : `${head}${hideLabelled(login)}`,
-    );
-    return named(result);
+    return result;
   };
   const repeated = (): Rewrite => {
     if (!labelled.size) return (text) => text;
@@ -192,7 +201,7 @@ function secretFinder(key: Buffer, known: Map<string, string>) {
   };
   return {
     found,
-    foundJson: (json: string) => named(inStrings(json, found)),
+    foundJson: (json: string) => named(inStrings(json, found), true),
     repeated,
   };
 }
@@ -253,13 +262,16 @@ function secretMask(key: Buffer, personal: PersonalMask): PersonalMask {
     },
     shown: (text) => shown(personal.shown(text)),
     shownCalls: (calls: readonly ToolCall[]) =>
-      personal
-        .shownCalls(calls)
-        .map((call) =>
-          SECRET_FILE_TOOLS.has(call.name.toLowerCase())
-            ? { ...call, arguments: inStrings(call.arguments, restored) }
-            : call,
-        ),
+      personal.shownCalls(calls).map((call) =>
+        SECRET_FILE_TOOLS.has(call.name.toLowerCase())
+          ? {
+              ...call,
+              arguments: inContentFields(call.arguments, (text) =>
+                outsidePatchPaths(text, restored),
+              ),
+            }
+          : call,
+      ),
     stream() {
       const paths = personal.stream();
       const secrets = stream();

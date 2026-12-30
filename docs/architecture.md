@@ -250,7 +250,10 @@ A request flows like this:
    channel; a paid quote uses a reusable payment session.
 3. Before a request leaves, the buyer replaces the local home folder, the user
    name inside paths and an identifying host name with generic ones, and
-   restores them in the answer and its tool calls for the local client.
+   restores them in the answer and its tool calls for the local client. It also
+   hides the keys it recognizes, and restores them only in answer text outside
+   links and in the content of file-writing tools
+   ([ADR 0101](adr/0101-hide-recognized-keys.md)).
 4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models

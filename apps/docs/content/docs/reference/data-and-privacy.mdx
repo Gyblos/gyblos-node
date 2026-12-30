@@ -112,19 +112,20 @@ that a coding tool adds to it. It replaces each one with a name such as `GYBLOS_
   `secret` or `api_key`, or after `Bearer`;
 - the user and password inside a URL, such as a database address.
 
-**It does not find every key.** A password in an ordinary sentence, a recovery phrase, a short password, a key split in parts or
-encoded, and a key in a tool's definition still reach the seller and its engine provider.
+**It does not find every key.** These still reach the seller and its engine provider: a password in an ordinary sentence, a
+recovery phrase, a labelled value shorter than 12 characters or with fewer than two digits, a URL password made only of
+letters, a password that contains brackets, quotes or spaces, a key split in parts or encoded, and a key in a tool's
+definition.
 
-The buyer puts the real key back in the answer you read and when a tool named `write`, `edit`, `apply_patch` or
-similar writes a file. It leaves the `GYBLOS_SECRET_` name in two places, because a dishonest seller could use them to
-get the key:
+The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
+similar writes to a file. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
 
-- in a link inside an answer;
-- in any other tool call, such as a shell command. A command that needs the key fails with that name in its place: read
+- a web address, a link or an image of an answer, and the lines or text that follow some links and HTML tags;
+- any other tool call, such as a shell command. A command that needs the key fails with that name in its place: read
   the key from a file or an environment variable instead.
 
-Hiding keys does not stop a seller from asking your coding tool to read a file and send it somewhere. Review the commands your
-tool asks to run.
+**Hiding keys does not stop a dishonest seller from attacking through your coding tool.** It can ask the tool to read a file
+and send it, or to write a script that contains the key and then run it. Review what your tool asks to write and run.
 
 This applies to the same requests as the folder replacement above and has no setting. The real keys stay in the memory of the
 running buyer while it answers. They never reach a receipt, an observation, a journal or a diagnostic log.
