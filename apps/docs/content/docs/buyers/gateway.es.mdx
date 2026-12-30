@@ -78,9 +78,36 @@ curl https://api.gyblos.com/v1/chat/completions \
   -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
 ```
 
-Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**. El piloto admite el listado de modelos y Chat Completions. Los clientes que exigen Responses o Anthropic Messages requieren otro endpoint.
+Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**.
 
 Para limitar la salida, envía un entero positivo de hasta 4096 en `max_tokens` o `max_completion_tokens`. Si omites ambos, se aplican 512 tokens por defecto. El modelo puede tener un límite menor. Si envías `null`, recibes `400`.
+
+## Conecta un agente de programación [#agent-clients]
+
+Usa en los ejemplos un modelo disponible para tu clave. Confirma con el operador del gateway que la versión instalada incluye estas rutas.
+
+Para un cliente que usa **Responses**, configura `https://api.gyblos.com/v1` como URL base de OpenAI. Envía el historial completo en cada turno. Usa `store: false` y omite `previous_response_id`.
+
+```sh
+curl https://api.gyblos.com/v1/responses \
+  -H "Authorization: Bearer $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-0.6b","input":"2 + 2 = ?","store":false,"max_output_tokens":128}'
+```
+
+Para **Messages**, usa `https://api.gyblos.com` si tu cliente agrega `/v1/messages`. Envía tu clave de Gyblos en `x-api-key` o como token Bearer. `max_tokens` es obligatorio. En Claude Code, configura `CLAUDE_CODE_MAX_OUTPUT_TOKENS` en 4096 o menos y selecciona el identificador exacto del modelo en el catálogo.
+
+```sh
+curl https://api.gyblos.com/v1/messages \
+  -H "x-api-key: $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "anthropic-version: 2023-06-01" \
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
+```
+
+Ambas rutas admiten texto, respuestas JSON o SSE y llamadas a funciones cuando el modelo y el canal lo permiten. Tu cliente ejecuta las herramientas y envía los resultados en el siguiente turno. Se aplican los mismos permisos de la clave, forma de pago, cuota e historial de **Activity** que en Chat Completions. Cada solicitud puede consumir créditos o generar cargos del proveedor.
+
+Desactiva los reintentos automáticos. Si se corta la conexión después del envío, busca el `x-request-id` en **Activity** antes de volver a enviar. En Responses, un error HTTP `400` con `invalid_prompt` puede indicar que la solicitud quedó en revisión. Comprueba el código de Gyblos del error y la solicitud original antes de reintentar.
 
 ## Usa la clave de un proveedor [#byok]
 

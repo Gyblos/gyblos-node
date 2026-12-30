@@ -78,9 +78,36 @@ curl https://api.gyblos.com/v1/chat/completions \
   -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
 ```
 
-For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**. This pilot supports model listing and Chat Completions. Clients that require Responses or Anthropic Messages need a different endpoint.
+For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**.
 
 To cap output, set either `max_tokens` or `max_completion_tokens` to a positive integer up to 4,096. Omit both for the default of 512 tokens. The model may have a lower limit. Sending `null` returns `400`.
+
+## Connect a coding agent [#agent-clients]
+
+In the responses below, use a model that appears for your key. Ask your gateway operator whether the running version includes these routes.
+
+For a client that uses **Responses**, set the OpenAI base URL to `https://api.gyblos.com/v1`. Send the full history with each turn. Use `store: false` and omit `previous_response_id`.
+
+```sh
+curl https://api.gyblos.com/v1/responses \
+  -H "Authorization: Bearer $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-0.6b","input":"2 + 2 = ?","store":false,"max_output_tokens":128}'
+```
+
+For **Messages**, use the origin `https://api.gyblos.com` if your client appends `/v1/messages`. Use your Gyblos key as `x-api-key` or as a bearer token. `max_tokens` is required. For Claude Code, keep `CLAUDE_CODE_MAX_OUTPUT_TOKENS` at or below 4096 and select the exact catalog model ID.
+
+```sh
+curl https://api.gyblos.com/v1/messages \
+  -H "x-api-key: $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "anthropic-version: 2023-06-01" \
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
+```
+
+Both routes support text, JSON or SSE replies and function calls when the selected model and channel allow them. Your client runs the tools and sends the results on the next turn. These routes share the key permissions, funding method, quota and **Activity** history of Chat Completions. A request may use credits or incur provider charges.
+
+Disable automatic retries. If a connection breaks after dispatch, check `x-request-id` in **Activity** before sending again. A Responses error with HTTP `400` and `invalid_prompt` can mean the previous request is under review. Check the Gyblos code in the error and the original request before retrying.
 
 ## Use a provider key [#byok]
 

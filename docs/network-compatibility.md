@@ -157,6 +157,16 @@ open for packaged peers and deployed services.
       test the candidate with a synthetic future peer. In later CI use immutable
       released artifacts. A historical build compiled against current
       dependencies is supplementary evidence.
+- [x] Run all four combinations of beta 21 and the candidate using
+      [pinned sources](#beta-21-source-rehearsal). A sequential channel survives
+      a restart without replacing its terms. Keep the signed window disabled
+      unless both participants agree.
+- [x] Check the [macOS CLI journal readers](#packaged-cli-readers) on fresh
+      copies written by both versions. Distinguish an available refund estimate
+      from an uncertain amount. Verify byte-for-byte preservation.
+- [x] Check the [packaged macOS Desktop buyer](#packaged-desktop-buyers) in both
+      upgrade directions with empty, active and uncertain pools. Verify that an
+      outstanding channel still protects its deposit after restart.
 - [ ] Run the [release matrix](#release-matrix) before onboarding external
       sellers. Verify packaged CLI and Desktop on supported systems, including
       restart during an open channel. Attach results to the reviewed release
@@ -164,10 +174,13 @@ open for packaged peers and deployed services.
 
 ### Concurrency
 
-- [ ] Require explicit agreement on the channel profile before opening. Keep the
-      sequential path. Pin the channel terms and bind each request to its own
-      identity, reservation and verified usage. Reuse a deposit across requests.
-      Only signed verified consumption is collectible.
+- [x] Require [signed agreement](../tests/batch-window-negotiation.test.ts) on
+      the channel profile before opening. Keep the sequential path. Pin the
+      channel terms and bind each request to its own identity, reservation and
+      verified usage. Reuse a deposit across requests. Only signed verified
+      consumption is collectible. Check
+      [approval and recovery](../tests/lab/managed-channel-local.ts) and
+      [sequential compatibility](../tests/lab/channel-beta21.ts).
 - [ ] Run bursts of 1, 2, 8, 16 and 32 real requests where the seller permits.
       Measure higher limits separately with controlled workloads. Compare direct
       and network throughput, first token and completion latency. Cancel one
@@ -176,16 +189,44 @@ open for packaged peers and deployed services.
 
 ### Transports
 
+- [x] Exercise the production HTTPS and Iroh adapters in one process with
+      [shared admission](../tests/lab/channel-transports.ts) and the
+      [signed route resolver](../tests/transport-auto-recovery.test.ts). Across
+      all four fixed recovery pairs, preserve the same approved prefix and
+      verified receipt. In automatic mode block recovery until a signed
+      announcement authorizes a reachable route.
+- [x] Check the [hosted catalog](../tests/gateway-https-host.test.ts),
+      [two shared spending keys](../tests/gateway-buyer-transport.test.ts) and
+      [independent buyers](../tests/https-iroh-buyers.test.ts). One seller's
+      capacity and fee schedule apply across listeners.
 - [ ] Verify Iroh only, HTTPS only and dual sellers with a direct buyer and with
       the Gateway. Check the authenticated identity, quote, channel and receipt
       across interruption. A lost response after dispatch triggers
       reconciliation. Never repeat generation to downgrade or change transport.
-- [ ] Exercise vLLM, Ollama and an OpenAI-compatible upstream with synthetic
-      inputs. Record actual model and hardware limits, token accounting and
-      streaming behavior separately for each engine.
+      Require a
+      [saved seller receipt under load](gateway-free-acceptance.md#gateway-clients-and-seller-routes)
+      and repeat on the intended packaged clients.
+- [x] Exercise the
+      [nine local engine and route combinations](managed-channel-lab.md#local-engine-routes)
+      on Qwen3-0.6B. Use one seller position, two keys, JSON and SSE with
+      Ollama, llama.cpp and CPU vLLM. Check independent input metering, channel
+      accounting and credits. These are functional checks on a local machine.
+      Validate external providers and target capacity separately.
 
 ### Managed buyers
 
+- [x] Run the [bundled local Worker](../tests/lab/gateway-workerd.ts) and
+      [four sandboxed coding clients](../tests/lab/gateway-coding-clients.ts).
+      Verify key and billing scope, cached input, revocation and isolation of
+      both accounts. The local identity issuer and upstream are fixtures.
+- [x] Reconcile
+      [concurrent managed usage](../tests/lab/managed-channel-local.ts) with
+      three approvals, one deposit, cancellation isolation, recovery and no
+      remaining holds on a local validator with CPU vLLM.
+- [x] Exercise the
+      [two-account credit path](gateway-free-acceptance.md#independent-real-engine-check)
+      over Iroh with a local issuer and CPU vLLM. Verify signed promotional
+      amounts, true zero-price calls, per-key metrics and revocation.
 - [ ] Use the same network contracts as direct buyers. Test sign-in, key
       creation, revocation, shared buyer isolation and per-request credits.
       Simulate separately priced routes and upstream credentials owned by the
@@ -247,3 +288,55 @@ The rehearsal compiles pinned package sources with the checkout's installed
 dependencies. It does not certify distributed binaries, simulate a crash during
 generation, contact a live service or settle on a blockchain. Keep the packaged
 release checks above open until they run on the actual artifacts.
+
+### Packaged CLI readers
+
+Use verified macOS arm64 artifacts outside any working profile and the native
+Node version required for the checkout. The
+[reader test](../tests/lab/channel-cli-reader.ts) expects absolute paths inside
+the temporary directory. It denies network access to each CLI and uses a
+separate copy of each journal for each reader.
+
+```sh
+GYBLOS_LAB_BETA21_CLI="$BETA21" GYBLOS_LAB_CANDIDATE_CLI="$CANDIDATE" \
+  node --import tsx --test --test-concurrency=1 tests/lab/channel-cli-reader.ts
+```
+
+The reference is the public `gyblos@0.1.0-beta.21` npm CLI. Verify package
+integrity, platform and version. Build a local candidate from the worktree with
+`tooling/native-build-cli.ts`, the host Node binary and an isolated output
+directory. Leaving out the second path tests the source candidate only. Require
+matching `buyer channels --json` results from both executables on both writers.
+Each writer creates one active sequential channel and one separate case with a
+pending request. Require 80 approved on a 10,000 deposit, a refund estimate of
+9,920 only for the settled requests, and no estimate while a third request
+remains unresolved. Compare names and hashes before and after every read. This
+covers read compatibility. Distribution still requires the actual binaries to
+own, reopen, use and settle their channel after restart on each supported
+platform.
+
+### Packaged Desktop buyers
+
+Verify the macOS arm64 download checksums against the published beta 21 release.
+Use the original signed app and a separate locally packaged beta 22 candidate
+with an ad hoc signature. Put each extracted `Gyblos.app` in its own private
+directory under the canonical system temporary directory. Set the variables
+below to absolute paths. Install the project's pinned Electron. The
+[utility process test](../tests/lab/channel-desktop-reader.ts) checks both app
+signatures and exact manifest versions before executing the buyer service from
+each packaged archive. The test driver uses a separate Electron host with
+network access denied and writes restricted to its disposable directory.
+
+```sh
+GYBLOS_LAB_BETA21_DESKTOP="$PREVIOUS_APP" \
+GYBLOS_LAB_CANDIDATE_DESKTOP="$CANDIDATE_APP" \
+  node --import tsx --test --test-concurrency=1 tests/lab/channel-desktop-reader.ts
+```
+
+Use both writers and three states for six comparisons. A restarted buyer must
+read the three-channel limit saved by the previous process. A lower deposit is
+accepted for an empty pool. With an open or uncertain channel both versions must
+refuse it, preserve the original deposit and leave every pool file unchanged.
+Together with the four CLI comparisons this covers ten offline transitions.
+Launching the complete signed apps, exercising an active stream through restart
+and reconciling on the supported platforms remain release checks.

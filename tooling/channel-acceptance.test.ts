@@ -40,6 +40,25 @@ function evidence(row: string) {
 
 function scope(file: string) {
   if (
+    file === 'packages/node/src/receipt-seller.ts' ||
+    /^apps\/gateway\/src\/(?:edge\/clients|host\/catalog|messages|responses|compat-sse)\b/.test(
+      file,
+    ) ||
+    /^tests\/(?:lab\/gateway-(?:coding-clients|engine-transports)|(?:support\/)?gateway-(?:clients|responses|messages|(?:buyer|free|seller|https)-transport|https-host))\b/.test(
+      file,
+    )
+  )
+    return 'G';
+  if (
+    /^packages\/(?:transport-https\/src\/|(?:node\/src\/peer|buyer\/src\/(?:discovery-route|session-destination)|protocol\/src\/https-route))/.test(
+      file,
+    ) ||
+    /^tests\/(?:support\/desktop-(?:release-main|journey-(?:screen|billing|endpoint|app))|(?:lab|support)\/(?:model-switch|peer-latency)|(?:support\/)?(?:https-|transport-auto-recovery))/.test(
+      file,
+    )
+  )
+    return 'T';
+  if (
     file === 'tests/support/batch-iroh-offer.ts' ||
     file === 'packages/node/src/seller-channel-diagnostics.ts' ||
     file === 'tests/seller-execution-phase.test.ts' ||
@@ -49,6 +68,7 @@ function scope(file: string) {
   )
     return 'C';
   if (
+    file === 'packages/node/src/receipt-seller.ts' ||
     /^apps\/gateway\/src\/(?:.*\/)?(?:holds|pool|shared|broker|receipts|buyer|channels?|inference|recheck|store|managed|usage)\b/.test(
       file,
     ) ||
@@ -206,68 +226,93 @@ void test('changed evidence requires its own case and duplicate IDs cannot repla
     /disagree/,
   );
 });
+const guardedEvidence = [
+  'packages/buyer/src/session-startup.ts',
+  'packages/buyer/src/paid-stop.ts',
+  'packages/buyer/src/managed-chat.ts',
+  'packages/buyer/src/api-key-execution.ts',
+  'packages/node/src/managed-receipt.ts',
+  'apps/gateway/src/edge/recheck.ts',
+  'apps/gateway/src/edge/clients.ts',
+  'apps/gateway/src/messages-input.ts',
+  'apps/gateway/src/responses.ts',
+  'apps/gateway/src/compat-sse.ts',
+  'apps/gateway/src/host/catalog.ts',
+  'tests/gateway-clients.test.ts',
+  'tests/lab/gateway-coding-clients.ts',
+  'tests/gateway-buyer-transport.test.ts',
+  'tests/gateway-free-transport.test.ts',
+  'tests/lab/model-switch-session.ts',
+  'packages/node/src/peer.ts',
+  'packages/buyer/src/discovery-routes.ts',
+  'packages/buyer/src/session-destination.ts',
+  'packages/transport-https/src/stream.ts',
+  'packages/protocol/src/https-route.ts',
+  'tests/transport-auto-recovery.test.ts',
+  'tests/https-payment-recovery.test.ts',
+  'apps/gateway/src/edge/inference.ts',
+  'apps/gateway/src/managed-pricing.ts',
+  'apps/gateway/src/host/managed.ts',
+  'tests/lab/managed-channel-session.ts',
+  'tests/gateway-channel-routing.test.ts',
+  'tests/session-blocks-cache.test.ts',
+  'tests/lab/multiplychain-local.ts',
+  'lab/tools/gyblos-benchmark-receipts.ts',
+  'packages/protocol/src/batch-channel-request.ts',
+  'packages/protocol/src/batch-channel-types.ts',
+  'packages/protocol/src/payment-session.ts',
+  'packages/node/src/buyer-api-key-state.ts',
+  'packages/node/src/stopped-generation.ts',
+  'packages/node/src/seller-channel-diagnostics.ts',
+  'tests/seller-execution-phase.test.ts',
+  'tests/seller-engine-failure-diagnostics.test.ts',
+  'tests/lab/channel-pressure.ts',
+  'tests/lab/channel-execution-failures.ts',
+  'tests/batch-window-admission.test.ts',
+  'packages/node/src/batch-block-writer.ts',
+  'packages/core/src/session-input.ts',
+  'tests/session-window-tools.test.ts',
+  'tests/channel-folded-window.test.ts',
+  'tests/support/batch-iroh-offer.ts',
+  'tests/support/batch-session.ts',
+  'tests/session-pool-burst.test.ts',
+  'tests/lab/channel-resident-pool.ts',
+  'tests/lab/channel-resident-proof.ts',
+  'tests/support/recharging-pool.ts',
+  'tests/support/cli-e2e-endpoint.ts',
+  'tests/buyer-channel-recharge.test.ts',
+  'tests/session-top-up-wire.test.ts',
+  'packages/node/src/seller-long-requests.ts',
+  'packages/transport-iroh/src/admission.ts',
+  'packages/protocol/src/session-block-ports.ts',
+  'apps/gateway/src/edge/holds.ts',
+  'apps/gateway/src/edge/shared.ts',
+  'packages/core/src/control-options.ts',
+  'packages/buyer/src/session-requirements.ts',
+  'packages/node/src/seller-offer.ts',
+  'tests/lab/gateway-credits-local.ts',
+  'tests/lab/gateway-workerd.ts',
+  'tests/lab/gateway-workerd-client.ts',
+  'tests/lab/gateway-workerd-runtime.ts',
+  'tests/support/gateway-seller.ts',
+  'tests/gateway-native.test.ts',
+  'tests/gateway-native-listing.test.ts',
+  'tests/gateway-stream-disconnect.test.ts',
+  'tests/lab/seller-session-profiles-native.test.ts',
+  'packages/node/src/seller-sessions.ts',
+  'tests/buyer-window-compatibility.test.ts',
+  'tests/control-window-negotiation.test.ts',
+  'tests/session-pool-handoff.test.ts',
+  'tests/support/desktop-release-main.ts',
+  'tests/support/channel-release-pool.ts',
+  'tests/lab/channel-desktop-reader.ts',
+  'tests/lab/gateway-engine-transports.ts',
+  'tests/support/desktop-journey-screen.ts',
+  'packages/node/src/receipt-seller.ts',
+];
+
 void test('shared buyer, transport, protocol and managed ledger changes need channel evidence', () => {
-  for (const file of [
-    'packages/buyer/src/session-startup.ts',
-    'packages/buyer/src/paid-stop.ts',
-    'packages/buyer/src/managed-chat.ts',
-    'packages/buyer/src/api-key-execution.ts',
-    'packages/node/src/managed-receipt.ts',
-    'apps/gateway/src/edge/recheck.ts',
-    'apps/gateway/src/edge/inference.ts',
-    'apps/gateway/src/managed-pricing.ts',
-    'apps/gateway/src/host/managed.ts',
-    'tests/lab/managed-channel-session.ts',
-    'tests/gateway-channel-routing.test.ts',
-    'tests/session-blocks-cache.test.ts',
-    'tests/lab/multiplychain-local.ts',
-    'lab/tools/gyblos-benchmark-receipts.ts',
-    'packages/protocol/src/batch-channel-request.ts',
-    'packages/protocol/src/batch-channel-types.ts',
-    'packages/protocol/src/payment-session.ts',
-    'packages/node/src/buyer-api-key-state.ts',
-    'packages/node/src/stopped-generation.ts',
-    'packages/node/src/seller-channel-diagnostics.ts',
-    'tests/seller-execution-phase.test.ts',
-    'tests/seller-engine-failure-diagnostics.test.ts',
-    'tests/lab/channel-pressure.ts',
-    'tests/lab/channel-execution-failures.ts',
-    'tests/batch-window-admission.test.ts',
-    'packages/node/src/batch-block-writer.ts',
-    'packages/core/src/session-input.ts',
-    'tests/session-window-tools.test.ts',
-    'tests/channel-folded-window.test.ts',
-    'tests/support/batch-iroh-offer.ts',
-    'tests/support/batch-session.ts',
-    'tests/session-pool-burst.test.ts',
-    'tests/lab/channel-resident-pool.ts',
-    'tests/lab/channel-resident-proof.ts',
-    'tests/support/recharging-pool.ts',
-    'tests/support/cli-e2e-endpoint.ts',
-    'tests/buyer-channel-recharge.test.ts',
-    'tests/session-top-up-wire.test.ts',
-    'packages/node/src/seller-long-requests.ts',
-    'packages/transport-iroh/src/admission.ts',
-    'packages/protocol/src/session-block-ports.ts',
-    'apps/gateway/src/edge/holds.ts',
-    'apps/gateway/src/edge/shared.ts',
-    'packages/core/src/control-options.ts',
-    'packages/buyer/src/session-requirements.ts',
-    'packages/node/src/seller-offer.ts',
-    'tests/lab/gateway-credits-local.ts',
-    'tests/lab/gateway-workerd.ts',
-    'tests/lab/gateway-workerd-client.ts',
-    'tests/lab/gateway-workerd-runtime.ts',
-    'tests/support/gateway-seller.ts',
-    'tests/gateway-native.test.ts',
-    'tests/gateway-native-listing.test.ts',
-    'tests/gateway-stream-disconnect.test.ts',
-    'tests/lab/seller-session-profiles-native.test.ts',
-    'packages/node/src/seller-sessions.ts',
-    'tests/buyer-window-compatibility.test.ts',
-    'tests/control-window-negotiation.test.ts',
-    'tests/session-pool-handoff.test.ts',
-  ]) {
+  for (const file of guardedEvidence) {
     assert.throws(
       () => checkChanges(documentText, documentText, [file]),
       /Update/,

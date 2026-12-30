@@ -69,115 +69,124 @@ The managed gateway requires G01–G04. Drive independent accounts through the
 Worker, shared buyer, durable receipts, credits, BYOK and metrics. Reconcile
 every charge and show isolation under failures before any rollout decision.
 
-| ID   | Phase | Status   | Case | Finding and remaining proof                                                                                                                                                                                                       |
-| ---- | ----- | -------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| H01  | 1     | Resolved | C02  | Cold callers used to receive BUSY. One deposit now serves distinct queued calls.                                                                                                                                                  |
-| H02  | 1     | Resolved | C02  | Signed dispatch wakes the next waiter before output. Three bursts of four pass with immediate and absent callbacks.                                                                                                               |
-| H03  | 1     | Resolved | C02  | Router tracks four concurrent paid owners. CLI completes four calls after restart. Electron uses the same profile.                                                                                                                |
-| H04  | 1     | Resolved | C03  | The explicit generation setting now accepts 1 through 500 independently of the 16-session cap.                                                                                                                                    |
-| H05  | 1     | Resolved | C03  | Cold and warm bursts each reached 500 processing slots and 500 matched terminal approvals on one deposit. Repeat with slow storage. Both pairs closed with exact refunds and zero holds.                                          |
-| H06  | 1     | Resolved | F05  | Signed compaction preserves pending proof on restart. Full journals reject a new hold before writing.                                                                                                                             |
-| H07  | 2     | Resolved | R05  | Compare cold and reused latency over repeated visibility grids. Use the nearest-rank tails as local observations only.                                                                                                            |
-| H08  | 1     | Resolved | C05  | A saturated consumer leaves its sibling able to stream and settle.                                                                                                                                                                |
-| H09  | 1     | Resolved | C06  | A refusal before generation can read the sibling reservation without waiting for completion.                                                                                                                                      |
-| H10  | 1     | Resolved | C06  | An inconsistent remaining balance cannot release an unsigned hold.                                                                                                                                                                |
-| H11  | 1     | Resolved | C07  | A hung engine keeps its own slot until exit. Other capacity remains usable.                                                                                                                                                       |
-| H12  | 2     | Resolved | R02  | Measure from lost ACK and from proof restoration. A reopened buyer refuses new work until it recovers the same signature.                                                                                                         |
-| H13  | 2     | Partial  | R01  | Unposted holds require review. Recover automatically only with durable proof.                                                                                                                                                     |
-| H14  | 2     | Partial  | R03  | A live owner fences a stale restore and contenders. A rollback of all local evidence after shutdown needs an independent authority.                                                                                               |
-| H15  | 2     | Resolved | R04  | I/O errors and corruption fence progress. A failed telemetry sink leaves overlapping work and settlement intact.                                                                                                                  |
-| H16  | 1     | Resolved | F03  | Identical live holds grant one dispatch. Matching START observers share the answer. Recovery never replays inference.                                                                                                             |
-| H17  | 1     | Resolved | F04  | After renewal the old voucher fails against matching request terms and the new holds remain usable.                                                                                                                               |
-| H18  | 2     | Resolved | F06  | Only the budgeted recharger opts into shared windows. Wait for all acknowledgements and reuse one confirmed recharge.                                                                                                             |
-| H19  | 2     | Resolved | F07  | Two local VM timelines cover expiry, signed prefixes, interrupted generation and forced withdrawal after grace.                                                                                                                   |
-| H20  | 2     | Resolved | R05  | Drop both submission and OPEN responses. Visibility beyond 30 seconds recovers the original opening and reuses it.                                                                                                                |
-| H21  | 3     | Partial  | T01  | Beta 19 session code interoperates over Iroh and the earlier width-32 reader refuses 33 and 500. Packaged release checks remain.                                                                                                  |
-| H22  | 3     | Partial  | T02  | Replace the laboratory HTTPS binding with the production adapter in the compatibility fixture.                                                                                                                                    |
-| H23  | 3     | Open     | T02  | Verify route changes without duplicate execution or unauthorized fallback.                                                                                                                                                        |
-| H24  | 3     | Partial  | T03  | Local CPU vLLM, Ollama and llama.cpp run. Add an external provider profile.                                                                                                                                                       |
-| H25  | 3     | Resolved | T03  | Independent pinned Qwen3 tokenizers check both peers on local validator channels for concurrent text and sequential tools.                                                                                                        |
-| H26  | 3     | Partial  | T03  | Qwen3 checks tools, truncation, long context and unsupported reasoning locally. Extend across all service profiles.                                                                                                               |
-| H27  | 4     | Resolved | G01  | Four keys race two balances on one paid channel. Revocation and per-key accounting survive overlap.                                                                                                                               |
-| H28  | 4     | Resolved | G02  | A lost reply and duplicate sweeps produce a single capture using the durable approval.                                                                                                                                            |
-| H29  | 4     | Resolved | G03  | In the combined local Worker, free and BYOK calls leave both balances and the paid channel alone. H88 covers deployment.                                                                                                          |
-| H30  | 4     | Resolved | G04  | Both account views, diagnostic canaries and missing cache counts are checked together.                                                                                                                                            |
-| H31  | 1     | Partial  | C03  | Native bursts through 128 passed. Both engines reconciled 500 calls with forced and automatic targets. The two largest widths require lab-only rate budgets. Verify the real application with the configured seller limits.       |
-| H32  | 1     | Resolved | F05  | Profile 500 approvals at 32 and 500 holds and measure an application FIFO at 33. H41 tracks the separate end-to-end deadline.                                                                                                     |
-| H33  | 1     | Resolved | C03  | Bound the HTTP window by the verified width, byte caps and a rotating waiting key queue. Keep the legacy 16/32 limits.                                                                                                            |
-| H34  | 1     | Resolved | C02  | A second hold hid ownership. Require the pool marker and every live request to belong to this process.                                                                                                                            |
-| H35  | 1     | Resolved | C02  | A reservation could race an ACK. Serialize seller writes and wait for the live buyer ACK before reserving.                                                                                                                        |
-| H36  | 1     | Resolved | C03  | Long identifiers could exhaust the key ledger during binding. Reserve space for digests before admitting a hold.                                                                                                                  |
-| H37  | 1     | Resolved | C02  | The 128-waiter ceiling truncated wide openings. Allow up to 499 callers behind one opener without granting them execution.                                                                                                        |
-| H38  | 2     | Resolved | R04  | After a failed voucher publication, a poisoned handle could ask for another signature. Check ownership and writability before signing.                                                                                            |
-| H39  | 1     | Resolved | F05  | Reverse drain could discard the newest voucher or overflow before another reservation. Compact terminal entries in acceptance order.                                                                                              |
-| H40  | 1     | Resolved | F03  | A second EXECUTE could replace the original cancellation handle. Reject it before registering work.                                                                                                                               |
-| H41  | 1     | Resolved | C03  | Both bursts at 2, 8, 16, 32, 128 and 500 met the 30-second quote deadline on normal and delayed journals. Minimum reservation margin was 9,179 ms in the matrix and 5,509 ms in the first 500-wide repeat.                        |
-| H42  | 4     | Resolved | G03  | A unique operation per owner and key reserves provider dispatch before any BYOK request. Retries return the original ID during retention.                                                                                         |
-| H43  | 1     | Resolved | F05  | Keep the acknowledged bill through slow terminal delivery even if its journal entry folds before the caller returns.                                                                                                              |
-| H44  | 1     | Resolved | F03  | Both peers derive the starting balance from the first signed charge. A sibling can finish before that charge without suppressing the receipt.                                                                                     |
-| H45  | 1     | Open     | F03  | Receipt v2 cannot describe separated intervals for one request. Require accurate attribution on both sides before promotion.                                                                                                      |
-| H46  | 3     | Resolved | T03  | Reject callable tools before funding a block-only profile. The sequential tool path stays available.                                                                                                                              |
-| H47  | 3     | Partial  | T02  | Explicit Iroh and HTTPS routes recovered session/7 in a separate build. Integrate the ALPN and destination binding here before enabling discovery.                                                                                |
-| H48  | 4     | Resolved | G02  | The delegated buyer supports preflight, conditional execution and a receipt-only lookup on one managed route.                                                                                                                     |
-| H49  | 4     | Resolved | G01  | Two explicit native slots reach a shared negotiated window under account limits. The default remains one.                                                                                                                         |
-| H50  | 4     | Resolved | G04  | Local migrations, per-request counts, coverage and the Activity UI distinguish zero, positive and unknown cache input.                                                                                                            |
-| H51  | 1     | Resolved | C06  | Two cancellation hooks discarded the new reservation grant. Type their return values and check cancellation on both sides.                                                                                                        |
-| H52  | 2     | Resolved | F06  | A window endpoint omitted the top-up protocol. Production and the CLI fixture now share one protocol list and negotiate native recharges.                                                                                         |
-| H53  | 1     | Resolved | F05  | Compacted concurrent bills preserve the reservation base and signed total. A missing historical point cannot prove the charge for that reference.                                                                                 |
-| H54  | 1     | Resolved | F05  | Reserve checkpoint, bill and closing space before concurrent admission. Check both whole requests and block streams on both peers at 512 KiB.                                                                                     |
-| H55  | 1     | Resolved | C03  | Separate funded launches completed 8/8, 16/16 and 32/32 on native Iroh with both engines. Control, slot and execution rate limits remain independent.                                                                             |
-| H56  | 1     | Resolved | C03  | The first fragment dropped from 65 to 9 tokens at widths through 128. Preserve uniform targets for sequential or wider channels and explicit overrides. See H58 and H62.                                                          |
-| H57  | 1     | Resolved | F05  | The 33rd reservation and warm opening now fit the signed window on the same writer. Cold opens and ordinary management retain the 32-operation cap.                                                                               |
-| H58  | 1     | Open     | C03  | A smaller first block can cost another approval. At 32, first-text p95 regressed on Ollama and median completion regressed on llama.cpp.                                                                                          |
-| H59  | 1     | Resolved | F05  | A full window can reopen and release 33 signed prefixes or eligible declines alongside 32 ordinary operations. Unknown or uncertain requests remain guarded.                                                                      |
-| H60  | 1     | Resolved | C03  | Overload could leave different holds on each side. Exact release proof removes three refused siblings while the fourth stays live. Reopen the same journal and verify every charge before reuse.                                  |
-| H61  | 1     | Resolved | C03  | Closed streams did not immediately return all QUIC stream credits. A native barrier now admits 500 streams without waiting for a sibling response, while the application refuses slot 501.                                        |
-| H62  | 1     | Resolved | C03  | Both first targets completed 500 calls per engine. The automatic policy completed 1,000 mixed calls each with all per-request proofs, exact refunds and at least 4,890 ms left. H87 tracks terminal waits.                        |
-| H63  | 1     | Resolved | C03  | The earlier 226 generic failures remain unattributed. Per-attempt diagnostics distinguish model, stream and writer failures on both engines. After restart each test channel settled 1,376 and refunded 998,624.                  |
-| H64  | 1     | Resolved | C03  | Both 500-wide repeats on both engines lowered median first text and completion. Immutable siblings and grouped holds keep all five durable steps. Verify IDs, restart and settlement separately.                                  |
-| H65  | 1     | Resolved | C03  | After an earlier 84 direct failures, Ollama completed two 500-wide controls under unchanged deadlines. Engine errors are counted separately. This is a local control for the benchmark.                                           |
-| H66  | 1     | Resolved | C03  | Recover a terminal signature missing at the seller against the accepted prefix. A 500-hold interruption reproduced the eight-unit split. Restart and reconcile all 501 charges on that deposit.                                   |
-| H67  | 1     | Resolved | C02  | The buyer could return busy immediately on a full warm window or queue a mismatched window. Check bounded FIFO dispatch, cancellation, expiry and another seller independently.                                                   |
-| H68  | 1     | Resolved | C03  | Recovery of a stopped request could send STOP to another active request before checking its identity. Require request-specific proof and continued generation on every sibling.                                                   |
-| H69  | 1     | Resolved | C03  | When two signed prefixes interleave, a confirmed final refund can still leave the channel marked recoverable. Check inspection, archival proof and charge attribution across both roles.                                          |
-| H70  | 1     | Resolved | C03  | A zero-charge request could inherit an interrupted-payment warning from another request on the same channel. Verify the specific paid prefix, including after slot reuse and archive.                                             |
-| H71  | 1     | Resolved | C03  | Channel reservations and delegated-key reservations can drift apart after pre-send cancellation or an interrupted refusal. Require evidence for this execution before returning its key budget.                                   |
-| H72  | 1     | Resolved | C03  | Sequential seller checks could outlive a valid chain read. Bound overlap to a group and check freshness again before applying each row. A simulated expiry admits neither sibling.                                                |
-| H73  | 1     | Resolved | F01  | A failed publication hid an earlier budget rejection. Preserve LIMIT or BINDING for that request and return UNAVAILABLE for the unpublished grant. Neither consumes funds.                                                        |
-| H74  | 1     | Resolved | C03  | Reading the clock twice could make a test offer exceed 30 seconds before signing. Use a single issue time per quote and check successive quotes with an advancing clock.                                                          |
-| H75  | 1     | Resolved | F01  | The mixed refusal test could observe a seller rejection too late while awaiting the buyer. Attach both result handlers at dispatch and verify every grant and refusal.                                                            |
-| H76  | 4     | Resolved | G02  | When the account disappeared, the managed buyer could mistake a conservative spending estimate for a confirmed payment. Reject unproven closure before recording a receipt. Require proof on recovery.                            |
-| H77  | 1     | Resolved | C03  | One stalled pre-dispatch child could strand later requests despite free slots. Drain queued starts up to negotiated capacity and the preparation bound. Retain one opener and deny overflow.                                      |
-| H78  | 1     | Resolved | C03  | Aggregate signatures could mask duplicate or swapped charges in the lab. Match each terminal to the independently recounted response by request ID across both rounds.                                                            |
-| H79  | 1     | Resolved | C03  | A late arrival could start a seventeenth preparation after the queue emptied. Check the same limit on both entry paths. The other seller can still finish while the late caller waits.                                            |
-| H80  | 1     | Resolved | C03  | The transport copied the rolling observer too early. Forward calls to the installed hook and validate timestamps outside the payment path. Both engines then completed the full load. H82 tracks the expired margin.              |
-| H81  | 1     | Resolved | C03  | A recovered stop could mask a failed checkpoint. A pre-prefix decline stays in exchange. After a signed prefix a failed write keeps the writer phase and both journals retain 32 units.                                           |
-| H82  | 1     | Resolved | C03  | Recheck the offer as the seller starts a reservation. The exact expiry test refuses it. The two rolling workloads retained at least 19,949 and 13,125 ms of offer lifetime across 1,000 calls each.                               |
-| H83  | 1     | Resolved | C03  | The lab omitted the directory window and then limited four calls to two transport places. Apply the negotiated window and seller limits. Both engines ran all four calls plus the next request on the same deposit.               |
-| H84  | 1     | Resolved | C03  | Nine responses timed out with 95 approved tokens under simple arrival order. Both final workloads completed within the original request budgets after scheduling the waiting requests by deadline.                                |
-| H85  | 1     | Resolved | C03  | Delaying a prefix beyond the adapter idle budget produced a confirmed timeout on both engines. Each kept 760, accepted the next call and returned 998,864. Live callbacks now get a conservative priority.                        |
-| H86  | 1     | Resolved | C03  | An unrelated model error passed the status and phase checks but failed the injection count. Both engines now confirm exactly one deliberate failure per boundary.                                                                 |
-| H87  | 1     | Open     | C03  | Up to 499 finished generations waited for final acceptance at width 500. The worst call had 4,890 ms left. Measure sustainable admission and terminal queueing under application limits with H31.                                 |
-| H88  | 4     | Open     | G03  | Verify the intended installation with two live accounts. A free offer requires zero input, output and maximum charge. A promotion instead needs an authorized issuer, buyer and eligible model, even when no offer is free.       |
-| H89  | 4     | Resolved | G02  | Protect the 128 retained native approvals with admission by seller across aliases, including out-of-order captures. Requires one dedicated ledger per seller and one database. Missing historical evidence still requires review. |
-| H90  | 3     | Partial  | T03  | Sequential checkpoints delay first text on CPU. All three local approval profiles settle equally. Measure Qwen3.6 with final approval on the actual seller GPU before promising latency.                                          |
-| H91  | 4     | Resolved | G03  | A disconnect before the next stream read could discard cancellation accounting. The Worker retains the write and releases the shared slot.                                                                                        |
-| H92  | 4     | Resolved | G03  | Validate signed seller eligibility independently of free pricing. Refuse a result above the local campaign hold even if the consumer ceiling permits it.                                                                          |
-| H93  | 3     | Resolved | T01  | The lab previously injected a window. Seller configuration now negotiates signed terms while serving whole, sequential and concurrent sessions on the same Iroh endpoint.                                                         |
-| H94  | 2     | Resolved | F03  | Rounding a seller estimate over a full answer could differ by one unit across overlapping checkpoints. Sum the accepted fee deltas and keep incomplete estimates unknown.                                                         |
-| H95  | 3     | Resolved | T01  | Existing /4 and /6 sessions suppress only automatic window upgrades. A saved /7 session requires a matching signed width before admission.                                                                                        |
-| H96  | 4     | Resolved | G03  | The installer required a free listing even for a campaign-only pool. Each slot can instead specify a pinned buyer and an eligible promotion. The Worker still requires a configured issuer.                                       |
-| H97  | 1     | Resolved | C02  | A stream ending during authorization could lose its negotiated capacity and return BUSY to admitted peers. Both completion orders keep their slots. Four CLI calls after restart reused the deposit on Ollama.                    |
-| H98  | 2     | Resolved | R01  | A local hold alone did not identify the intended crash point. Require matching unsigned reservations after the first real engine bytes and before delivery. Unknown holds without an exact release proof stay pending.            |
-| H99  | 3     | Resolved | T01  | A closed channel incorrectly pinned the next profile. Check the same pair at widths 1, 4, 2 and 1, with verified closure, preserved history and one deposit per generation. Changing a live channel remains forbidden.            |
-| H100 | 4     | Resolved | G02  | A client disconnect with unread stream data could leave an active request. Finalize it across buyer types, await any capture already in progress and retain unverified exposure for review.                                       |
-| H101 | 1     | Resolved | C06  | A refusal or timeout could release a hold despite an inconsistent sibling balance. Check the proof against the durable balance inside the release operation.                                                                      |
-| H102 | 2     | Resolved | F06  | The Iroh recharge fixture omitted the open-channel notification. Verify replenishment with the same eligibility signals as the runtime.                                                                                           |
-| H103 | 4     | Resolved | G03  | Renewing test seller readiness left the old signed listing to expire. Verify a stable listing before renewal and a fresh catalog and presence after expiry.                                                                       |
-| H104 | 2     | Resolved | R01  | Recovery discarded the seller balance after checking the release digest. Recheck remaining holds inside the journal operation before releasing a reservation.                                                                     |
-| H105 | 3     | Resolved | T01  | A new seller module broke the node kit freeze. Validate profile changes in existing session modules and check the frozen inventory before handoff.                                                                                |
-| H106 | 1     | Resolved | C02  | Cancelling the opening request hid a live sibling from the channel owner check. Track each active request until its own release.                                                                                                  |
-| H107 | 1     | Resolved | C02  | A late ownership update and a transient channel read could make a shared channel appear uncertain. Bound the wait and keep foreign requests blocked.                                                                              |
+| ID   | Phase | Status   | Case | Finding and remaining proof                                                                                                                                                                                                          |
+| ---- | ----- | -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| H01  | 1     | Resolved | C02  | Cold callers used to receive BUSY. One deposit now serves distinct queued calls.                                                                                                                                                     |
+| H02  | 1     | Resolved | C02  | Signed dispatch wakes the next waiter before output. Three bursts of four pass with immediate and absent callbacks.                                                                                                                  |
+| H03  | 1     | Resolved | C02  | Router tracks four concurrent paid owners. CLI completes four calls after restart. Electron uses the same profile.                                                                                                                   |
+| H04  | 1     | Resolved | C03  | The explicit generation setting now accepts 1 through 500 independently of the 16-session cap.                                                                                                                                       |
+| H05  | 1     | Resolved | C03  | Cold and warm bursts each reached 500 processing slots and 500 matched terminal approvals on one deposit. Repeat with slow storage. Both pairs closed with exact refunds and zero holds.                                             |
+| H06  | 1     | Resolved | F05  | Signed compaction preserves pending proof on restart. Full journals reject a new hold before writing.                                                                                                                                |
+| H07  | 2     | Resolved | R05  | Compare cold and reused latency over repeated visibility grids. Use the nearest-rank tails as local observations only.                                                                                                               |
+| H08  | 1     | Resolved | C05  | A saturated consumer leaves its sibling able to stream and settle.                                                                                                                                                                   |
+| H09  | 1     | Resolved | C06  | A refusal before generation can read the sibling reservation without waiting for completion.                                                                                                                                         |
+| H10  | 1     | Resolved | C06  | An inconsistent remaining balance cannot release an unsigned hold.                                                                                                                                                                   |
+| H11  | 1     | Resolved | C07  | A hung engine keeps its own slot until exit. Other capacity remains usable.                                                                                                                                                          |
+| H12  | 2     | Resolved | R02  | Measure from lost ACK and from proof restoration. A reopened buyer refuses new work until it recovers the same signature.                                                                                                            |
+| H13  | 2     | Partial  | R01  | Unposted holds require review. Recover automatically only with durable proof.                                                                                                                                                        |
+| H14  | 2     | Partial  | R03  | A live owner fences a stale restore and contenders. A rollback of all local evidence after shutdown needs an independent authority.                                                                                                  |
+| H15  | 2     | Resolved | R04  | I/O errors and corruption fence progress. A failed telemetry sink leaves overlapping work and settlement intact.                                                                                                                     |
+| H16  | 1     | Resolved | F03  | Identical live holds grant one dispatch. Matching START observers share the answer. Recovery never replays inference.                                                                                                                |
+| H17  | 1     | Resolved | F04  | After renewal the old voucher fails against matching request terms and the new holds remain usable.                                                                                                                                  |
+| H18  | 2     | Resolved | F06  | Only the budgeted recharger opts into shared windows. Wait for all acknowledgements and reuse one confirmed recharge.                                                                                                                |
+| H19  | 2     | Resolved | F07  | Two local VM timelines cover expiry, signed prefixes, interrupted generation and forced withdrawal after grace.                                                                                                                      |
+| H20  | 2     | Resolved | R05  | Drop both submission and OPEN responses. Visibility beyond 30 seconds recovers the original opening and reuses it.                                                                                                                   |
+| H21  | 3     | Partial  | T01  | Sequential restart passed with both source versions. Packaged macOS CLI and Desktop utilities preserve active and pending journals both ways. Complete active use, restart and settlement on the supported systems.                  |
+| H22  | 3     | Resolved | T02  | C04 now uses the production HTTP/2 peer and native Iroh listeners with one shared admission policy.                                                                                                                                  |
+| H23  | 3     | Resolved | T02  | Automatic recovery follows the signed presence. An unavailable sole route stays unresolved. A permitted alternate reconciles the existing charge without replay.                                                                     |
+| H24  | 3     | Partial  | T03  | Local CPU vLLM, Ollama and llama.cpp run. Add an external provider profile.                                                                                                                                                          |
+| H25  | 3     | Resolved | T03  | Independent pinned Qwen3 tokenizers check both peers on local validator channels for concurrent text and sequential tools.                                                                                                           |
+| H26  | 3     | Partial  | T03  | Qwen3 checks tools, truncation, long context and unsupported reasoning locally. Extend across all service profiles.                                                                                                                  |
+| H27  | 4     | Resolved | G01  | Four keys race two balances on one paid channel. Revocation and per-key accounting survive overlap.                                                                                                                                  |
+| H28  | 4     | Resolved | G02  | A lost reply and duplicate sweeps produce a single capture using the durable approval.                                                                                                                                               |
+| H29  | 4     | Resolved | G03  | In the combined local Worker, free and BYOK calls leave both balances and the paid channel alone. H88 covers deployment.                                                                                                             |
+| H30  | 4     | Resolved | G04  | Both account views, diagnostic canaries and missing cache counts are checked together.                                                                                                                                               |
+| H31  | 1     | Partial  | C03  | Native bursts through 128 passed. Both engines reconciled 500 calls with forced and automatic targets. The two largest widths require lab-only rate budgets. Verify the real application with the configured seller limits.          |
+| H32  | 1     | Resolved | F05  | Profile 500 approvals at 32 and 500 holds and measure an application FIFO at 33. H41 tracks the separate end-to-end deadline.                                                                                                        |
+| H33  | 1     | Resolved | C03  | Bound the HTTP window by the verified width, byte caps and a rotating waiting key queue. Keep the legacy 16/32 limits.                                                                                                               |
+| H34  | 1     | Resolved | C02  | A second hold hid ownership. Require the pool marker and every live request to belong to this process.                                                                                                                               |
+| H35  | 1     | Resolved | C02  | A reservation could race an ACK. Serialize seller writes and wait for the live buyer ACK before reserving.                                                                                                                           |
+| H36  | 1     | Resolved | C03  | Long identifiers could exhaust the key ledger during binding. Reserve space for digests before admitting a hold.                                                                                                                     |
+| H37  | 1     | Resolved | C02  | The 128-waiter ceiling truncated wide openings. Allow up to 499 callers behind one opener without granting them execution.                                                                                                           |
+| H38  | 2     | Resolved | R04  | After a failed voucher publication, a poisoned handle could ask for another signature. Check ownership and writability before signing.                                                                                               |
+| H39  | 1     | Resolved | F05  | Reverse drain could discard the newest voucher or overflow before another reservation. Compact terminal entries in acceptance order.                                                                                                 |
+| H40  | 1     | Resolved | F03  | A second EXECUTE could replace the original cancellation handle. Reject it before registering work.                                                                                                                                  |
+| H41  | 1     | Resolved | C03  | Both bursts at 2, 8, 16, 32, 128 and 500 met the 30-second quote deadline on normal and delayed journals. Minimum reservation margin was 9,179 ms in the matrix and 5,509 ms in the first 500-wide repeat.                           |
+| H42  | 4     | Resolved | G03  | A unique operation per owner and key reserves provider dispatch before any BYOK request. Retries return the original ID during retention.                                                                                            |
+| H43  | 1     | Resolved | F05  | Keep the acknowledged bill through slow terminal delivery even if its journal entry folds before the caller returns.                                                                                                                 |
+| H44  | 1     | Resolved | F03  | Both peers derive the starting balance from the first signed charge. A sibling can finish before that charge without suppressing the receipt.                                                                                        |
+| H45  | 1     | Open     | F03  | Receipt v2 cannot describe separated intervals for one request. Require accurate attribution on both sides before promotion.                                                                                                         |
+| H46  | 3     | Resolved | T03  | Reject callable tools before funding a block-only profile. The sequential tool path stays available.                                                                                                                                 |
+| H47  | 3     | Resolved | T02  | Both production adapters negotiate session/7. Pin the live destination and verify a signed checkpoint after switching routes in either direction.                                                                                    |
+| H48  | 4     | Resolved | G02  | The delegated buyer supports preflight, conditional execution and a receipt-only lookup on one managed route.                                                                                                                        |
+| H49  | 4     | Resolved | G01  | Two explicit native slots reach a shared negotiated window under account limits. The default remains one.                                                                                                                            |
+| H50  | 4     | Resolved | G04  | Local migrations, per-request counts, coverage and the Activity UI distinguish zero, positive and unknown cache input.                                                                                                               |
+| H51  | 1     | Resolved | C06  | Two cancellation hooks discarded the new reservation grant. Type their return values and check cancellation on both sides.                                                                                                           |
+| H52  | 2     | Resolved | F06  | A window endpoint omitted the top-up protocol. Production and the CLI fixture now share one protocol list and negotiate native recharges.                                                                                            |
+| H53  | 1     | Resolved | F05  | Compacted concurrent bills preserve the reservation base and signed total. A missing historical point cannot prove the charge for that reference.                                                                                    |
+| H54  | 1     | Resolved | F05  | Reserve checkpoint, bill and closing space before concurrent admission. Check both whole requests and block streams on both peers at 512 KiB.                                                                                        |
+| H55  | 1     | Resolved | C03  | Separate funded launches completed 8/8, 16/16 and 32/32 on native Iroh with both engines. Control, slot and execution rate limits remain independent.                                                                                |
+| H56  | 1     | Resolved | C03  | The first fragment dropped from 65 to 9 tokens at widths through 128. Preserve uniform targets for sequential or wider channels and explicit overrides. See H58 and H62.                                                             |
+| H57  | 1     | Resolved | F05  | The 33rd reservation and warm opening now fit the signed window on the same writer. Cold opens and ordinary management retain the 32-operation cap.                                                                                  |
+| H58  | 1     | Open     | C03  | A smaller first block can cost another approval. At 32, first-text p95 regressed on Ollama and median completion regressed on llama.cpp.                                                                                             |
+| H59  | 1     | Resolved | F05  | A full window can reopen and release 33 signed prefixes or eligible declines alongside 32 ordinary operations. Unknown or uncertain requests remain guarded.                                                                         |
+| H60  | 1     | Resolved | C03  | Overload could leave different holds on each side. Exact release proof removes three refused siblings while the fourth stays live. Reopen the same journal and verify every charge before reuse.                                     |
+| H61  | 1     | Resolved | C03  | Closed streams did not immediately return all QUIC stream credits. A native barrier now admits 500 streams without waiting for a sibling response, while the application refuses slot 501.                                           |
+| H62  | 1     | Resolved | C03  | Both first targets completed 500 calls per engine. The automatic policy completed 1,000 mixed calls each with all per-request proofs, exact refunds and at least 4,890 ms left. H87 tracks terminal waits.                           |
+| H63  | 1     | Resolved | C03  | The earlier 226 generic failures remain unattributed. Per-attempt diagnostics distinguish model, stream and writer failures on both engines. After restart each test channel settled 1,376 and refunded 998,624.                     |
+| H64  | 1     | Resolved | C03  | Both 500-wide repeats on both engines lowered median first text and completion. Immutable siblings and grouped holds keep all five durable steps. Verify IDs, restart and settlement separately.                                     |
+| H65  | 1     | Resolved | C03  | After an earlier 84 direct failures, Ollama completed two 500-wide controls under unchanged deadlines. Engine errors are counted separately. This is a local control for the benchmark.                                              |
+| H66  | 1     | Resolved | C03  | Recover a terminal signature missing at the seller against the accepted prefix. A 500-hold interruption reproduced the eight-unit split. Restart and reconcile all 501 charges on that deposit.                                      |
+| H67  | 1     | Resolved | C02  | The buyer could return busy immediately on a full warm window or queue a mismatched window. Check bounded FIFO dispatch, cancellation, expiry and another seller independently.                                                      |
+| H68  | 1     | Resolved | C03  | Recovery of a stopped request could send STOP to another active request before checking its identity. Require request-specific proof and continued generation on every sibling.                                                      |
+| H69  | 1     | Resolved | C03  | When two signed prefixes interleave, a confirmed final refund can still leave the channel marked recoverable. Check inspection, archival proof and charge attribution across both roles.                                             |
+| H70  | 1     | Resolved | C03  | A zero-charge request could inherit an interrupted-payment warning from another request on the same channel. Verify the specific paid prefix, including after slot reuse and archive.                                                |
+| H71  | 1     | Resolved | C03  | Channel reservations and delegated-key reservations can drift apart after pre-send cancellation or an interrupted refusal. Require evidence for this execution before returning its key budget.                                      |
+| H72  | 1     | Resolved | C03  | Sequential seller checks could outlive a valid chain read. Bound overlap to a group and check freshness again before applying each row. A simulated expiry admits neither sibling.                                                   |
+| H73  | 1     | Resolved | F01  | A failed publication hid an earlier budget rejection. Preserve LIMIT or BINDING for that request and return UNAVAILABLE for the unpublished grant. Neither consumes funds.                                                           |
+| H74  | 1     | Resolved | C03  | Reading the clock twice could make a test offer exceed 30 seconds before signing. Use a single issue time per quote and check successive quotes with an advancing clock.                                                             |
+| H75  | 1     | Resolved | F01  | The mixed refusal test could observe a seller rejection too late while awaiting the buyer. Attach both result handlers at dispatch and verify every grant and refusal.                                                               |
+| H76  | 4     | Resolved | G02  | When the account disappeared, the managed buyer could mistake a conservative spending estimate for a confirmed payment. Reject unproven closure before recording a receipt. Require proof on recovery.                               |
+| H77  | 1     | Resolved | C03  | One stalled pre-dispatch child could strand later requests despite free slots. Drain queued starts up to negotiated capacity and the preparation bound. Retain one opener and deny overflow.                                         |
+| H78  | 1     | Resolved | C03  | Aggregate signatures could mask duplicate or swapped charges in the lab. Match each terminal to the independently recounted response by request ID across both rounds.                                                               |
+| H79  | 1     | Resolved | C03  | A late arrival could start a seventeenth preparation after the queue emptied. Check the same limit on both entry paths. The other seller can still finish while the late caller waits.                                               |
+| H80  | 1     | Resolved | C03  | The transport copied the rolling observer too early. Forward calls to the installed hook and validate timestamps outside the payment path. Both engines then completed the full load. H82 tracks the expired margin.                 |
+| H81  | 1     | Resolved | C03  | A recovered stop could mask a failed checkpoint. A pre-prefix decline stays in exchange. After a signed prefix a failed write keeps the writer phase and both journals retain 32 units.                                              |
+| H82  | 1     | Resolved | C03  | Recheck the offer as the seller starts a reservation. The exact expiry test refuses it. The two rolling workloads retained at least 19,949 and 13,125 ms of offer lifetime across 1,000 calls each.                                  |
+| H83  | 1     | Resolved | C03  | The lab omitted the directory window and then limited four calls to two transport places. Apply the negotiated window and seller limits. Both engines ran all four calls plus the next request on the same deposit.                  |
+| H84  | 1     | Resolved | C03  | Nine responses timed out with 95 approved tokens under simple arrival order. Both final workloads completed within the original request budgets after scheduling the waiting requests by deadline.                                   |
+| H85  | 1     | Resolved | C03  | Delaying a prefix beyond the adapter idle budget produced a confirmed timeout on both engines. Each kept 760, accepted the next call and returned 998,864. Live callbacks now get a conservative priority.                           |
+| H86  | 1     | Resolved | C03  | An unrelated model error passed the status and phase checks but failed the injection count. Both engines now confirm exactly one deliberate failure per boundary.                                                                    |
+| H87  | 1     | Open     | C03  | Up to 499 finished generations waited for final acceptance at width 500. The worst call had 4,890 ms left. Measure sustainable admission and terminal queueing under application limits with H31.                                    |
+| H88  | 4     | Open     | G03  | Verify the intended installation with two live accounts. A free offer requires zero input, output and maximum charge. A promotion instead needs an authorized issuer, buyer and eligible model, even when no offer is free.          |
+| H89  | 4     | Resolved | G02  | Protect the 128 retained native approvals with admission by seller across aliases, including out-of-order captures. Requires one dedicated ledger per seller and one database. Missing historical evidence still requires review.    |
+| H90  | 3     | Partial  | T03  | Sequential checkpoints delay first text on CPU. All three local approval profiles settle equally. Measure Qwen3.6 with final approval on the actual seller GPU before promising latency.                                             |
+| H91  | 4     | Resolved | G03  | A disconnect before the next stream read could discard cancellation accounting. The Worker retains the write and releases the shared slot.                                                                                           |
+| H92  | 4     | Resolved | G03  | Validate signed seller eligibility independently of free pricing. Refuse a result above the local campaign hold even if the consumer ceiling permits it.                                                                             |
+| H93  | 3     | Resolved | T01  | The lab previously injected a window. Seller configuration now negotiates signed terms while serving whole, sequential and concurrent sessions on the same Iroh endpoint.                                                            |
+| H94  | 2     | Resolved | F03  | Rounding a seller estimate over a full answer could differ by one unit across overlapping checkpoints. Sum the accepted fee deltas and keep incomplete estimates unknown.                                                            |
+| H95  | 3     | Resolved | T01  | Existing /4 and /6 sessions suppress only automatic window upgrades. A saved /7 session requires a matching signed width before admission.                                                                                           |
+| H96  | 4     | Resolved | G03  | The installer required a free listing even for a campaign-only pool. Each slot can instead specify a pinned buyer and an eligible promotion. The Worker still requires a configured issuer.                                          |
+| H97  | 1     | Resolved | C02  | A stream ending during authorization could lose its negotiated capacity and return BUSY to admitted peers. Both completion orders keep their slots. Four CLI calls after restart reused the deposit on Ollama.                       |
+| H98  | 2     | Resolved | R01  | A local hold alone did not identify the intended crash point. Require matching unsigned reservations after the first real engine bytes and before delivery. Unknown holds without an exact release proof stay pending.               |
+| H99  | 3     | Resolved | T01  | A closed channel incorrectly pinned the next profile. Check the same pair at widths 1, 4, 2 and 1, with verified closure, preserved history and one deposit per generation. Changing a live channel remains forbidden.               |
+| H100 | 4     | Resolved | G02  | A client disconnect with unread stream data could leave an active request. Finalize it across buyer types, await any capture already in progress and retain unverified exposure for review.                                          |
+| H101 | 1     | Resolved | C06  | A refusal or timeout could release a hold despite an inconsistent sibling balance. Check the proof against the durable balance inside the release operation.                                                                         |
+| H102 | 2     | Resolved | F06  | The Iroh recharge fixture omitted the open-channel notification. Verify replenishment with the same eligibility signals as the runtime.                                                                                              |
+| H103 | 4     | Resolved | G03  | Renewing test seller readiness left the old signed listing to expire. Verify a stable listing before renewal and a fresh catalog and presence after expiry.                                                                          |
+| H104 | 2     | Resolved | R01  | Recovery discarded the seller balance after checking the release digest. Recheck remaining holds inside the journal operation before releasing a reservation.                                                                        |
+| H105 | 3     | Resolved | T01  | A new seller module broke the node kit freeze. Validate profile changes in existing session modules and check the frozen inventory before handoff.                                                                                   |
+| H106 | 1     | Resolved | C02  | Cancelling the opening request hid a live sibling from the channel owner check. Track each active request until its own release.                                                                                                     |
+| H107 | 1     | Resolved | C02  | A late ownership update and a transient channel read could make a shared channel appear uncertain. Bound the wait and keep foreign requests blocked.                                                                                 |
+| H108 | 3     | Resolved | T02  | An authenticated second stream could arrive before the HTTP/2 listener read the first. Bound the inbox by the granted stream window and reject only excess work.                                                                     |
+| H109 | 3     | Resolved | T02  | The HTTPS diagnostic used the wrong home after integration. Check the configured home, validate TLS separately from relay health and redact the certificate paths.                                                                   |
+| H110 | 4     | Resolved | G03  | The hosted catalog could miss a pinned HTTPS seller beyond the first page. Follow signed pages with one deadline, matching the node and requiring its policy for promotions.                                                         |
+| H111 | 4     | Resolved | G03  | A 500 ms receipt deadline could expire during a slow disk flush. Keep the background store alive for at least the buyer exchange budget. Verify the saved signature, failure counts and bounded work with delayed and stalled disks. |
+| H112 | 4     | Resolved | G03  | A test index omitted the automatic transport and returned HTTP 503 before discovery. With the correct route contract, two simulated accounts shared a buyer for nine CPU vLLM generations. Only two promotional calls spent credit.  |
+| H113 | 3     | Resolved | T01  | The desktop CommonJS bundle lost the module location needed to load Iroh. Resolve the binding from the bundle file. Keep HTTPS independent of the optional dependency.                                                               |
+| H114 | 3     | Resolved | T03  | The desktop driver could click a neighboring control before a paid selection was saved. Wait for the billing state and hit-test the row. Auto and Cheapest each reached A, B, C and A with one deposit and verified balances.        |
+| H115 | 3     | Open     | T03  | A CPU vLLM run used most of the twenty-minute allowance on the direct baseline. Separate engine throughput from the network before comparing all three profiles under the same configuration.                                        |
+| H116 | 1     | Resolved | C01  | Overlapping validator fixtures could query the wrong ledger after a long direct run. Serialize startup and refuse occupied local RPC ports before setup. Keep the existing listener untouched and repeat with a fresh ledger.        |
 
 ## Concurrency and cancellation
 
@@ -194,8 +203,10 @@ every charge and show isolation under failures before any rollout decision.
       validator. Run both settlement schedules and reopen the buyer after a
       fourth request loses its ACK. This tests three live requests.
       [Validator cleanup](../tests/lab/channel-validator-cleanup.test.ts) checks
-      a setup failure and preserves a sibling directory. Verify both schedules
-      under
+      a setup failure and preserves a sibling directory. The
+      [port conflict test](../tests/lab/channel-validator-busy.ts) verifies both
+      validator fixtures reject startup, RPC or WebSocket port conflicts without
+      contacting a sibling process. Verify both schedules under
       [isolated temporary storage](channel-concurrency-lab.md#local-validator-and-real-inference).
       Wait for the validator to close before removing its ledger. Keep client
       state through recovery and release the test homes at file teardown.
@@ -498,13 +509,14 @@ every charge and show isolation under failures before any rollout decision.
       each side's accepted amount and outstanding holds with the port calls. A
       matching snapshot alone cannot prove delivery, recovery or a refund.
 - [x] **C04** Verified. [Shared seller](../tests/lab/channel-transports.ts) puts
-      two buyers and two offers on one two-slot GPU admission pool. A uses
-      native Iroh and a lab HTTPS binding to the same seller host. B completes
-      while A holds one slot. At two A calls, deny B's slot, a third A
-      preparation and a third channel request. Each buyer deposits once. Close
-      for 240 and 160 respectively. Limits are fixed at startup. This measures
-      admission with synthetic generation. Production HTTPS interoperability and
-      GPU throughput are outside this proof.
+      two buyers and two offers on one two-slot GPU admission pool. A opens on
+      native Iroh and reuses that channel through the production HTTPS peer. Two
+      requests share one negotiated session/7 connection. Reject a second
+      concurrent data connection for A. B completes via Iroh while A holds one
+      slot. At two A calls, deny B's slot, a third A preparation and a third
+      channel request. Each buyer deposits once. Close for 240 and 160
+      respectively. Limits are fixed at startup. Generation is synthetic, so GPU
+      throughput remains outside this proof.
 - [x] **C05** Verified. [Backpressure](../tests/channel-pressure.test.ts) fills
       A's three-byte sink. Only one A checkpoint reaches the seller journal
       while B completes three streams and approvals on the same connection.
@@ -824,7 +836,12 @@ separately. H88 still applies.
       997,402, with three generations, three approvals and no outstanding holds.
       A separate run with a warm engine settled 2,571 and returned 997,429.
       Require the same three approvals, three generations and zero holds.
-      Compare each run to its own signed amounts.
+      Compare each run to its own signed amounts. With both listeners available
+      in the build, local vLLM and the local validator reconciled 2,547 charged
+      and 997,453 returned with three approvals and zero remaining holds.
+      [Managed transport](../tests/gateway-buyer-transport.test.ts) checks JSON
+      and streaming through two keys, one channel, two generations and two
+      captures on Iroh, HTTPS and dual sellers with both engine fixtures.
 - [x] **G02** Verified.
       [Disconnect after approval](../tests/lab/managed-channel-local.ts) and
       before Worker delivery. Keep the hold, restart the delegated HTTP endpoint
@@ -854,7 +871,21 @@ separately. H88 still applies.
       a dedicated ledger for each seller and one Gateway database. The safeguard
       preserves available evidence. It cannot restore lost volumes or resolve an
       unknown charge without a valid receipt.
-- [x] **G03** Verified.
+- [x] **G03** Verified. The transport-aware model list feeds a local CPU vLLM
+      seller. Two accounts use one wallet-free buyer across seven Chat
+      Completions, one Messages and one Responses request. Seven are free. Two
+      spend exactly 117 microdollars each from separate synthetic grants. Each
+      revoked key receives HTTP 401. See the
+      [independent comparison](gateway-free-acceptance.md#independent-real-engine-check).
+      [Pinned catalog](../tests/gateway-https-host.test.ts) verifies route
+      filtering, signed eligibility, bounded pagination and unauthenticated
+      rejection. [Free streams](../tests/gateway-free-transport.test.ts) verify
+      a signed seller receipt after the last text, even when the first disk
+      flush takes one third of the buyer's receipt budget. Check one saved, none
+      dropped, none failed and exactly one generation. A
+      [stalled store](../tests/free-receipt-seller.test.ts) still expires and
+      retains its slot until settled. The
+      [answer deadline](../tests/free-receipt-deadline.test.ts) is independent.
       [Run out of spending capacity](../tests/lab/managed-channel-local.ts)
       while the other account can still buy. Include a free request, one BYOK
       provider success, a duplicate and an upstream failure. Assert unchanged
@@ -877,7 +908,13 @@ separately. H88 still applies.
       [installer](../tests/gateway-init.test.ts) also accepts a campaign-only
       pool. Verify an unconfigured issuer cannot open that pool in
       [promotion isolation](../tests/gateway-promotion-isolation.test.ts).
-- [x] **G04** Verified.
+- [x] **G04** Verified. [Agent routes](../tests/gateway-clients.test.ts) bind
+      one Activity record to a key for each admitted call. Check cancellation
+      and holds across translated responses.
+      [Bundled Worker](../tests/lab/gateway-workerd.ts) exercises four requests
+      in two isolated accounts across three API styles.
+      [CLI clients](../tests/lab/gateway-coding-clients.ts) check SSE, cached
+      input, summary privacy and rejection after revocation.
       [Mark prompts, tool payloads, keys, answers and errors](../tests/gateway-channel-routing.test.ts)
       and
       [inspect actual failure diagnostics](../tests/lab/managed-channel-local.ts),
@@ -924,13 +961,38 @@ separately. H88 still applies.
       overlap and one deposit per channel. The intermediate reader accepts 32
       and rejects 33 and 500. This tests session code. Packaged installers
       remain a separate phase exit requirement.
-- [ ] **T02** Open. Interrupt Iroh and query through HTTPS, reverse direction
-      and repeat with each transport alone. Preserve identity, receipts and
-      terms. Never execute twice or take an unauthorized route. Missing the
-      combined peer HTTPS and Iroh fixture on this branch. A separate
-      integration build checks session/7 ALPN, dynamic destination resolution,
-      both directions of signed-prefix recovery and both fixed routes. Require
-      discovery and the combined application before marking this case.
+      [Desktop CommonJS](../tests/desktop-iroh-bundle.test.ts) constructs an
+      Iroh address using the native binding next to a temporary bundle.
+      [HTTPS without Iroh](../tests/https-native-independence.test.ts) checks
+      the buyer, seller and shared buyer load without reading that binding.
+      [Beta 21](../tests/lab/channel-beta21.ts) checks the four buyer and seller
+      source combinations with signed profiles, cache pricing and restart on the
+      original sequential channel. The
+      [macOS CLI readers](../tests/lab/channel-cli-reader.ts) agree on one
+      deposit of 10,000 and approvals of 80 with either journal writer. Report
+      9,920 available to refund when open and no estimate when a third request
+      is pending. Reading the pool cannot modify the journal.
+      [Packaged Desktop buyers](../tests/lab/channel-desktop-reader.ts) use
+      separate utility processes from each app archive. In both directions carry
+      the channel count across restart, allow a smaller deposit only on an empty
+      pool and preserve open or pending files byte for byte.
+- [x] **T02** Verified. Interrupt Iroh and query through HTTPS, reverse
+      direction and repeat with each transport alone. Preserve identity,
+      receipts and terms. Never execute twice or take an unauthorized route.
+      [Both protocol directions](../tests/https-channel-switch.test.ts) cover
+      interrupted output, lost acknowledgements and checkpoints, session/7
+      negotiation, contiguous receipt pairs and refusal of a fictitious interval
+      under H45. [Automatic recovery](../tests/transport-auto-recovery.test.ts)
+      uses the signed index and the buyer destination resolver. A sole
+      unavailable route cannot authorize the alternate. After an authorized
+      route change keep two executions, four distinct approvals in five
+      attempts, the original receipt for 80 and one deposit. Settle 112 and
+      refund 9,888. [Independent buyers](../tests/https-multiple-buyers.test.ts)
+      keep charges separate even with the same request ID.
+      [Two listeners](../tests/https-seller-availability.test.ts) verify
+      discovery and status when either listener retires.
+      [TLS and relay checks](../tests/seller-https-settings.test.ts) run
+      independently. This proof uses local endpoints and synthetic balances.
 - [ ] **T03** Partial. Exercise a controlled engine, Ollama, vLLM and an
       API-compatible service with text, streams, supported tools, long context
       and truncation. Validate capacity, cancellation and metering per profile.
@@ -940,12 +1002,25 @@ separately. H88 still applies.
       funding or reserving. Tool choice none remains usable.
       [CLI and Electron](../tests/lab/channel-apps.ts) and
       [validator streams](../tests/lab/channel-local-blocks.ts) use Ollama,
-      llama.cpp and optional CPU vLLM with synthetic meters. In separate desktop
-      journeys use [Auto](../tests/lab/desktop-journey-switch-auto.test.ts) and
+      llama.cpp and optional CPU vLLM with synthetic meters. Separately,
+      [two funded sellers](../tests/lab/model-switch-local.ts) check A → B → A
+      with two node identities, two deposits, llama.cpp, Ollama and the local
+      validator. Reuse the original A channel, verify the cumulative amount and
+      reconcile both settlements. In single-deposit desktop journeys use
+      [Auto](../tests/lab/desktop-journey-switch-auto.test.ts) and
       [Cheapest](../tests/lab/desktop-journey-switch-chosen.test.ts) with funds
       for one deposit. Switch A → B → C → A. On each turn check the receiving
       seller and the wallet total. This tests routing and accounting separately
-      from model performance.
+      from model performance. Wait for the saved billing state, check the
+      selected row at the pointer position and verify the wallet before and
+      after every model change. The deliberate transaction delays in these
+      journeys do not measure live network speed.
+      [Local engine routes](../tests/lab/gateway-engine-transports.ts) use Qwen3
+      on Ollama, llama.cpp and CPU vLLM. Check a complete response and a stream
+      using separate Gateway keys on one deposit over Iroh, HTTPS and automatic
+      selection on a dual seller. Recount input and separate customer credits
+      from the signed gross cost. See the
+      [shared buyer lab](managed-channel-lab.md#local-engine-routes).
       [Qwen3 native metering](../tests/lab/channel-qwen.ts) loads independent
       pinned tokenizers for buyer and seller with `channel-qwen-engine.ts`. The
       [native benchmark](../tests/lab/channel-benchmark.ts) shares

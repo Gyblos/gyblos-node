@@ -23,6 +23,7 @@ measurement.
 ```sh
 export HF_HUB_OFFLINE=1 VLLM_NO_USAGE_STATS=1
 export VLLM_CPU_KVCACHE_SPACE=1 VLLM_CPU_OMP_THREADS_BIND=nobind
+export OMP_NUM_THREADS=3 MKL_NUM_THREADS=3
 vllm serve "$QWEN3_SNAPSHOT" --served-model-name Qwen3-0.6B gyblos-cache-lab \
   --host 127.0.0.1 --port 18497 --dtype float32 --max-model-len 2048 \
   --max-num-seqs 2 --enforce-eager --enable-prefix-caching \
@@ -57,6 +58,7 @@ dedicated engine after the run.
   lab_test tests/lab/gateway-cache-view.ts
   lab_test tests/lab/gateway-workerd.ts
   lab_test tests/lab/gateway-credits-local.ts
+  lab_test tests/lab/gateway-engine-transports.ts
   lab_test tests/lab/cache-policy-local.ts
   lab_test tests/lab/managed-channel-local.ts
   lab_test tests/lab/gyblos-benchmark-29.test.ts tests/lab/gyblos-benchmark-receipts.test.ts
@@ -117,11 +119,66 @@ buyer. Build the console first. The local bundle runs in workerd with disposable
 D1 and a Durable Object WebSocket. The OAuth exchange and credit issuer are
 local fixtures. No funded channel is required. Check that all free generations
 leave both balances unchanged and that each signed promotional charge changes
-the correct account by exactly its measured cost. It uses a zero read rate on
-the promotional model. Keep a missing counter distinct from zero. See the
+the correct account by exactly its measured cost. Require seven Chat Completions
+calls, one Messages call and one Responses call. The last two use a zero-price
+model. Compare each terminal token count with the engine and each key's
+aggregate after all nine calls. Require exactly two reported reservations under
+distinct grants and test revocation. The local model index must echo the
+requested automatic transport, just like the bundled index. The promotional
+model uses a zero read rate. Keep a missing counter distinct from zero. See the
 [worked comparison](gateway-free-acceptance.md#independent-real-engine-check).
 
+## Local engine routes
+
+The [two-key test](../tests/lab/gateway-engine-transports.ts) uses LiteSVM,
+temporary buyer and seller profiles, local TLS certificates and a private Iroh
+endpoint. With `GYBLOS_LAB_VLLM_PORT` set it tests just the CPU service above.
+For Ollama and llama.cpp, run the following separately with the same pinned
+Qwen3 tokenizer and a preinstalled Qwen3 0.6B Ollama manifest. Leave loopback
+ports 18570 and 18571 free. The test stages copies of the verified model files
+for its own processes. Each process serves one slot.
+
+```sh
+(
+  set -eu
+  root=$(mktemp -d)
+  trap 'node -e "require(\"node:fs\").rmSync(process.argv[1],{recursive:true,force:true})" "$root"' EXIT
+  env -i PATH="$PATH" HOME="$root" TMPDIR="$root" \
+    GYBLOS_HOME="$root/user" GYBLOS_LAB_HOME="$root/lab" \
+    OLLAMA_MODELS="$OLLAMA_MODELS" GYBLOS_LAB_QWEN3_TOKENIZER="$GYBLOS_LAB_QWEN3_TOKENIZER" \
+    node --import tsx --test --test-concurrency=1 tests/lab/gateway-engine-transports.ts
+)
+```
+
+Run each engine with an Iroh seller, an HTTPS seller and a dual seller with
+automatic selection. Require two separate keys, one opening, two generations, an
+unchanged channel ID, a terminal stream marker and no remaining holds. With one
+unit per input token and two per output, independently compute each signed
+charge as the ceiling of 104 percent of the base. Compute each credit capture as
+the ceiling of the same base divided by 0.945. Sum the individually rounded
+amounts. The two books can differ. Neither a deposit nor a second key counts as
+another generation. The test provisions synthetic accounts and balances.
+
+| Local server  | Serving limit                         | Iroh    | HTTPS   | Dual with Auto |
+| ------------- | ------------------------------------- | ------- | ------- | -------------- |
+| Ollama        | One parallel generation               | 34 → 68 | 34 → 68 | 34 → 68        |
+| llama.cpp     | One parallel generation               | 34 → 68 | 34 → 68 | 34 → 68        |
+| vLLM 0.35 CPU | Two engine sequences, one seller slot | 28 → 62 | 19 → 53 | 34 → 66        |
+
+Each cell shows cumulative signed units after the JSON reply and after the
+stream on the same channel. Token counts can change with decoding. Check the
+formulas and accounting identities independently of these example totals. The
+vLLM container was limited to four virtual CPUs and 7 GiB of memory.
+
 ## Paid benchmark
+
+Budget up to one hour for the full fourteen generations of each local CPU
+profile. Seven direct generations alone can consume most of twenty minutes on a
+single inference thread. The outer deadline only covers this lab process and its
+local validator. Keep the production request, reservation and settlement limits
+unchanged. Use the same worker thread count, context limit, generation cap and
+model files for both paths. Record cancelled runs separately. A partial baseline
+is insufficient to infer transport overhead.
 
 Run one initial request and six independent repeats for each path. Keep the
 client sequential. The default rehearsal streams text and approves once at the

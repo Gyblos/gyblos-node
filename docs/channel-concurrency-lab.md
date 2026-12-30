@@ -77,7 +77,7 @@ settlement. Group size depends on when results become ready.
 ## Local validator and real inference
 
 Use a disposable machine with IPv6 loopback, the native Iroh binding and free
-local ports 18290–18490, 18497–18499, 18661, 18859–18860 and 18918. Run one copy
+local ports 18290–18490, 18497–18499, 18661, 18858–18860 and 18918. Run one copy
 at a time. Provide Agave 3.1.13 `solana-test-validator`, `ollama` and
 `llama-server` on PATH. Supply an existing local Ollama model directory
 containing `qwen2.5:0.5b` and the GGUF file for llama.cpp. No download occurs
@@ -110,7 +110,15 @@ the exact homes it created, including those from interrupted setup. A forced
 termination of the test runner can prevent these hooks from running. Never sweep
 a shared temporary directory by prefix.
 
-Run the [cleanup regression](../tests/lab/channel-validator-cleanup.test.ts)
+Both validator fixtures first claim a loopback startup socket on 18858 and check
+that the RPC and WebSocket sockets are free. The startup socket is held until
+the validator is ready. The OS releases it after process exit. A long direct
+baseline can delay validator startup until another test owns the ports. An
+occupied port invalidates that attempt. Never query an existing ledger, stop the
+other owner or retry a payment.
+
+Run the [cleanup regression](../tests/lab/channel-validator-cleanup.test.ts) and
+the [port conflict check](../tests/lab/channel-validator-busy.ts) serially
 without a validator. For a live check, run the two settlement schedules below in
 an isolated temporary directory. Confirm that the ledgers appear during
 execution and that no fixture homes remain after the runner exits. A
@@ -268,22 +276,72 @@ automatic resolution of blocked keys require separate evidence.
 ## Shared capacity and cancellation
 
 Run these tests with temporary buyer and lab homes. C04 requires native Iroh,
-loopback and OpenSSL. It creates an ephemeral mutual TLS fixture for HTTP/2,
-maps its sole client to the test buyer and sends block frames to the same seller
-directory as Iroh. It does not test public HTTPS discovery or identity
-negotiation. C05 through C07 use deterministic engine barriers and real session
-journals over loopback so that stops land at specific checkpoints.
+loopback and OpenSSL. An ephemeral test certificate anchors the HTTPS
+connection. Both production listeners share a seller identity, a signed
+session/7 directory and one generation limit. A switches its existing channel
+from Iroh to HTTPS. B uses Iroh with another identity. Verify independent
+deposits and exact amounts for both. T02 uses signed discovery in a separate
+recovery test. Interrupt each direction after dispatch. Verify one approval
+prefix and receipt with no new generation. Require a reachable, authorized route
+before resuming. C05 through C07 use deterministic engine barriers and real
+session journals so that stops land at specific checkpoints.
 
 ```sh
 node --import tsx --test tests/lab/channel-transports.ts
+node --import tsx --test tests/transport-auto-recovery.test.ts
 node --import tsx --test tests/channel-pressure.test.ts
+GYBLOS_PEER_LATENCY_ROUNDS=5 node --import tsx --test tests/lab/peer-latency.test.ts
 ```
+
+The optional latency comparison alternates protocol order. Read the echo, first
+connection and reused connection timings separately from the signed LiteSVM
+session. A sample p95 from five rounds can be the slowest observation. Report
+the number of samples and avoid extrapolating to internet traffic.
 
 Compare the request counts and exact amounts against the
 [acceptance checklist](channel-acceptance.md). Require every case to run. Use
 the local validator and real inference procedure above separately for native
 streaming, settlement and recovery. Never infer production throughput from the
 synthetic workloads.
+
+## Switching between real engines
+
+Use the local validator setup and the
+[pinned Qwen3 tokenizer](#native-tokenizer-validation). Use Qwen3-0.6B for the
+llama.cpp file and keep Qwen2.5-0.5B installed in the Ollama directory. Reserve
+both ports and start with a cold buyer portfolio.
+
+```sh
+GYBLOS_LAB_GGUF="$QWEN3_GGUF" GYBLOS_LAB_QWEN3_TOKENIZER="$QWEN3_SNAPSHOT" \
+  node --import tsx --test tests/lab/model-switch-local.ts
+```
+
+Check the negative control rejects a substituted channel, a third deposit and a
+lost charge. A → B → A uses two seller nodes and one payout account. A recounts
+tokens and B reports its own usage. Require two cold opens and reuse A's
+original identifier and cumulative amount on return. Reconcile the final buyer,
+seller, fee and program amounts. Times for opening, first visible text and
+completion overlap. Never add them. This exercise has room for two deposits. The
+one-deposit app exercise below must first settle the idle seller before
+switching.
+
+A local five-run reference uses three turns of up to twelve generated tokens.
+Run each repetition with its own validator and model processes. Discard a
+repetition if another validator tries to use the same ports. These are medians
+in milliseconds, with observed ranges in parentheses.
+
+| Turn                    | Channel preparation |          First text |          Completion |
+| ----------------------- | ------------------: | ------------------: | ------------------: |
+| A, llama.cpp Qwen3-0.6B |     469 (429–1,274) |     974 (908–1,836) |   1,096 (988–1,979) |
+| B, Ollama Qwen2.5-0.5B  |       708 (415–746) | 1,642 (1,489–2,260) | 1,817 (1,619–2,458) |
+| A, reused               |            5 (2–13) |       313 (245–541) |       384 (322–760) |
+
+The approved deltas were 43, 61 and 43 synthetic units. A finished at 86. Of two
+million units, 1,999,853 returned to the buyer, 140 went to the seller, five
+went to fees and two to the program. Recompute on each run from observed tokens.
+The warm return also benefits from engine residency. The difference in first
+text cannot be attributed entirely to channel preparation. The local validator,
+loopback transport and five samples cannot predict production tails.
 
 ## CLI and Electron
 
@@ -294,6 +352,9 @@ Electron installed and a graphical session. Use temporary homes as above.
 node --import tsx --test tests/batch-window-negotiation.test.ts tests/channel-ownership.test.ts tests/buyer-routing.test.ts
 node --import tsx --test tests/lab/channel-width.ts
 node --import tsx --test tests/lab/channel-apps.ts
+node --import tsx --test tests/desktop-iroh-bundle.test.ts tests/https-native-independence.test.ts
+GYBLOS_DESKTOP_JOURNEY=1 node --import tsx --test --test-concurrency=1 \
+  tests/lab/desktop-journey-switch-auto.test.ts tests/lab/desktop-journey-switch-chosen.test.ts
 ```
 
 The app fixtures use loopback Iroh, a local LiteSVM ledger, test identities,
@@ -336,6 +397,14 @@ most 16 per key and 32 overall. Exercise signed expansion separately with
 `tests/buyer-question-window.test.ts`. Keep the public defaults unchanged.
 
 ## Financial and version checks
+
+For the previous release, follow the
+[beta 21 source rehearsal](network-compatibility.md#beta-21-source-rehearsal)
+and run the
+[packaged CLI readers](network-compatibility.md#packaged-cli-readers) and
+[packaged Desktop buyers](network-compatibility.md#packaged-desktop-buyers). The
+offline reader must preserve every journal byte. Reading a channel is only one
+part of the restart and settlement matrix.
 
 Run the following groups separately. Use a full local history for the version
 matrix. Its helper archives the pinned beta 19 and intermediate width-32 source

@@ -39,9 +39,9 @@ The product tests use an in-memory database initialized from the Gateway
 migrations, a simulated GitHub issuer and ephemeral buyer identities. The
 [Worker test](../tests/lab/gateway-workerd.ts) needs the built console and a
 loopback socket. It bundles the Worker locally, applies nine Gateway, four
-promotion and sixteen discovery migrations to disposable D1 bindings, and checks
-foreign keys. Read the individual results, including the native test. A skipped
-native test leaves OPEN07 open.
+promotion and seventeen discovery migrations to disposable D1 bindings, and
+checks foreign keys. Read the individual results, including the native test. A
+skipped native test leaves OPEN07 open.
 
 - [x] **OPEN01 · Operator setup.** [Installer](../tests/gateway-init.test.ts)
       emits one private environment and volume per slot, permits an empty
@@ -106,6 +106,72 @@ native test leaves OPEN07 open.
       [catalog test](../tests/gateway-native-listing.test.ts) crosses the signed
       expiration without waiting on a timer. Readiness renewal must also refresh
       an expired listing before the next lookup.
+
+## Gateway clients and seller routes
+
+- [x] **CLIENT01 · Common admission.**
+      [Gateway clients](../tests/gateway-clients.test.ts) exercise Messages and
+      Responses over the Chat Completions admission path. Authenticate before
+      parsing the body. Apply the same key, funding mode, limits, cancellation,
+      cache totals and request accounting. A managed replay retains its request
+      ID and its original capture. A result under review blocks a Codex retry.
+      The [bundled Worker](../tests/lab/gateway-workerd.ts) runs all three
+      routes through the same Durable Object with two distinct accounts, four
+      admissions, cached usage, private summaries and revocation.
+- [x] **CLIENT02 · Local agent clients.**
+      [Sandboxed clients](../tests/lab/gateway-coding-clients.ts) check one SSE
+      response per real CLI, model and key identity, Activity, absence of prompt
+      text from the summary, and HTTP 401 on that route after revocation. The
+      upstream is synthetic. The clients can declare functions but never execute
+      them in this rehearsal. Run the
+      [format tests](../tests/gateway-messages.test.ts),
+      [stream tests](../tests/gateway-messages-stream.test.ts) and
+      [function history tests](../tests/gateway-responses.test.ts) for tool call
+      and result translation.
+- [x] **CLIENT03 · Pinned discovery.**
+      [Hosted catalog](../tests/gateway-https-host.test.ts) verifies automatic,
+      relay-only and explicit selection, limits pagination and follows a signed
+      listing to the configured seller. No discovery or inference before sign-in
+      for an account requiring a session. The
+      [populated index](../tests/discovery-index-transports.test.ts) retains
+      policy on upgrade and publishes only verified routes.
+- [x] **CLIENT04 · Shared buyer.**
+      [Paid transport](../tests/gateway-buyer-transport.test.ts) sends JSON and
+      streamed requests under two spending keys over each of Iroh, HTTPS and
+      dual listeners. Require one opening, unchanged channel, two captures and
+      two generations. The test uses LiteSVM and local Ollama and
+      OpenAI-compatible fixtures. The
+      [engine matrix](../tests/lab/gateway-engine-transports.ts) repeats the
+      two-key sequence on actual Qwen3 with Ollama, llama.cpp and CPU vLLM.
+      Verify the two independent counters, gross channel amounts, retail
+      charges, unchanged channel ID and zero held credits for each route.
+      [Free transport](../tests/gateway-free-transport.test.ts) checks the final
+      seller receipt as well as the stream. Fail on a dropped or failed receipt
+      even if the text arrived. The
+      [native path](../tests/gateway-native.test.ts) also covers shared Iroh
+      buyers.
+- [x] **CLIENT05 · Loaded receipt delivery.** The
+      [HTTPS and dual seller](../tests/gateway-free-transport.test.ts) cases
+      delay a real private receipt flush beyond the original half-second
+      deadline, for one third of the two-second exchange budget. Require one
+      generation, one verified receipt, zero failures and zero drops. Include an
+      undelayed stream on both listeners. The
+      [stalled store](../tests/free-receipt-seller.test.ts) keeps the work
+      bounded even if the disk never returns. A receipt remains best effort and
+      cannot authorize billing.
+
+To repeat CLIENT02 on macOS with `sandbox-exec`, supply the approved versions
+from the [lab lockfile](../lab/tools/coding-agents/pnpm-lock.yaml) in a
+temporary directory. Set `GYBLOS_SMOKE_CODEX`, `GYBLOS_SMOKE_OPENCODE` and
+`GYBLOS_SMOKE_CLAUDE` to the absolute native executable paths. Set
+`GYBLOS_SMOKE_PI` to the absolute path to the installed Pi `dist/cli.js`. Use
+all four for acceptance. A partial run covers only its chosen clients. Do not
+pass provider credentials.
+
+```sh
+node --import tsx --test --test-concurrency=1 tests/lab/gateway-coding-clients.ts
+node --import tsx --test --test-concurrency=1 tests/gateway-{buyer,free}-transport.test.ts
+```
 
 ## Per-model offers and shared welcome credit
 

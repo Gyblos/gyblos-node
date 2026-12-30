@@ -1,11 +1,12 @@
 # Gyblos Gateway
 
-Run an OpenAI-compatible Chat Completions API in front of your selected Gyblos
-sellers and your own provider keys. Start with GitHub web sign-in and bring your
-own key (BYOK) on a Worker without running a buyer. The console includes
-revocable API keys, a streaming Playground and per-model and per-key metrics. An
-optional [managed setup](../../docs/gateway.md#managed-inference) lets accounts
-buy inference credits and share an operator-funded buyer.
+Serve Chat Completions, stateless Responses and Messages through one gateway
+with your selected Gyblos sellers and provider keys. Start with GitHub web
+sign-in and bring your own key (BYOK) on a Worker without running a buyer. The
+console includes revocable API keys, a streaming Playground and per-model and
+per-key metrics. An optional
+[managed setup](../../docs/gateway.md#managed-inference) lets accounts buy
+inference credits and share an operator-funded buyer.
 
 For a free service, enable
 [open GitHub registration](../../docs/gateway.md#open-registration) and run
@@ -18,7 +19,8 @@ with one balance per eligible GitHub account across its API keys. Check the
 [Installation and operations](../../docs/gateway.md) ·
 [Free buyers](../../docs/adr/0098-hosted-gateway.md) ·
 [Managed architecture](../../docs/adr/0099-managed-gateway-credit-and-shared-channels.md)
-· [Connect an HTTPS seller](../../docs/managed-merchant.md) ·
+· [Seller routes](../../docs/transports.md) ·
+[Merchant connector](../../docs/managed-merchant.md) ·
 [Client guide](../docs/content/docs/buyers/gateway.mdx) ·
 [Guía en español](../docs/content/docs/buyers/gateway.es.mdx) ·
 [Apache 2.0](../../LICENSE)

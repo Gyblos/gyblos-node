@@ -29,6 +29,36 @@ void test('docs: managed native admission has a matched host capacity and a sepa
   );
 });
 
+void test('docs: gateway client examples cover the stateless routes and retry rules in both languages', async () => {
+  for (const suffix of ['', '.es']) {
+    const guide = await page('buyers/gateway', suffix);
+    const clients = guide.split('[#agent-clients]')[1]?.split('\n## ')[0] ?? '';
+    for (const term of [
+      '/v1/messages',
+      '/v1/responses',
+      'x-api-key',
+      'GYBLOS_API_KEY',
+      'max_output_tokens',
+      'max_tokens',
+      'previous_response_id',
+      'invalid_prompt',
+      'x-request-id',
+    ])
+      assert.ok(clients.includes(term), term + suffix);
+    assert.doesNotMatch(
+      guide,
+      /need a different endpoint|requieren otro endpoint/u,
+    );
+  }
+  const operations = await read('docs/gateway.md');
+  for (const route of [
+    '/v1/messages',
+    '/v1/responses',
+    'GYBLOS_BUYER_TRANSPORT',
+  ])
+    assert.ok(operations.includes(route), route);
+});
+
 void test('docs: both languages distinguish provider deduplication, managed holds and private receipt lookup', async () => {
   for (const suffix of ['', '.es']) {
     const guide = await page('buyers/gateway', suffix);

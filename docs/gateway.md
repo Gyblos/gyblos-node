@@ -204,9 +204,10 @@ in a Gyblos environment require the founder's approval. Independently hosted
 deployments need their own account owner's approval.
 
 For device invitations or shared buyers, add a Linux Docker host with Compose v2
-and persistent storage. Permit outbound HTTPS, WSS and native Iroh traffic. The
-connector publishes no port. A Durable Object manages each buyer's outbound
-connection. A web-only BYOK installation skips this host.
+and persistent storage. Permit outbound HTTPS and WSS. Enable outbound Iroh
+traffic when using Iroh sellers. The connector publishes no port. A Durable
+Object manages each buyer's outbound connection. A web-only BYOK installation
+skips this host.
 
 1. Install the workspace, build the console, check the Worker and exercise
    synthetic contracts from the repository root.
@@ -431,6 +432,62 @@ announcing signup.
   cannot release a hold. Infrastructure backups have a separate lifecycle.
   Connector diagnostics use bounded codes. Do not enable request logging or
   trace payload capture.
+
+### Coding clients
+
+`POST /v1/messages` accepts a Gyblos bearer key or `x-api-key`. If both are
+present they must match. `POST /v1/responses` uses the same bearer key as Chat
+Completions. Both requests pass through the same account, model, reservation,
+rate and spend checks as a chat. One admitted request produces one Activity
+entry. The response format does not select a provider or a funding source. Use a
+distinct key for each client and verify the exact model ID and permissions
+through `GET /v1/models`.
+
+- Use `max_tokens` for Messages and `max_output_tokens` for Responses. Use an
+  explicit limit no greater than 4,096 for coding clients and respect lower
+  model limits. Set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` or lower when needed.
+- Send text history including prior function calls and their results on every
+  turn. Use `store: false` for Responses. There is no stored conversation,
+  `previous_response_id` lookup, hosted tool execution, or remote MCP service.
+  Confirm tool support on the selected route. A signed block window can refuse
+  whole-response tools. The client executes approved functions.
+- Input limits apply before and after conversion. Oversized or invalid requests
+  are rejected before quota admission. Streaming uses the requested API's SSE
+  events. If a stream breaks, keep the request ID and check **Activity** before
+  sending more work. Cancelling a stream cannot undo verified consumption.
+- Disable client retries. If a Responses call may already have reached a
+  provider, a server error can be returned as HTTP 400 with
+  `error.code=invalid_prompt` to stop a replay. Inspect `error.gyblos_code` and
+  the `x-request-id` header. For `payment_pending_review`, reconcile the
+  original reservation before submitting another paid request.
+
+Use the
+[client examples](../apps/docs/content/docs/buyers/gateway.mdx#agent-clients)
+against a local or explicitly approved installation. Run
+`node --import tsx --test tests/gateway-clients.test.ts tests/gateway-messages*.test.ts tests/gateway-responses.test.ts`
+with synthetic keys and fresh test homes for a local contract check.
+
+### Seller routes for a native buyer
+
+The native buyer and wallet-free connector use the same
+[seller routes](transports.md) as a direct buyer. With
+`GYBLOS_BUYER_TRANSPORT=auto` the connector looks up the pinned node on the
+combined feed, follows bounded signed pages and uses the advertised routes. A
+welcome offer still needs its signed eligibility policy. Set `iroh` or `https`
+to allow only that route. Relay-only mode limits the buyer to Iroh. It conflicts
+with an explicit HTTPS-only setting.
+
+The connector build includes Iroh when installed. For an HTTPS-only artifact,
+run `node --import tsx scripts/connector.ts --without-iroh` from `apps/gateway`
+and set the buyer to `https`. For dual mode keep the native binding. Test both
+paths before serving requests. A connection can change before dispatch. An
+uncertain generation must be reconciled against the existing channel before
+another attempt.
+
+The Worker setting `"transport": "native"` selects this buyer even when it
+reaches a seller over HTTPS. The separate `"transport": "https"` setting selects
+the [merchant connector](managed-merchant.md), which has its own configuration.
+An inference engine's HTTP API alone cannot speak the Gyblos peer protocol.
 
 ### BYOK retries
 
