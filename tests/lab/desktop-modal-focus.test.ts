@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
 
+import { requiredRecord } from '../../lab/tools/desktop-preview/devtools-socket';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
 import { MODAL_FOCUS_PAGE as PAGE } from '../support/desktop-modal-focus-case';
 
@@ -18,7 +19,7 @@ const page = fileURLToPath(
 );
 const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
 
-async function run(root: string): Promise<unknown> {
+async function run(root: string): Promise<Record<string, unknown>> {
   const bundle = await build({
     stdin: {
       contents: [
@@ -53,23 +54,51 @@ async function run(root: string): Promise<unknown> {
     's',
   ).exec(html);
   assert.ok(match?.[1], 'the page finished');
-  return JSON.parse(match[1]);
+  return requiredRecord(JSON.parse(match[1]));
 }
 
-void test('a closed window gives the focus back only while nobody has moved it', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'gyblos-modal-focus-'));
-  t.after(() =>
-    rm(root, {
+let shown: Record<string, unknown> = {};
+let root = '';
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 'gyblos-modal-focus-'));
+  shown = await run(root);
+  assert.equal(shown.failed, undefined);
+});
+after(async () => {
+  if (root)
+    await rm(root, {
       recursive: true,
       force: true,
       maxRetries: CLEANUP_RETRIES,
       retryDelay: CLEANUP_RETRY_MS,
-    }),
-  );
-  assert.deepEqual(await run(root), {
-    [PAGE.CLOSED_BY_ESCAPE]: PAGE.MENU,
-    [PAGE.WHILE_WAITING]: 'BODY',
-    [PAGE.LEFT_ALONE]: PAGE.MENU,
-    [PAGE.WRITING]: PAGE.COMPOSER,
+    });
+});
+
+void test('a closed window gives the focus back only while nobody has moved it', () => {
+  assert.equal(shown.closedByEscape, PAGE.MENU);
+  assert.deepEqual(shown.leftAlone, { waiting: 'BODY', after: PAGE.MENU });
+  assert.deepEqual(shown.writing, { waiting: 'BODY', after: PAGE.COMPOSER });
+});
+
+void test('a window that follows another takes the focus and gives it back to the first button', () => {
+  assert.deepEqual(shown.inARow, { second: PAGE.SECOND, after: PAGE.MENU });
+  assert.deepEqual(shown.inARowWriting, {
+    second: PAGE.SECOND,
+    after: PAGE.COMPOSER,
   });
+});
+
+void test('a window that opens while another leaves gives the focus back to the first button', () => {
+  assert.deepEqual(shown.overlapping, { second: PAGE.APART, after: PAGE.MENU });
+});
+
+void test('Escape closes only the innermost window', () => {
+  assert.deepEqual(shown.innerEscape, [PAGE.INNER]);
+  assert.deepEqual(shown.outerEscape, [PAGE.OUTER]);
+});
+
+void test('a press outside closes only the innermost window', () => {
+  assert.deepEqual(shown.innerBackdrop, [PAGE.INNER]);
+  assert.deepEqual(shown.innerDragOut, []);
+  assert.deepEqual(shown.outerBackdrop, [PAGE.OUTER]);
 });
