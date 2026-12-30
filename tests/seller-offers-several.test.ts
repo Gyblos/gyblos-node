@@ -7,6 +7,7 @@ import test from 'node:test';
 import { OFFER_LIFETIME_MS } from '@gyblos/core/constants';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import type { PreparedEngine } from '@gyblos/node/engine-factory';
+import { sellerCapacity, sellerLimits } from '@gyblos/node/node-config-limits';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import {
   assertOffersHeadroom,
@@ -123,6 +124,50 @@ const dependencies = (
 const SETTINGS = {
   offers: [offerSettings(0, 'model-a'), offerSettings(1, 'model-b')],
 };
+
+void test('offer generation caps are independent until both reach the shared seller limit', async () => {
+  const run = plugins();
+  const offers = [offerSettings(0, 'model-a'), offerSettings(1, 'model-b')];
+  offers[1]!.offer = {
+    modelId: 'model-b',
+    reasoning: [REASONING_LEVELS.OFF],
+    kind: OFFER_PRICING_KINDS.PAID,
+    prices: { inputAtomicPerMtok: '10', outputAtomicPerMtok: '20' },
+  };
+  for (const item of offers) {
+    run.up.set(item.engine.index, true);
+    item.offer.maxConcurrentRequests = 2;
+  }
+  for (const global of [undefined, 3]) {
+    const listed = offers.map((item) => item.offer);
+    const capacity = sellerCapacity(
+      sellerLimits({ maxConcurrentRequests: global }, listed),
+      listed,
+    );
+    const deps = { ...dependencies(run), capacity };
+    const { ready } = await prepareSellerOffers({ offers }, deps);
+    const left = await liveSellerOffer(ready[0]!, deps);
+    const right = await liveSellerOffer(ready[1]!, deps);
+    const first = left.reserve();
+    const second = left.reserve();
+    assert.ok(first && second);
+    assert.equal(left.reserve(), undefined);
+    assert.equal(left.readiness().busy, true);
+    assert.equal(right.readiness().busy, false);
+    const third = right.reserve();
+    assert.ok(third);
+    const fourth = right.reserve();
+    assert.equal(Boolean(fourth), global === undefined);
+    assert.equal(right.readiness().busy, true);
+    first.release();
+    assert.equal(left.readiness().busy, false);
+    assert.equal(right.readiness().busy, global === undefined);
+    third.release();
+    second.release();
+    fourth?.release();
+    assert.equal(right.readiness().busy, false);
+  }
+});
 
 void test('every offer is warmed in order and the seller starts with the ready ones', async () => {
   const run = plugins();

@@ -11,6 +11,12 @@ const PATH_HIDDEN = '<path hidden>';
 export const URL_HIDDEN = '<url hidden>';
 const ROOT_PATH = '/';
 
+export function offerCapacity(requests: number | undefined) {
+  return requests === undefined
+    ? ''
+    : ` (up to ${requests} answer${requests === 1 ? '' : 's'})`;
+}
+
 export function solAmount(lamports: bigint) {
   const { lamportsPerSol, decimals } = SOL_UNITS;
   return `${lamports / lamportsPerSol}.${String(lamports % lamportsPerSol).padStart(decimals, '0')}`;

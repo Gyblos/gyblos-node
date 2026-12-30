@@ -12,7 +12,7 @@ import {
 } from '@gyblos/payments-upto/seller-rent-state';
 
 import { failureEntry } from './cli-failure';
-import { solAmount, urlOrigin } from './cli-format';
+import { offerCapacity, solAmount, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
 import { jsonFailure, jsonSuccess } from './cli-json';
 import {
@@ -49,7 +49,7 @@ import {
   sellerIdentity,
   type SellerOutput,
 } from './seller-home';
-import type { DaemonStatus } from './status';
+import type { DaemonStatus, StatusOffer } from './status';
 import {
   defaultStatusSystem,
   inContainer,
@@ -127,7 +127,7 @@ interface StatusHeaderInput {
   identity: { nodeId: string; owner: string };
   service: ServiceState;
   daemon: DaemonFile;
-  offers: readonly { modelId: string; engine: string; listed: boolean }[];
+  offers: readonly StatusOffer[];
   requests: number | undefined;
   listing: DiscoveryDocument;
   legacy: boolean;
@@ -157,7 +157,7 @@ function statusHeader(input: StatusHeaderInput) {
     lines.push(
       line(
         'offer',
-        `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}`,
+        `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}${offerCapacity(offer.maxConcurrentRequests)}`,
       ),
     );
   if (input.requests !== undefined)

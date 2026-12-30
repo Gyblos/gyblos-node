@@ -188,6 +188,28 @@ long_requests = false
 
 Las solicitudes más cortas siguen funcionando, y `gyblos doctor` muestra el ajuste.
 
+## Créditos de bienvenida [#creditos-de-bienvenida]
+
+Solo los vendedores y modelos autorizados por Gyblos en mainnet pueden aceptar créditos de bienvenida.
+Si tienes autorización, mantén `GYBLOS_WELCOME_CREDIT=1` en el entorno del vendedor. Después de actualizar
+desde la 0.1.0-beta.20, tu vendedor no acepta créditos hasta que actives cada modelo de pago autorizado. Agrega esta tabla después de su precio y antes de la siguiente oferta.
+
+```toml
+[offers.promotions]
+accepts_gyblos_credits = true
+daily_budget_usd = "20.00"
+```
+
+Actualiza primero y agrega la tabla enseguida: la 0.1.0-beta.20 rechaza un archivo que la tenga, así que quítala
+antes de volver a esa versión. `gyblos doctor` avisa con `CREDITS_NOT_ACCEPTED` mientras ningún modelo autorizado
+la tenga.
+
+Este modelo puede gastar hasta 20 USD por día UTC. Antes de cada respuesta, el vendedor cuenta lo máximo que esa
+solicitud puede costar a tus precios, y después devuelve la parte que no se usó. Si el servicio de créditos rechaza
+la solicitud, vuelve todo el importe. Si el vendedor no puede confirmar el resultado, el importe sigue contado
+hasta el siguiente día UTC. El total se conserva al reiniciar. Cuando se agota el presupuesto, las solicitudes de pago normales pueden continuar.
+Omite esta tabla para mantener los créditos desactivados. Quítala antes de pasar el modelo a gratuito.
+
 ## Vuelve a gratis [#volver-a-gratis]
 
 Un vendedor solo gratuito no ejecuta la recuperación ni la limpieza de pagos. Antes de pasar tu última oferta con
