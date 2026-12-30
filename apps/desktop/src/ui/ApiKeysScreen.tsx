@@ -129,11 +129,10 @@ type Created = {
   tool: ToolChoice;
   first: boolean;
 };
-function useKeyCreation({
-  state,
-  run,
-  dismissCreated,
-}: ReturnType<typeof useUsdcApiKeys>) {
+function useKeyCreation(
+  { state, run, dismissCreated }: ReturnType<typeof useUsdcApiKeys>,
+  onCreated: (id: string, tool: ToolChoice) => void,
+) {
   const [made, setCreated] = useState<Created>();
   const mounted = useRef(false);
   const replaced =
@@ -168,6 +167,7 @@ function useKeyCreation({
       (item) => !old.some((known) => known.id === item.id),
     );
     if (!key || !result || result.error) return;
+    onCreated(key.id, tool);
     if (!mounted.current) return void dismissCreated(key.id);
     setCreated({
       id: key.id,
@@ -294,18 +294,20 @@ export function ApiKeysScreen({
   onRequestDone,
   credit,
   onPayments,
+  onCreated,
   onConnect,
 }: {
   request?: KeyRequest;
   onRequestDone(): void;
   credit: WelcomeCreditState;
   onPayments(): void;
+  onCreated(id: string, tool: ToolChoice): void;
   onConnect(id: string, tool: ToolChoice): void;
 }) {
   const api = useUsdcApiKeys();
   const { state, busy } = api;
   const { snapshot } = state;
-  const { created, create, clear } = useKeyCreation(api);
+  const { created, create, clear } = useKeyCreation(api, onCreated);
   const [creating, setCreating] = useState(!!request);
   const [detail, setDetail] = useState('');
   const notice = usdcApiNotice(state);

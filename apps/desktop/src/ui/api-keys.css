@@ -253,7 +253,7 @@ html .app.desktop-frame .ui-button--primary.key-cta:hover:not(:disabled) {
 }
 .desktop-frame .ways-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-block-end: 1px solid var(--line);
 }
 .desktop-frame .ways-options button {
