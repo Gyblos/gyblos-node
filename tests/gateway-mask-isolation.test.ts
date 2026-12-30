@@ -3,19 +3,42 @@ import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { secretMasks } from '@gyblos/buyer/secret-mask';
 import { record } from '@gyblos/gateway/contract';
 import { managedBuyer, receiver } from '@gyblos/gateway/host';
 
+import { batchDeferred } from './support/batch-deferred';
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { sampleChat } from './support/gateway';
 import { ask, options, seller } from './support/gateway-managed-buyer';
 import { openGateway } from './support/gateway-open';
 import { answer, SELECTION } from './support/personal-fixtures';
-import { only, user } from './support/secret-fixtures';
+import { only, sentBy, user } from './support/secret-fixtures';
 
 const header = 'gyblos-mask-scope';
 const scope = () => randomBytes(32).toString('hex');
 const secret = 'Winter#Tree42';
+
+void test('shared mask history is bounded and an absent or invalid bridge scope is single-use', () => {
+  const masks = secretMasks(undefined);
+  const issue = (id: string | string[] | null) =>
+    only(sentBy(masks(undefined, id), [user('password=' + secret)]));
+  for (const value of [null, '', 'malformed', [scope(), scope()]])
+    assert.notEqual(issue(value), issue(value));
+  const first = scope();
+  const second = scope();
+  const keep = issue(first);
+  const evict = issue(second);
+  for (let i = 0; i < 126; i++) issue(scope());
+  assert.equal(issue(first), keep);
+  issue(scope());
+  assert.notEqual(issue(second), evict);
+  assert.equal(issue(first), keep);
+  assert.notEqual(
+    only(sentBy(masks('other', first), [user('password=' + secret)])),
+    keep,
+  );
+});
 
 void test('two Gateway accounts on one host keep mask history and names separate', async (t) => {
   const seen: string[] = [];
@@ -101,7 +124,7 @@ void test('a native bridge carries mask scope only to the delegated loopback POS
       return new Response(null, { status: 204, headers });
     return Response.json({}, { headers });
   });
-  const sent = Promise.withResolvers<void>();
+  const sent = batchDeferred<void>();
   const link = receiver(
     {
       readyState: 1,

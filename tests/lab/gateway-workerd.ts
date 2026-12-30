@@ -83,27 +83,36 @@ void test(
       assert.ok(a.keyId !== b.keyId && a.secret !== b.secret);
       assert.equal((await a.call('keys/revoke', { id: b.keyId })).status, 404);
       let generations = 0;
-      const peer = await connect(edge, slot, async (command) => {
-        if (command === 'models')
+      const scopes: string[] = [];
+      const peer = await connect(
+        edge,
+        slot,
+        async (command, _body, _signal, scope) => {
+          if (command === 'models') {
+            assert.equal(scope, undefined);
+            return Response.json({
+              models: [{ id: sampleChat.model, trial: false }],
+            });
+          }
+          assert.equal(command, 'chat');
+          assert.ok(scope && /^[a-f0-9]{64}$/.test(scope));
+          scopes.push(scope);
+          generations++;
           return Response.json({
-            models: [{ id: sampleChat.model, trial: false }],
-          });
-        assert.equal(command, 'chat');
-        generations++;
-        return Response.json({
-          choices: [
-            {
-              message: { role: 'assistant', content: 'answer-fixture' },
-              finish_reason: 'stop',
+            choices: [
+              {
+                message: { role: 'assistant', content: 'answer-fixture' },
+                finish_reason: 'stop',
+              },
+            ],
+            usage: {
+              prompt_tokens: generations * 7,
+              prompt_tokens_details: { cached_tokens: 2 },
+              completion_tokens: generations * 3,
             },
-          ],
-          usage: {
-            prompt_tokens: generations * 7,
-            prompt_tokens_details: { cached_tokens: 2 },
-            completion_tokens: generations * 3,
-          },
-        });
-      });
+          });
+        },
+      );
       try {
         const canaries = [
           slot.id,
@@ -139,7 +148,7 @@ void test(
             assert.equal(row.keyId, user.keyId);
             assert.equal(row.cachedInputTokens, 2);
           }
-          for (const secret of [...canaries, 'agent-canary'])
+          for (const secret of [...canaries, 'agent-canary', ...scopes])
             assert.ok(!JSON.stringify(summary).includes(secret));
         }
         for (const user of [a, b]) {
@@ -150,6 +159,10 @@ void test(
           assert.equal((await user.models()).status, 401);
         }
         assert.equal(generations, 4);
+        assert.equal(scopes.length, 4);
+        assert.notEqual(scopes[0], scopes[1]);
+        assert.equal(scopes[0], scopes[2]);
+        assert.equal(scopes[1], scopes[3]);
         github.check();
       } finally {
         peer.close();

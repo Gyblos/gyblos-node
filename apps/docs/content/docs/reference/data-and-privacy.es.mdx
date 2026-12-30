@@ -33,6 +33,10 @@ En el [gateway alojado](/es/buyers/gateway), el operador y Cloudflare pueden lee
 
 El gateway guarda tu identificador numérico de GitHub, una sesión de consola de siete días y registros de las claves con su resumen criptográfico, nombre, fragmentos visibles, permisos y límites. Usa una cookie temporal durante el acceso y una cookie de sesión HTTP-only. Cerrar la sesión de la consola deja activas las claves de API.
 
+Un comprador nativo actualizado puede ocultar las llaves que reconoce antes de enviar la conversación al vendedor. El gateway recibe el mensaje original. Una etiqueta privada permite al comprador relacionar solicitudes de la misma cuenta y clave de API en ese conector. Playground tiene una etiqueta propia por cuenta. El vendedor nunca recibe esa etiqueta.
+
+El comprador guarda un historial limitado en memoria para reconocer secretos que se repiten en mensajes posteriores. El historial puede perderse al cambiar de comprador, reiniciar o alcanzar el límite de memoria. Esta protección no cubre a los proveedores conectados con tu propia clave (BYOK) ni a los vendedores HTTP gestionados. Nunca envíes secretos a un modelo.
+
 Los demás datos que necesita el gateway dependen del [método de acceso](/es/buyers/gateway#sign-in).
 
 - **Acceso web.** El gateway lee el identificador numérico de tu perfil público de GitHub para identificar tu cuenta. Si el registro es privado, también comprueba tu invitación. No solicita permisos para acceder a tu correo ni a repositorios privados. Descarta el token de acceso de GitHub después de verificar tu identidad. No tienes un comprador exclusivo ni una sesión de comprador persistente.

@@ -162,6 +162,7 @@ export async function connect(
     headers: {
       upgrade: 'websocket',
       'x-gyblos-account': slot.id,
+      'x-gyblos-mask-scopes': '1',
       authorization: 'Bearer ' + slot.secret,
     },
   });

@@ -435,6 +435,25 @@ announcing signup.
   Connector diagnostics use bounded codes. Do not enable request logging or
   trace payload capture.
 
+### Shared buyer masking
+
+Upgrade the native buyer and connector together, then the Worker. Reconnect any
+existing slots. A new host advertises `x-gyblos-mask-scopes: 1` over the private
+bridge. Only a native chat carries the opaque tag and only the local inference
+POST uses `gyblos-mask-scope`. Keep both headers and the bridge envelope out of
+logs. The Gateway derives the tag from the authenticated account, API key or
+Playground identity and the connector. Discard client attempts to select a
+scope.
+
+The buyer keeps the 128 most recently used scopes in memory. A fresh scope
+cannot recognize an unlabelled value solely because it appeared in a previous
+reply. With an older Worker, an upgraded host uses fresh state on every chat. An
+older host still has its original behavior. Drain it before allowing shared
+access. BYOK and managed HTTP merchants bypass this native buyer. Review
+[ADR 0114](adr/0114-hosted-buyer-mask-history.md) and run the
+[scope checks](../tests/gateway-mask-isolation.test.ts) and
+[local Worker check](../tests/lab/gateway-workerd.ts) before rollout.
+
 ### Coding clients
 
 `POST /v1/messages` accepts a Gyblos bearer key or `x-api-key`. If both are
@@ -574,9 +593,9 @@ The
 [measurement contract](gateway-analytics-plan.md#phase-2-measure-inference-consistently)
 describes version 1. Each admitted completion schedules one best-effort write.
 Authenticated model lists and pre-admission refusals increment separate daily
-counters. The console summary reads the account window and access totals in two
-additional statements. If the report fails, the console still shows core usage.
-Check coverage and D1 costs before expansion. The product analytics database and
+counters. The console summary batches two initial queries and then reads pages
+of 512 rows. If the report fails, the console still shows core usage. Check
+coverage and D1 costs before expansion. The product analytics database and
 public receipts remain independent.
 
 Count each admitted request once by its Gateway request ID. A shared buyer can
@@ -1034,15 +1053,17 @@ The [merchant connector](managed-merchant.md) can recover an observed cache
 subset from an acknowledged line. Older rows without this measurement retain
 unknown coverage. This observation does not change the merchant price.
 
-For a cancelled operation the buyer may have committed an exact
-[non-dispatch record](managed-channel-lab.md#verify-a-cancelled-native-request)
-with the release of the original reservation. Upgrade the buyer, connector and
-Worker together. The authenticated receipt lookup can then return an internal
-422 with a bound zero-charge result. Both readers must verify the original ID,
-seller, model, maximum and prices. A bare status, a retryable release or an
-absent record is insufficient. A matching result releases the hold once. Keep
-the cancellation in Activity. A sweep can check the request after the 60-second
-delay. Its two-minute schedule and bounded batch make that delay a minimum.
+After a cancellation or a remote timeout the buyer may have committed a
+[verified zero-charge record](managed-channel-lab.md#verify-a-cancelled-native-request)
+with the release of the original reservation. A seller can confirm zero usage
+after receiving the request. A timeout alone does not establish the outcome.
+Upgrade the buyer, connector and Worker together. The authenticated receipt
+lookup can then return an internal 422 with a bound zero-charge result. Both
+readers must verify the original ID, seller, model, maximum and prices. A bare
+status, a retryable release or an absent record is insufficient. A matching
+result releases the hold once. Keep the original delivery outcome in Activity. A
+sweep can check the request after the 60-second delay. Its two-minute schedule
+and bounded batch make that delay a minimum.
 
 The buyer keeps up to 128 recent approvals and 128 proven releases independently
 in its private delegated-key ledger. Use one dedicated buyer ledger per native

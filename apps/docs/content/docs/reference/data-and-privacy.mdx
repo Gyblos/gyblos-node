@@ -33,6 +33,10 @@ The [hosted gateway](/en/buyers/gateway) processes requests on servers. The oper
 
 The gateway stores your numeric GitHub ID, a seven-day console session and key records including a digest, label, visible fragments, permissions and limits. It uses a short-lived login cookie and an HTTP-only session cookie. Signing out of the console leaves API keys active.
 
+An updated native buyer can hide keys it recognizes before sending the conversation to the seller. The gateway still receives your original message. A private tag lets the buyer link requests from the same account and API key on that connector. Playground has a separate tag for each account. The seller never receives this tag.
+
+The buyer keeps a limited history in memory to recognize secrets repeated in later messages. Changing buyers, restarting or reaching the memory limit can reset the history. This protection does not cover connected providers (BYOK) or managed HTTP merchants. Never send secrets to a model.
+
 The [sign-in method](/en/buyers/gateway#sign-in) determines what else the gateway needs.
 
 - **Web access.** The gateway reads your numeric ID from your GitHub public profile to identify your account. If signup is private, it also checks your invitation. It requests no email or private repository permissions. It discards the GitHub access token after checking your identity. You have no dedicated buyer or persistent buyer login.
