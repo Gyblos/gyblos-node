@@ -2,6 +2,7 @@ import { test } from 'node:test';
 
 import {
   killedOpeningJourney,
+  openingWrittenJourney,
   stoppedFreeJourney,
 } from '../support/desktop-journey-answers';
 import {
@@ -32,5 +33,16 @@ void test(
       context,
       { models: [FIRST], usdc: JOURNEY_DEPOSIT },
       killedOpeningJourney,
+    ),
+);
+
+void test(
+  'the real app answers a question sent while it writes the opening of that channel',
+  { skip: JOURNEY_SKIP, timeout: JOURNEY_TIMES.caseMs },
+  (context) =>
+    walk(
+      context,
+      { models: [FIRST], usdc: JOURNEY_DEPOSIT },
+      openingWrittenJourney,
     ),
 );

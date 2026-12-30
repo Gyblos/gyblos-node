@@ -14,12 +14,14 @@ import type { JourneyReport } from './desktop-journey-report';
 import { begin, type Journey } from './desktop-journey-setup';
 import {
   interruptOpening,
+  pickAndAsk,
   review,
   stopStreaming,
 } from './desktop-journey-steps';
 import { CONTRACT_TEXT } from './engine-contract';
 
 const { FIRST, SECOND } = JOURNEY_MODELS;
+const SLOW_WRITE_MS = 4_000;
 
 export async function stoppedFreeJourney(
   network: JourneyNetwork,
@@ -59,6 +61,22 @@ export async function killedOpeningJourney(
   await step('kill the app during an opening and reopen it', async () => {
     await interruptOpening(journey, FIRST);
     await review(journey, 'after-the-crash');
+  });
+  await report.unwatch();
+  return journey.app;
+}
+
+export async function openingWrittenJourney(
+  network: JourneyNetwork,
+  report: JourneyReport,
+) {
+  const { journey, step } = await begin(network, report);
+  await step('ask while the opening is written', async () => {
+    await network.slowJournal(journey.computer, SLOW_WRITE_MS);
+    const question = 'a question while the opening is written';
+    await pickAndAsk(journey, FIRST, question);
+    await network.slowJournal(journey.computer, 0);
+    await review(journey, 'opening-written');
   });
   await report.unwatch();
   return journey.app;

@@ -26,6 +26,7 @@ import {
 } from './desktop-journey-app';
 import { journeyAuth } from './desktop-journey-auth';
 import { JOURNEY_TIMES } from './desktop-journey-constants';
+import { slowJournal } from './desktop-journey-disk';
 import { journeyRpc } from './desktop-journey-rpc';
 import { journeySplit } from './desktop-journey-split';
 import {
@@ -197,6 +198,8 @@ async function journeyWorld(
       opened.push(app);
       return app;
     },
+    slowJournal: (computer: string, ms: number) =>
+      slowJournal(join(directory, computer), ms),
     api: `http://${LOCALHOST}:${port}`,
     rpc,
     arrived: (model: string, since: number) =>
