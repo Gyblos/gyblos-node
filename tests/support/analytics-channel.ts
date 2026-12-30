@@ -28,6 +28,14 @@ import {
   signBuyerReceiptV2,
   signSellerReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
+import {
+  RECEIPT_V3,
+  sellerReceiptDigestV3,
+  signBuyerReceiptV3,
+  signSellerReceiptV3,
+  splitReceiptAmounts,
+  type SplitReceiptChannel,
+} from '@gyblos/protocol/receipt-v3';
 
 import { distribution } from './analytics-distribution';
 import { day } from './analytics-market';
@@ -121,6 +129,31 @@ export function pilot() {
       seller: await signSellerReceiptV2(record, f.seller.sign),
       buyer: await signBuyerReceiptV2(buyer, f.buyer.sign),
     };
+  };
+  const split = async (start = 35, end = 105, started = 15) => {
+    const original = await pair(0);
+    const second = await pair(1, start, started);
+    const channel: SplitReceiptChannel = {
+      ...original.seller.record.channel,
+      cumulativeAtomic: String(70 + end - start),
+      gaps: [[String(start), String(end)]],
+    };
+    const record = {
+      ...original.seller.record,
+      ...splitReceiptAmounts(channel),
+      channel,
+      version: RECEIPT_V3.version,
+    };
+    const buyer = {
+      ...original.buyer.record,
+      version: RECEIPT_V3.version,
+      sellerReceiptDigest: await sellerReceiptDigestV3(record),
+    };
+    const first = {
+      seller: await signSellerReceiptV3(record, f.seller.sign),
+      buyer: await signBuyerReceiptV3(buyer, f.buyer.sign),
+    };
+    return [first, second] as const;
   };
   const direct = async () => ({
     source: 'iroh',
@@ -222,7 +255,7 @@ export function pilot() {
       items,
     };
   };
-  return { pin, voucher, pair, direct, merchant, native };
+  return { pin, voucher, pair, split, direct, merchant, native };
 }
 type Pin = ReturnType<typeof pilot>['pin'];
 const instruction = (accounts: string[], data: Uint8Array) => ({
