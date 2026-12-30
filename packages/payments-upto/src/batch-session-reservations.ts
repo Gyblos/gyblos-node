@@ -150,6 +150,7 @@ export function releaseDeclinedTogether(
   return store.update((state) => {
     requireIdleWriter(state);
     if (
+      state.state !== SESSION_STATES.OPEN ||
       !state.maxInFlight ||
       proofs.length < 2 ||
       proofs.length > state.maxInFlight ||

@@ -62,6 +62,8 @@ load and crash targets.
       Replay [overlapping failures](../tests/lab/channel-execution-failures.ts)
       with llama.cpp, Ollama and the local validator. Require separate prefix
       charges, no stranded verified releases and the same channel on reuse.
+      Reject stale grouped proofs after the
+      [buyer begins closing](../tests/batch-window-decline-native.test.ts).
       Preserve holds without conclusive proof. Measure high concurrency
       separately from the serial latency comparison.
 

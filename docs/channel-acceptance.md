@@ -221,6 +221,7 @@ every charge and show isolation under failures before any rollout decision.
 | H148 | 1     | Resolved | C02  | A slow ownership check held a streaming consumer past the transport deadline. Pause the test engine before completion and require both consumers to drain every fragment. Keep the transport deadline intact.                        |
 | H149 | 4     | Resolved | G03  | The HTTPS-only connector command used a working-directory-relative path that failed the repository link check. Link the tracked script, show the working directory and verify the build without Iroh.                                |
 | H150 | 1     | Resolved | C03  | The buyer retained 1,200 units after a simultaneous engine refusal and sibling approvals. Refresh the named proofs, check exact balances and publish concurrent releases atomically.                                                 |
+| H151 | 2     | Resolved | F02  | After a close began and the control read failed, a restored buyer could use stale grouped proofs to release local holds. Require an open buyer inside the same write.                                                                |
 
 ## Concurrency and cancellation
 
@@ -658,7 +659,12 @@ every charge and show isolation under failures before any rollout decision.
       [concurrent unbilled releases](../tests/batch-window-decline-group.test.ts)
       against the original journal before and after restart. Require a unique
       target and matching digest per hold, exact remaining collateral and no
-      pending or approved checkpoint on a released request.
+      pending or approved checkpoint on a released request. For H151,
+      [restore a closing buyer](../tests/batch-window-decline-native.test.ts)
+      after a successful close request and after a blockhash read failure before
+      the control message. In both cases reject the two earlier seller proofs,
+      preserve the journal bytes and verify the original 400 reserved units
+      across another restart.
       [Competing releases](../tests/session-pool-release-together.test.ts) must
       share a single close when two questions need the same idle deposit. A
       seller with an uncertain payment keeps its deposit reserved.

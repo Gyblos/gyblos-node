@@ -40,8 +40,8 @@ folder set the sidebar order and folder titles:
 - **Sellers**: Quickstart, vLLM, transports, register and publish, models, get
   paid, operate, identity, model verification, and install without the script.
 - **Buyers**: the desktop app, use from code, one guide for each coding agent
-  the app connects, plus OpenClaw, Hermes Agent, the hosted gateway, the
-  command line and payment channel settings.
+  the app connects, plus OpenClaw, Hermes Agent, the hosted gateway, the command
+  line and payment channel settings.
 - **Reference**: CLI, configuration, data and privacy, and the Explorer.
 - **Help**: troubleshooting.
 
