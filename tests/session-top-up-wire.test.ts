@@ -149,7 +149,11 @@ async function native(
     undefined,
     undefined,
     undefined,
-    { exchange: () => assert.fail('no paid request'), topUp },
+    {
+      exchange: () => assert.fail('no paid request'),
+      channelOpen: () => true,
+      topUp,
+    },
   );
   t.after(async () => {
     await buyer.close();

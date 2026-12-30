@@ -68,7 +68,7 @@ export function reportCachedInput(
   inputTokens: number,
 ) {
   const tokens = cachedInput(value, inputTokens);
-  if (tokens !== undefined) onCachedInput?.(tokens);
+  if (tokens !== undefined && inputTokens) onCachedInput?.(tokens);
 }
 
 // The `error` object of a refused request's body, read within maxBytes and never kept; undefined when

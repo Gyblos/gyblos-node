@@ -3,7 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { setBuyerWhenExhausted } from '@gyblos/buyer/auto-settings';
+import {
+  setBuyerWhenExhausted,
+  withAutoPrices,
+} from '@gyblos/buyer/auto-settings';
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
@@ -16,6 +19,31 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { sessionRig } from './support/batch-session';
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
+
+void test('two-rate Auto edits retain a stricter cached input cap through disable and lower it with input', () => {
+  const initial = buildBuyerInit({
+    ...answers(),
+    sellerNodeId: '',
+    sellerOwner: '',
+    maxUsdc: '0.01',
+  });
+  const rates = { inputAtomicPerMtok: '10', outputAtomicPerMtok: '20' };
+  for (const [cap, expected] of [
+    ['0', '0'],
+    ['5', '3'],
+  ] as const) {
+    const on = withAutoPrices(initial, {
+      ...rates,
+      cachedInputAtomicPerMtok: cap,
+    });
+    const off = withAutoPrices(on, null);
+    const edited = withAutoPrices(off, { ...rates, inputAtomicPerMtok: '3' });
+    assert.equal(
+      edited.request?.priceCeilings.cachedInputAtomicPerMtok,
+      expected,
+    );
+  }
+});
 
 void test('the Auto CLI updates only discovery and explicit tariffs and refuses malformed changes', async (t) => {
   const fixture = await home();
@@ -55,8 +83,25 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
   });
   assert.notEqual(run('-1', '1').status, 0);
   assert.deepEqual(await read(), updated);
-  assert.equal(run('off').status, 0);
+  const text = await readFile(fixture.path, 'utf8');
+  await writeFile(
+    fixture.path,
+    text.replace(
+      '[request.price_ceilings]',
+      '$&\ncached_input_usdc_per_mtok = "0"',
+    ),
+  );
+  const disabled = run('off');
+  assert.equal(disabled.status, 0, disabled.stderr);
   assert.deepEqual((await read()).discovery, before.discovery);
+  const edited = run('0.04', '0.2');
+  assert.equal(edited.status, 0, edited.stderr);
+  const saved = await loadBuyerSelectionConfig(fixture.environment);
+  assert.deepEqual(saved?.request.priceCeilings, {
+    inputAtomicPerMtok: '40000',
+    outputAtomicPerMtok: '200000',
+    cachedInputAtomicPerMtok: '0',
+  });
 });
 
 void test('when-exhausted stop stores only the mode without a limit, and ask keeps the limit of continue', async (t) => {

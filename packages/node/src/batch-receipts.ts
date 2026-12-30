@@ -15,6 +15,7 @@ import type {
   PaymentSessionTerms,
   SessionBill,
 } from '@gyblos/protocol/payment-session';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import { ReceiptChannelError } from '@gyblos/protocol/receipt-channel';
 import { conversationText, recordedFinishReason } from '@gyblos/protocol/tools';
 
@@ -64,6 +65,10 @@ function sessionReceiptEvidence(
   const offer = request.quote.offer;
   return {
     metering: offer.meteringMode,
+    ...(cacheUsageEnabled(offer) &&
+      result.usage.cachedInputTokens !== undefined && {
+        cachedInputTokens: result.usage.cachedInputTokens,
+      }),
     context: {
       requestId: request.requestId,
       requestDigest,
@@ -108,7 +113,11 @@ export function publishSessionReceipt(
       engineKind: options.engineKind,
       metering: evidence.metering,
       usage: {
-        ...result.usage,
+        inputTokens: result.usage.inputTokens,
+        outputTokens: result.usage.outputTokens,
+        ...(evidence.cachedInputTokens !== undefined && {
+          cachedInputTokens: evidence.cachedInputTokens,
+        }),
         reasoningTokens: result.usage.reasoningTokens ?? null,
       },
       sizes: receiptTextSizes(

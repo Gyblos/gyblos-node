@@ -19,6 +19,7 @@ export const LOAD = {
   rigMs: 4 * 60 * 60 * 1000,
   requestMs: 170_000,
   sampleMs: 500,
+  maxServiceSamples: 10_000,
   warmupTries: 12,
   warmupRetryMs: 3_000,
   loginRenewMs: 120_000,

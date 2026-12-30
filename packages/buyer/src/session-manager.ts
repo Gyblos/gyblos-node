@@ -8,7 +8,6 @@ import {
 } from '@gyblos/node/buyer-channel-usage';
 import type { BuyerSessionOptions } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { poolDepositLimit } from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
@@ -38,6 +37,7 @@ import type { InspectBuyerChannel } from './channel-eligibility-http';
 import {
   poolOpeningProbe,
   reconciledEligibility,
+  reviewedWithin,
   type ChannelReview,
 } from './channel-reconcile-eligibility';
 import {
@@ -86,6 +86,7 @@ export type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
 
 export interface SessionState extends retiring.RetirementState, KeyReviewState {
   activeRequest?: (id: string, seller: string) => boolean;
+  opensSeller?: (seller: string) => boolean;
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
@@ -204,6 +205,7 @@ function pickerChannel(
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
+        opensSeller: state.opensSeller,
       },
       options.channelClock ?? Date.now,
       observe,
@@ -220,6 +222,7 @@ function checkSelectedChannel(
   reconcile: ReturnType<typeof openingReconcilerFor>,
 ) {
   const { config } = context.prepared;
+  const pinnedNodeId = pinnedFallback(config) ? undefined : config.pinnedNodeId;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
   return async (
     quote: SignedOfferV2,
@@ -236,31 +239,32 @@ function checkSelectedChannel(
       quote.offer.nodeId,
       () => poolChannelSeller(process.env, quote.offer.nodeId),
     );
-    const result = await reconciledEligibility(
-      process.env,
-      {
-        ...quote.offer,
-        payer: quote.offer.buyer,
-        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
-        renewalPolicy: config.session,
-        replacementAuthorized: await sellerReplacementAuthorized(
-          config.discovery?.paidAuto === true ||
-            config.session?.automaticChannels !== false,
-          delegated,
-          intent,
-        ),
-        replacementConfirmed,
-        activeRequest: state.activeRequest,
-      },
-      options.channelClock ?? Date.now,
-      observe,
-      AbortSignal.any([
-        signal,
-        AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
-      ]),
-      reconcile,
-      credentialGateFor(state),
-      state.closedReview,
+    const replacementAuthorized = await sellerReplacementAuthorized(
+      config.discovery?.paidAuto === true ||
+        config.session?.automaticChannels !== false,
+      delegated,
+      intent,
+    );
+    const result = await reviewedWithin(signal, (review) =>
+      reconciledEligibility(
+        process.env,
+        {
+          ...quote.offer,
+          payer: quote.offer.buyer,
+          pinnedNodeId,
+          renewalPolicy: config.session,
+          replacementAuthorized,
+          replacementConfirmed,
+          activeRequest: state.activeRequest,
+          opensSeller: state.opensSeller,
+        },
+        options.channelClock ?? Date.now,
+        observe,
+        review,
+        reconcile,
+        credentialGateFor(state),
+        state.closedReview,
+      ),
     );
     const eligible = requoted ? requotedChannel(result) : result;
     if (eligible.blocker === BUYER_KEY_CODES.REVIEW)
@@ -368,6 +372,7 @@ export function makeManager(
     context.diagnostics,
   );
   state.activeRequest = manager.ownsRequest;
+  state.opensSeller = manager.opensSeller;
   const check = createSessionPreflight(
     loadMeter,
     policy,

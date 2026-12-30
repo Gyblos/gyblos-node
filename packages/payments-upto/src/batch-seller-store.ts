@@ -1,6 +1,6 @@
 // One private index reserves buyer slots before deposit submission; each child's journal owns its terms.
 // Interrupted initial publication is repaired only from its exact pristine prepared state.
-import { opendir } from 'node:fs/promises';
+import { opendir, rm, rmdir } from 'node:fs/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
@@ -24,11 +24,12 @@ import {
   ensurePrivatePaymentPaths,
   readPrivateFile,
   writePrivateFile,
+  type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
 import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
-import { withBatchState } from './batch-session-io';
+import { finishBatchSeed, withBatchState } from './batch-session-io';
 import {
   batchSessionHoldsNothing,
   inspectBatchSession,
@@ -71,7 +72,7 @@ function parse(value: unknown): Record {
 }
 export function sellerRegistryPaths(
   paths: BatchSellerPaths,
-  row: SellerRegistryRow,
+  row: Pick<SellerRegistryRow, 'buyerNodeId' | 'legacy'>,
 ) {
   return row.legacy
     ? paths.legacy
@@ -178,7 +179,7 @@ export async function openSellerRegistryStore(
   }
   async function prepare(row: SellerRegistryRow) {
     if (row.prepared === null) return;
-    await seed(paths, row, now);
+    await seed(paths, row, now, lock);
     await update((draft) => {
       draft.entries.find(
         (entry) => entry.buyerNodeId === row.buyerNodeId,
@@ -203,22 +204,28 @@ export async function openSellerRegistryStore(
   };
 }
 
+export async function discardSellerRecord(
+  own: ReturnType<typeof sellerRegistryPaths>,
+) {
+  await withBatchState(own, () => rm(own.state, { force: true }));
+  await rmdir(own.directory);
+}
 async function seed(
   paths: BatchSellerPaths,
   row: SellerRegistryRow,
   now: () => number,
+  lock: ProcessLock,
 ) {
   const terms = row.prepared;
   if (terms === null) return;
   const own = sellerRegistryPaths(paths, row);
+  await finishBatchSeed(own, lock);
   await ensurePrivatePaymentPaths(own);
   const existing = await readBatchRecord(own);
-  // A returning released buyer's session is the same empty preparation, apart from its mark.
-  const { released: _released, ...preparation } = existing ?? {};
   if (
     existing &&
-    canonicalJson(preparation) !==
-      canonicalJson(initialRecord(terms, existing.lastActivity))
+    (existing.terms.buyerNodeId !== row.buyerNodeId ||
+      !batchSessionHoldsNothing(storedBatchSession(existing)))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (!existing)

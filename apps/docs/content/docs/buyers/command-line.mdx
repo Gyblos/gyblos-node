@@ -1,6 +1,6 @@
 ---
 title: Run the buyer without the app
-description: For developers. Install the gyblos command, start a local buyer from a terminal and connect a coding agent to free models without the desktop app.
+description: For developers. Install the gyblos command, start a local buyer from a terminal and connect a coding agent without the desktop app.
 ---
 
 The [desktop app](/en/buyers/desktop-app) is the simplest way to use Gyblos. This page is for developers who
@@ -14,8 +14,8 @@ Like the desktop app, the released buyer uploads signed receipts and content-fre
 metrics collector. Receipts can't be turned off; observations can, with
 [`GYBLOS_OBSERVATIONS=off`](/en/reference/data-and-privacy#observations).
 
-This page covers free models. For paid models and API keys with a spending limit, use the
-[desktop app's API keys](/en/buyers/use-from-code).
+The buyer starts with free models only. To pay for answers, see [Set the most one paid answer may cost](#max); for
+API keys with a spending limit, see [Manage API keys from the CLI](#keys).
 
 ## Install [#install]
 
@@ -32,6 +32,10 @@ wallet and your settings. On Windows it prints the steps instead (`npm install -
 stopping any running `gyblos` first), because Windows keeps the running `gyblos` locked. When a newer
 release exists, every `gyblos buyer` command prints an `Update:` line on stderr; the check runs at most once
 a day, and `GYBLOS_UPDATE_CHECK=0` turns it off.
+
+To go back to beta.20, stop the buyer first. Move `receipts-v1.json` out of `~/.gyblos/buyer/receipts` and keep it:
+beta.20 can't read receipts that count cache reads. Don't move or delete anything in the `payments` folder. Also
+remove `cached_input_usdc_per_mtok` from the buyer's `config.toml` if you set it.
 
 ## Set up the buyer [#set-up]
 
@@ -73,7 +77,7 @@ gyblos buyer wallet address [--json]
 
 Prints your buyer wallet's public address — the address you fund with USDC for paid inference — and its Solana
 network (for example `Solana mainnet`). Verifies the address matches the buyer role before displaying. The address
-is also copied to your clipboard on macOS, Linux and Windows.
+is also copied to your clipboard on macOS and Windows, and on Linux when `xclip` is installed.
 
 ## List sellers [#sellers]
 
@@ -81,12 +85,20 @@ is also copied to your clipboard on macOS, Linux and Windows.
 gyblos buyer sellers [--model <id>] [--json]
 ```
 
-Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
-discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
-prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
-pinned. Prices are in USDC per million tokens. Without `--model`, a last line names the model from your settings
-and the models served now; `--model <id>` lists another one. When no seller serves the model, the command says
-so, names the models that are served and exits 0. `--json` writes the same listing as one
+Lists the sellers in your settings. If you use discovery, the command also lists sellers with a compatible
+offer for the requested model. Index rows show NodeId, owner, state, prices and whether the offer is free
+or paid. Configured rows show the NodeId, owner and whether the seller is pinned. Prices are in USDC per
+million tokens.
+
+Without `--model`, the command looks up the model in your settings and includes each matching seller’s
+other compatible models. With `--model <id>`, index rows show only the requested model. If the index
+lists the model but the buyer finds no compatible seller, the command says so. If nobody offers it, the
+command lists the models currently served. Both cases exit with code 0.
+
+The final line names your configured model when you omit `--model`. The `Models served now` list
+shows what sellers advertise across the network. Some models may require a different execution profile.
+
+`--json` writes the same listing as one
 [result document](#json-output), with exact prices in atomic units (1 USDC is 1,000,000) and with
 `data.degraded` set to `true` when your setup uses discovery and the
 index could not be read. `data.sellers` then holds only the configured sellers and the exit code stays 0.
@@ -108,7 +120,7 @@ turn. Questions can also come from a pipe or a file, one per line: `gyblos buyer
 
 You can authorize one pricing option for a `chat` or `start` process.
 
-- For paid Auto, set the maximum input and output rates with `gyblos buyer auto <input> <output>` in USDC per million tokens. Then add `--auto-price-ceilings` without `--seller`. Auto can choose another seller before sending if a price exceeds either limit. Auto checks these limits independently of the seller prices you previously confirmed and leaves them unchanged.
+- For paid Auto, stop the buyer, set a maximum per answer above 0 with `gyblos buyer max`, then set the maximum input and output rates with `gyblos buyer auto <input> <output>` in USDC per million tokens. Then add `--auto-price-ceilings` without `--seller`. Auto can choose another seller before sending if a price exceeds either limit. Auto checks these limits independently of the seller prices you previously confirmed and leaves them unchanged.
 - For a fixed seller, use `--seller <nodeId> --price-tolerance 5` to allow up to 5% above each previously confirmed rate for that model. A confirmed rate of 1.00 permits 1.05. The next question still has a limit of 1.05. A zero rate must stay zero.
 
 Neither option combines with `--accept-price-change`. Your spending limits still apply, including when a quote expires.
@@ -123,7 +135,7 @@ If your question has to wait because the seller is answering someone else, the c
 
 While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr when the opening starts and then about every five seconds, with the phase and the elapsed time. The wait for a channel to open is bounded: about four and a half minutes at most, after which the chat returns an error. Your question is sent when the channel is ready, while the price quote is still valid. If you stop the chat while a channel opens and start it again, your next question to that seller waits for the same deposit instead of opening another channel, and other sellers keep answering. If the quote expires, or has less than 10 seconds left, before the deposit is signed, the chat asks the same seller for a new quote, at most three times. If the last one also expires, or the seller gives no new quote, the chat asks another seller within your price limits, which may need a new deposit. If there is no other seller, or you chose this one, the question is not sent and the chat returns an `EXPIRED_PAID_EXECUTION_QUOTE` error. If the quote expires while the channel opens and the deposit is then confirmed, the chat asks the same seller for one new quote and sends the question on the channel that is already funded. It does the same when the quote expires as the question goes out. If another payment of this buyer is still unresolved when the new quote is due, the question is not sent and the chat returns a `PAID_BUYER_UNRESOLVED_PAYMENT` error. The new quote never opens another deposit: if the funded channel does not cover it, the question is not sent and the chat returns an error, in any channel mode. If the quote expires while the chat is still waiting to see the deposit on chain, the question is not sent, the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error, and no new quote is asked. By default the input and output prices cannot rise above the first quote, or above the price the seller lists if a promo code lowered that quote. With `--auto-price-ceilings` or `--price-tolerance 5`, each rate must stay within both the authorized limits and any tighter route limits. If either rate exceeds its limit or the maximum amount increases, the question is not sent and the chat returns a `PAYMENT_SESSION_PRICE_CHANGED` error. If the seller gives no new quote after the deposit (or is busy), or that quote also expires, the question is not sent; a second expired quote returns `EXPIRED_PAID_EXECUTION_QUOTE`. If the seller had already received the question when a quote expired, the chat returns `PAYMENT_SESSION_REQUEST_DECLINED` instead: the question was not answered, nothing was charged, and you can ask again. If the wallet cannot cover the new quote, the chat prints the shortfall and the wallet's deposit address, exits with code 3, and does not move the question to another seller. If the seller is stopped for this channel in the meantime, the question is not sent and the request is not moved to another seller. When the deposit is confirmed but the question is not sent, the deposit stays in the channel, unused for that question. If the chain shows that the deposit did not land, the chat returns a `PAYMENT_SESSION_OPENING_ABSENT` error and the question is not sent. If the deposit lands and the chain finalizes it as failed, for example because the seller's fee payer cannot pay the rent of the channel, the chat waits for that finalized failure, then returns a `PAYMENT_SESSION_FEE_PAYER_RENT` error: no funds moved, the question is not sent, and you should choose another seller. If the deposit is still not seen in time and its absence is not proven, the question is not sent either, and the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error. The line also prints with `--json`; stdout and the result documents do not change.
 
-A wallet with less than the deposit still opens a channel with the USDC the wallet has available when that is at least 0.01 USDC and covers the answer's maximum. When a paid answer needs a deposit the wallet can't cover, an unpinned answer moves to another seller with a usable open channel or, if its seller was chosen for a reasoning level above `off`, to a free seller at `off`. It is refused if none of them can take it: it normally closes no idle channel. For an answer pinned to a seller, the buyer closes idle channels to free their deposit (in `continue` mode with automatic channels on), but only if the wallet balance plus their estimated refunds reach the opening floor. Otherwise nothing is sent and nothing is charged. A close can refund less than estimated; then it may close another idle channel, and the question is refused if the floor is still not reached. If a close fails, the question is refused after earlier closes ran, and nothing is sent or charged. The chat
+A wallet with less than the deposit still opens a channel with the USDC the wallet has available when that is at least 0.01 USDC and covers the answer's maximum. When a paid answer needs a deposit the wallet can't cover, an unpinned answer first moves to another seller with a usable open channel that can answer it. If none can, or if the answer is pinned to a seller, the buyer closes idle channels to free their deposit (in `continue` mode with automatic channels on), but only if the wallet balance plus their estimated refunds reach the opening floor. Otherwise nothing is sent and nothing is charged. A close can refund less than estimated; then it may close another idle channel, and the question is refused if the floor is still not reached. If a close fails, the question is refused after earlier closes ran, and nothing is sent or charged. An unpinned answer whose seller was chosen for a reasoning level above `off` goes to a free seller at `off`, if one can answer, before any ordinary idle channel closes; the buyer closes a channel first only when a stopped seller holds it. The chat
 prints the shortfall and your wallet's deposit address, and exits with code 3:
 
 ```text
@@ -161,8 +173,8 @@ seller reported one. Before `gyblos buyer init`, every command that needs a buye
 usage prints as text.
 
 `--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
-without asking anything, and on mainnet `buyer withdraw --json` and `channels close --json` refuse instead
-of asking, so pass `--yes` to sign. URL values keep only their origin, so a key in a provider path never
+without asking anything, and on mainnet `buyer withdraw --json` needs `--yes` to sign; `channels close --json`
+needs it only when the seller doesn't settle and the buyer closes on chain. URL values keep only their origin, so a key in a provider path never
 reaches the document.
 
 ## Mainnet [#mainnet]
@@ -198,12 +210,14 @@ gyblos buyer start
 ```
 
 Keep it running while your tools use it. It listens on `http://127.0.0.1:4031`, on your computer only. The
-first start creates a private token in `~/.gyblos/buyer/api-token`. Every request must carry it, and the buyer
-never prints it.
+first start creates a private token in `~/.gyblos/buyer/api-token`, and the buyer never prints it.
+Every request must carry this token or an [API key](#keys). The token has no spending limit of its own, so give
+your tools an API key instead.
 
 To accept only free quotes, run `gyblos buyer free`. It uses the same operator token as
 `gyblos buyer start`, even when listing models. A missing or invalid token returns HTTP 401 before the
-buyer contacts a seller.
+buyer contacts a seller. This mode accepts only that token, not API keys. To connect a tool with free models only,
+use `gyblos buyer start` and a key without `--limit`.
 
 With `--seller <nodeId>`, `gyblos buyer start --prepare` also opens that seller's paid channel once the buyer
 starts, so the first paid question does not wait for the deposit. `--prepare` needs `--seller`. If the channel
@@ -216,18 +230,27 @@ control. To replace the token, stop the buyer, delete the file and start it agai
 
 ## Connect a coding agent [#connect]
 
-In the shell where you start your agent, put the token in a variable, then let `gyblos` write the agent's
-configuration:
+With `gyblos buyer start` running, create an API key for the agent. Without `--limit`, it can use free models only:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer keys create codex
+```
+
+To let it use paid models, add `--limit <usdc>`, the most this key can spend in total. The buyer also needs
+[a maximum per answer and price limits](#max).
+
+The key is shown once. In the shell where you start your agent, put it in a variable, then let `gyblos` write the
+agent's configuration:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -247,13 +270,13 @@ Use a regular file in a folder only you can write to. Gyblos refuses linked conf
 profiles. If you manage your settings with symbolic links, omit `--write` and merge the printed settings
 yourself. On Windows, use a private folder and private configuration files.
 
-Other programs that speak the OpenAI or Anthropic API use the same address and token:
+Other programs that speak the OpenAI or Anthropic API use the same address and key:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-It lists the models the buyer serves: with open discovery and no `pinned_node_id` or `[[sellers]]` (or `catalog_models = true`), up to 64 models the network lists with a seller, plus the `[[models]]` routes in that configuration: a key whose spending limit is `0` (Free only) sees only the free ones, plus the `[[models]]` names the index does not list, which only a free seller can answer; when `paid_auto` is on and `max_usdc` is above `0`, the owner and a key with a limit above `0` also see the paid-only models. A catalog name the caller cannot see gets a 404, as a name the buyer does not list does, unless a route the caller can see answers to one of its OpenRouter spellings. A bare model id such as `qwen3-0.6b` also names the variant that carries it, when the index announces no other name with that id, served or not. A request that names no model gets a 404 too, and `buyer agent` lists the owner's view: the free models and, when `paid_auto` is on and `max_usdc` is above `0`, the paid-only models. A paid-only model it lists works only in a tool whose key has a limit above `0`; a free key gets the 404 for it. It stops with an error while the catalog cannot be read, or when no model is visible to the owner. After a read that sees both, a name that two different selections produce (model, variant or quantization) is left out, so requests for it get a 404. If a later read fails, a running buyer keeps the list it last read, and a model whose own read failed keeps its route unless another listing now claims its name. A seller can leave the index for a moment while it answers. If it answered you a paid question in the last 90 seconds, you have an open channel with it and your buyer saw it in the index in the last 10 minutes, its model stays in the list and your next question can still go to it, within the same price limits.
+It lists the models the buyer serves: with open discovery and no `pinned_node_id` or `[[sellers]]` (or `catalog_models = true`), up to 64 models the network lists with a seller, plus the `[[models]]` routes in that configuration: a key whose spending limit is `0` (Free only) sees only the free ones, plus the `[[models]]` names the index does not list, which only a free seller can answer; when `paid_auto` is on and `max_usdc` is above `0`, the owner and a key with a limit above `0` also see the paid-only models. A catalog name the caller cannot see gets a 404, as a name the buyer does not list does, unless a route the caller can see answers to one of its OpenRouter spellings. A bare model id such as `qwen3-0.6b` also names the variant that carries it, when the index announces no other name with that id, served or not. A request that names no model gets a 404 too, and `buyer agent` lists the owner's view: the free models and, when `paid_auto` is on and `max_usdc` is above `0`, the paid-only models. A paid-only model it lists works only in a tool whose key has a limit above `0`; a free key gets the 404 for it. It stops with an error while the catalog cannot be read, or when no model is visible to the owner. After a read that sees both, a name that two different selections produce (model, variant or quantization) is left out, so requests for it get a 404. If a later read fails, a running buyer keeps the list it last read, and a model whose own read failed keeps its route and the names it announced unless another listing now claims its name. A seller can leave the index for a moment while it answers. If it answered you a paid question in the last 90 seconds, you have an open channel with it and your buyer saw it in the index in the last 10 minutes, its model stays in the list and your next question can still go to it, within the same price limits.
 
 ## Use a promo code [#promo-code]
 
@@ -310,6 +333,10 @@ refused and nothing is saved. `0` allows free answers only, which is the default
 amount keeps free answers; if the highest prices you accept are not set yet (see `gyblos buyer auto`), the buyer pays
 nobody and the command says so (not with `--json`). While paid Auto is on, run
 `gyblos buyer auto off` before you set `0`. See [Payment channel settings](/en/buyers/payment-channel-settings).
+
+Before you pay for answers, download the public file the buyer uses to count tokens: `gyblos buyer setup` for the
+Qwen3 models, or `gyblos tokenizer --model <id>` for `qwen3.6-35b-a3b`, `qwen4-35b-a3b` or
+`deepseek-v4.1-flash-1214`. Without it, paid questions to those models are refused before they are sent.
 
 ## Check the wallet balance [#balance]
 
@@ -379,18 +406,19 @@ in atomic units (millionths of a USDC) and times in milliseconds. Each row also 
 paid requests used on the channel, most recent first, `closedAt`, when the channel was first seen closed
 (`null` until then), `depositPending`, which is `true` while the deposit is pending (not counted as held), and
 `refundSettled`, which is `true` when the seller already closed the channel and its refund is in your wallet, while
-the buyer waits for the network to make that close final (not counted as held either).
+the buyer waits for the network to make that close final (not counted as held either). A row has `refundLost`, with
+`true`, only when the chain proves that the refund did not come back.
 
-| State        | Meaning                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `opening`    | The deposit is being opened and is not confirmed yet. A question waiting for it has not been sent.               |
-| `open`       | Ready for paid answers.                                                                                          |
-| `recharging` | A recharge is on its way and does not count in the deposit yet. The channel stays usable.                        |
-| `expiring`   | Ends within 10 minutes.                                                                                          |
-| `expired`    | Ended; the seller normally closes it and the unused deposit returns to your wallet.                              |
-| `returning`  | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.     |
-| `closed`     | Closed; the amount shown has returned to your wallet.                                                            |
-| `uncertain`  | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`. |
+| State        | Meaning                                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `opening`    | The deposit is being opened and is not confirmed yet. A question waiting for it has not been sent.                                |
+| `open`       | Ready for paid answers.                                                                                                           |
+| `recharging` | A recharge is on its way and does not count in the deposit yet. The channel stays usable.                                         |
+| `expiring`   | Ends within 10 minutes.                                                                                                           |
+| `expired`    | Ended; the seller normally closes it and the unused deposit returns to your wallet.                                               |
+| `returning`  | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.                      |
+| `closed`     | Closed; the amount shown has returned to your wallet. It can read `Closed: the network no longer shows if your refund came back.` |
+| `uncertain`  | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`.                  |
 
 ## Close a channel now [#close-channel]
 
@@ -417,6 +445,15 @@ Spent: 0.000008 USDC (paid to the seller)
 Returned to the wallet: 0.999992 USDC (final on chain)
 Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
 ```
+
+`Closed: the network no longer shows if your refund came back.` means that the channel is closed, but the chain
+no longer shows whether the rest of the deposit came back. Check the balance of your wallet. The buyer looks for
+that amount for about 20 seconds, or up to about 10 minutes if the network doesn't answer. After that it stays
+unknown, even if the network shows it later.
+
+`Not returned: your USDC account was closed when the channel ended.` means that the chain shows the rest of the
+deposit going to the payment program and not to you, because your wallet had no USDC account at that moment. That
+money does not come back.
 
 If the seller doesn't answer, the command says so and closes that channel on chain itself, the way
 [`gyblos buyer withdraw`](#withdraw) does. It requests the close, prints how long the seller can still claim what

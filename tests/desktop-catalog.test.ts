@@ -20,11 +20,13 @@ void test('desktop buyer navigation has one stable destination per task', () => 
   assert.deepEqual(
     MAIN_NAV.map((item) => [item.name, item.label]),
     [
+      [UI_VIEW.KEYS, 'API keys'],
       [UI_VIEW.CONNECT, 'Connect agents'],
       [UI_VIEW.MODELS, 'Models'],
-      [UI_VIEW.CHAT, 'Chat'],
       [UI_VIEW.ACTIVITY, 'Usage'],
       [UI_VIEW.PAYMENTS, 'Billing'],
+      [UI_VIEW.WAYS, 'Ways to use'],
+      [UI_VIEW.CHAT, 'Chat'],
       [UI_VIEW.TOOLS, 'Plugins'],
     ],
   );

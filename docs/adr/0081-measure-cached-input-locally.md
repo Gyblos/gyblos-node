@@ -6,34 +6,43 @@
 
 ## Context
 
-An engine that already read the start of a prompt skips it, and hosted providers
-charge less for that part. A Gyblos offer has one input price, so a buyer pays
-full price for cached text. The seller also dropped the count that the engine
-reports, so nobody knew how often it happens.
+An engine can reuse the start of a prompt. The original offer had one input
+price and the seller discarded the engine's count. The first change measured
+reuse locally, leaving prices, receipts and the wire protocol unchanged.
 
-A cached count declared by the seller cannot set a price. The buyer has no way
-to check it, and a seller that reports zero keeps the discount.
+The original proposal deferred discounts until both peers could identify text
+the buyer had already paid for. Repeated text alone cannot establish that it was
+still in the engine's cache. A seller can also omit a real cache hit and collect
+the regular rate. Neither token recounting nor signatures remove that trust
+limit.
 
 ## Decision
 
-- An engine reports the input tokens it read from its cache through
-  `onCachedInput` in the `Engine` port, apart from the usage of the answer. The
-  count therefore never reaches a bill, a receipt, an observation or a buyer.
-- An absent or impossible count is unknown, never zero, and the answer is served
-  as before. Cache writes are not counted as cached.
-- The seller adds the counts up by model and UTC day in `cached-input.json` in
-  its own home, for 7 days, and `gyblos seller status` shows them. Nothing is
-  uploaded. A failed write never changes an answer.
+Keep the local measurement and allow a discount for engine-reported reads only
+when both peers negotiate it in the signed quote.
+
+- The buyer asks for `cache_usage_v1`. A seller that accepts it signs the
+  option, including any configured read rate in the quote. Without the option,
+  the original price and result shapes stay in effect.
+- The engine's final usage can include `cachedInputTokens`. A measured zero is
+  distinct from an unknown count. Cache writes count as ordinary input. The
+  buyer checks the bounds and [charge](../payment-sessions.md#cache-reads). The
+  maximum always covers a cache miss.
+- An answer cut before the engine reports its reads costs all its input at the
+  quoted read rate. Stopping then never costs more than finishing. A finished
+  answer without a measurement pays the regular rate.
+- The seller keeps totals by model and UTC day in `cached-input.json` in its own
+  home for seven days. `gyblos seller status` shows them. A failed write never
+  changes an answer.
 - The reading speed of an offer counts only the tokens that the engine really
   read. The time that Ollama reports excludes cached tokens, so counting them
   made the seller look faster than it is.
-- A later discount will apply to text that the buyer already paid for with the
-  same seller, because both sides can compute it. The measured share informs its
-  size, not the bill of each request.
 
 ## Consequences
 
-- Prices, offers and the wire protocol do not change.
+- The public listing keeps two prices. A negotiated individual read count can
+  appear in [signed receipts](../receipts.md). The seven-day summary stays
+  local.
 - vLLM and SGLang report the count only with a flag that is off by default.
   Until the seller sets it, the share shows as not reported.
 - The share is over all input, not over repeated text. A low share can mean that

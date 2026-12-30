@@ -30,6 +30,9 @@ export interface BuyerConnection {
 export type RenewSellerChoice = () => Promise<DesktopSellerChoice | undefined>;
 export type DesktopSellerChoice =
   BuyerSellerChoice | typeof OFFER_PRICING_KINDS.FREE | typeof BUYER_API.AUTO;
+export type DesktopRoute = NonNullable<BuyerApiPolicy['autoRoutes']>[number] & {
+  picked?: true;
+};
 export function policyForRoute(
   policy: BuyerApiPolicy,
   route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],

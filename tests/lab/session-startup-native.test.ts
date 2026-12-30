@@ -49,7 +49,7 @@ void test(
     const final = [...host.finance.settled.values()][0]!;
     assert.ok(BigInt(final.chargedAtomic) > 0n);
     assert.equal(
-      BigInt(final.chargedAtomic) + BigInt(final.refundedAtomic),
+      BigInt(final.chargedAtomic) + BigInt(final.refundedAtomic!),
       100000n,
     );
   },

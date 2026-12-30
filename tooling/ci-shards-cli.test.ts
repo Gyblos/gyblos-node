@@ -117,14 +117,19 @@ void test('runs literal paths exactly once, excludes dependencies and propagates
   assert.match(result.stdout, /intentional failure/);
 });
 
-void test('a shard fails on skipped CLI E2E cases but allows unrelated skips', (context) => {
+void test('a shard fails on skipped CLI E2E and desktop journey cases but allows unrelated skips', (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'ci-shard-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const lab = join(dir, 'tests', 'lab');
   mkdirSync(lab, { recursive: true });
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  for (const file of ['optional', 'cli-e2e-example']) {
+  for (const file of [
+    'optional',
+    'cli-e2e-example',
+    'desktop-journey',
+    'desktop-journey-example',
+  ]) {
     const path = join(lab, file + '.test.ts');
     writeFileSync(
       path,

@@ -16,6 +16,7 @@ import {
   reconciler,
   REQUEST_ID,
   unsentRig,
+  withRpc,
   type Records,
 } from './support/unsent-opening';
 
@@ -197,22 +198,34 @@ void test('a landed deposit never frees a row whose question reached the seller'
 
 void test('a landed deposit is not recorded when the chain read fails, and the seller stays usable because its next question waits', async (t) => {
   const { opening, journal, entries } = await stuck(t);
-  opening.local.wrongGenesis(true);
+  const unread = withRpc(opening.local.rpc, {
+    getTransaction: () => ({
+      send: async () => assert.fail('synthetic chain read failure'),
+    }),
+  });
+  const reconcile = reconciler(unread, opening.release, opening.records);
+  await reconcile(opening.pool, entries, {}, t.signal);
+  assert.deepEqual(await journalOf(opening), journal);
+  assert.equal(failures(opening.records).length, 0);
+  const answer = await eligibility(
+    opening.rig,
+    NOW,
+    unread,
+    opening.records,
+    opening.release,
+  );
+  assert.equal(answer.blocker, null);
+  assert.equal(answer.channelId, journal.channelId);
+});
+
+void test('a landed deposit is recorded from its own transaction when the list of transactions is incomplete', async (t) => {
+  const { opening, journal, entries } = await stuck(t);
+  opening.local.incomplete(true);
   const reconcile = reconciler(
     opening.local.rpc,
     opening.release,
     opening.records,
   );
   await reconcile(opening.pool, entries, {}, t.signal);
-  assert.deepEqual(await journalOf(opening), journal);
-  assert.equal(failures(opening.records).length, 1);
-  const answer = await eligibility(
-    opening.rig,
-    NOW,
-    opening.local.rpc,
-    opening.records,
-    opening.release,
-  );
-  assert.equal(answer.blocker, null);
-  assert.equal(answer.channelId, journal.channelId);
+  await assertUsable(opening, journal);
 });

@@ -1,3 +1,7 @@
+import {
+  createFreedDeposits,
+  createIdleCloses,
+} from './channel-reconcile-job-freed';
 import { trackOperation } from './operation';
 
 export function createExpiries() {
@@ -44,21 +48,35 @@ export function createExpiries() {
   };
 }
 
-export function createReleases() {
+export function createReleases(reserved: ReadonlyMap<string, bigint>) {
   const pending = new Set<Promise<unknown>>();
   const unsettled = new Map<string, number>();
+  const tried = { all: 0, own: new Map<string, number>() };
+  const freed = createFreedDeposits(reserved);
   return {
+    freed,
+    closes: createIdleCloses(),
     unsettledSince: (channelId: string, askedAt: number) =>
       askedAt <= (unsettled.get(channelId) ?? -Infinity),
-    closed(channelId: string, settled: boolean) {
+    closed(channelId: string, settled: boolean, sellerNodeId: string) {
+      tried.all++;
+      tried.own.set(sellerNodeId, (tried.own.get(sellerNodeId) ?? 0) + 1);
       if (settled) unsettled.delete(channelId);
       else unsettled.set(channelId, performance.now());
     },
-    overlap() {
-      const running = pending.size > 0;
-      return () => running || pending.size > 0;
+    overlap(sellerNodeId: string) {
+      const now = () =>
+        pending.size > 0 || freed.elsewhere(sellerNodeId).length > 0;
+      const others = () => tried.all - (tried.own.get(sellerNodeId) ?? 0);
+      const running = now();
+      const before = others();
+      return () => running || others() !== before || now();
     },
     run: (release: () => Promise<void>) => trackOperation(pending, release()),
-    ended: () => Promise.allSettled([...pending]),
+    ended: (sellerNodeId: string) =>
+      Promise.allSettled([
+        ...pending,
+        ...freed.elsewhere(sellerNodeId).map(({ dropped }) => dropped),
+      ]),
   };
 }

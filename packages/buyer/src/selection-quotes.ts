@@ -68,6 +68,11 @@ function catalogChanged(error: unknown, remembered: boolean) {
   );
 }
 
+const overCachedCap = (error: unknown, { request }: BuyerSelectionConfig) =>
+  error instanceof SellerRefusal &&
+  error.code === CONTROL_CODES.POLICY &&
+  request.priceCeilings.cachedInputAtomicPerMtok !== undefined;
+
 function coolAfterQuote(
   code: SellerFailureCode,
   nodeId: string,
@@ -375,11 +380,13 @@ function recordQuoteFailure(
     return;
   }
   const code = quoteFailureCode(error, config.request.tools === true);
-  const retryAt = coolAfterQuote(code, nodeId, {
-    dependencies,
-    elapsedMs: now() - start,
-    now: now(),
-  });
+  const retryAt = overCachedCap(error, config)
+    ? null
+    : coolAfterQuote(code, nodeId, {
+        dependencies,
+        elapsedMs: now() - start,
+        now: now(),
+      });
   reportSellerFailure(dependencies.onSellerFailure, {
     nodeId,
     phase: SELLER_FAILURE_PHASES.QUOTE,

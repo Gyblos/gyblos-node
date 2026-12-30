@@ -170,6 +170,7 @@ export const BUYER_CHANNEL_OBSERVATION = {
   staleMs: 60_000,
   refreshMs: 40_000,
   idleMs: 480_000,
+  retryMs: [250, 1_000],
 } as const;
 
 export type ErrorDiagnosticCode =
@@ -215,14 +216,14 @@ export const PERSONAL_MASK = {
 export const FREE_BUYER_CODES = {
   INVALID: 'FREE_BUYER_INVALID_REQUEST',
   CANCELLED: 'FREE_BUYER_CANCELLED_BEFORE_DISPATCH',
-  UNAVAILABLE: 'FREE_BUYER_NO_OFFER',
+  UNAVAILABLE: BUYER_API.NO_OFFER,
   CONFIG: 'FREE_BUYER_CONFIGURATION_REQUIRED',
   BUSY: 'FREE_BUYER_BUSY',
   INTERNAL: 'FREE_BUYER_INTERNAL',
   TOO_LARGE: 'FREE_BUYER_REQUEST_TOO_LARGE',
   TIMEOUT: 'FREE_BUYER_TIMEOUT',
   // The request names a model this endpoint does not serve.
-  MODEL: 'FREE_BUYER_MODEL_NOT_FOUND',
+  MODEL: BUYER_API.MODEL_NOT_FOUND,
 } as const;
 export type FreeBuyerCode =
   (typeof FREE_BUYER_CODES)[keyof typeof FREE_BUYER_CODES];
@@ -289,8 +290,7 @@ export const PAID_BUYER = {
   tokenBytes: 32,
   // Those bytes as unpadded base64url.
   tokenChars: 43,
-  // Random hex in the temporary name the token is written under before it is linked into place.
-  stagedSuffixBytes: 8,
+  temporarySuffix: /\.(?:[\da-f-]{36}|[\da-f]{16})\.tmp$/,
   // A larger file is not one this buyer wrote.
   tokenFileBytes: 256,
   authScheme: 'Bearer',
@@ -351,6 +351,7 @@ export const FREE_BUYER_STARTUP = {
   JOURNAL: 'BUYER_PAYMENT_JOURNAL_UNAVAILABLE',
   // The paid endpoint's token file is not a private regular file holding a token.
   PAID_TOKEN: 'BUYER_API_TOKEN_INVALID',
+  HIDDEN_VALUES: 'BUYER_HIDDEN_VALUES_INVALID',
   UNKNOWN: 'BUYER_STARTUP_FAILED',
 } as const;
 export type FreeBuyerStartupReason =

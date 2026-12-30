@@ -119,7 +119,7 @@ void test('free approval transaction and selected-model consistency rejections r
   const inconsistent = [
     freeRecord(30, { transaction: signature(31) }),
     freeRecord(30, { chargeAtomic: '1' }),
-    paidRecord(30, { transaction: null }),
+    paidRecord(30, { chargeAtomic: '0', transaction: null }),
     approvalRecord(30, { transaction: signature(31) }),
     approvalRecord(30, { free: true }),
     approvalRecord(30, { chargeAtomic: '11' }),

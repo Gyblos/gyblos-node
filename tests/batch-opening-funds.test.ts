@@ -141,6 +141,7 @@ void test('a stored opening whose earlier deposit may still land is not settled 
   rig.sellerOptions.facilitator = async (pending, channel) => {
     const facilitator = await inner(pending, channel);
     return {
+      closeSettled: facilitator.closeSettled,
       verify: facilitator.verify.bind(facilitator),
       settle: () => {
         deposits += 1;
@@ -245,6 +246,7 @@ void test('an opening counts against the fee payer until its settlement ends, al
     const facilitator = await inner(pending, channel);
     return {
       verify: facilitator.verify.bind(facilitator),
+      closeSettled: facilitator.closeSettled,
       settle: async (...args) => {
         await landing.promise;
         return facilitator.settle(...args);

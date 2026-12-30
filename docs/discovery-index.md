@@ -178,6 +178,15 @@ Registration needs two more pieces of configuration:
 
 ## Security model and limits
 
+A catalog can list
+[execution profiles](../packages/protocol/SPEC.md#model-execution-profiles) per
+model. The index keeps the whole signed record, including unknown profile names,
+so a buyer can verify its signature, sequence and digest. Discovery counts
+describe announced models. A buyer filters those offers by compatibility after
+verification. The CLI's indexed seller rows and the catalog of available offers
+omit incompatible listings. Direct configuration and remembered model names can
+still name a model with no compatible live offer.
+
 The index is an untrusted cache. Acceptance proves only that the NodeId key
 signed a record; clients re-verify everything.
 
@@ -261,7 +270,7 @@ Rate limits:
   (`caches.default`, per Cloudflare location) for 10 seconds, matching their
   `max-age`. Keys are normalized:
   - sellers: `cursor`, the effective `limit` (so `limit=5000` and `limit=200`
-    share an entry) and `model`, in that order;
+    share an entry), `model` and, when requested, `policy=1`, in that order.
   - models, model catalog and network: the route alone;
   - uptime: `?node=<NodeId>`, however the query was spelled;
   - network history: `start`, `end` and `cuts`, as the only accepted spelling;
@@ -958,6 +967,7 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 | Expression                | Why Drizzle can't express it                                                                                                                                                                       |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `excluded.seller_policy`  | No builder for the incoming row. The upsert reuses the single bound proof or clears it with the incoming `NULL` on a legacy publication.                                                           |
 | `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                    |
 | `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                          |
 | Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                       |
@@ -990,6 +1000,7 @@ Migrations, applied in order:
 | `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                                  |
 | `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
 | `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
+| `0016_seller_policy.sql`      | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1101,6 +1112,9 @@ with the data. A full scan is a statement whose local SQLite plan has a `SCAN`
 step, which includes small tables and intermediate results such as a `WITH`
 clause, so the count flags a plan change rather than a cost by itself.
 
+Both catalog sizes retain the same bound-parameter limits with and without a
+signed seller policy.
+
 `tests/d1-load.test.ts` caps every operation at these counts, so a change that
 sends more statements, round trips, batches, bound parameters or full scans
 fails until the cap is raised on purpose.
@@ -1193,6 +1207,29 @@ unset CLOUDFLARE_ENV
    ```text
    {"ok":true,"records":0,"publish":"registered"}
    ```
+
+## Seller policy declarations
+
+A seller can add a `Gyblos-Seller-Policy` header to `POST /v1/records` for a
+signed catalog. The optional
+[signed declaration](../packages/protocol/SPEC.md#seller-policy-declaration-v1)
+binds the shared generation ceiling, each model ceiling and credit eligibility
+to that exact catalog. A missing or invalid declaration leaves policy unknown.
+Neither internal budgets nor engine credentials belong here.
+
+`GET /v1/sellers?model=<model>&policy=1` requests the declaration as an optional
+`policy` string on each seller entry. The response cache distinguishes this
+query. The ordinary page still contains only the signed catalog and presence per
+seller. The HTTP adapter opts in with `includePolicy: true` and checks the proof
+again. An older index may reject this query, so use the ordinary query for mixed
+deployments. Eligibility never authorizes credit, and capacity offers no
+guarantee that a slot is free.
+
+Before deploying the updated index, apply the generated `0016_seller_policy.sql`
+migration through the existing D1 procedure with operator approval. Its nullable
+`discovery_catalogs.seller_policy` column follows the latest catalog. Existing
+rows need no backfill. Replacing a catalog without a declaration clears the old
+proof.
 
 ## Seller release declarations
 

@@ -111,7 +111,7 @@ de cada oferta.
 `max_concurrent_requests` cuenta juntas las solicitudes gratuitas, pagadas y con crédito de bienvenida; `1` significa
 una en total. Tu motor debe aceptar la misma cantidad: consulta
 [Cuántas solicitudes a la vez](/es/sellers/requests-at-once).
-Sin ella, un vendedor con varias ofertas responde una solicitud por cada una. Cuando tu vendedor puede responder más de
+Sin ella, cada oferta responde una solicitud a la vez salvo que fijes su propio límite. Cuando tu vendedor puede responder más de
 una, dos valores por defecto suben si los omites:
 
 - `max_connections` pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al
@@ -133,6 +133,20 @@ El vendedor necesita de 1 a 32 entradas `[[offers]]`. Cada modelo puede aparecer
 incluidos. Cada oferta debe pasar las comprobaciones de su motor, al menos un motor debe estar listo para que
 el vendedor arranque, y solo se publican las ofertas listas.
 
+En cada `[[offers]]`, fija `max_concurrent_requests` de 1 a 16 para limitar ese modelo. El límite compartido
+sigue vigente. Un modelo sin límite propio hereda el compartido o usa uno por defecto. Si solo fijas
+límites por modelo, su suma determina el límite del vendedor, hasta 16. Para cinco solicitudes
+simultáneas necesitas al menos 15 conexiones. Un límite global por minuto demasiado bajo también
+puede impedir que el vendedor alcance ese mínimo y provocar `INVALID_LIMIT`.
+
+Solo las ofertas de pago admiten `[offers.promotions]`. Un vendedor autorizado puede activar
+`accepts_gyblos_credits = true` con el campo obligatorio `daily_budget_usd`, un importe positivo en USD
+entre comillas de hasta `"9007199254.740991"` con seis decimales de precisión. En otro caso omite el presupuesto.
+Los créditos están desactivados por defecto en cada modelo. La versión 0.1.0-beta.20 rechaza un archivo con
+`[offers.promotions]` o con `max_concurrent_requests` propio de un modelo: actualiza antes de agregarlos y quítalos
+antes de volver a ella. Consulta los demás requisitos en
+[Créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida).
+
 | Campo                    | Regla                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `model`                  | ID o alias del catálogo, como `qwen3:0.6b`; un ID fuera del catálogo necesita `custom = true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -144,7 +158,7 @@ el vendedor arranque, y solo se publican las ofertas listas.
 | `engine.upstream_model`  | Nombre opcional del modelo en el proveedor, hasta 256 caracteres; por defecto `model` tal como está escrito                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `engine.api_key_env`     | Nombre de la variable de la API key; obligatorio para Anthropic; no puede empezar por `GYBLOS_` ni reutilizar la variable del token de relay                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `engine.context_tokens`  | Entero de 1024 a 2.000.000; obligatorio para OpenAI y Anthropic; con Ollama fija el contexto (por defecto 8.192, como máximo 32.768)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `engine.thinking`        | Opcional, solo `openai`: `enable_thinking` (un proveedor alojado que acepte `enable_thinking` y `thinking_budget`) o `chat_template` (un servidor local: `chat_template_kwargs` y `reasoning.effort`). Obligatorio para un nivel de razonamiento distinto de `off`. Sin valor por defecto. `disable_thinking` se elimina                                                                                                                                                                                                                                                                                                                                                               |
+| `engine.thinking`        | Opcional, solo `openai`: `enable_thinking` (un proveedor alojado que acepte `enable_thinking` y `thinking_budget`) o `chat_template` (un servidor local: `chat_template_kwargs` y `reasoning.effort`). Obligatorio para un nivel de razonamiento distinto de `off`. Sin valor por defecto. Reemplaza a `disable_thinking`, que se rechaza                                                                                                                                                                                                                                                                                                                                              |
 | `free.daily_token_cap`   | Obligatorio en una oferta gratis; entero de 1 a 1.000.000.000.000; tokens de entrada más salida por día UTC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `free.per_buyer_cap`     | El mismo rango; como máximo `daily_token_cap`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `free.max_output_tokens` | Opcional; la respuesta más larga que puede pedir una solicitud; por defecto 4.096, como máximo 32.768, y también limitada por el contexto del modelo                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -172,6 +186,13 @@ enteros y seis decimales. Cualquier modelo puede tener precio: el comprador recu
 `qwen3.6-35b-a3b`, `qwen4-35b-a3b` y `deepseek-v4.1-flash-1214`, y los demás
 cobran el uso que informa tu proveedor, dentro de límites por bytes que revisa el comprador. Lee [Cobrar](/es/sellers/get-paid) antes de
 ponerle precio a una oferta.
+
+El campo opcional `price.cached_input_per_mtok` usa el mismo formato decimal. Debe estar entre `"0"` y
+`price.input_per_mtok`, ambos incluidos. Si lo omites, rige la tarifa normal de entrada. Con cero, las
+[lecturas de caché medidas](/es/sellers/get-paid#cache-reads) son gratis cuando ambas partes acuerdan contarlas.
+Hasta que se aprueba la parte final de una respuesta, la diferencia entre ambos precios de entrada también queda
+sin pagar, así que un precio en caché más bajo aumenta lo que puedes dejar de cobrar.
+Una respuesta detenida antes de su medición ya puede contener el texto completo.
 
 ### Motores [#compatibilidad-de-motores-al-iniciar]
 
@@ -260,6 +281,16 @@ clave, así no queda en el historial:
 ```powershell
 $env:ANTHROPIC_API_KEY = Read-Host "API key"
 ```
+
+## Límites de precio del comprador [#buyer-price-ceilings]
+
+Detén el comprador antes de editar [su propio `config.toml`](/es/buyers/payment-channel-settings#config-file).
+En `[request.price_ceilings]`, fija en `cached_input_usdc_per_mtok` el máximo en USDC que pagarás por millón de
+tokens de entrada leídos de la caché. Usa un decimal entre comillas desde `"0"` hasta `input_usdc_per_mtok`,
+ambos incluidos. Si lo omites, rige el límite normal de entrada. `gyblos buyer auto` conserva un límite más
+estricto incluso después de usar `off` y lo reduce si fijas un límite de entrada inferior. La renovación
+debe respetarlo aunque venza un cupón. Si cambia la tarifa de lectura, el error puede incluir el
+precio anterior y el nuevo en `price_change.cached_input`.
 
 **Relacionado:** [Referencia de la CLI](/es/reference/cli) · [Cambia modelos y límites](/es/sellers/models-offers) ·
 [Datos y privacidad](/es/reference/data-and-privacy).

@@ -27,6 +27,8 @@ export const DESKTOP_X402 = {
   MIN_TOKEN_LENGTH: 16,
   MAX_TOKEN_LENGTH: 512,
   START_MS: 60000,
+  START_WAITS_MS: [1000, 2000, 4000, 8000],
+  START_POLL_MS: 200,
   SETTINGS_BYTES: 1024,
   STOP_MS: 15000,
   MAX_RELAY_TOKEN: 8192,
@@ -80,7 +82,7 @@ export function buyerStartupAction(action: unknown) {
 export const USDC_API = {
   CHANNEL: 'desktop:usdc-api-keys',
   POLL_MS: 3000,
-  DEFAULT_LIMIT: '0.01',
+  DEFAULT_LIMIT: '1',
   KEY_MASK: '••••',
   CREATE_COPY_MS: 10 * 60 * 1000,
 } as const;

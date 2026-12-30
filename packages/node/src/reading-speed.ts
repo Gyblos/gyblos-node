@@ -25,6 +25,7 @@ export function readingSpeedEngine(
       ...input,
       onCachedInput: (tokens) => {
         cachedTokens = tokens;
+        input.onCachedInput?.(tokens);
       },
     });
     const { inputTokens, inputDurationNs } = result.usage;

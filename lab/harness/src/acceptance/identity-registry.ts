@@ -60,6 +60,7 @@ export async function createAcceptanceRegistry(
   assertAcceptanceActive(signal);
   let claims: RegistryClaim[] = [];
   let available = true;
+  let failures = 0;
   let oversized = false;
   let reads = 0;
   let forbidden = 0;
@@ -87,7 +88,8 @@ export async function createAcceptanceRegistry(
           return;
         }
         reads++;
-        if (!available) {
+        if (!available || failures > 0) {
+          failures = Math.max(0, failures - 1);
           response.writeHead(HTTP_STATUS.serviceUnavailable).end();
           return;
         }
@@ -178,6 +180,9 @@ export async function createAcceptanceRegistry(
       },
       available(value: boolean) {
         available = value;
+      },
+      failNext(count: number) {
+        failures = count;
       },
       oversized(value: boolean) {
         oversized = value;

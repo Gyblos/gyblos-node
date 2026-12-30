@@ -104,9 +104,62 @@ identity="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 cat >"$out/notes.md" <<EOF
 Gyblos $version: the desktop app for buyers and the seller node.
 
-## Changes in 0.1.0-beta.20
+## Changes in 0.1.0-beta.21
 
-**Update buyers before sellers.** Sellers running beta.20 require buyers to sign in with GitHub.
+Updating from beta.20 needs no configuration change or other preparation, except for sellers that accept Gyblos
+welcome credits (see below). beta.20 buyers and sellers work with beta.21 ones, so the order of updates does not
+matter.
+
+**Buyers**
+
+- The desktop app now opens on **API keys**: choose the tool, create its key and connect it. The suggested limit
+  for a new key goes from 0.01 to 1 USDC. You can pick another amount or **Free only** before creating it.
+- **Total USDC** and **USDC in open channels** now count every open channel of your wallet, also one opened by
+  another Gyblos app or on another computer. Before, the app left those out and showed less than you have.
+  **Billing → Channels** still lists only the channels opened by that app.
+- Changing model with your USDC in a channel now works. When a new channel needs that money, Gyblos closes a channel
+  you are not using, waits for its refund and asks your question. If the seller of that channel is busy, it tries
+  again for up to 30 seconds. It never closes a channel that is answering or has a payment in doubt. This also works when Gyblos picks the seller, in the app, in the CLI and with API keys. API
+  keys that leave the seller to Gyblos can together close at most ten idle channels in ten minutes.
+- A question now waits while its own payment channel is opening. If network reads fail while Gyblos checks a seller,
+  it tries again, and then says that nothing was sent or charged.
+- The totals no longer count money twice while a channel is closing. When a figure cannot be confirmed, the app
+  shows a placeholder instead of a number.
+- A question no longer goes to the previous model while the app is still checking the one you just picked.
+- With a seller that measures cache reads, the buyer API reports the input tokens read from cache, and an answer can
+  cost less if that seller set a lower price for them.
+- There are guides for [OpenCode](https://docs.gyblos.com/en/buyers/opencode),
+  [Claude Code](https://docs.gyblos.com/en/buyers/claude-code), [Codex](https://docs.gyblos.com/en/buyers/codex) and
+  [Pi](https://docs.gyblos.com/en/buyers/pi).
+
+**Sellers**
+
+- You can limit each model: put \`max_concurrent_requests\`, from 1 to 16, under its \`[[offers]]\` line. Without
+  a model or seller limit, each offer answers one request at a time, up to 16 in total. A seller limit still
+  applies to all offers together.
+- You can charge less for input read from your engine's cache with \`cached_input_per_mtok\` in the price. Without it,
+  all input costs the regular price.
+- If Gyblos designated your seller for welcome credits, it accepts none after this update until you add
+  \`[offers.promotions]\` to each paid model that takes part. See
+  [Welcome credits](https://docs.gyblos.com/en/sellers/get-paid#welcome-credits).
+- Update before adding any of these three settings: beta.20 refuses a configuration that has them.
+
+Beta.20 can't read the new cache counts in stored receipts. If you ever have to go back to it, first follow the steps
+for [sellers](https://docs.gyblos.com/en/sellers/operate#go-back-to-beta-20) or for
+[the buyer command line](https://docs.gyblos.com/en/buyers/command-line#install).
+
+- Sellers can offer hosted models that always think and stream their thinking as parts of the answer, such as
+  the GLM models on Mistral's API. Before, every answer from them failed with \`ENGINE_INVALID_RESPONSE\`.
+  Offer them with \`reasoning = ["off"]\`: the buyer gets only the answer. Your provider still charges you for the
+  thinking.
+- On Linux, \`gyblos doctor\` now explains when the host has no cgroup v2 memory controller, which an engine on
+  the same machine needs. Before, it reported the seller as ready and the seller did not start.
+
+## Coming from beta.19 or earlier
+
+These are the beta.20 changes. Skip them if you already run beta.20.
+
+**Update buyers before sellers.** Sellers running beta.20 or later require buyers to sign in with GitHub.
 That means beta.19 buyers cannot use their free or paid offers.
 
 ### For buyers
@@ -120,8 +173,8 @@ That means beta.19 buyers cannot use their free or paid offers.
 - When you switch or restore a wallet, the desktop app refreshes the balance once the buyer switches
   to that address. If the balance is unavailable, the app keeps trying in the background.
 - A paid conversation can hold up to 1 MiB and an answer up to 32,768 tokens. An open channel can be
-  recharged without closing it. This needs a seller running beta.20.
-- To pay for answers from \`qwen3.6-35b-a3b\` or \`deepseek-v4.1-flash-1214\` with the CLI, first run
+  recharged without closing it. This needs a seller running beta.20 or later.
+- To pay for answers from \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\` with the CLI, first run
   \`gyblos tokenizer --model <model>\`. The buyer now counts their tokens itself.
 - If a payment is interrupted and its seller does not close the channel, a running buyer starts closing it
   ten minutes after the channel expires. You pay the network fees in SOL.
@@ -129,12 +182,13 @@ That means beta.19 buyers cannot use their free or paid offers.
 ### For sellers
 
 Wait until the new desktop app and CLI are available before updating your node.
+After you update, stay online so that existing channels can settle.
 Remove \`disable_thinking\` from your engine settings before restarting. Gyblos now rejects that option.
 For OpenAI-compatible engines that need this setting, use \`thinking = "chat_template"\` with a compatible
 local server or \`thinking = "enable_thinking"\` with a compatible hosted provider. Keep \`reasoning = ["off"]\`
 on the offer.
 
-- If you sell \`qwen3.6-35b-a3b\` or \`deepseek-v4.1-flash-1214\`, run the beta.20 command
+- If you sell \`qwen3.6-35b-a3b\`, \`qwen4-35b-a3b\` or \`deepseek-v4.1-flash-1214\`, run the new version's
   \`gyblos tokenizer --model <model>\` before restarting. In Docker, run
   \`docker compose run --rm seller tokenizer --model <model>\`. If \`install.sh\` stops at the packaged seller's
   doctor, \`gyblos\` is still the old version: run the new one from
@@ -147,7 +201,7 @@ on the offer.
   Set it to 1 to answer one request in total.
 - To connect a vLLM server you already run, follow https://docs.gyblos.com/en/sellers/vllm.
 
-### Known limits
+## Known limits
 
 - [Interrupted sign-in renewal](https://github.com/Gyblos/gyblos-node/issues/1612). If your computer
   sleeps or disconnects after the server renews your session but before the app saves the reply,
@@ -198,19 +252,8 @@ Seller and installer flags and exit codes are in the [CLI reference](https://doc
 
 ## Going back
 
-Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
-
-Going back to beta.19 is not supported for a buyer or seller once a payment channel has passed 128 questions or a
-recharge was tried, or after many closed channels with the same seller: beta.19 refuses that journal. The buyer can recharge a channel on its own. Before going back, a
-seller also has to remove \`thinking\`, \`max_concurrent_requests\` and any offer \`options\` from its
-\`config.toml\`, and change \`deepseek-v4.1-flash-1214\` back to \`deepseek-v4.1-flash\`. A buyer has to remove
-\`continue_budget_usdc\` unless \`when_exhausted\` is \`"continue"\`.
-
-Some beta.19 settings make older releases refuse their config, so remove them before you go back:
-
-- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line before starting the seller.
-- A buyer on beta.18 or earlier refuses a buyer config that has \`[[confirmed_listings]]\` entries, which this release's desktop app and \`gyblos buyer chat\` write. Delete those tables, and the older buyer loads the rest of the file.
-- A buyer on beta.18 or earlier refuses a buyer config that sets \`catalog_models = true\`, which you can set by hand. Remove that line.
+Do not go back to an earlier version of the app after updating to beta.20.
+Do not go back to beta.19 after updating.
 
 ## Verify a download
 

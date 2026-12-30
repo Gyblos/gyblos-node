@@ -51,6 +51,8 @@ export class BuyerSessionRequired extends Error {
   }
 }
 
+export class BuyerHomeInUse extends Error {}
+
 type BuyerCode =
   | typeof CHAT_FAILURE.NOT_SENT
   | ChannelBlocker
@@ -148,7 +150,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
     code === FREE_EXECUTION_CODES.DAILY_CAP ||
     code === FREE_EXECUTION_CODES.BUYER_CAP
   )
-    return 'The seller has reached its free allowance. Try another model or come back later.';
+    return MONEY_COPY.freeAllowance;
   if (
     code === FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE &&
     reason === FREE_EXECUTION_STOP_REASONS.QUOTA_EXHAUSTED

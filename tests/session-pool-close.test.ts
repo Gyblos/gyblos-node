@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import {
   OPENING_STATUS,
@@ -84,6 +85,32 @@ void test('a seller that does not answer leaves the channel open and reports no 
   assert.equal(after?.stored?.snapshot.state, SESSION_STATES.OPEN);
   assert.equal(after?.uncertain, false);
   assert.deepEqual(f.a.calls, ['deposit']);
+});
+
+void test('a seller that is busy with another buyer is asked again until it settles the channel', async (t) => {
+  const f = await twoChannels(t);
+  const service = f.services[0]!;
+  const exchange = service.exchange.bind(service);
+  let refused = 0;
+  t.mock.method(
+    service,
+    'exchange',
+    async (...args: Parameters<typeof exchange>) => {
+      if (args[0].method !== BATCH_METHODS.CLOSE || refused === 2)
+        return exchange(...args);
+      refused++;
+      return batchFail(SESSION_CODES.BUSY);
+    },
+  );
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const closed = await buyer.closeChannel(
+    f.a.terms.sellerNodeId,
+    AbortSignal.timeout(10000),
+  );
+  assert.equal(refused, 2);
+  assert.ok(closed.settlement, 'the cooperative settlement is returned');
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
 });
 
 void test('a channel is never closed while a request is in flight', async (t) => {

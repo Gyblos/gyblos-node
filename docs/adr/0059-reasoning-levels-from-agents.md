@@ -82,15 +82,16 @@ today, and Claude Code sends a level with every request.
   Agents that work today with an empty wallet keep working. A failed or returned
   channel opening stays an error: a deposit was already attempted, and the API
   key may still hold its reservation.
-- When the deposit of a stopped seller can help a short wallet
-  ([ADR 0016](0016-free-idle-deposit-for-new-seller.md)), the buyer frees it
+- A short wallet tries the free seller before idle channels are closed. Only
+  when the deposit of a stopped seller can help
+  ([ADR 0016](0016-free-idle-deposit-for-new-seller.md)) does the buyer free it
   before it tries the free seller, so the question gets its level and does not
   wait for a busy free seller. If a deposit is still being freed for an unpinned
   question, the buyer asks once for a quote of a free seller, without waiting;
   if there is none, the error stays, because the next try can be paid. A free
   seller that gave its quote and then refuses the question gives the final
-  error, because it may have received the question. Rejected: the free seller
-  first, because its wait uses the time the close needs.
+  error, because it may have received the question. Rejected for a stopped
+  seller: the free seller first, because its wait uses the time the close needs.
 - When the free seller does not answer either, the buyer reports the first
   refusal with its details, such as the address to fund, or a changed price when
   the new quote for a freed deposit is dearer. If a seller that may be free was
@@ -103,9 +104,9 @@ today, and Claude Code sends a level with every request.
   the error. If the question is too long for the free seller, the buyer says
   that instead, so that an agent can compact it.
 - When another seller with an open channel is busy too, the buyer waits for both
-  and takes the first that can answer, and does not free the deposit of a
-  stopped seller. If neither does in time, the wallet's refusal is a 402, as for
-  a question without a level.
+  and takes the first that can answer, and closes no idle channel. If neither
+  does in time, the wallet's refusal is a 402, as for a question without a
+  level.
 - `on_busy = "wait"` and `"reject"` also apply when the paid seller of a level
   is busy after it gave its quote: the buyer waits or stops, even with a free
   seller available. A seller that is busy when asked for the quote does not stop

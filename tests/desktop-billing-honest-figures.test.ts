@@ -120,6 +120,12 @@ void test('Spent adds every answer paid since the app opened, also after the buy
   );
 });
 
+void test('Spent keeps the known amount after a question that was refused or stopped without a charge', () => {
+  const summary = { ...single, records: [paid(20, '4000')] };
+  const error = 'Response unavailable.';
+  assert.equal(chatSpentAtomic({ policy, summary, error }, 15), 4000n);
+});
+
 void test('Spent never adds what another wallet or network paid', () => {
   const summary = {
     ...single,
@@ -153,6 +159,7 @@ void test('Spent follows the chat budget while one is active and stays unknown u
     { ...single, available: false },
     { ...single, uncertain },
   ])
-    assert.equal(chatSpentAtomic({ policy, summary }, 15), null);
+    for (const error of [undefined, 'Response unavailable.'])
+      assert.equal(chatSpentAtomic({ policy, summary, error }, 15), null);
   assert.equal(chatSpentAtomic({ policy: null, summary: single }, 15), null);
 });

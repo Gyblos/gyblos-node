@@ -8,6 +8,8 @@ export const MONEY_COPY = {
   cutUncharged:
     'The connection was cut before the seller answered. You were not charged. Send your message again.',
   unserved: "The seller can't serve this request. You were not charged.",
+  freeAllowance:
+    'The seller has reached its free allowance. Try another model or come back later.',
   creditNoAnswer:
     'No answer arrived. Your welcome credit covered this question, so nothing was charged to your wallet.',
   creditCut:

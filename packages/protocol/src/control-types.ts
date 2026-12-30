@@ -7,6 +7,7 @@ import type {
   CONTROL_VERSION,
   ControlCode,
   ControlMeteringMode,
+  ExecutionProfile,
   ReasoningLevel,
   V2_PRICING,
 } from './constants';
@@ -19,10 +20,14 @@ import type {
 } from './public-types';
 
 export interface TokenPricesV2 {
+  cachedInputAtomicPerMtok?: string;
   inputAtomicPerMtok: string;
   outputAtomicPerMtok: string;
 }
-export interface PublicPricesV2 extends TokenPricesV2 {
+export interface PublicPricesV2 extends Omit<
+  TokenPricesV2,
+  'cachedInputAtomicPerMtok'
+> {
   network: string;
   asset: string;
   unit: typeof V2_PRICING.unit;
@@ -33,6 +38,7 @@ export interface ModelSelection {
   quantization: string | null;
 }
 export interface ControlOfferParams {
+  profile?: ExecutionProfile;
   buyer: string;
   buyerNodeId: string;
   selection: ModelSelection;
@@ -71,6 +77,7 @@ export interface OfferQuery extends Query {
 }
 export type ControlQuery = CatalogQuery | PresenceQuery | OfferQuery;
 export interface PublicModelV2 extends Omit<PublicModelListing, 'pricing'> {
+  profiles?: string[];
   pricing: PublicPricesV2;
   reasoning: ReasoningLevel[];
 }
@@ -101,6 +108,7 @@ export interface PublicTrustV2 {
   catalog?: PublicCatalogV2;
 }
 export interface InferenceOfferV2 {
+  profile?: ExecutionProfile;
   buyerAccess?: true;
   options?: string[];
   schemaVersion: typeof CONTROL_RECORD_VERSION;

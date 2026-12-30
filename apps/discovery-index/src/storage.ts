@@ -44,6 +44,7 @@ export interface StoredEntry {
   models: string[];
   signature: string;
   version?: string | null;
+  policy?: string;
   retainUntil: number;
   json: string;
   offers?: OfferContent;
@@ -57,6 +58,7 @@ export interface SellerCursor {
 export interface SellerRow {
   nodeId: string;
   catalogJson: string;
+  policy?: string;
   presenceJson: string;
 }
 
@@ -119,6 +121,7 @@ interface MemoryNode {
 }
 
 interface MemoryRecord {
+  policy?: string;
   version?: string | null;
   sequence: number;
   issuedAt: number;
@@ -252,6 +255,7 @@ function listMemory(tables: MemoryTables, query: SellerQuery): SellerRow[] {
       rows.push({
         nodeId,
         catalogJson: catalog.json,
+        ...(catalog.policy && { policy: catalog.policy }),
         presenceJson: alive.json,
       });
   }
@@ -313,6 +317,7 @@ const memoryRecord = (entry: StoredEntry): MemoryRecord => ({
   models: entry.models,
   json: entry.json,
   version: entry.version,
+  policy: entry.policy,
 });
 
 // Same semantics as the D1 adapter, in process memory.

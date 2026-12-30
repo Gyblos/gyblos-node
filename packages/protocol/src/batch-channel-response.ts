@@ -26,6 +26,7 @@ import {
 } from './control-validation';
 import { parseExecutionResult } from './execution-wire';
 import { PAYMENT_SESSION, SESSION_CODES } from './payment-session';
+import { cacheUsageEnabled } from './pricing-v2';
 import { checkToolCalls } from './tools';
 
 function parsedResult(value: unknown, request: BatchChannelRequest) {
@@ -36,6 +37,7 @@ function parsedResult(value: unknown, request: BatchChannelRequest) {
   if (request.method === BATCH_METHODS.EXECUTE) {
     const row = controlObject(value, ['value', 'bill']);
     const result = parseExecutionResult(row.value, {
+      cacheUsage: cacheUsageEnabled(request.params.quote.offer),
       reasoning: request.params.quote.offer.reasoning !== REASONING_LEVELS.OFF,
     });
     checkToolCalls(request.params.input, result.toolCalls);

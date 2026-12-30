@@ -21,6 +21,7 @@ export {
 } from './session-block-verifier';
 export {
   parseSessionBlockIntent,
+  type SessionApproval,
   type SessionBlockIntent,
   type SessionBlockBuyer,
   type SessionBlockSeller,

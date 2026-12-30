@@ -29,7 +29,14 @@ export function createOllamaEngine(
     // The pinned Qwen3 template has a tool branch, rendered and read back here.
     supportsTools: () => true,
     async generate(input) {
-      const result = await adapter.generate(input);
+      let cachedInputTokens: number | undefined;
+      const result = await adapter.generate({
+        ...input,
+        onCachedInput(tokens) {
+          cachedInputTokens = tokens;
+          input.onCachedInput?.(tokens);
+        },
+      });
       return {
         text: result.text,
         finishReason: result.doneReason,
@@ -37,6 +44,7 @@ export function createOllamaEngine(
         ...(result.uncounted ? { uncounted: result.uncounted } : {}),
         usage: {
           inputTokens: result.usage.prompt_eval_count,
+          ...(cachedInputTokens !== undefined && { cachedInputTokens }),
           outputTokens: result.usage.eval_count,
           totalDurationNs: result.usage.total_duration,
           loadDurationNs: result.usage.load_duration,

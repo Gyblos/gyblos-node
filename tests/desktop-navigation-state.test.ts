@@ -34,18 +34,18 @@ void test('history shortcuts preserve editing and open dialog keyboard behavior'
 });
 
 void test('a contextual journey can return through Payments and Chat', () => {
-  const chat = createNavigation();
-  assert.equal(chat.current, UI_VIEW.CHAT);
+  assert.equal(createNavigation().current, UI_VIEW.KEYS);
+  const chat = navigate(createNavigation(), UI_VIEW.CHAT);
   const payments = navigate(chat, UI_VIEW.PAYMENTS);
   const agents = navigate(payments, UI_VIEW.CONNECT);
   assert.equal(back(agents).current, UI_VIEW.PAYMENTS);
   assert.equal(back(back(agents)).current, UI_VIEW.CHAT);
   assert.deepEqual(forward(forward(back(back(agents)))), agents);
-  assert.equal(back(chat), chat);
+  assert.equal(back(back(chat)).current, UI_VIEW.KEYS);
 });
 
 void test('new destinations clear forward history and repeated destinations are inert', () => {
-  const chat = createNavigation();
+  const chat = navigate(createNavigation(), UI_VIEW.CHAT);
   const payments = navigate(chat, UI_VIEW.PAYMENTS);
   assert.equal(navigate(payments, UI_VIEW.PAYMENTS), payments);
   const models = navigate(back(payments), UI_VIEW.MODELS);

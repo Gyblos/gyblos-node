@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { scopedPromoCode } from '@gyblos/buyer/control';
 import {
   inspectPromoCode,
   PromoSettingsError,
@@ -13,6 +12,7 @@ import {
   setPromoCode,
   withPromoCode,
 } from '@gyblos/buyer/promo-settings';
+import { scopedPromoCode } from '@gyblos/buyer/scoped-promo-code';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';

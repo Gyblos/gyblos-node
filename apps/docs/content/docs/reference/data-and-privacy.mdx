@@ -18,6 +18,9 @@ what is optional.
 | [Registration](#discovery)                | The discovery index and the seller's Solana network                                                         | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
 | [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                   | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
 | [Seller name](#seller-name)               | The discovery index                                                                                         | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
+| [GitHub sign-in](#buyer-github)           | GitHub and `auth.gyblos.com`                                                                                | When you sign in, and when the session renews                                           | No. Free and paid models need it                                                          |
+| [Welcome credit](#buyer-github)           | Gyblos's credit service and the designated seller                                                           | While API keys or Billing is open, and when you claim or use the credit                 | You choose whether to claim it                                                            |
+| [Solana reads](#rpc-proxy)                | `rpc.gyblos.com` and its RPC provider                                                                       | When the buyer shows a balance or pays                                                  | See [Gyblos RPC proxy](#rpc-proxy)                                                        |
 | [Update checks](#update-checks)           | The GitHub API                                                                                              | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
 | [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                     | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
 | [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                     | Only when you choose a network in the explorer or open a link that names one; one year  | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
@@ -32,7 +35,7 @@ A development build from a source checkout uploads no receipts or observations u
   stay on your machine. In the desktop app, the wallet's paying key is also held in the memory of its
   local buyer while the app runs. Nothing sends them anywhere. The app shows the wallet's private key
   only after you hold **Hold to show key** and confirm **Show key** in the system dialog, and copies
-  it only when you choose **Copy**.
+  it only when you choose **Copy private key**.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos. When you create a Gyblos API key, the desktop app saves
   it in a private key file in its data folder that only your account can read. If the save fails, the app shows a notice until the file is saved; a restart, a switch to another network, or a switch to a buyer that uses another USDC token clears the notice and discards the unsaved key; any other switch of buyer only hides it. Each connected coding
@@ -58,6 +61,9 @@ node when requesting a quote. The proof contains the node ID, issuer, audience, 
 expiration. The seller verifies it locally. It does not receive your GitHub user name, GitHub
 access token or session refresh credential. The signed quote can record that access was verified.
 
+A quote request also carries your wallet address, your node ID, the model and options you ask for, an estimate of the
+input size and your promo code, if you saved one. It never carries the prompt.
+
 - **The seller.** The seller that serves your request runs the model, so it can read your prompt and the
   answer. A free answer is not a private answer. Encryption protects messages on the way, not from the
   seller.
@@ -66,7 +72,8 @@ access token or session refresh credential. The signed quote can record that acc
 - **Not the relays or Gyblos services.** Relays carry only encrypted traffic, and the index and the
   collector never receive message text.
 
-Do not send passwords, keys or other secrets to any model.
+Do not send passwords, keys or other secrets to any model. The buyer hides [the keys it recognizes](#recognized-keys), but
+it cannot recognize every one.
 
 The desktop app saves your conversations and drafts in its own folder on your computer. They are not
 synchronized anywhere, and the app does not encrypt them separately: protect them like any other file
@@ -90,14 +97,71 @@ seller, a receipt, an observation, a journal or a diagnostic log.
 A user name is replaced only inside a path, and only as a whole segment, so ordinary words in your prompt
 are left alone and a name inside a longer file name stays; a machine name is replaced only when it is at
 least six characters long and carries a dot, a hyphen or a digit. Restoring also rewrites a literal
-`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. Nothing
-else you write is rewritten: a name, an address or a secret you type still reach the seller and its
-engine provider.
+`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. The
+only other thing it rewrites is [a key it recognizes](#recognized-keys): a name, an address or any other secret you type
+still reaches the seller and its engine provider.
+
+## Keys and passwords the buyer recognizes [#recognized-keys]
+
+Before a request leaves your machine, the buyer looks for keys in the conversation, including files and command output
+that a coding tool adds to it. It replaces each one with a name such as `GYBLOS_SECRET_3f9a1c07be52`. It recognizes:
+
+- keys with a known format or start: AWS, GitHub, GitLab, OpenAI, Anthropic, Stripe, Google, Slack, npm, Hugging Face and
+  about 60 other services, Slack and Discord webhook addresses, JSON Web Tokens, private keys and Solana private keys;
+- a value of at least 12 characters, with letters and digits, next to a label such as `token`, `secret` or `api_key`, or
+  after `Bearer`;
+- a value of at least 6 characters, with a digit or a symbol, next to a label such as `password`, `pwd` or `passphrase`;
+- the user and password inside a URL, such as a database address.
+
+**It does not find every key.** In a public test with made-up keys it found about 3 of every 4, and about 6 of every 10
+passwords. These still reach the seller and its engine provider: a random value with no label or known start, most passwords
+in an ordinary sentence, a password made of common words, a password without quotes made of capitalized words, a recovery phrase, a value shorter than the limits above, a URL
+password made only of letters, a password with spaces, a key split in parts or encoded, and a key in a tool's definition. A password without quotes that
+contains brackets, commas or semicolons, and one that contains a quote or a backslash, can reach the seller in part.
+
+The buyer puts the real key back in the answer you read and in the content that a tool named `write`, `edit`, `apply_patch` or
+similar writes to a file. It also does so in a terminal command that only runs `apply_patch`, which is how Codex edits files. A dishonest seller could use a link or a command to get the key, so the `GYBLOS_SECRET_` name stays in:
+
+- an address with `//` or `www.`, a link or an image of an answer, and the text that follows some links, HTML tags and code
+  with `<`, such as `cat <<EOF`. A database address such as `postgres://` does get the key;
+- a place in an answer where a letter, a digit or `_` is joined to the name;
+- a file on a network path;
+- any other tool call, except a terminal command.
+
+Aider and Cline can read files from the answer. In the code they read, the key is put back except in a web address,
+such as `https://user:password@host`. Check those addresses before you use the file.
+
+Any other terminal command that holds a hidden key does not run. The buyer replaces it with one that fails and shows
+`Gyblos did not run this command because it holds a hidden key`. This includes commands that write a file with `cat` or `echo`.
+Read the key from a file or an environment variable instead.
+A terminal tool with an unusual format can receive the `GYBLOS_SECRET_` name instead, so check what it wrote.
+
+**Hiding keys does not stop a dishonest seller from attacking through your coding tool.** It can ask the tool to read a file
+and send it, or to write a script that contains the key and then run it. Review what your tool asks to write and run.
+
+This applies to the same requests as the folder replacement above and has no setting. The real keys stay only in the memory of the
+running buyer, which remembers the last 1,024 it gave back to each API key so that it can keep hiding them. After a restart, a key or password
+can reach the seller if the conversation shows it only without its label or joined to other text. A password shorter than 8
+characters, or one that reads like a name, such as `test12`, can also reach the seller once it is back in a file. The keys never reach a receipt, an observation, a journal or a diagnostic log.
+
+### Hide your own values [#hidden-values]
+
+You can list values for the buyer to hide, such as a password it does not recognize. Create a text file named
+`hidden-values.txt` with one value per line:
+
+- **command-line buyer:** in `~/.gyblos/buyer`;
+- **desktop app:** in `gyblos-desktop/mainnet/buyer`, or `gyblos-desktop/buyer` on devnet, inside
+  [the system's application-data folder](/en/buyers/desktop-app#data).
+
+On macOS and Linux, make the file private with `chmod 600 hidden-values.txt`. Then restart the buyer or the app. Each value needs 6 to 1,024 characters, and the file can hold 256 values. The buyer does not start if the file breaks these rules.
+
+The buyer hides each value in your messages and in tool calls, exactly as you wrote it and also in its JSON, URL-encoded and
+Base64 forms. It does not find a value that is split, written in another encoding or part of a tool's definition. The file is not encrypted:
+protect it like any other file with passwords. The app has no screen for this list yet.
 
 ## Receipts [#receipts]
 
-For every free answer, and every answer in a payment session, the seller signs a receipt. A single
-priced request outside a session produces none. The buyer can add its own signed verdict on what it
+For every answer, free or paid, the seller signs a receipt. The buyer can add its own signed verdict on what it
 received. A receipt contains:
 
 - both NodeIds (seller and buyer) and the seller's owner address;
@@ -108,6 +172,12 @@ received. A receipt contains:
 - for a paid receipt, the payment channel: its address, the payer wallet, the cumulative
   authorization before and after this request, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
+
+When both peers agree to count cache reads, a free or paid receipt can include `cachedInputTokens`, the number
+of input tokens the engine reports reading from its cache. A missing count means unknown. A measured zero
+remains `0`. An answer cut before the engine reports its reads, with a lower rate in the quote, shows the whole
+input as its count. A paid receipt can also include the quoted rate `cachedInputAtomicPerMtok`. The discovery index
+lists only the regular input and output prices. The receipt contains no cached text.
 
 Reasoning is answer content. Receipts can include the level and reasoning token count. Reasoning text stays out of receipts, diagnostics and telemetry.
 
@@ -184,8 +254,8 @@ To turn observations off, set `GYBLOS_OBSERVATIONS=off` in the environment of th
   ```
 
 - **Native seller:** add the same line to `seller.env` in the seller's home (`~/.gyblos` or
-  `%USERPROFILE%\.gyblos`), then run the installer again. It reinstalls the service with the current
-  `seller.env`.
+  a custom `GYBLOS_HOME`), then run `gyblos seller service restart`. On Windows nothing reads `seller.env`: set
+  `$env:GYBLOS_OBSERVATIONS = 'off'` in the PowerShell window before `gyblos seller start`.
 - **Command-line buyer:** start it with the variable set: `GYBLOS_OBSERVATIONS=off gyblos buyer start`.
   In PowerShell, run `$env:GYBLOS_OBSERVATIONS = 'off'` first, then `gyblos buyer start`.
 - **Desktop app:** quit the app, then start it from a terminal with the variable set. On macOS:
@@ -228,10 +298,20 @@ Each network has its own discovery index: `discovery-mainnet.gyblos.com` on main
 index of the network it pays on.
 
 A listed seller publishes signed public records to the discovery index: its NodeId, its owner address,
-each offered model (name, variant, quantization and context size) with its price, which is zero for a
+each offered model (name, variant, quantization, context size and reasoning levels) with its price, which is zero for a
 free offer, and its data-retention policy. While it runs it renews a presence record, and it publishes
 a withdrawal when it stops or you unpublish it. Anyone can read these records. They contain no IP
-address. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
+address. A release build also publishes its version; anyone can read it at `GET /v1/versions?node=<NodeId>` while the
+seller is active. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
+
+Each model in a signed v2 catalog can include `profiles`, an ordered list of the execution profiles
+it supports. The names include a version and are public. The list contains no request data, prices or
+credentials. The seller omits this field by default so older buyers and indexes can still read the catalog.
+
+A listed seller can also publish a signed declaration of its total and per-model limits for simultaneous
+requests and which models accept welcome credits. Anyone can request it with `policy=1` on `GET /v1/sellers`.
+It reports configured limits. Current availability, private daily budgets, their remaining amounts and
+engine credentials stay off the index. The seller keeps each model's daily total in its private storage.
 
 `gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
 address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
@@ -271,13 +351,17 @@ addresses for rate limiting and stores none.
 During a limited pilot, only invited GitHub accounts can claim credit or check their balance.
 
 The session service also stores your GitHub account creation date. Opening
-Billing during the campaign sends the credit service a signed eligibility
-check with your numeric account ID, account creation date and public buyer
-node key. Only **Claim** reserves a place. The service keeps the claim against
+**API keys**, the app's first screen, or **Billing** during the campaign sends the credit service a signed
+eligibility check with your numeric account ID, account creation date and public buyer
+node key. While one of them stays open, the app repeats the check when your session renews, about every four minutes. While you use the credit, the app also
+checks it when it starts, when your session renews and before each answer. Only **Claim** reserves a place. The service keeps the claim against
 your account to prevent duplicate grants and records your balance and expiry.
 The designated seller receives your signed credit grant and a one-use
 authorization tied to its quote. The grant includes your buyer node address,
-grant ID, initial amount and issue time. The seller reports input and output token counts. Usage records include the seller node,
+grant ID, initial amount and issue time. The seller reports input and output token counts. When both peers
+agree to count cache reads, the credit service also receives the cache rate and the read count.
+The seller sends `null` for an unknown count, `0` for a measured zero and the whole input for an answer cut before
+the engine reports its reads. Usage records include the seller node,
 model, rates, reservation and final cost. The
 credit service does not receive prompts or GitHub access tokens.
 
@@ -400,8 +484,9 @@ bodies, addresses or keys in its logs; it counts calls per IP address, node and 
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
 for a short-lived RPC token about every four minutes while it makes these reads. While the desktop window is visible, the
 app reads the wallet balance every five minutes, every five seconds while **Add funds** is open and when you return to
-the window. It also reads the wallet's SOL balance from your configured RPC, not the proxy, when Chat lists your channels
-and every ten seconds while **Billing** shows them. While the window is hidden or minimized, the app makes none of these
+the window. It also reads the wallet's SOL and USDC balances and searches for your wallet's payment channels in your configured RPC, not the proxy,
+when Chat lists your channels and every ten seconds while **Billing** shows them. That RPC provider sees your wallet
+address and your IP address. While the window is hidden or minimized, the app makes none of these
 reads in the background; an action you started still finishes its own checks.
 
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. If the
@@ -507,7 +592,7 @@ form with the app version in the address. Documentation links open `docs.gyblos.
 
 Set `GYBLOS_UPDATE_CHECK=0` to turn either off: in the environment that starts the desktop app (as for
 observations above), or in the shell that runs `gyblos` commands, and in `seller.env` for the running
-seller. For the Docker seller, add it to `seller.env`, because `docker compose exec` uses the container's
+seller (on Windows, in the PowerShell window that runs it). For the Docker seller, add it to `seller.env`, because `docker compose exec` uses the container's
 environment.
 
 ## Network metadata [#network]
@@ -520,11 +605,12 @@ index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer,
 
 ## Where data stays on your machine [#local-data]
 
-| Install       | Location                                                                     | Contents                                                                                                                                                                                                                                                            |
-| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                                                                                                  |
-| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Linux), and `seller/` with keys, registration, receipts and payments                                                                                                                                          |
-| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer (including the models used on each payment channel and when it closed) and the key files of your API keys and connected coding tools; the wallet, once you set it up, protected by the system's key store |
+| Install            | Location                                                                     | Contents                                                                                                                                                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker seller      | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                                                                                                  |
+| Native seller      | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Linux), and `seller/` with keys, registration, receipts and payments                                                                                                                                          |
+| Command-line buyer | `~/.gyblos/buyer` (Windows: `%USERPROFILE%\.gyblos\buyer`)                   | `config.toml`, node and wallet keys, the GitHub session, API keys, receipts and payments                                                                                                                                                                            |
+| Desktop app        | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer (including the models used on each payment channel and when it closed) and the key files of your API keys and connected coding tools; the wallet, once you set it up, protected by the system's key store |
 
 If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the volume or in `~/.gyblos`)
 also holds `github-verification.json` until you cancel.

@@ -23,6 +23,7 @@ import type {
   X402Client,
 } from './x402-client';
 import { actionFailure, exhaustedSeller } from './x402-failure';
+import type { DesktopRoute } from './x402-http';
 import {
   effectiveX402Policy,
   PaidSellerLimitError,
@@ -89,7 +90,7 @@ function sendResponse(
   prompt: string,
   progress?: (value: X402Progress) => void,
   choice?: DesktopSellerChoice,
-  route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+  route?: DesktopRoute,
   replacementConfirmed = false,
   renew?: RenewSellerChoice,
 ) {
@@ -191,6 +192,14 @@ async function selectedOffer(
   if (selected) requireShownPrice(input.shownPrices, selected);
   return selected;
 }
+function pickedFreeRoute(
+  name: unknown,
+  policy: ReturnType<X402Client['policy']>,
+): DesktopRoute | undefined {
+  return typeof name === 'string' && policy
+    ? { id: name, modelId: name, maxTokens: policy.maxTokens, picked: true }
+    : undefined;
+}
 async function selectionFor(
   client: X402Client,
   input: Record<string, unknown>,
@@ -208,7 +217,9 @@ async function selectionFor(
     route:
       input.auto === true
         ? policy?.autoRoutes?.find((item) => item.modelId === input.model)
-        : undefined,
+        : typeof selected === 'object'
+          ? undefined
+          : pickedFreeRoute(input.model, policy),
   };
 }
 function configureAction(

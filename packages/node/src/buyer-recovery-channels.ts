@@ -20,8 +20,8 @@ export async function buyerRecoveryChannels(environment: HomeEnvironment) {
         sellerNodeId: row.terms.sellerNodeId,
         depositAtomic: entryHeld(row),
         spentAtomic: batchSessionSpent(stored),
-        ...(stored.settlementRefundAtomic !== undefined && {
-          refundedAtomic: stored.settlementRefundAtomic,
+        ...(stored.settled && {
+          refundedAtomic: stored.settlementRefundAtomic ?? null,
         }),
         open:
           stored.snapshot.state === SESSION_STATES.OPEN ||

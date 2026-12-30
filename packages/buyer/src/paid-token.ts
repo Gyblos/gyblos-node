@@ -5,9 +5,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
 import { link, open, unlink } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
+import { dirname } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
-import { readPrivateFile } from '@gyblos/runtime/private-file';
+import {
+  privateTemporaryPath,
+  readPrivateFile,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
+import { finishPrivatePublication } from '@gyblos/runtime/private-file-publication';
 
 import { PAID_BUYER } from './constants';
 
@@ -26,7 +32,7 @@ async function readToken(path: string) {
 // there first, and a crash never leaves a partial token under the real name.
 async function createToken(path: string) {
   const token = randomBytes(PAID_BUYER.tokenBytes).toString('base64url');
-  const staged = `${path}.${randomBytes(PAID_BUYER.stagedSuffixBytes).toString('hex')}.tmp`;
+  const staged = privateTemporaryPath(path);
   const file = await open(
     staged,
     constants.O_WRONLY |
@@ -63,6 +69,14 @@ export async function paidToken(path: string): Promise<string> {
     if (created === undefined) throw error;
     return created;
   }
+}
+
+export function finishPaidToken(path: string, lock: string, held: ProcessLock) {
+  return finishPrivatePublication(
+    { directory: dirname(path), state: path, lock },
+    held,
+    PAID_BUYER.temporarySuffix,
+  );
 }
 
 export async function readPaidToken(path: string): Promise<string | undefined> {

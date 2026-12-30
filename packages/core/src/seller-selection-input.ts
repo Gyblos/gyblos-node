@@ -96,6 +96,17 @@ export function isAtomic(value: unknown): value is string {
     BigInt(value) <= BigInt(PUBLIC_RECORD_LIMITS.maxAtomic)
   );
 }
+export function validRates(prices: TokenPricesV2): boolean {
+  const { inputAtomicPerMtok, outputAtomicPerMtok, cachedInputAtomicPerMtok } =
+    prices;
+  return (
+    isAtomic(inputAtomicPerMtok) &&
+    isAtomic(outputAtomicPerMtok) &&
+    (cachedInputAtomicPerMtok === undefined ||
+      (isAtomic(cachedInputAtomicPerMtok) &&
+        BigInt(cachedInputAtomicPerMtok) <= BigInt(inputAtomicPerMtok)))
+  );
+}
 const isCount = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -126,8 +137,7 @@ function checkRequest(request: SellerRequest) {
     typeof request.asset !== 'string' ||
     !isCount(request.maxTokens) ||
     request.maxTokens < 1 ||
-    !isAtomic(request.priceCeilings.inputAtomicPerMtok) ||
-    !isAtomic(request.priceCeilings.outputAtomicPerMtok) ||
+    !validRates(request.priceCeilings) ||
     !isAtomic(request.maxAtomic) ||
     !SELLER_BADGE_ORDER.includes(request.minimumBadge) ||
     !Array.isArray(request.retention) ||

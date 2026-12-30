@@ -8,6 +8,7 @@ import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
+import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
@@ -135,9 +136,18 @@ for (const pinned of [false, true])
       assert.equal(end.busy, 0);
     });
 
-void test('a busy seller is waited for until the time limit although another one cannot be reached', async (t) => {
-  const busyMs = 0.95 * BUYER_PAID_TIMEOUTS.requestMs;
-  const end = await simulatedWait(t, undefined, false, 50, busyMs);
-  assert.equal(end.answeredBy, BUSY_SELLER);
-  assert.equal(end.busy > 0, true);
-});
+const LAST_ASK_MS =
+  BUYER_PAID_TIMEOUTS.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
+for (const [when, busyMs, answeredBy] of [
+  ['before', LAST_ASK_MS - 5_000, BUSY_SELLER],
+  ['only in', LAST_ASK_MS + 5_000, undefined],
+] as const)
+  void test(`a busy seller that is free ${when} the last 20 seconds of the time limit ${answeredBy ? 'answers' : 'is not asked again'}, although another one cannot be reached`, async (t) => {
+    const end = await simulatedWait(t, undefined, false, 50, busyMs);
+    assert.equal(end.answeredBy, answeredBy);
+    assert.equal(end.busy > 0, true);
+    if (answeredBy) return;
+    assert.equal(end.view?.neverSent, true);
+    assert.ok(end.ms > 0.85 * BUYER_PAID_TIMEOUTS.requestMs);
+    assert.ok(end.ms <= LAST_ASK_MS, `ended after ${end.ms} ms`);
+  });

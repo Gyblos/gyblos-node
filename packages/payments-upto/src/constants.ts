@@ -13,9 +13,26 @@ import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 export const BUYER_OBSERVATION = {
   maxResponseBytes: 1024 * 1024,
   maxEvidenceReads: 32,
-  maxSentReads: 8,
-  maxScanMs: 10_000,
+  maxOpeningReads: 8,
+  reservedReads: 2,
+  maxCloseChecks: 100,
+  refundReadSlots: 50n,
 } as const;
+export const OPENING_EVIDENCE = {
+  PROVEN: 'proven',
+  ABSENT: 'absent',
+  UNKNOWN: 'unknown',
+} as const;
+export type OpeningEvidence =
+  (typeof OPENING_EVIDENCE)[keyof typeof OPENING_EVIDENCE];
+export const CHANNEL_ACCOUNT = {
+  payerOffset: 88n,
+  statusOffset: 3,
+  closureStartedOffset: 36,
+} as const;
+export const SELLER_SETTLED = 'gyblos:settled:amount';
+export const SELLER_FINISHED = 'gyblos:finished';
+export const SELLER_CLOSE_KEYS = ['batch:refund', 'batch:seal'] as const;
 export const BATCH_BUYER_CHECKPOINTS = {
   DECLINED_REQUEST: 'gyblos:request:declined',
   OPENING_SENT: 'gyblos:opening:sent',
@@ -55,6 +72,12 @@ export const BUYER_RECOVERY_RPC_METHODS = [
   BUYER_SEND_TRANSACTION,
   'getSignatureStatuses',
 ] as const;
+export const BUYER_CHANNELS_RPC_METHODS = [
+  'getGenesisHash',
+  'getProgramAccounts',
+  'getMultipleAccounts',
+] as const;
+export const BUYER_CHANNELS_READ_MS = 5000;
 export const BUYER_RPC_READ_DIAGNOSTICS = {
   component: 'buyer-rpc-read',
   operation: 'read',

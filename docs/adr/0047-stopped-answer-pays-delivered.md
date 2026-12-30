@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-22
 - Owners: Gyblos maintainers
+- Extended by: [ADR 0090](0090-stop-connection-needs-a-running-answer.md)
 
 ## Context
 

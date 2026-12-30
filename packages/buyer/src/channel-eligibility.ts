@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   batchPoolPathsIn,
@@ -39,6 +41,7 @@ import {
 } from './channel-pool-request';
 import { priorChannel, readChannelRow } from './channel-reconcile-journal';
 import type { ObserveChannel } from './channel-reconcile-observer';
+import { BUYER_CHANNEL_OBSERVATION } from './constants';
 
 export async function sellerReplacementAuthorized(
   paidAuto: boolean,
@@ -238,53 +241,62 @@ function renewalFits(pool: BatchPoolPaths, selection: Selection) {
     policy.depositAtomic,
   );
 }
-export async function paidChannelEligibility(
+async function readEligibility(
   environment: HomeEnvironment,
   selection: Selection,
   now: () => number,
   observe: ObserveChannel,
   signal: AbortSignal,
 ): Promise<PaidChannelEligibility> {
+  const pool = batchPoolPathsIn(environment);
+  const read = () => readChannelRow(pool, selection.nodeId, signal);
+  const blocked = ({ entries }: Awaited<ReturnType<typeof read>>) =>
+    entries.some((row) => blocksPoolRequest(row, selection));
+  let row = await read();
+  if (blocked(row)) row = await read();
+  const { entries, matching, stored } = row;
+  if (blocked(row))
+    return unavailable(
+      retiredClosure(selection, stored)
+        ? SESSION_CODES.CLOSED
+        : SESSION_CODES.STATUS_UNKNOWN,
+    );
+  if (
+    stored?.openingReturned &&
+    (BigInt(matching?.refundedAtomic ?? '0') <
+      BigInt(stored.terms.depositAtomic) ||
+      selection.replacementAuthorized === false ||
+      !selection.renewalPolicy ||
+      replacementNeedsConsent(selection.renewalPolicy) ||
+      opensNoChannel(selection.renewalPolicy))
+  )
+    return unavailable(SESSION_CODES.OPENING_RETURNED);
+  if (!stored || stored.empty || stored.notCreated)
+    return missingChannel(
+      selection,
+      stored,
+      matching ? [] : entries,
+      async () =>
+        !matching &&
+        (await bounded(priorChannel(pool, selection.nodeId), signal)),
+    );
+  return await eligibleStored(row, stored, selection, now, observe, signal);
+}
+export async function paidChannelEligibility(
+  ...asked: Parameters<typeof readEligibility>
+): Promise<PaidChannelEligibility> {
+  const [, selection, , , signal] = asked;
   if (selection.credentialBlocked) return unavailable(BUYER_KEY_CODES.REVIEW);
   if (selection.pinnedNodeId && selection.pinnedNodeId !== selection.nodeId)
     return unavailable(SESSION_CODES.BINDING);
-  const pool = batchPoolPathsIn(environment);
-  try {
-    const read = () => readChannelRow(pool, selection.nodeId, signal);
-    const blocked = ({ entries }: Awaited<ReturnType<typeof read>>) =>
-      entries.some((row) => blocksPoolRequest(row, selection));
-    let row = await read();
-    if (blocked(row)) row = await read();
-    const { entries, matching, stored } = row;
-    if (blocked(row))
-      return unavailable(
-        retiredClosure(selection, stored)
-          ? SESSION_CODES.CLOSED
-          : SESSION_CODES.STATUS_UNKNOWN,
-      );
-    if (
-      stored?.openingReturned &&
-      (BigInt(matching?.refundedAtomic ?? '0') <
-        BigInt(stored.terms.depositAtomic) ||
-        selection.replacementAuthorized === false ||
-        !selection.renewalPolicy ||
-        replacementNeedsConsent(selection.renewalPolicy) ||
-        opensNoChannel(selection.renewalPolicy))
-    )
-      return unavailable(SESSION_CODES.OPENING_RETURNED);
-    if (!stored || stored.empty || stored.notCreated)
-      return missingChannel(
-        selection,
-        stored,
-        matching ? [] : entries,
-        async () =>
-          !matching &&
-          (await bounded(priorChannel(pool, selection.nodeId), signal)),
-      );
-    return await eligibleStored(row, stored, selection, now, observe, signal);
-  } catch {
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  }
+  for (const pause of [...BUYER_CHANNEL_OBSERVATION.retryMs, undefined])
+    try {
+      return await readEligibility(...asked);
+    } catch {
+      if (pause === undefined || signal.aborted) break;
+      await delay(pause, undefined, { signal }).catch(() => undefined);
+    }
+  return unavailable(SESSION_CODES.STATUS_UNKNOWN);
 }
 
 async function eligibleStored(

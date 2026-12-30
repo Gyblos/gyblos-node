@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { Server } from 'node:net';
+import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
+import net, { createServer, Server, type NetConnectOpts } from 'node:net';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { LOCALHOST } from '@gyblos/config';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { HTTP_OVER_IROH } from '@gyblos/transport-iroh/constants';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -83,4 +87,47 @@ void test('a loopback connection cut before a read fails that read instead of en
     within(recv.read(1), SETTLE_MS),
     /^Error: Synthetic connection cut$/,
   );
+});
+
+async function freePort() {
+  const server = createServer().listen(0, LOCALHOST);
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  server.close();
+  await once(server, 'close');
+  return address.port;
+}
+
+void test('closing a loopback stop connection leaves open an answer that shares its local port', async (t) => {
+  const wire = await batchLoopback(
+    {
+      exchange: () => Promise.reject(new Error('unused')),
+      stop: () => true,
+    },
+    IDS,
+  );
+  const localPort = await freePort();
+  const { connect } = net;
+  t.mock.method(net, 'connect', (options: NetConnectOpts) =>
+    connect({ ...options, localPort }),
+  );
+  syncBuiltinESMExports();
+  t.after(async () => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    await wire.close();
+  });
+  const answer = await wire.endpoint.connect(wire.destination, []);
+  const { recv } = await within(answer.openBi(), SETTLE_MS);
+  const stop = await wire.endpoint.connect(wire.destination, [
+    ...Buffer.from(SESSION_STOP.alpn),
+  ]);
+  await within(stop.openBi(), SETTLE_MS);
+  stop.close(HTTP_OVER_IROH.streamCloseCode, []);
+  const read = recv.read(1).then(
+    () => 'ended',
+    () => 'failed',
+  );
+  assert.equal(await Promise.race([read, delay(CONNECTED_MS, 'open')]), 'open');
 });

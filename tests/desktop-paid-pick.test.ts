@@ -88,6 +88,16 @@ void test('the limit view shows the free room under the continue limit and what 
   );
 });
 
+void test('a wallet below the smallest deposit is asked only for what that deposit still needs', () => {
+  const funding = { balanceAtomic: '5000', channelRemainingAtomic: null };
+  assert.deepEqual(paidPickShortfall(funding, '1000000'), {
+    balance: '5000',
+    missing: '5000',
+  });
+  const enough = { ...funding, balanceAtomic: '10000' };
+  assert.equal(paidPickShortfall(enough, '1000000'), null);
+});
+
 void test('a continue limit below the open channels leaves no free room', () => {
   assert.equal(
     channelLimitView({
@@ -294,13 +304,13 @@ void test('without a renewal the open channel escrow is not counted toward the a
     network: DEVNET,
     payer: 'Buyer1111111111111111111111111111111111111',
     faucetAvailable: false,
-    balanceAtomic: '100000',
+    balanceAtomic: '4000',
     channelId: 'channel-1',
     channelRemainingAtomic: '800000',
   };
   assert.deepEqual(paidPickShortfall(funding, '1000000'), {
-    balance: '100000',
-    missing: '900000',
+    balance: '4000',
+    missing: '6000',
   });
 });
 

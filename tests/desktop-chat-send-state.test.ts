@@ -50,6 +50,38 @@ void test('a paid chat with no seller picked asks for a seller before sending', 
   );
 });
 
+void test('a pick still being checked holds the question back, also with an earlier model chosen', () => {
+  const checking = 'Checking channel funds…';
+  for (const automatic of [false, true]) {
+    const model = cast<Props['model']>({
+      id: 'earlier-model',
+      name: 'Earlier model',
+      automatic,
+      free: false,
+    });
+    const props = {
+      x402: cast<NonNullable<Props['x402']>>({
+        state: {
+          policy: { policyId: 'synthetic-policy', maxAtomic: '100' },
+          channels: [],
+          summary: { active: false },
+        },
+      }),
+      model,
+      models: [model],
+      confirmedPolicy: 'synthetic-policy',
+      funding: null,
+      loading: false,
+      reasoning: null,
+    };
+    assert.equal(chatSendState({ ...props, checking }).limitNotice, checking);
+    assert.notEqual(
+      chatSendState({ ...props, checking: '' }).limitNotice,
+      checking,
+    );
+  }
+});
+
 const policy = {
   ...base,
   network: MAINNET,

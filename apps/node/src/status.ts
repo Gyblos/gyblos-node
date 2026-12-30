@@ -11,6 +11,7 @@ import { RECEIPT_OUTCOMES } from '@gyblos/protocol/constants';
 import { STATUS } from './constants';
 
 export interface StatusOffer {
+  maxConcurrentRequests?: number;
   modelId: string;
   engine: string;
   listed: boolean;
@@ -85,7 +86,13 @@ function statusOffer(value: unknown): StatusOffer | undefined {
   const engine = printable(entry.engine);
   if (!modelId || !engine || typeof entry.listed !== 'boolean')
     return undefined;
-  return { modelId, engine, listed: entry.listed };
+  const maxConcurrentRequests = requestsAtOnce(entry.maxConcurrentRequests);
+  return {
+    modelId,
+    engine,
+    listed: entry.listed,
+    ...(maxConcurrentRequests !== undefined && { maxConcurrentRequests }),
+  };
 }
 
 // undefined when the file is not a status the daemon writes.

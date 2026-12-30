@@ -10,7 +10,8 @@ import {
   type DiscoveryStorage,
 } from '@gyblos/discovery-index/storage';
 import { createD1Storage } from '@gyblos/discovery-index/storage-d1';
-import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import { PUBLIC_RECORD_KINDS, SELLER_POLICY } from '@gyblos/protocol/constants';
+import { sellerPolicyProof } from '@gyblos/protocol/seller-policy';
 
 import { createSqliteD1 } from './support/d1-sqlite';
 import {
@@ -47,20 +48,78 @@ function harness(storage: DiscoveryStorage, maxNodes = 10_000) {
     now: () => clock.now,
     maxNodes,
   });
-  const publish = (record: unknown) =>
+  const publish = (record: unknown, policy?: string) =>
     app.fetch(
       new Request(`${INDEX_ORIGIN}/v1/records`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(policy && { [SELLER_POLICY.header]: policy }),
+        },
         body: JSON.stringify({ record }),
       }),
     );
-  const sellers = () =>
-    app.fetch(new Request(`${INDEX_ORIGIN}/v1/sellers?model=${MODEL}`));
+  const sellers = (includePolicy = false) =>
+    app.fetch(
+      new Request(
+        `${INDEX_ORIGIN}/v1/sellers?model=${MODEL}` +
+          (includePolicy ? '&policy=1' : ''),
+      ),
+    );
   return { clock, publish, sellers };
 }
 
 for (const kind of HARNESS_KINDS) {
+  for (const signed of [true, false]) {
+    void test(`${kind}: a rejected duplicate leaves the accepted catalog's policy intact (signed: ${signed})`, async () => {
+      const storage = await storageFor(kind);
+      const started = deferred();
+      const release = deferred();
+      let first = true;
+      const { publish, sellers, clock } = harness({
+        ...storage,
+        async put(entry) {
+          if (first) {
+            first = false;
+            started.resolve();
+            await release.promise;
+          }
+          return storage.put(entry);
+        },
+      });
+      const node = indexNode();
+      const catalog = node.catalog(1);
+      const policy = await sellerPolicyProof(
+        catalog,
+        {
+          maxConcurrentRequests: 2,
+          offers: [{ maxConcurrentRequests: 1, acceptsGyblosCredits: false }],
+        },
+        node.signer,
+      );
+      assert.ok(policy);
+      const rejected = publish(catalog, signed ? undefined : policy);
+      await started.promise;
+      try {
+        assert.equal(
+          (await publish(catalog, signed ? policy : undefined)).status,
+          201,
+        );
+      } finally {
+        release.resolve();
+      }
+      assert.equal((await rejected).status, 409);
+      assert.equal((await storage.state(node.nodeId))?.lastSequence, 1);
+      const presence = await node.presence(2, catalog);
+      assert.equal((await publish(presence)).status, 201);
+      assert.deepEqual(await (await sellers(true)).json(), {
+        sellers: [{ catalog, presence, ...(signed && { policy }) }],
+        next: null,
+        generatedAt: clock.now,
+      });
+    });
+  }
+
   void test(`${kind}: a concurrent withdrawal fences a previously validated presence`, async () => {
     const storage = await storageFor(kind);
     const started = deferred();

@@ -1,0 +1,384 @@
+.desktop-frame :is(.key-panel, .key-endpoints, .ways) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+html .app.desktop-frame .ui-button--primary.key-cta {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--primary-ink);
+}
+html .app.desktop-frame .ui-button--primary.key-cta:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.desktop-frame .key-panel {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+}
+.desktop-frame .key-panel h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.desktop-frame :is(.key-panel, .key-page-head) p {
+  margin: 0;
+}
+.desktop-frame .key-maker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+.desktop-frame .key-maker-fields {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+.desktop-frame .key-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.desktop-frame .key-field legend {
+  margin-block-end: 6px;
+  padding: 0;
+}
+.desktop-frame .key-field p {
+  margin: 6px 0 0;
+}
+.desktop-frame .key-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 6px;
+}
+.desktop-frame .key-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.desktop-frame .key-limits .ui-input {
+  width: 80px;
+  font-family: var(--font-mono);
+}
+.desktop-frame .key-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-size);
+  padding-inline: 10px;
+  border-radius: var(--radius-control);
+  background: var(--preview-button-surface);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.desktop-frame .key-tools .key-choice {
+  height: 36px;
+  padding-inline: 6px;
+}
+.desktop-frame .key-choice:hover {
+  background: var(--preview-button-hover);
+}
+.desktop-frame .key-choice:has(:checked) {
+  background: var(--ink);
+  color: var(--bg);
+}
+.desktop-frame .key-choice:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.desktop-frame .key-choice:has(:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.desktop-frame
+  :is(.key-choice, .key-identity, .key-card-head)
+  .preview-tool-logo {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.desktop-frame .key-maker-result {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: var(--space-3);
+}
+.desktop-frame .key-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-height: 176px;
+  padding: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: var(--accent);
+  color: var(--primary-ink);
+}
+.desktop-frame .key-vortex {
+  position: absolute;
+  inset-block-start: -80px;
+  inset-inline-end: -96px;
+  width: 320px;
+  height: 320px;
+  opacity: 0.45;
+}
+.desktop-frame .key-card-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.desktop-frame .key-card-head > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.desktop-frame .key-card .key-card-head .preview-tool-logo {
+  width: 36px;
+  height: 36px;
+}
+.desktop-frame .key-card strong {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desktop-frame .key-card small {
+  font-size: var(--ui-detail);
+}
+.desktop-frame .key-card code {
+  position: relative;
+  padding: 10px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.72);
+  color: white;
+  font-size: 13px;
+}
+.desktop-frame .key-ready {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.desktop-frame .key-ready > div {
+  display: grid;
+  gap: var(--space-2);
+}
+.desktop-frame .key-ready > div:last-child {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+.desktop-frame .key-ready :is(h3, p) {
+  margin: 0;
+}
+.desktop-frame .key-ready h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.desktop-frame .key-ready-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.desktop-frame .key-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.desktop-frame .key-page-head .ui-button {
+  flex: none;
+}
+.desktop-frame .key-endpoints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.desktop-frame .key-endpoint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+.desktop-frame .key-endpoint + .key-endpoint {
+  border-inline-start: 1px solid var(--line);
+}
+.desktop-frame .key-endpoint > span:first-child {
+  display: grid;
+  min-width: 0;
+}
+.desktop-frame .key-endpoint small {
+  color: var(--muted);
+  font-size: var(--ui-detail);
+}
+.desktop-frame .key-endpoint code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.desktop-frame .key-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.desktop-frame .key-limit {
+  white-space: nowrap;
+}
+.desktop-frame .key-used {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.desktop-frame .key-used progress {
+  appearance: none;
+  width: 72px;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--preview-button-surface);
+  overflow: hidden;
+}
+.desktop-frame .key-used progress::-webkit-progress-bar {
+  background: transparent;
+}
+.desktop-frame .key-used progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.app.desktop-frame:not(.light) .key-used progress::-webkit-progress-value {
+  background: color-mix(in srgb, var(--accent) 55%, white);
+}
+.desktop-frame .ways-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block-end: 1px solid var(--line);
+}
+.desktop-frame .ways-options button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.desktop-frame .ways-options button + button {
+  border-inline-start: 1px solid var(--line);
+}
+.desktop-frame .ways-options button:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.desktop-frame .ways-options button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.desktop-frame .ways-options span {
+  display: grid;
+}
+.desktop-frame .ways-options strong {
+  font-weight: 600;
+}
+.desktop-frame .ways-options small {
+  color: var(--muted);
+  font-size: var(--ui-detail);
+}
+.desktop-frame .ways-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  padding: var(--space-4);
+}
+.desktop-frame .ways-detail h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 15px;
+  font-weight: 600;
+}
+.desktop-frame .ways-detail ol {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.desktop-frame .ways-detail li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.desktop-frame .ways-detail li::before {
+  content: '';
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.desktop-frame .ways-detail li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: calc(50% + 6px) calc(-50% - 10px);
+  inset-inline-start: 5px;
+  width: 2px;
+  background: color-mix(in srgb, var(--ink) 25%, var(--panel));
+}
+.desktop-frame .ways-detail dl {
+  margin: 0;
+}
+.desktop-frame .ways-detail dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+}
+.desktop-frame .ways-detail dl > div + div {
+  border-block-start: 1px solid var(--line);
+}
+.desktop-frame .ways-detail dt {
+  color: var(--muted);
+}
+.desktop-frame .ways-detail dd {
+  margin: 0;
+  text-align: end;
+}
+@media (max-width: 899px) {
+  .desktop-frame :is(.key-maker, .key-endpoints, .ways-options, .ways-detail) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desktop-frame .key-used progress {
+    inline-size: 32px;
+  }
+  .desktop-frame .key-endpoint + .key-endpoint,
+  .desktop-frame .ways-options button + button {
+    border-block-start: 1px solid var(--line);
+    border-inline-start: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desktop-frame .key-card-head .preview-tool-logo {
+    animation: key-mark 140ms ease-out;
+  }
+  .desktop-frame .key-card[data-created='true'] code {
+    animation: key-reveal 700ms ease-out;
+  }
+}
+@keyframes key-mark {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes key-reveal {
+  from {
+    clip-path: inset(0 100% 0 0 round 6px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 6px);
+  }
+}

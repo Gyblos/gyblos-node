@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
+import { chatErrorView } from '@gyblos/buyer/chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
@@ -221,4 +222,26 @@ void test('an unreadable index is a request never sent, unless the question alre
       await server.close();
     }
   }
+});
+
+void test('the unverified seller sentence is used only while nothing was sent', () => {
+  const refusal = new FreeSelectionFailure({
+    ok: false,
+    code: SELLER_SELECTION_CODES.UNVERIFIED,
+  });
+  const unsent = chatErrorView(refusal, undefined, {
+    paid: true,
+    dispatched: false,
+  });
+  assert.equal(unsent.code, SELLER_SELECTION_CODES.UNVERIFIED);
+  assert.equal(unsent.neverSent, true);
+  assert.equal(unsent.uncharged, true);
+  const sent = chatErrorView(refusal, undefined, {
+    paid: true,
+    dispatched: true,
+    asked: true,
+  });
+  assert.equal(sent.code, SELLER_SELECTION_CODES.NO_CANDIDATES);
+  assert.equal(sent.neverSent, false);
+  assert.equal(sent.uncharged, undefined);
 });

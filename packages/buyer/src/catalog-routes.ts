@@ -5,8 +5,13 @@ import {
   type SolanaNetwork,
 } from '@gyblos/config/network';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
-import { CATALOG_STATE, type AnnouncedModel } from '@gyblos/node/catalog-model';
+import {
+  CATALOG_STATE,
+  catalogRouteName,
+  type AnnouncedModel,
+} from '@gyblos/node/catalog-model';
 import { browseAnnouncements } from '@gyblos/node/catalog-reader';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
@@ -42,14 +47,6 @@ export interface CatalogRoutes {
 }
 
 type ModelSelection = ModelRoute['selection'];
-
-export function catalogRouteName(
-  model: Pick<AnnouncedModel, 'modelId' | 'variant' | 'quantization'>,
-): string {
-  const variant = model.variant ? ':' + model.variant : '';
-  const quantization = model.quantization ? '@' + model.quantization : '';
-  return model.modelId + variant + quantization;
-}
 
 function sameSelection(first: ModelSelection, second: ModelSelection): boolean {
   return (
@@ -383,4 +380,12 @@ export async function routedSettings<
         : FREE_CHAT_DETAILS.unknownModel([]),
     );
   return { ...settings, models };
+}
+
+export async function settingsFor<
+  Settings extends Parameters<typeof routedSettings>[0],
+>(settings: Settings, body: unknown, signal: AbortSignal): Promise<Settings> {
+  const chosen =
+    !!body && typeof body === 'object' && BUYER_API.SELLER_CHOICE_FIELD in body;
+  return chosen ? settings : routedSettings(settings, signal);
 }

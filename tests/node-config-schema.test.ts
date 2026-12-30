@@ -137,6 +137,16 @@ void test('the schema decimal pattern and the validator agree on every price spe
     '',
   ];
   for (const spelling of spellings) {
+    const cached =
+      BASE +
+      offer({
+        pricing: `price = { input_per_mtok = "9999.999999", cached_input_per_mtok = "${spelling}", output_per_mtok = "1", currency = "USDC" }`,
+      });
+    assert.equal(
+      validate(parse(cached)),
+      parseNodeConfig(cached).ok,
+      JSON.stringify(spelling),
+    );
     const toml =
       BASE +
       offer({

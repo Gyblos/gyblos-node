@@ -103,7 +103,7 @@ for (const pooled of [false, true]) {
       const settled = await host.buyer().chat.session!.settle!();
       assert.ok(BigInt(settled!.chargedAtomic) > 0n);
       assert.equal(
-        BigInt(settled!.chargedAtomic) + BigInt(settled!.refundedAtomic),
+        BigInt(settled!.chargedAtomic) + BigInt(settled!.refundedAtomic!),
         100000n,
       );
       assert.deepEqual(host.finance.calls, ['deposit', 'refund']);

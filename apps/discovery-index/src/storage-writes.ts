@@ -23,6 +23,7 @@ import { NODE_PUBLISH_QUOTA } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
 import { catalogs, models, nodes, presence, withdrawals } from './schema';
 import {
+  excludedField,
   maximum,
   publicationCount,
   singleRow,
@@ -229,13 +230,19 @@ export function recordQueries(database: DiscoveryDatabase, entry: StoredEntry) {
             nodeId: valueField(entry.nodeId, 'nodeId'),
             owner: valueField(entry.owner, 'owner'),
             ...selectedRecord(entry),
+            policy: valueField(entry.policy ?? null, 'policy'),
           })
           .from(nodes)
           .where(and(eq(nodes.nodeId, entry.nodeId), won)),
       )
       .onConflictDoUpdate({
         target: catalogs.nodeId,
-        set: { owner: entry.owner, ...fields },
+        setWhere: lt(catalogs.sequence, excludedField(catalogs.sequence)),
+        set: {
+          owner: entry.owner,
+          ...fields,
+          policy: excludedField(catalogs.policy),
+        },
       }),
     database
       .delete(models)

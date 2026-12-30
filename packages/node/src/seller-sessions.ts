@@ -59,6 +59,7 @@ export interface SellerSessionHost {
   ownsSession?: () => boolean;
   channelOpen?: () => boolean;
   chargedAtomic?: () => string | undefined;
+  closeQuiet?: (starting: () => boolean) => Promise<void>;
   service: BatchChannelService;
   close(): Promise<void>;
 }
@@ -249,6 +250,10 @@ function topUpService(
     });
   };
 }
+function quietClose(state: { current?: Binding }, unused: () => boolean) {
+  return async (starting: () => boolean) =>
+    state.current?.session.closeQuiet?.(() => unused() && starting());
+}
 export async function startSellerSessions(
   options: SellerSessionOptions,
 ): Promise<SellerSessionHost> {
@@ -284,31 +289,32 @@ export async function startSellerSessions(
       active = undefined;
     }
   };
+  const snapshot = () => {
+    try {
+      return state.current?.session.snapshot();
+    } catch {
+      return undefined;
+    }
+  };
   return {
-    chargedAtomic: () => {
-      try {
-        return state.current?.session.snapshot().cumulativeAtomic;
-      } catch {
-        return undefined;
-      }
-    },
-    channelOpen: () => {
-      try {
-        return state.current?.session.snapshot().state === SESSION_STATES.OPEN;
-      } catch {
-        return false;
-      }
-    },
+    chargedAtomic: () => snapshot()?.cumulativeAtomic,
+    closeQuiet: quietClose(state, () => !closed && !active),
+    channelOpen: () => snapshot()?.state === SESSION_STATES.OPEN,
     ownsSession: () => {
       if (!state.current) return false;
       try {
-        return state.current.session.snapshot().state !== SESSION_STATES.CLOSED;
+        const { state: stored, channelId } = state.current.session.snapshot();
+        return stored === SESSION_STATES.OPENING
+          ? channelId !== ''
+          : stored !== SESSION_STATES.CLOSED;
       } catch {
         // An unreadable journal must retain its owner and its recovery timer.
         return true;
       }
     },
     service: {
+      awaitsApproval: (approval, peer) =>
+        state.current?.service.awaitsApproval?.(approval, peer),
       exchange: (request, peer, signal, ...tail) =>
         run(peer, signal, request.method, () =>
           operation(options, state, request, peer, signal, ...tail),
