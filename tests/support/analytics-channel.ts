@@ -83,20 +83,37 @@ export function pilot() {
     base = index * 70,
     started = index * 100,
     disagree = false,
+    cache?: { tokens: number; rate?: string; amount: number },
   ) => {
+    const amount = cache?.amount ?? 70;
     const fee = (amount: number) =>
       BigInt(settlementShares(String(amount), PROTOCOL_FEE.bps).feeAtomic);
     const record = {
       ...f.record,
       requestId: (index + 1).toString(16).padStart(32, '0'),
-      pricing: { ...f.record.pricing, network: MAINNET, asset: MAINNET_USDC },
+      pricing: {
+        ...f.record.pricing,
+        network: MAINNET,
+        asset: MAINNET_USDC,
+        prices: {
+          ...f.record.pricing.prices,
+          ...(cache?.rate !== undefined && {
+            cachedInputAtomicPerMtok: cache.rate,
+          }),
+        },
+      },
+      usage: {
+        ...f.record.usage,
+        ...(cache && { cachedInputTokens: cache.tokens }),
+      },
+      amountAtomic: String(amount),
       timing: { ...f.record.timing, receivedAt: through - day + started },
       channel: {
         ...f.record.channel,
         baseAtomic: String(base),
-        cumulativeAtomic: String(base + 70),
+        cumulativeAtomic: String(base + amount),
       },
-      feeAtomic: String(fee(base + 70) - fee(base)),
+      feeAtomic: String(fee(base + amount) - fee(base)),
     };
     const buyer = paidBuyerRecord(record, await sellerReceiptDigestV2(record));
     if (disagree) buyer.observed.outputTokens = 9;

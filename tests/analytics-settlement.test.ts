@@ -259,3 +259,40 @@ void test('fewer than ten independent accounts withhold all settlement details b
   assert.doesNotMatch(page, /Distribution matched|Last reconciliation/);
   assert.deepEqual(f.reads, []);
 });
+
+void test('Data Health reconciles the recorded cache subset and price independently of monetary totals', async (t) => {
+  const f = await audit(t, 10, true);
+  const id = f.ids[0]!;
+  const mismatch = async () =>
+    (await f.report(f.statement)).settlement?.mismatch;
+  assert.equal(await mismatch(), false);
+  f.sql.prepare('UPDATE managed_calls SET cached_input=0 WHERE id=?').run(id);
+  assert.equal(await mismatch(), true);
+  f.sql.prepare('UPDATE requests SET cached_input=0 WHERE id=?').run(id);
+  assert.equal(await mismatch(), true);
+  f.sql
+    .prepare(
+      'UPDATE managed_calls SET cached_input=NULL,cached_input_rate=input_rate WHERE id=?',
+    )
+    .run(id);
+  f.sql.prepare('UPDATE requests SET cached_input=NULL WHERE id=?').run(id);
+  assert.equal(await mismatch(), true);
+});
+
+void test('a verified zero capture never changes paid coverage or brings the paying cohort up to ten', async (t) => {
+  for (const size of [9, 10]) {
+    const f = await audit(t, size);
+    const owner = f.member(42, through - 2 * day);
+    const id = capture(f, owner, through - hour, { amount: 0, approved: 0 });
+    f.sql.prepare('UPDATE managed_calls SET output=0 WHERE id=?').run(id);
+    f.sql.prepare('UPDATE requests SET output=0 WHERE id=?').run(id);
+    const data = (await f.report(f.statement)).settlement;
+    if (size === 9) assert.equal(data, null);
+    else {
+      assert.equal(data?.requests, 10);
+      assert.equal(data?.mismatch, false);
+      f.sql.prepare("UPDATE managed_calls SET approved='1' WHERE id=?").run(id);
+      assert.equal((await f.report(f.statement)).settlement?.mismatch, true);
+    }
+  }
+});
