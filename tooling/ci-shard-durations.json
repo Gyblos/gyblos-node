@@ -663,6 +663,7 @@
   "tests/lab/delegated-interrupted-prefix-native.test.ts": 91893063000,
   "tests/lab/desktop-chat-stream.test.ts": 1870000000,
   "tests/lab/desktop-continue-limit.test.ts": 300000000,
+  "tests/lab/desktop-modal-focus.test.ts": 2500000000,
   "tests/lab/desktop-journey-checks.test.ts": 300000000,
   "tests/lab/desktop-journey-answers.test.ts": 300000000,
   "tests/lab/desktop-journey-api-key.test.ts": 300000000,

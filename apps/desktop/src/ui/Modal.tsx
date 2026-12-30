@@ -51,7 +51,9 @@ export function Modal({
     const opener = document.activeElement;
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected)
-        requestAnimationFrame(() => opener.focus());
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) opener.focus();
+        });
     };
   }, []);
   useEffect(() => openDialog(ref.current, heading.current, compact), [compact]);
