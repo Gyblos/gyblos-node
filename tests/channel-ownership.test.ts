@@ -4,12 +4,14 @@ import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import type { EngineInput } from '@gyblos/protocol/engine';
 import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
 import {
+  BLOCK_TEXT,
   blockTestMeter,
   configureBlockEngine,
 } from './support/batch-block-product';
@@ -43,10 +45,19 @@ void test(
       await f.close();
     });
     await pool.execute(await offers.quote(1), offers.input, t.signal);
-    const a = await offers.quote(2);
-    const first = pool.execute(a, offers.input, t.signal, async () => {
-      started.resolve();
+    const { engine } = offers.live;
+    const generate = engine.generate.bind(engine);
+    t.mock.method(engine, 'generate', async (input: EngineInput) => {
+      const result = await generate(input);
       await resume.promise;
+      return result;
+    });
+    let firstText = '';
+    let secondText = '';
+    const a = await offers.quote(2);
+    const first = pool.execute(a, offers.input, t.signal, async (text) => {
+      firstText += text;
+      started.resolve();
     });
     try {
       await Promise.race([started.promise, first]);
@@ -79,9 +90,9 @@ void test(
         await offers.quote(3),
         offers.input,
         t.signal,
-        async () => {
+        async (text) => {
+          secondText += text;
           secondStarted.resolve();
-          await resume.promise;
         },
       );
       try {
@@ -116,6 +127,8 @@ void test(
       resume.resolve();
       await first;
     }
+    assert.equal(firstText, BLOCK_TEXT);
+    assert.equal(secondText, BLOCK_TEXT);
     assert.equal((await f.options.inspect())[0]?.requestId, null);
     assert.deepEqual(f.a.calls, ['deposit']);
   },

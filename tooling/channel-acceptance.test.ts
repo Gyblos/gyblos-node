@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { channelScope } from './channel-evidence';
+
 const path = 'docs/channel-acceptance.md';
 const groups = { C: 7, F: 7, R: 5, G: 4, T: 3 };
 const expected = Object.entries(groups).flatMap(([group, size]) =>
@@ -38,101 +40,6 @@ function evidence(row: string) {
   );
 }
 
-function scope(file: string) {
-  if (
-    /^packages\/protocol\/src\/(?:receipt-v3|receipt-channel|paid-receipt-signatures)\b/.test(
-      file,
-    ) ||
-    file === 'packages/node/src/receipt-upload-window.ts' ||
-    /^tests\/receipt-v3\b/.test(file)
-  )
-    return 'F';
-  if (
-    /^tooling\/analytics-reconciliation\//.test(file) ||
-    /^tests\/(?:lab\/gateway-(?:scale|route-)|analytics-(?:cache-reconciliation|interleaved|settlement|reconciliation)|gateway-analytics-)/.test(
-      file,
-    ) ||
-    /^apps\/gateway\/src\/(?:edge\/(?:settlement|performance)|reconciliation)\.ts$/.test(
-      file,
-    )
-  )
-    return 'G';
-  if (
-    file === 'packages/node/src/receipt-seller.ts' ||
-    /^apps\/gateway\/src\/(?:edge\/clients|host\/catalog|messages|responses|compat-sse)\b/.test(
-      file,
-    ) ||
-    /^tests\/(?:lab\/gateway-(?:coding-clients|agent-engine|engine-transports)|support\/gateway-(?:coding-clients|client-loopback)|(?:support\/)?gateway-(?:clients|responses|messages|(?:buyer|free|seller|https)-transport|https-host))\b/.test(
-      file,
-    )
-  )
-    return 'G';
-  if (
-    file === 'lab/harness/src/acceptance/receipt-native.ts' ||
-    file === 'packages/transport-iroh/src/peer-connections.ts' ||
-    /^packages\/(?:transport-https\/src\/|(?:node\/src\/peer|buyer\/src\/(?:discovery-route|session-destination)|protocol\/src\/https-route))/.test(
-      file,
-    ) ||
-    /^tests\/(?:support\/desktop-(?:release-main|journey-(?:screen|billing|endpoint|app))|(?:lab|support)\/(?:model-switch|peer-latency)|(?:support\/)?(?:https-|transport-auto-recovery))/.test(
-      file,
-    )
-  )
-    return 'T';
-  if (
-    file === 'tests/support/batch-iroh-offer.ts' ||
-    file === 'packages/node/src/seller-channel-diagnostics.ts' ||
-    file === 'tests/seller-execution-phase.test.ts' ||
-    file === 'tests/seller-engine-failure-diagnostics.test.ts' ||
-    file === 'tests/support/batch-session.ts' ||
-    file === 'tests/session-pool-burst.test.ts'
-  )
-    return 'C';
-  if (
-    file === 'packages/node/src/receipt-seller.ts' ||
-    /^apps\/gateway\/src\/(?:.*\/)?(?:holds|pool|shared|broker|receipts|buyer|channels?|inference|recheck|store|managed|usage)\b/.test(
-      file,
-    ) ||
-    /^packages\/(?:buyer\/src\/(?:api-key-execution|managed-|paid-execution)|node\/src\/managed-receipt)/.test(
-      file,
-    ) ||
-    /^tests\/(?:lab\/(?:managed-channel-|gateway-cache-view|gateway-credits-local|gateway-workerd)|support\/gateway-seller\.ts|gateway-(?:channel-|native\b|stream-disconnect\b|managed-|cache-)|buyer-managed-(?:receipt|release))/.test(
-      file,
-    )
-  )
-    return 'G';
-  if (
-    /^(?:(?:lab\/tools|tests\/lab)\/gyblos-benchmark-|tests\/lab\/(?:multiplychain-local|seller-session-profiles-native))/.test(
-      file,
-    )
-  )
-    return 'T';
-  if (
-    /^packages\/payments-upto\/src\/batch-(?:block|pool|session|seller|request-review)/.test(
-      file,
-    )
-  )
-    return 'FR';
-  if (
-    /^packages\/(?:protocol\/src\/(?:batch\/blocks|batch-channel-(?:request|response|types)|payment-session|session-block-|offer-v2-parser|control-types)|core\/src\/(?:control-quotes|control-options|session-input)|transport-(?:iroh|https)\/src\/(?:batch-|endpoint|iroh-server|admission|control-io|iroh-connection|limiter))/.test(
-      file,
-    )
-  )
-    return 'T';
-  if (
-    /^packages\/(?:buyer\/src\/(?:question-line|queued-cancellation|model-routes|paid-stop|free-(?:http|startup)|chat-route-input|channel-(?:eligibility|pool-request|recharge)|session-(?:routing|startup|requirements))|config\/src\/batch-session|node\/src\/(?:node-config-limits|session-backend|stopped-generation|batch-|buyer-(?:api-key|channel|pool|session|routing|declined-request)|control-startup|prepared-channel|seller(?:\.ts|-(?:transport|session|offer|long-requests))|session-pool))/.test(
-      file,
-    )
-  )
-    return 'CFRT';
-  if (
-    /^tests\/(?:lab\/channel-|support\/(?:channel-|cli-e2e-(?:setup|endpoint)|recharging-pool)|batch-.*window|batch-endpoint|buyer-channel-recharge|buyer-window-compatibility|control-window-negotiation|session-top-up-wire|session-pool-(?:window|handoff)|session-blocks-cache|session-window-tools|paid-session-receipts|channel-(?:writer-window|acceptance|pressure|cold|budget|folded-window|ownership|recovery|drain|completion|slow-receipt|recharge))/.test(
-      file,
-    )
-  )
-    return 'CFRT';
-  return '';
-}
-
 function checkChanges(before: string, after: string, files: string[]) {
   const previous = cases(before);
   const current = cases(after);
@@ -144,7 +51,7 @@ function checkChanges(before: string, after: string, files: string[]) {
     );
     const related = linked.length
       ? linked
-      : expected.filter((id) => scope(file).includes(id.charAt(0)));
+      : expected.filter((id) => channelScope(file).includes(id.charAt(0)));
     if (related.length)
       assert.ok(
         related.some((id) => previous.get(id) !== current.get(id)),
@@ -261,7 +168,17 @@ const guardedEvidence = [
   'tests/analytics-interleaved.test.ts',
   'tests/gateway-native-release.test.ts',
   'tests/buyer-managed-release.test.ts',
+  'tests/buyer-managed-undelivered.test.ts',
+  'packages/node/src/managed-delivery.ts',
   'tests/lab/gateway-scale-metrics.ts',
+  'tests/lab/gateway-scale-engine.ts',
+  'tests/analytics-economy.test.ts',
+  'tests/analytics-network-funding.test.ts',
+  'apps/gateway/src/edge/economy.ts',
+  'apps/gateway/src/edge/welcome.ts',
+  'apps/gateway/src/merchant/receipt.ts',
+  'apps/gateway/src/merchant/journal-store.ts',
+  'tests/gateway-merchant-cache.test.ts',
   'tooling/analytics-reconciliation/evidence.ts',
   'apps/gateway/src/edge/settlement.ts',
   'packages/buyer/src/session-startup.ts',
