@@ -1,7 +1,9 @@
 // Serves the streams of one accepted Iroh connection with idle and lifetime limits.
-import type { BiStream, Connection } from '@number0/iroh';
-
 import { TRANSPORT_LIMITS } from '@gyblos/config';
+import type {
+  PeerStream as BiStream,
+  SellerConnection as Connection,
+} from '@gyblos/protocol/peer';
 
 import { resetStream } from './batch-window';
 import {

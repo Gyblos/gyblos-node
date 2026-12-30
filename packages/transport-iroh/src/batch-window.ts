@@ -5,6 +5,7 @@ import type {
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from './batch-client-types';
 import { HTTP_OVER_IROH } from './constants';
 import type { ControlStream } from './control-io';
@@ -52,9 +53,10 @@ function lease(
 }
 export function windowEndpoint<Remote extends BatchDestination>(
   endpoint: BatchEndpoint<Remote>,
-  destination: Remote,
+  destination: BatchTarget<Remote>,
 ) {
   let current: Promise<BatchConnection> | undefined;
+  let pinned: string | undefined;
   let listeners = new Set<() => void>();
   let closed = false;
   const wrapped: BatchEndpoint<Remote> = {
@@ -63,12 +65,23 @@ export function windowEndpoint<Remote extends BatchDestination>(
       if (closed) return sessionFail(SESSION_CODES.CLOSED);
       if (Buffer.from(alpn).toString() !== SESSION_BLOCKS.alpn)
         return endpoint.connect(remote, alpn);
-      if (remote !== destination) return sessionFail(SESSION_CODES.BINDING);
+      if (typeof destination !== 'function' && remote !== destination)
+        return sessionFail(SESSION_CODES.BINDING);
+      const binding = JSON.stringify([
+        remote.id().toString(),
+        remote.relayUrl(),
+        remote.httpsOrigin,
+        remote.irohAvailable,
+        remote.directAddresses?.(),
+      ]);
+      if (current && pinned !== binding)
+        return sessionFail(SESSION_CODES.BINDING);
       if (!current) {
         const opening = endpoint.connect(remote, [
           ...Buffer.from(SESSION_BLOCKS.windowAlpn),
         ]);
         current = opening;
+        pinned = binding;
         const active = new Set<() => void>();
         listeners = active;
         const forget = () => {

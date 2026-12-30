@@ -1,4 +1,4 @@
-import type { Connection } from '@number0/iroh';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 

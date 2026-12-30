@@ -1,6 +1,6 @@
 // Binds the native Iroh endpoint with the node key and configured relays; relay-only mode must leave
 // no external UDP socket.
-import { Endpoint } from '@number0/iroh';
+import type { Endpoint, EndpointAddr } from '@number0/iroh';
 
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -15,7 +15,13 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
-import { RELAY_CONFIGURATION_CODES } from './constants';
+import {
+  IROH_DEADLINES,
+  IROH_RELAY_COUNTERS,
+  RELAY_CONFIGURATION_CODES,
+} from './constants';
+import { withDeadline } from './deadline';
+import { nativeIroh } from './native';
 import {
   RelayConfigurationError,
   relayModeFromEnv,
@@ -44,6 +50,23 @@ export interface BindEndpointOptions {
   relayEnvironment?: RelayEnvironment;
 }
 
+export function irohAddress(
+  nodeId: string,
+  relayUrl: string | null,
+  directAddresses: string[],
+) {
+  const { EndpointAddr, EndpointId } = nativeIroh();
+  return new EndpointAddr(
+    EndpointId.fromString(nodeId),
+    relayUrl,
+    directAddresses,
+  );
+}
+
+export function irohTicket(address: EndpointAddr) {
+  return nativeIroh().EndpointTicket.fromAddr(address).toString();
+}
+
 export function endpointProtocols(options: BindEndpointOptions) {
   const blocks = options.batchSessions && options.batchBlocks;
   return [
@@ -59,6 +82,55 @@ export function endpointProtocols(options: BindEndpointOptions) {
   ];
 }
 
+function relayConnected(endpoint: Pick<Endpoint, 'stats'>) {
+  const stats = endpoint.stats();
+  const opened = stats[IROH_RELAY_COUNTERS.connected]?.value;
+  const closed = stats[IROH_RELAY_COUNTERS.closed]?.value;
+  return opened !== undefined && closed !== undefined && opened > closed;
+}
+
+export async function waitForHomeRelay(
+  endpoint: Pick<Endpoint, 'watchHomeRelay' | 'stats'> & {
+    addr(): Pick<EndpointAddr, 'relayUrl'>;
+  },
+  deadlineMs: number,
+  cleanupFailed?: () => void,
+) {
+  let selected = false;
+  let check = () => {};
+  const ready = new Promise<void>((resolve, reject) => {
+    check = () => {
+      try {
+        if (selected && relayConnected(endpoint)) resolve();
+      } catch (error) {
+        reject(error);
+      }
+    };
+  });
+  const watch = endpoint.watchHomeRelay((first: unknown, second?: unknown) => {
+    const urls = first === null ? second : first;
+    selected =
+      Array.isArray(urls) &&
+      urls.some(
+        (entry: unknown) => typeof entry === 'string' && entry.length > 0,
+      );
+    check();
+  });
+  const poll = setInterval(check, IROH_DEADLINES.routePollMs);
+  try {
+    if (endpoint.addr().relayUrl()) selected = true;
+    check();
+    await withDeadline(ready, deadlineMs, () => {});
+  } finally {
+    clearInterval(poll);
+    try {
+      await watch.stop();
+    } catch {
+      cleanupFailed?.();
+    }
+  }
+}
+
 export async function bindEndpoint(
   secret: number[],
   options: BindEndpointOptions = {},
@@ -69,7 +141,7 @@ export async function bindEndpoint(
       'Relay-only mode rejects manual direct candidates.',
     );
   const relayMode = relayModeFromEnv(options.relayEnvironment);
-  const builder = Endpoint.builder();
+  const builder = nativeIroh().Endpoint.builder();
   builder.applyN0();
   builder.secretKey(secret);
   builder.alpns(

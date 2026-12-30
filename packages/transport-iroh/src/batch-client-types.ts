@@ -1,18 +1,22 @@
 // Structural native Iroh ports for reusable sessions and deterministic stream tests.
-import type { Connection } from '@number0/iroh';
-
 import type {
   BatchChannelRequest,
   BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
+import type {
+  BuyerConnection as Connection,
+  PeerAddress,
+} from '@gyblos/protocol/peer';
 
 import type { ControlStream } from './control-io';
 import type { DispatchPath } from './types';
 
-export interface BatchDestination {
-  id(): { toString(): string };
-  relayUrl(): string | null;
-}
+export type BatchDestination = Pick<PeerAddress, 'id' | 'relayUrl'> &
+  Partial<
+    Pick<PeerAddress, 'httpsOrigin' | 'irohAvailable' | 'directAddresses'>
+  >;
+export type BatchTarget<Remote extends BatchDestination> =
+  Remote | ((signal: AbortSignal) => Promise<Remote>);
 export interface BatchConnection extends Pick<Connection, 'close' | 'paths'> {
   remoteId(): { toString(): string };
   openBi(): Promise<ControlStream>;

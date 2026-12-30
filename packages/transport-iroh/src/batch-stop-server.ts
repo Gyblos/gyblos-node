@@ -1,6 +1,5 @@
-import type { Connection } from '@number0/iroh';
-
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 import {
   parseSessionStopRequest,
   SESSION_STOP,

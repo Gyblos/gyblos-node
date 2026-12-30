@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
+import type { Connection, Endpoint } from '@number0/iroh';
 
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { CONTROL_CODES, CONTROL_LIMITS } from '@gyblos/protocol/constants';
@@ -10,6 +10,7 @@ import {
   ControlFrameReader,
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
+import type { PeerAddress } from '@gyblos/protocol/peer';
 import { createControlTransport } from '@gyblos/transport-iroh/control-client';
 
 const SELLER = '2'.repeat(64);
@@ -69,10 +70,50 @@ function oneConnectionSeller(
     id: () => ({ toString: () => '1'.repeat(64) }),
     connect,
   } as unknown as Endpoint;
-  const question = (queryMs = QUERY_MS) =>
-    createControlTransport(endpoint, {} as EndpointAddr, SELLER, { queryMs });
+  const question = (
+    queryMs = QUERY_MS,
+    route?: Pick<PeerAddress, 'httpsOrigin' | 'irohAvailable'>,
+  ) =>
+    createControlTransport(
+      endpoint,
+      {
+        id: () => SELLER,
+        relayUrl: () => null,
+        directAddresses: () => [],
+        ...route,
+      },
+      SELLER,
+      { queryMs },
+    );
   return { seen, question };
 }
+
+void test('a control link shares pacing but retires connections when the signed routes change', async () => {
+  const { seen, question } = oneConnectionSeller();
+  const httpsOrigin = 'https://seller.example.com';
+  const requests = [
+    question(),
+    question(QUERY_MS, { httpsOrigin }),
+    question(QUERY_MS, { httpsOrigin }),
+    question(QUERY_MS, { httpsOrigin, irohAvailable: true }),
+    question(QUERY_MS, {
+      httpsOrigin: 'https://next.example.com',
+      irohAvailable: true,
+    }),
+    question(),
+  ];
+  try {
+    for (const [index, request] of requests.entries()) {
+      assert.deepEqual(await request.exchange({ index }), { index });
+      assert.equal(seen.open, 1);
+    }
+    assert.equal(seen.dials, 5);
+    assert.equal(seen.asked, 6);
+  } finally {
+    await Promise.all(requests.map((request) => request.close()));
+  }
+  assert.equal(seen.open, 0);
+});
 
 void test('two questions at once to one seller share its only connection', async () => {
   const { seen, question } = oneConnectionSeller();

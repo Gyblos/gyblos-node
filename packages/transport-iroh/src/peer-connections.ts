@@ -1,6 +1,9 @@
-import type { BiStream, Connection } from '@number0/iroh';
-
 import { BATCH_CHANNEL, BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import type {
+  PeerStream as BiStream,
+  SellerConnection as Connection,
+  SellerEndpoint,
+} from '@gyblos/protocol/peer';
 import {
   SESSION_STOP,
   type SessionStopTarget,
@@ -82,6 +85,44 @@ function expected(
 ) {
   if (alpn === SESSION_STOP.alpn) return answering;
   return alpn !== SESSION_TOP_UP.alpn || service?.channelOpen?.(peer) === true;
+}
+
+export function servePeerListeners(
+  listeners: SellerEndpoint | readonly SellerEndpoint[],
+  accept: (endpoint: SellerEndpoint) => Promise<void>,
+  onClosing: () => void,
+  onListenerEnd?: (endpoint: SellerEndpoint) => void,
+) {
+  const endpoints = 'acceptNext' in listeners ? [listeners] : listeners;
+  let stopping: Promise<void> | undefined;
+  async function listen(endpoint: SellerEndpoint) {
+    try {
+      await accept(endpoint);
+    } catch (error) {
+      if (!onListenerEnd) throw error;
+    }
+    if (!stopping) onListenerEnd?.(endpoint);
+  }
+  const running = Promise.all(endpoints.map(listen)).then(() => undefined);
+  const stop = () => {
+    if (!stopping) {
+      onClosing();
+      stopping = Promise.all(
+        endpoints.map((endpoint) => endpoint.close()),
+      ).then(() => undefined);
+    }
+    return stopping;
+  };
+  void running.catch(() => {
+    void stop().catch(() => {});
+  });
+  return {
+    running,
+    async close() {
+      await stop();
+      await running;
+    },
+  };
 }
 
 export function createPeerConnections() {

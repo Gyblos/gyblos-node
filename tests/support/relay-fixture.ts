@@ -39,10 +39,12 @@ function probeScript() {
   const entry = import.meta.resolve('@gyblos/transport-iroh/endpoint');
   const sdk = import.meta.resolve('@number0/iroh');
   // Relay entries report only whether the environment token was attached.
-  const replacement = `
-    import {SecretKey} from ${JSON.stringify(sdk)};
-    export {RelayMap,RelayMode} from ${JSON.stringify(sdk)};
-    export const Endpoint={builder(){
+  return `
+    import {createRequire} from 'node:module';
+    import {fileURLToPath} from 'node:url';
+    const sdk=createRequire(import.meta.url)(fileURLToPath(${JSON.stringify(sdk)}));
+    const {SecretKey,setLogLevel}=sdk;
+    const probeEndpoint={builder(){
       globalThis.probe.events.push('builder');
       let secret;
       return {
@@ -74,23 +76,12 @@ function probeScript() {
           };
         }
       };
-    }};`;
-  const fakes = {
-    [entry]: { '@number0/iroh': replacement },
-  };
-  return `
-    import {registerHooks} from 'node:module';
-    import {setLogLevel} from ${JSON.stringify(sdk)};
+    }};
     globalThis.probe={events:[],binds:[]};
     globalThis.fetch=()=>{throw new Error('Network forbidden in relay probe');};
     const action=process.env.PROBE_ACTION;
-    const fakes=${JSON.stringify(fakes)};
     if(action===${JSON.stringify(PROBE_ACTIONS.NATIVE_BIND)}) setLogLevel('Trace');
-    else registerHooks({resolve(specifier,context,next){
-      const source=fakes[context.parentURL]?.[specifier];
-      if(source) return {url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true};
-      return next(specifier,context);
-    }});
+    else sdk.Endpoint=probeEndpoint;
     try {
       const {bindEndpoint}=await import(${JSON.stringify(entry)});
           const endpoint=await bindEndpoint([...Array(32).keys()],{

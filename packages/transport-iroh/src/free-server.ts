@@ -1,7 +1,5 @@
 // Serves the isolated free data channel under endpoint admission and existing inference deadlines.
 // The caller owns inference policy; transport never imports engines, payments or node code.
-import type { Connection } from '@number0/iroh';
-
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
   CONTROL_LIMITS,
@@ -17,6 +15,7 @@ import {
   encodeFreeExecutionResponse,
   FreeExecutionRequestReader,
 } from '@gyblos/protocol/free-execution-framing';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import { writeResponseFrame, type ControlStream } from './control-io';

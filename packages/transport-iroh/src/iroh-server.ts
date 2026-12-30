@@ -1,7 +1,5 @@
 // Seller-side Iroh server: admits connections, rate-limits peers and bridges each bounded request to the
 // local inference origin under ingress and egress deadlines.
-import type { BiStream, Connection, Endpoint } from '@number0/iroh';
-
 import {
   HTTP_STATUS,
   TRANSPORT_LIMITS,
@@ -16,6 +14,11 @@ import {
   GYBLOS_ALPN,
   RECEIPT_CHANNEL,
 } from '@gyblos/protocol/constants';
+import type {
+  PeerStream as BiStream,
+  SellerConnection as Connection,
+  SellerEndpoint,
+} from '@gyblos/protocol/peer';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
@@ -52,7 +55,11 @@ import { handleIrohConnection } from './iroh-connection';
 import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
-import { createPeerConnections, slotOf } from './peer-connections';
+import {
+  createPeerConnections,
+  servePeerListeners,
+  slotOf,
+} from './peer-connections';
 import { createConnectionPlaces } from './quiet-places';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
@@ -63,7 +70,7 @@ const { connectMs, requestMs } = TRANSPORT_TIMEOUTS;
 const REQUEST_BYTES = HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes;
 
 export function serveIroh(
-  endpoint: Endpoint,
+  listeners: SellerEndpoint | readonly SellerEndpoint[],
   origin: string,
   relayOnly = false,
   control?: ControlService,
@@ -71,6 +78,7 @@ export function serveIroh(
   limits: TransportLimits = TRANSPORT_LIMITS,
   receipts?: ReceiptService,
   batchSessions?: BatchChannelService,
+  onListenerEnd?: (endpoint: SellerEndpoint) => void,
 ) {
   const receiptServer = receipts ? createReceiptServer(receipts) : undefined;
   const limiter = createPeerLimiter(Date.now, limits);
@@ -324,7 +332,7 @@ export function serveIroh(
     }
   }
 
-  const running = (async () => {
+  async function accept(endpoint: SellerEndpoint) {
     while (!closed) {
       const incoming = await endpoint.acceptNext();
       if (!incoming) break;
@@ -374,18 +382,14 @@ export function serveIroh(
         await incoming.ignore().catch(() => undefined);
       }
     }
-  })();
-  function shutdown() {
-    closed = true;
-    places.closeAll();
-    return endpoint.close();
   }
-  void running.catch(shutdown).catch(() => undefined);
-  return {
-    running,
-    async close() {
-      await shutdown();
-      await running;
+  return servePeerListeners(
+    listeners,
+    accept,
+    () => {
+      closed = true;
+      places.closeAll();
     },
-  };
+    onListenerEnd,
+  );
 }

@@ -1,5 +1,5 @@
 // Minimal structural ports for native receipt I/O and deterministic fakes; no SDK construction at import.
-import type { Connection } from '@number0/iroh';
+import type { BuyerConnection as Connection } from '@gyblos/protocol/peer';
 
 import type { ControlStream } from './control-io';
 

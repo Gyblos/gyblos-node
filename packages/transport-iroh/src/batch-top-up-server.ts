@@ -1,8 +1,7 @@
-import type { Connection } from '@number0/iroh';
-
 import { batchError, batchFail } from '@gyblos/protocol/batch-channel';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 import {
   parseSessionTopUpRequest,
   SESSION_TOP_UP,
