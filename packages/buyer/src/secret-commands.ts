@@ -5,6 +5,7 @@ import type { ToolCall } from '@gyblos/protocol/tools';
 import {
   SECRET_COMMAND_FIELDS,
   SECRET_COMMAND_REFUSAL,
+  SECRET_LIMITS,
 } from './secret-constants';
 import { isJson, type Rewrite } from './secret-json';
 
@@ -24,7 +25,8 @@ const WRITES_FILE = new RegExp(
 const PATCHES = /\bapply_patch <<[^<]+$/u;
 const MARK = /<< ?["'](\w+)/u;
 const PLACES = new RegExp(`(cd|mkdir -p|>>?) ?(${PATH})`, 'gu');
-const DEVICES = /^\/(?:dev|proc)(?:\/|$)/iu;
+const DEVICES =
+  /^\/(?:dev|proc)(?:\/|$)|\/dev\/(?:std\w+|fd|tty|tcp|udp)(?:\/|$)|\/proc\/(?:self|\d+)\//iu;
 const SHELL = /(?:^|[\\/])(?:ba|z)?sh(?:\.exe)?$/iu;
 const RUNS_SCRIPT = /^-l?c$/u;
 const REFUSED = ['sh', '-c', SECRET_COMMAND_REFUSAL] as const;
@@ -48,6 +50,7 @@ function shownScript(
   const mark = MARK.exec(head)?.[1];
   while (lines.at(-1) === '') lines.pop();
   if (
+    head.length > SECRET_LIMITS.commandCharacters ||
     !WRITES_FILE.test(head) ||
     reachesDevice(head) ||
     holdsKey(head) ||

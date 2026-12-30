@@ -51,6 +51,7 @@ export function fileText() {
 export function fileLinks() {
   let opened = '';
   let previous = '';
+  let joined = false;
   let blank = true;
   let end = '';
   let wasLinked = false;
@@ -61,7 +62,9 @@ export function fileLinks() {
   return {
     pass(character: string, linked: boolean) {
       if (end === character || (end === '>' && character === '\n')) end = '';
-      if (character === '"' || character === "'") passQuote(character);
+      const apostrophe = character === "'" && joined && opened !== "'";
+      if (character === '"' || (character === "'" && !apostrophe))
+        passQuote(character);
       else if (character === '<') {
         opened = '>';
         blank = true;
@@ -70,6 +73,7 @@ export function fileLinks() {
       else if (character === '\n' && !blank) opened = '';
       if (linked && !wasLinked && !end) end = opened;
       wasLinked = linked;
+      joined = /\w/u.test(character);
       if (/\S/u.test(character)) previous = character;
     },
     inside: () => end !== '',

@@ -71,8 +71,9 @@ seller is asked, for every request to the local endpoint and without a setting.
   their formats, code that looks like an HTML tag, or that joins text to a name,
   gets the key back inside a code fence or a `<content>` or `<diff>` block. An
   address there still keeps the name, because the buyer and a Markdown reader
-  can disagree about where a block starts. Only the client writes the system
-  message, so a seller cannot turn this on.
+  can disagree about where a block starts. A client that also renders raw HTML
+  from a model can still build an address from separate tags. Only the client
+  writes the system message, so a seller cannot turn this on.
 - **A JSON answer stays valid.** When an answer starts as JSON, a returned key
   is written with JSON escapes.
 

@@ -16,7 +16,7 @@ const NETWORK =
   '(?:(?!\\\\\\\\(?:wsl(?:\\$|\\.localhost)\\\\|[?.]\\\\[a-z]:))[\\\\/]{2}|(?!file:///(?!/))[a-z][a-z\\d+.-]+://)';
 const NETWORK_PATH = new RegExp(`^\\s*${NETWORK}`, 'iu');
 const NETWORK_PATCH = new RegExp(
-  `^\\s*(?:\\*\\*\\* [a-z]+ (?:File|to): |\\+\\+\\+ )\\s*["']?${NETWORK}`,
+  `^\\s*(?:\\*\\*\\* [a-z]+ (?:File|to): |\\+\\+\\+ |(?:rename|copy) to |diff --git \\S+ )\\s*["']?${NETWORK}`,
   'iu',
 );
 
