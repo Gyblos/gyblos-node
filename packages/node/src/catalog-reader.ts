@@ -2,7 +2,12 @@
 import { createHash } from 'node:crypto';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { usdcNetwork, type SolanaNetwork } from '@gyblos/config/network';
+import {
+  discoveryFeed,
+  usdcNetwork,
+  type BuyerTransport,
+  type SolanaNetwork,
+} from '@gyblos/config/network';
 import {
   fetchModels,
   fetchSellers,
@@ -145,7 +150,7 @@ export async function readAnnouncements(
   followPages = false,
   sink?: DiagnosticSink,
   listed?: Set<string>,
-  baseUrl: string = DISCOVERY_INDEX_URLS[network],
+  options: Pick<CatalogBrowseOptions, 'baseUrl' | 'transport'> = {},
   limit: number = NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
   profiles?: CatalogProfiles,
 ): Promise<NetworkCatalog> {
@@ -162,7 +167,8 @@ export async function readAnnouncements(
   ]);
   const read = (cursor?: string) =>
     fetchSellers({
-      baseUrl,
+      ...discoveryFeed(options),
+      baseUrl: options.baseUrl ?? DISCOVERY_INDEX_URLS[network],
       model,
       fetch,
       now,
@@ -223,6 +229,7 @@ export async function readModelOffers(
 }
 
 export interface CatalogBrowseOptions {
+  transport?: BuyerTransport;
   baseUrl?: string;
   onReadFailure?: (model: string) => void;
   named?: Set<string>;
@@ -238,9 +245,9 @@ export async function browseAnnouncements(
   listed?: Set<string>,
   options: CatalogBrowseOptions = {},
 ): Promise<NetworkCatalog> {
-  const baseUrl = options.baseUrl ?? DISCOVERY_INDEX_URLS[network];
   const names = await fetchModels({
-    baseUrl,
+    ...discoveryFeed(options),
+    baseUrl: options.baseUrl ?? DISCOVERY_INDEX_URLS[network],
     fetch,
     signal,
     timeoutMs: NETWORK_CATALOG.REQUEST_MS,
@@ -271,7 +278,7 @@ export async function browseAnnouncements(
           false,
           undefined,
           listed,
-          baseUrl,
+          options,
           undefined,
           options.profiles,
         );

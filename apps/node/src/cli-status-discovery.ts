@@ -1,4 +1,8 @@
 import { DISCOVERY_ERROR_CODES, fetchSellers } from '@gyblos/discovery-http';
+import {
+  SELLER_TRANSPORT_MODES,
+  type SellerTransportMode,
+} from '@gyblos/node/constants';
 
 import { urlOrigin } from './cli-format';
 import { LISTING } from './cli-next';
@@ -23,12 +27,15 @@ async function lookUp(
   baseUrl: string,
   model: string,
   nodeId: string,
+  mode: SellerTransportMode | undefined,
 ) {
   let cursor: string | undefined;
   for (let page = 0; page < STATUS.maxIndexPages; page++) {
     const result = await fetchSellers({
       baseUrl,
       model,
+      ...(mode === SELLER_TRANSPORT_MODES.HTTPS && { https: true }),
+      ...(mode === SELLER_TRANSPORT_MODES.BOTH && { auto: true }),
       fetch: system.fetch,
       now: system.now,
       timeoutMs: STATUS.indexTimeoutMs,
@@ -48,13 +55,14 @@ async function indexListing(
   baseUrl: string,
   models: ReadonlySet<string>,
   nodeId: string,
+  mode: SellerTransportMode | undefined,
 ) {
   if (!models.size) return { text: 'not looked up: no offer is serving yet' };
   let unreachable = false;
   let truncated = false;
   for (const model of models) {
     try {
-      const found = await lookUp(system, baseUrl, model, nodeId);
+      const found = await lookUp(system, baseUrl, model, nodeId, mode);
       if (typeof found === 'object')
         return { text: LISTED, presenceAt: found.found };
       if (found === INDEX_LOOKUP.TRUNCATED) truncated = true;
@@ -107,7 +115,13 @@ export async function discoveryLine(
       .filter((offer) => offer.listed)
       .map((offer) => offer.modelId),
   );
-  const found = await indexListing(system, discovery.url, models, nodeId);
+  const found = await indexListing(
+    system,
+    discovery.url,
+    models,
+    nodeId,
+    status?.transportMode,
+  );
   return {
     text: `${on}; ${found.text}`,
     publish: true,

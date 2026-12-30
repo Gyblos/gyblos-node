@@ -13,9 +13,9 @@ import {
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import type {
-  BatchClientOptions,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from '@gyblos/transport-iroh/batch-client';
 
 import { takeFinalBill } from './batch-block-buyer';
@@ -104,11 +104,11 @@ interface BuyerSessionOptionsBase<Remote extends BatchDestination> {
   inspect(signal?: AbortSignal): Promise<BatchStoredSession | undefined>;
   backend(): Promise<BuyerSessionBackend>;
   endpoint: BatchEndpoint<Remote>;
-  destination(terms: PaymentSessionTerms): Remote;
+  destination(terms: PaymentSessionTerms): BatchTarget<Remote>;
   now: () => number;
   unresolved(): Promise<boolean>;
   verify(quote: SignedOfferV2, signal: AbortSignal): Promise<void>;
-  transport?: BatchClientOptions;
+  transport?: BuyerBatchSessionOptions<Remote>['transport'];
 }
 export type BuyerSessionOptions<Remote extends BatchDestination> =
   BuyerSessionOptionsBase<Remote> & MeteringPorts;

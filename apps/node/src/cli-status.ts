@@ -30,6 +30,7 @@ import {
   line,
   receiptQueueReport,
   statusDocument,
+  transportLines,
   usageReport,
   type DiscoveryDocument,
   type StatusDocumentInput,
@@ -147,6 +148,7 @@ function statusHeader(input: StatusHeaderInput) {
       `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(input.output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(input.output.env), 'seller service install')}\`.\n`,
     );
   lines.push(line('daemon', daemonLine(input.daemon)));
+  lines.push(transportLines(input.daemon));
   lines.push(
     line(
       'rent',

@@ -3,6 +3,7 @@ import {
   CACHED_INPUT,
   EARNINGS,
   RECEIPT_STORAGE,
+  SELLER_TRANSPORT_MODES,
 } from '@gyblos/node/constants';
 import type { EarningsMetrics } from '@gyblos/node/offer-earnings';
 import { listReceipts, receiptUploadHealth } from '@gyblos/node/receipts';
@@ -203,12 +204,29 @@ export async function receiptQueueReport(
   }
 }
 
+export function transportLines(daemon: DaemonFile) {
+  if (daemon.kind !== 'read' || !daemon.status.transportMode) return '';
+  const mode = daemon.status.transportMode;
+  const active = line('transport', mode);
+  if (!daemon.status.configuredTransportMode) return active;
+  const unavailable = mode === SELLER_TRANSPORT_MODES.HTTPS ? 'Iroh' : 'HTTPS';
+  return (
+    active +
+    line('degraded', `Configured for both. ${unavailable} did not start.`)
+  );
+}
+
 export function daemonDocument(daemon: DaemonFile) {
   if (daemon.kind === 'missing') return { kind: 'missing' };
   if (daemon.kind === 'unreadable') return { kind: 'unreadable' };
   return {
     kind: 'read',
     state: daemon.status.state,
+    transportMode: daemon.status.transportMode,
+    ...(daemon.status.configuredTransportMode && {
+      configuredTransportMode: daemon.status.configuredTransportMode,
+      degraded: true,
+    }),
     phase: daemon.status.phase ?? null,
     code: daemon.status.code ?? null,
     updatedAt: iso(daemon.updatedAt),

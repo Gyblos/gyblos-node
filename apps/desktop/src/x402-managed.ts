@@ -5,7 +5,11 @@ import {
   NODE_ENVIRONMENT,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import {
+  BUYER_TRANSPORT_ENV,
+  buyerTransport,
+  type SolanaNetwork,
+} from '@gyblos/config/network';
 import {
   BUYER_SIDECAR,
   isBuyerSessionConfigFailure,
@@ -67,6 +71,9 @@ export function buyerEnvironment(
       ? { GYBLOS_RELAYS: environment.GYBLOS_RELAYS }
       : {}),
     ...(relayOnly !== undefined ? { [BUYER_RELAY_ONLY_ENV]: relayOnly } : {}),
+    ...(environment[BUYER_TRANSPORT_ENV] !== undefined
+      ? { [BUYER_TRANSPORT_ENV]: buyerTransport(environment) }
+      : {}),
     ...addresses,
     GYBLOS_HOME: home,
     [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: network,

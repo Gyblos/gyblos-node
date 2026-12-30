@@ -1,3 +1,4 @@
+export { nodeIdFromAddress } from './binding';
 export {
   BINDING_STATUSES,
   BINDING_VERSIONS,

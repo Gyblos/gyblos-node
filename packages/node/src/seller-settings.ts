@@ -4,15 +4,32 @@
 // The daemon serves every listed offer it can warm; each offer's engine plugin refuses what it cannot
 // honor. Paid offers are refused unless the caller has paid selling wired; their engine recounts them with
 // the model's pinned public tokenizer or declares its provider's usage, which the buyer bounds by bytes.
-import { NODE_ENVIRONMENT, type HomeEnvironment } from '@gyblos/config';
+import { X509Certificate } from 'node:crypto';
+import { createSecureContext } from 'node:tls';
+
+import {
+  homeLayout,
+  NODE_ENVIRONMENT,
+  ROLE_FILES,
+  rolePathIn,
+  type HomeEnvironment,
+} from '@gyblos/config';
 import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
 import { validateDiscoveryBaseUrl } from '@gyblos/discovery-http';
 import { FREE_CONTEXT_TOKENS } from '@gyblos/engine-ollama/constants';
 import {
   ENGINE_KINDS,
   OFFER_PRICING_KINDS,
+  P2P_ROLES,
   REQUEST_OPTIONS,
 } from '@gyblos/protocol/constants';
+import { parseHttpsOrigin } from '@gyblos/protocol/https-peer';
+import {
+  checkPrivateDirectory,
+  readPrivateFile,
+} from '@gyblos/runtime/private-file';
+import { WINDOWS } from '@gyblos/runtime/private-mode';
+import { ACL_VERDICTS, pathsArePrivate } from '@gyblos/runtime/windows-acl';
 import type { RelayEnvironment } from '@gyblos/transport-iroh/endpoint';
 
 import {
@@ -20,7 +37,10 @@ import {
   NODE_CONFIG_SOURCES,
   NODE_ERROR_CODES,
   NODE_SETTINGS,
+  SELLER_HTTPS,
+  SELLER_TRANSPORT_MODES,
   type NodeErrorCode,
+  type SellerTransportMode,
 } from './constants';
 import type { SellerEngineOffer } from './engine-factory';
 import { engineOfferRefusal } from './engine-registry';
@@ -30,15 +50,18 @@ import { readStartupConfig } from './node-config-file';
 import { sellerLimits, type SellerLimits } from './node-config-limits';
 import { pricePerMtokToAtomicPerMtok } from './node-config-price';
 import { resolveNodeConfig } from './node-config-resolve';
+import type { SellerHttps } from './node-config-values';
 import { type SellerCatalogOffer } from './seller-offer';
 
 export interface SellerSettings {
   chain: SolanaChain;
   diagnostics?: NodeConfig['diagnostics'];
   telemetryFile: boolean;
+  transportMode: SellerTransportMode;
   relayOnly: boolean;
   irohBind: string | undefined;
   irohExternalAddress: string | undefined;
+  https?: SellerHttps;
   relayEnvironment: RelayEnvironment;
   publication: { baseUrl: string } | undefined;
   // config.toml [[offers]], in order.
@@ -235,6 +258,11 @@ function resolveSeller(
   if (UNSUPPORTED_FILE_SETTINGS.some((setting) => fromFile.has(setting)))
     fail(NODE_ERROR_CODES.SELLER_SETTING_UNSUPPORTED);
   const { settings } = resolved;
+  const https = file?.transport?.https;
+  const transportMode = file?.transport?.mode ?? SELLER_TRANSPORT_MODES.IROH;
+  const requiresHttps = transportMode !== SELLER_TRANSPORT_MODES.IROH;
+  if (requiresHttps !== Boolean(https))
+    fail(NODE_ERROR_CODES.NODE_CONFIG_INVALID);
   let publication: SellerSettings['publication'];
   if (settings.discoveryPublish) {
     try {
@@ -248,14 +276,19 @@ function resolveSeller(
     chain: solanaChain(settings.network),
     ...(file?.diagnostics && { diagnostics: file.diagnostics }),
     telemetryFile: settings.telemetryFile,
+    transportMode,
     relayOnly: settings.relayOnly,
     irohBind: settings.irohBind,
     irohExternalAddress: settings.irohExternalAddress,
+    ...(https && { https }),
     // The token is read from the variable the file names; it never enters the file or the settings.
-    relayEnvironment: {
-      [NODE_ENVIRONMENT.relays]: settings.relayUrls.join(','),
-      [NODE_ENVIRONMENT.relayToken]: environment[settings.relayTokenEnv],
-    },
+    relayEnvironment:
+      transportMode === SELLER_TRANSPORT_MODES.HTTPS
+        ? {}
+        : {
+            [NODE_ENVIRONMENT.relays]: settings.relayUrls.join(','),
+            [NODE_ENVIRONMENT.relayToken]: environment[settings.relayTokenEnv],
+          },
     publication,
     // File only: [limits] has no environment variables or flags.
     limits: sellerLimits(file?.limits, settings.offers),
@@ -277,4 +310,48 @@ export async function loadSellerSettings(
   return result.ok
     ? sellerSettings(result.config, environment, options)
     : fail(NODE_ERROR_CODES.NODE_CONFIG_INVALID);
+}
+
+export async function loadSellerTls(
+  environment: HomeEnvironment,
+  origin?: string,
+): Promise<{ cert: Buffer; key: Buffer }> {
+  try {
+    const directory = homeLayout(environment).roles.seller;
+    const certPath = rolePathIn(
+      environment,
+      P2P_ROLES.SELLER,
+      ROLE_FILES.tlsCert,
+    );
+    const keyPath = rolePathIn(
+      environment,
+      P2P_ROLES.SELLER,
+      ROLE_FILES.tlsKey,
+    );
+    if (
+      !(await checkPrivateDirectory(directory)) ||
+      (WINDOWS &&
+        (await pathsArePrivate([directory, certPath, keyPath])) !==
+          ACL_VERDICTS.PRIVATE)
+    )
+      return fail(NODE_ERROR_CODES.SELLER_TLS_INVALID);
+    const cert = await readPrivateFile(certPath, SELLER_HTTPS.certificateBytes);
+    if (!cert) return fail(NODE_ERROR_CODES.SELLER_TLS_INVALID);
+    const leaf = new X509Certificate(cert);
+    const now = Date.now();
+    if (
+      now < leaf.validFromDate.getTime() ||
+      now > leaf.validToDate.getTime() ||
+      (origin !== undefined &&
+        !leaf.checkHost(new URL(parseHttpsOrigin(origin)).hostname))
+    )
+      return fail(NODE_ERROR_CODES.SELLER_TLS_INVALID);
+    const key = await readPrivateFile(keyPath, SELLER_HTTPS.keyBytes);
+    if (!key) return fail(NODE_ERROR_CODES.SELLER_TLS_INVALID);
+    const credentials = { cert: Buffer.from(cert), key: Buffer.from(key) };
+    createSecureContext(credentials);
+    return credentials;
+  } catch {
+    return fail(NODE_ERROR_CODES.SELLER_TLS_INVALID);
+  }
 }

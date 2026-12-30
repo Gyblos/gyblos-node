@@ -11,6 +11,7 @@ import type {
   BatchClientOptions,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from '@gyblos/transport-iroh/batch-client';
 
 import type { KeyExecutionRelease } from './buyer-api-key-state';
@@ -54,7 +55,7 @@ interface BuyerBatchSessionOptionsBase<Remote extends BatchDestination> {
   buyer: SessionBuyer;
   terms: Readonly<PaymentSessionTerms>;
   endpoint: BatchEndpoint<Remote>;
-  destination: Remote;
+  destination: BatchTarget<Remote>;
   now: () => number;
   transport?: BatchClientOptions;
   // Fail closed on prior unresolved payments; the active authorized session is tracked by its own journal.

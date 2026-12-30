@@ -2,8 +2,8 @@ import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
-import { chainForCaip2 } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { buyerTransport, discoveryFeed } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
@@ -230,11 +230,12 @@ export async function main(
   const rows = [...configRows(config)];
   let degraded = false;
   let note: string | undefined;
-  const baseUrl =
-    config.discovery?.baseUrl ??
-    chainForCaip2(config.request.network)?.discoveryUrl;
-  if (config.discovery && baseUrl) {
-    const index = { baseUrl, fetch: deps.fetchImpl ?? fetch };
+  if (config.discovery) {
+    const index = {
+      baseUrl: config.discovery.baseUrl,
+      fetch: deps.fetchImpl ?? fetch,
+      ...discoveryFeed({ transport: buyerTransport(environment) }),
+    };
     try {
       const { sellers } = await fetchSellers({
         ...index,

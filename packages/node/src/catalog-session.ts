@@ -1,7 +1,7 @@
 // Owns lazy in-memory lookup, replacement cancellation and signed expiry; never touches custody.
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { SolanaNetwork } from '@gyblos/config/network';
+import type { BuyerTransport, SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import {
@@ -55,6 +55,12 @@ function expireListings(
   }
   return snapshot;
 }
+interface CatalogSource {
+  profiles: CatalogProfiles;
+  network: SolanaNetwork;
+  sink?: DiagnosticSink;
+  transport?: BuyerTransport;
+}
 function readCatalog(
   fetch: DiscoveryFetch,
   model: string,
@@ -62,9 +68,7 @@ function readCatalog(
   signal: AbortSignal,
   offers: Map<string, CatalogSellerChoice>,
   listed: Set<string>,
-  network: SolanaNetwork,
-  profiles: CatalogProfiles,
-  sink?: DiagnosticSink,
+  { network, sink, profiles, transport }: CatalogSource,
   limit?: number,
 ) {
   return model
@@ -78,12 +82,13 @@ function readCatalog(
         true,
         sink,
         listed,
-        undefined,
+        { transport },
         limit,
         profiles,
       )
     : browseAnnouncements(fetch, now, signal, offers, network, listed, {
         profiles,
+        transport,
       });
 }
 function heldOffers(now: () => number) {
@@ -112,10 +117,9 @@ function createCatalogView(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
-  network: SolanaNetwork,
-  profiles: CatalogProfiles,
-  sink?: DiagnosticSink,
+  source: CatalogSource,
 ) {
+  const { sink, profiles } = source;
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
   const sellers = listedTwice(now);
@@ -186,9 +190,7 @@ function createCatalogView(
           controller.signal,
           offers,
           listed,
-          network,
-          profiles,
-          sink,
+          source,
           limit,
         );
         if (!closed && sequence === current) {
@@ -301,10 +303,11 @@ export function createCatalogSession(
   signal: AbortSignal,
   sink: DiagnosticSink | undefined,
   network: SolanaNetwork,
+  transport?: BuyerTransport,
 ) {
   const profiles = new CatalogProfiles();
-  const view = () =>
-    createCatalogView(fetch, now, signal, network, profiles, sink);
+  const source = { network, profiles, sink, transport };
+  const view = () => createCatalogView(fetch, now, signal, source);
   const browse = view();
   const manual = view();
   let auto: ReturnType<typeof createCatalogView> | undefined;
@@ -315,17 +318,7 @@ export function createCatalogSession(
   };
   const renew = renewalReader(
     (query, offers) =>
-      readCatalog(
-        fetch,
-        query,
-        now,
-        signal,
-        offers,
-        new Set(),
-        network,
-        profiles,
-        sink,
-      ),
+      readCatalog(fetch, query, now, signal, offers, new Set(), source),
     now,
   );
   const browsed = (catalog: NetworkCatalog) => {
