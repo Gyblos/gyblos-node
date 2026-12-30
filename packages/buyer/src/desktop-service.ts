@@ -1,4 +1,6 @@
 // Owns a buyer sidecar lifetime. Credentials cross only its private parent port, never stdout.
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { startupErrorCode } from '@gyblos/node/errors';
 import {
   BUYER_SIDECAR,
   channelCloseFailure,
@@ -80,12 +82,21 @@ function payerKey(data: unknown) {
     ? { key: data.key }
     : null;
 }
+function refusalKind(error: unknown) {
+  const reason =
+    error instanceof Error && 'reason' in error ? error.reason : undefined;
+  if (isBuyerSessionConfigFailure(reason)) return reason;
+  return startupErrorCode(error) === NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE
+    ? BUYER_SIDECAR.HOME_IN_USE
+    : BUYER_SIDECAR.ERROR;
+}
 export async function runBuyerSidecar(
   port: ParentPort,
   start: () => Promise<Host>,
   token: () => Promise<string>,
   exit: (code: number) => void,
   payer?: (key: unknown) => Promise<void>,
+  refused?: (error: unknown) => Promise<void>,
 ) {
   let stopping = false;
   let stop = () => {};
@@ -136,13 +147,9 @@ export async function runBuyerSidecar(
     await stopped;
   } catch (error) {
     code = 1;
+    await refused?.(error).catch(() => {});
     try {
-      const reason =
-        error instanceof Error && 'reason' in error ? error.reason : undefined;
-      const kind = isBuyerSessionConfigFailure(reason)
-        ? reason
-        : BUYER_SIDECAR.ERROR;
-      port.postMessage({ kind });
+      port.postMessage({ kind: refusalKind(error) });
     } catch {
       /* Parent already exited. */
     }
