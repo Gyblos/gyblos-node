@@ -292,8 +292,7 @@ export const PAID_BUYER = {
   tokenBytes: 32,
   // Those bytes as unpadded base64url.
   tokenChars: 43,
-  // Random hex in the temporary name the token is written under before it is linked into place.
-  stagedSuffixBytes: 8,
+  temporarySuffix: /\.(?:[\da-f-]{36}|[\da-f]{16})\.tmp$/,
   // A larger file is not one this buyer wrote.
   tokenFileBytes: 256,
   authScheme: 'Bearer',

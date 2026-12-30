@@ -7,7 +7,10 @@ import {
   BUYER_SESSION_RETIRED_DEFAULT_LIFETIME_MS,
 } from '@gyblos/config/batch-session';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
-import { readBuyerConfigFile } from '@gyblos/node/buyer-config-file';
+import {
+  finishBuyerConfig,
+  readBuyerConfigFile,
+} from '@gyblos/node/buyer-config-file';
 import {
   buyerInitDefaults,
   checkBuyerInit,
@@ -118,6 +121,7 @@ async function configureDesktopPolicy(
     rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
+    await finishBuyerConfig(options.environment, lock);
     const document = await readBuyerConfigDocument(options.environment, {
       removeRetired: true,
       repairLegacy: (value) =>

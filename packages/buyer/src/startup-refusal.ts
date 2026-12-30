@@ -1,7 +1,10 @@
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { repairBuyerConfig } from '@gyblos/node/buyer-config-file';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, nodeSecret, rolePath } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import type { ProcessLock } from '@gyblos/runtime/private-file';
 
 import { loadBuyerSelectionConfig } from './buyer-config-file';
 import {
@@ -11,7 +14,7 @@ import {
   type FreeBuyerStartupReason,
 } from './constants';
 import { blockedHomeLock } from './home-locks';
-import { paidToken } from './paid-token';
+import { finishPaidToken, paidToken } from './paid-token';
 import { BuyerSelectionError } from './selection-config';
 import {
   mergeSelectionOverrides,
@@ -30,6 +33,15 @@ export class FreeBuyerStartupError extends Error {
 export const refuse = (reason: FreeBuyerStartupReason): never => {
   throw new FreeBuyerStartupError(reason);
 };
+
+export async function finishBuyerFiles(held: ProcessLock) {
+  await repairBuyerConfig(process.env);
+  const path = rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile);
+  const { runtimeLock } = batchPoolPathsIn(process.env);
+  await finishPaidToken(path, runtimeLock, held).catch(() =>
+    refuse(FREE_BUYER_STARTUP.PAID_TOKEN),
+  );
+}
 
 export async function endpointToken() {
   try {

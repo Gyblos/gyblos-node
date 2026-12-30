@@ -53,6 +53,7 @@ import {
   buyerRole,
   buyerSelection,
   endpointToken,
+  finishBuyerFiles,
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
@@ -361,8 +362,9 @@ export async function startFreeBuyer(
   const role = await buyerRole();
   if (role.role !== P2P_ROLES.BUYER)
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
-  return withBuyerRuntime(process.env, () =>
-    withBuyerDiagnostics((diagnostics) => {
+  return withBuyerRuntime(process.env, async (held) => {
+    await finishBuyerFiles(held);
+    return withBuyerDiagnostics((diagnostics) => {
       const start = (ports: BuyerRuntimePorts) =>
         startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
       if (options.recoveryOnly)
@@ -382,6 +384,6 @@ export async function startFreeBuyer(
         sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
         (ports) => start({ ...ports, rpcFetch: routedRpc(role, diagnostics) }),
       );
-    }),
-  );
+    });
+  });
 }

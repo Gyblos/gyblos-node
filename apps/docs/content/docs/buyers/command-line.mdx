@@ -263,12 +263,14 @@ gyblos buyer start
 ```
 
 Keep it running while your tools use it. It listens on `http://127.0.0.1:4031`, on your computer only. The
-first start creates a private token in `~/.gyblos/buyer/api-token`. Every request must carry it, and the buyer
-never prints it.
+first start creates a private token in `~/.gyblos/buyer/api-token`, and the buyer never prints it.
+Every request must carry this token or an [API key](#keys). The token has no spending limit of its own, so give
+your tools an API key instead.
 
 To accept only free quotes, run `gyblos buyer free`. It uses the same operator token as
 `gyblos buyer start`, even when listing models. A missing or invalid token returns HTTP 401 before the
-buyer contacts a seller.
+buyer contacts a seller. This mode accepts only that token, not API keys. To connect a tool with free models only,
+use `gyblos buyer start` and a key without `--limit`.
 
 With `--seller <nodeId>`, `gyblos buyer start --prepare` also opens that seller's paid channel once the buyer
 starts, so the first paid question does not wait for the deposit. `--prepare` needs `--seller`. If the channel
@@ -281,18 +283,27 @@ control. To replace the token, stop the buyer, delete the file and start it agai
 
 ## Connect a coding agent [#connect]
 
-In the shell where you start your agent, put the token in a variable, then let `gyblos` write the agent's
-configuration:
+With `gyblos buyer start` running, create an API key for the agent. Without `--limit`, it can use free models only:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer keys create codex
+```
+
+To let it use paid models, add `--limit <usdc>`, the most this key can spend in total. The buyer also needs
+[a maximum per answer and price limits](#max).
+
+The key is shown once. In the shell where you start your agent, put it in a variable, then let `gyblos` write the
+agent's configuration:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -312,7 +323,7 @@ Use a regular file in a folder only you can write to. Gyblos refuses linked conf
 profiles. If you manage your settings with symbolic links, omit `--write` and merge the printed settings
 yourself. On Windows, use a private folder and private configuration files.
 
-Other programs that speak the OpenAI or Anthropic API use the same address and token:
+Other programs that speak the OpenAI or Anthropic API use the same address and key:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"

@@ -22,7 +22,7 @@ async function named(path: string) {
   }
 }
 
-async function publishedTwice(path: string) {
+export async function publishedTwice(path: string) {
   const info = await named(path);
   return info?.isFile() && info.nlink === PRIVATE_FILE_PUBLICATION.links
     ? info
@@ -40,11 +40,11 @@ async function twoNames(path: string, temporary: string) {
   );
 }
 
-async function ownTemporary(path: string) {
+async function ownTemporary(path: string, own: RegExp) {
   const name = basename(path);
   for (const entry of await readdir(dirname(path))) {
     if (!entry.startsWith(name)) continue;
-    const suffix = PRIVATE_TEMPORARY_SUFFIX.exec(entry.slice(name.length));
+    const suffix = own.exec(entry.slice(name.length));
     const temporary = join(dirname(path), entry);
     if (suffix?.index === 0 && (await twoNames(path, temporary)))
       return temporary;
@@ -55,10 +55,11 @@ async function ownTemporary(path: string) {
 async function finish(
   { state, ...paths }: PaymentPaths & { state: string },
   lock: ProcessLock,
+  own: RegExp,
 ) {
   if (!(await publishedTwice(state))) return;
   if (!(await checkPrivatePaymentPaths(paths))) return;
-  const temporary = await ownTemporary(state);
+  const temporary = await ownTemporary(state, own);
   if (temporary === undefined) return;
   const parent = await open(
     dirname(state),
@@ -77,9 +78,10 @@ async function finish(
 export async function finishPrivatePublication(
   paths: PaymentPaths & { state: string },
   lock: ProcessLock,
+  own: RegExp = PRIVATE_TEMPORARY_SUFFIX,
 ): Promise<void> {
   try {
-    await finish(paths, lock);
+    await finish(paths, lock, own);
   } catch {
     throw new PrivateFileError();
   }
