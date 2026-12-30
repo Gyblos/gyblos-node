@@ -16,11 +16,24 @@ import {
   createBatchBuyer,
   createBatchSeller,
   inspectBatchSession,
+  type BatchBuyerOptions,
+  type BatchSellerOptions,
 } from '@gyblos/payments-upto/batch-session';
 
 import { sessionRig } from './batch-session';
 
-type Rig = Awaited<ReturnType<typeof sessionRig>>;
+export interface MerchantChannel {
+  buyerOptions: BatchBuyerOptions;
+  sellerOptions: BatchSellerOptions;
+  terms: BatchBuyerOptions['terms'];
+  now: BatchBuyerOptions['now'];
+  availableBalance?: BuyerSessionBackend['availableBalance'];
+  observeAt: (
+    paths: BatchBuyerOptions['paths'],
+    id: string,
+  ) => ReturnType<BuyerSessionBackend['observe']>;
+}
+
 export function managedRig() {
   return sessionRig({
     network: MAINNET,
@@ -30,11 +43,12 @@ export function managedRig() {
   });
 }
 
-export function backends(rig: Rig) {
+export function backends(rig: MerchantChannel) {
   const buyer: BuyerSessionBackend = {
     inspect: () => inspectBatchSession(rig.buyerOptions.paths),
     create: (terms) => createBatchBuyer({ ...rig.buyerOptions, terms }),
-    availableBalance: async () => rig.terms.depositAtomic,
+    availableBalance:
+      rig.availableBalance ?? (async () => rig.terms.depositAtomic),
     observe: (id) => rig.observeAt(rig.buyerOptions.paths, id),
   };
   const seller: SellerSessionBackend = {
@@ -44,7 +58,7 @@ export function backends(rig: Rig) {
   return { buyer, seller };
 }
 
-export async function pair(rig: Rig) {
+export async function pair(rig: MerchantChannel) {
   const configs = backends(rig);
   const common = { terms: rig.terms, now: rig.now };
   const buyer = await createMerchantBuyer({

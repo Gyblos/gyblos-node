@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
@@ -7,16 +6,15 @@ import { MERCHANT_PATHS } from '@gyblos/gateway/merchant-transport';
 import { performanceReport } from '@gyblos/gateway/performance';
 import worker from '@gyblos/gateway/worker';
 
-import { day } from '../support/analytics-market';
 import { batchDeferred } from '../support/batch-deferred';
 import { asMap } from '../support/gateway';
 import { chatPath, paidInput } from '../support/gateway-managed';
 import { connections } from '../support/gateway-merchant-checkout';
-import { merchantFlow } from '../support/gateway-merchant-flow';
 import { freshSecret, openGateway } from '../support/gateway-open';
 import { sweep } from '../support/gateway-recheck';
 import { within } from '../support/test-deadline';
 import { analyticsFor } from './gateway-scale-metrics';
+import { scaleMerchant } from './gateway-scale-validator';
 
 const width = 100;
 const waves = 10;
@@ -227,19 +225,15 @@ void test(
   'one signed merchant channel reconciles 1,000 requests, 100 GitHub accounts and 20 mid-stream cancellations',
   { timeout: 360_000 },
   async (t) => {
-    t.mock.timers.enable({
-      apis: ['Date'],
-      now: Math.floor(Date.now() / day) * day + day / 2,
-    });
     let ready = batchDeferred<void>();
     let terminal = batchDeferred<void>();
     let admitted = 0;
-    const flow = await merchantFlow(t, {
+    const channel = await scaleMerchant(t, {
       actualHttp: true,
       capacity: width,
       send: (request) => engine(request, terminal.promise),
     });
-    t.after(() => assert.rejects(access(flow.rig.root), { code: 'ENOENT' }));
+    const { flow } = channel;
     const seller = flow.settings.sellerNodeId;
     const f = await openGateway(t);
     const { HOSTS, commands, cancelled, receipts } = connections(
@@ -294,10 +288,10 @@ void test(
       });
     const accounts = [];
     for (let i = 0; i < width; i++) accounts.push(await register(f, i, send));
-    t.mock.timers.tick(1000);
+    await channel.next();
     for (const account of accounts) await account.consent();
     await analytics.prime();
-    t.mock.timers.tick(1000);
+    await channel.next();
     const charge = accounts.reduce(
       (sum, a) => sum + usage(a.index).approved,
       0,
@@ -333,7 +327,7 @@ void test(
         });
       await within(Promise.all(streams.map(finish)), timeout);
       while (jobs.length) await Promise.all(jobs.splice(0));
-      t.mock.timers.tick(1000);
+      await channel.next();
       const { buyer, seller: remote } = flow.service().runtime;
       for (const state of [
         buyer.buyer.snapshot(),
@@ -357,7 +351,7 @@ void test(
           cancellations,
         );
         await flow.restart();
-        t.mock.timers.tick(120_000);
+        await channel.awaitReview();
         await Promise.all([recheck(), recheck()]);
         await recheck();
         assert.equal(receipts.length, cancellations);
@@ -378,18 +372,26 @@ void test(
       new Set(flow.calls),
       new Set(accounts.flatMap((a) => [...a.ids.keys()])),
     );
-    assert.deepEqual(flow.rig.calls, ['deposit']);
+    const [channelId] = channels;
+    assert.ok(channelId);
+    await channel.verifyOpen(channelId);
     assert.equal(
       flow.paths.filter((path) => path === MERCHANT_PATHS.APPROVE).length,
       waves,
     );
     const final = await flow.service().operator.closeChannel();
-    assert.deepEqual(flow.rig.calls, ['deposit', 'refund']);
+    assert.equal(final.channelId, channelId);
+    assert.ok(final.transaction && !final.unproven && !final.refundLost);
     assert.equal(final.chargedAtomic, String(charge * waves));
     assert.equal(
       final.refundedAtomic,
       String(Number(maxBatchAtomic) - charge * waves),
     );
-    await analytics.verify();
+    await channel.verifyClose(
+      channelId,
+      BigInt(final.chargedAtomic),
+      BigInt(final.refundedAtomic),
+    );
+    await channel.report(analytics.verify);
   },
 );
