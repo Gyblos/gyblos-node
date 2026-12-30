@@ -7,6 +7,7 @@ import type { Rewrite } from './secret-json';
 
 export const SECRET_NAME = `${SECRET_PLACEHOLDER.prefix}[0-9a-f]{${SECRET_PLACEHOLDER.hexCharacters}}`;
 const PLACEHOLDER = new RegExp(SECRET_NAME, 'gu');
+const FIRST_CHARACTER = /^./su;
 const PATTERN_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
 
 function encodings(value: string): readonly string[] {
@@ -20,7 +21,7 @@ function encodings(value: string): readonly string[] {
       form.replace(/%[0-9A-F]{2}/gu, (code) => code.toLowerCase()),
     ]),
     base64,
-    base64.replace(/=+$/u, ''),
+    base64.replaceAll('=', ''),
     Buffer.from(value).toString('base64url'),
   ];
 }
@@ -60,11 +61,12 @@ export function declaredSpans(
   declared: readonly RegExp[],
 ): Span[] {
   const spans: Span[] = [];
-  for (const { source, flags } of declared) {
-    const pattern = new RegExp(source, flags);
+  for (const pattern of declared) {
+    pattern.lastIndex = 0;
     for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
       spans.push({ start: match.index, end: match.index + match[0].length });
-      pattern.lastIndex = match.index + 1;
+      pattern.lastIndex =
+        match.index + (FIRST_CHARACTER.exec(match[0])?.[0].length ?? 1);
     }
   }
   return spans;
