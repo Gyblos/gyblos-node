@@ -217,3 +217,33 @@ buyer and lab homes, use the pinned toolchain from [AGENTS.md](../AGENTS.md).
 ```sh
 node --import tsx --test tests/discovery-index-client.test.ts tests/control-model-profiles.test.ts tests/control-vectors.test.ts tests/control-public-v2.test.ts tests/buyer-sellers-cli.test.ts tests/desktop-network-catalog-profiles.test.ts tests/desktop-catalog-shown.test.ts tests/model-verifier-quotes.test.ts tests/seller-probe.test.ts
 ```
+
+### Beta 21 source rehearsal
+
+Run the [four buyer and seller combinations](../tests/lab/channel-beta21.ts) in
+an isolated checkout with temporary buyer and lab homes, native Iroh loopback
+and the local Git object for `v0.1.0-beta.21`
+(`18d19e05e4e56319cb775ca4d3bf9fa6c7f0031a`).
+
+```sh
+node --import tsx --test tests/lab/channel-beta21.ts
+```
+
+- A local discovery index carries a signed catalog with a future profile and a
+  future-only sibling. Check selection, cache price, signature and digest
+  binding. Only two candidate peers may negotiate a signed window.
+- Direct free and promotional calls exercise the original framed responses and
+  streaming events with a synthetic engine. Use the local credit Worker with
+  SQLite to check an empty balance, one reservation, one report and the actual
+  charge in three cases. Check omitted cache usage, measured cache at the
+  regular rate and measured cache at a zero rate in both response modes.
+- Priced calls use native Iroh on `gyblos/session/6`. Keep one synthetic deposit
+  across a complete response and a stream. Restart both endpoints on the
+  candidate using their existing identities and journals, check the channel
+  identifier, terms and approved amount, then stream again and reconcile the
+  final charge and refund.
+
+The rehearsal compiles pinned package sources with the checkout's installed
+dependencies. It does not certify distributed binaries, simulate a crash during
+generation, contact a live service or settle on a blockchain. Keep the packaged
+release checks above open until they run on the actual artifacts.

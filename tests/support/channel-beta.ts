@@ -35,18 +35,30 @@ export const current = {
   verifyOfferV2,
 };
 
-function checkExports(value: unknown): asserts value is typeof current {
+function checkExports<T extends object>(
+  value: unknown,
+  expected: T,
+): asserts value is T {
   assert.ok(value && typeof value === 'object');
-  for (const name of Object.keys(current))
+  for (const name of Object.keys(expected))
     assert.equal(typeof Reflect.get(value, name), 'function', name);
 }
 
 const revisions = {
+  beta21: '18d19e05e4e56319cb775ca4d3bf9fa6c7f0031a',
   beta19: '8a18126d55b12387f359217a7f4db89cd750b5f1',
   window32: 'c9ce6f7440d7c6adb96fe537ac313694bd3ba066',
 } as const;
 
-export async function pinnedPeer(version: keyof typeof revisions) {
+export function pinnedPeer(version: keyof typeof revisions) {
+  return sourcePeer(version, current, '');
+}
+
+export async function sourcePeer<T extends object>(
+  version: keyof typeof revisions,
+  expected: T,
+  extra: string,
+) {
   const revision = revisions[version];
   const root = await realpath(
     await mkdtemp(join(tmpdir(), 'gyb-channel-beta-')),
@@ -82,6 +94,7 @@ export async function pinnedPeer(version: keyof typeof revisions) {
           export { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
           export { serveSellerTransport } from '@gyblos/node/seller-transport';
           export { createBatchBuyer, createBatchSeller, inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+          ${extra}
           export { verifyOfferV2 } from '@gyblos/protocol/offer-v2';
         `,
       },
@@ -112,7 +125,7 @@ export async function pinnedPeer(version: keyof typeof revisions) {
       ],
     });
     const peers: unknown = await import(pathToFileURL(outfile).href);
-    checkExports(peers);
+    checkExports(peers, expected);
     return peers;
   } finally {
     await rm(root, { recursive: true, force: true });

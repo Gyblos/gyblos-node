@@ -184,8 +184,9 @@ export async function welcomeFixture(
     allowed = node,
     reserveBudget: ReturnType<typeof createPromotionBudget> = async () =>
       async () => {},
+    create = createSellerFreeOffers,
   ) =>
-    createSellerFreeOffers(() => [live], {
+    create(() => [live], {
       owner: quote.offer.owner,
       nodeId: node,
       now: () => now,
