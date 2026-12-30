@@ -16,7 +16,6 @@ import {
   SELLER_PUBLIC_RECORDS,
   TOKENIZER_ORIGIN,
 } from '@gyblos/node/constants';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
@@ -187,8 +186,7 @@ async function main() {
   if (CLI_E2E_MEMORY_COMMANDS.includes(process.argv[2]!))
     await import('./cli-e2e-memory-hook');
   const killWrite = process.env[CLI_E2E_ENV.killWrite];
-  if (killWrite && process.argv[2] === P2P_ROLES.BUYER)
-    installKillAtWrite(killWrite);
+  if (killWrite) installKillAtWrite(killWrite);
   const { run } = await import('@gyblos/node-app/entry');
   await run(process.argv.slice(2));
 }

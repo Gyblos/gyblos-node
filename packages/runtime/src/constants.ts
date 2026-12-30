@@ -124,6 +124,7 @@ export const PRIVATE_FILE_CODES = {
   UNAVAILABLE: 'PRIVATE_FILE_UNAVAILABLE',
 } as const;
 export const PRIVATE_FILE_READ = { attempts: 5 } as const;
+export const PRIVATE_FILE_PUBLICATION = { links: 2n } as const;
 export const PROCESS_LOCK = {
   maxBytes: 1024,
   maxPid: 2_147_483_647,

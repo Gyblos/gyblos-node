@@ -138,7 +138,7 @@ export async function ensureOwnerControlledDirectory(path: string) {
 export async function ensurePrivateDirectory(path: string): Promise<void> {
   await privateDirectory(path, true);
 }
-type PaymentPaths = {
+export type PaymentPaths = {
   directory: string;
   paymentRoot?: string;
   state?: string;

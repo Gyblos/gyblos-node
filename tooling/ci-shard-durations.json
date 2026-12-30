@@ -654,6 +654,7 @@
   "tests/lab/cli-e2e-small-channel.test.ts": 35000000000,
   "tests/lab/cli-e2e-stopped-answer.test.ts": 123000000000,
   "tests/lab/cli-e2e-cancelled-question.test.ts": 60000000000,
+  "tests/lab/cli-e2e-cut-journal-link.test.ts": 60000000000,
   "tests/lab/cli-e2e-stopped-buyer.test.ts": 72000000000,
   "tests/lab/cli-e2e-stopped-seller-deposit.test.ts": 150000000000,
   "tests/lab/collector-acceptance.test.ts": 1264382500,
