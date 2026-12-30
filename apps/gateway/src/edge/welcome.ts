@@ -54,7 +54,8 @@ const audience = `SELECT ${githubId} account,u.created_at signup,coalesce(min(p.
  WHERE l.owner=m.owner AND ${postedCredit} AND o.created>=u.created_at AND l.created<?) paid
  FROM product_members m JOIN user u ON u.id=m.owner LEFT JOIN product_paths p ON p.owner=m.owner
  WHERE m.since>=? AND m.since<=u.created_at AND u.created_at>=? AND u.created_at<?
- AND u.email='github-'||u.name||'@accounts.invalid' AND ${scope} AND ${githubId}>? ORDER BY account LIMIT ?`;
+ AND u.email='github-'||u.name||'@accounts.invalid' AND ${scope} AND ${githubId}>?
+ GROUP BY account HAVING count(*)=1 ORDER BY account LIMIT ?`;
 const identity = z.strictObject({
   account: z.string().check(z.regex(/^[1-9][0-9]*$/u)),
   signup: time,

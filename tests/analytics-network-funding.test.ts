@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
+import { grantConversion } from '@gyblos/free-credits/operator';
 import { record } from '@gyblos/gateway/contract';
 import { gatewayTotals } from '@gyblos/gateway/operator';
-import { ATTRIBUTION, matchFor } from '@gyblos/worker/attribution';
 
 import { operator } from './support/analytics-admin';
 import { config, day, market, monday } from './support/analytics-market';
+import { createSqliteCreditsD1 } from './support/free-credits-d1';
 
 void test('network funding reconciles to provider calls and suppresses the full breakdown for any smaller cohort', async (t) => {
   const f = market(t);
@@ -95,44 +96,98 @@ void test('repeated network calls from one owner cannot satisfy the report thres
   assert.ok(route && !('funding' in route));
 });
 
-void test('private grant matching pages invited and open members by their exact GitHub identities', async (t) => {
+function privateGrants(t: TestContext, count: number, duplicate?: number) {
   const f = market(t);
+  const free = createSqliteCreditsD1();
+  t.after(() => free.raw.close());
   const at = monday - 10 * day;
-  const count = ATTRIBUTION.page + 1;
-  const ids = Array.from({ length: count }, (_, i) => String(i + 1));
-  for (const id of ids) {
-    const owner = f.member(Number(id), at);
-    const name = Number(id) % 2 ? 'public-' + id : id;
+  const ids: string[] = [];
+  const signups: number[] = [];
+  const calls: string[] = [];
+  function workspace(index: number, name: string) {
+    const owner = f.member(index, at + index);
     f.sql
       .prepare('UPDATE user SET name=?, email=? WHERE id=?')
       .run(name, 'github-' + name + '@accounts.invalid', owner);
+    f.sql
+      .prepare('INSERT INTO product_paths VALUES(?,?,NULL,NULL)')
+      .run(owner, at + day);
   }
-  let envelope = '';
-  const report = await gatewayTotals(f.db, monday, 7, {
-    ...config,
-    ANALYTICS_ACCOUNTS: JSON.stringify(ids),
-    GRANT_ATTRIBUTION_FROM: String(at),
-    GRANT_ATTRIBUTION: {
-      measure: async (request: string) => {
-        envelope = request;
-        return {
-          subsidy: { accounts: count, activated: count, reported: count },
-          exhaustion: null,
-        };
+  for (let i = 1; i <= count; i++) {
+    const id = String(1000 + i);
+    ids.push(id);
+    workspace(i, i % 2 ? 'public-' + id : id);
+    if (duplicate === i) workspace(count + 1, i % 2 ? id : 'public-' + id);
+    else signups.push(at + i);
+    const grant = 'grant-' + id;
+    free.raw
+      .prepare(
+        "INSERT INTO credit_grants(id,buyer,budget_usd_micros,remaining_usd_micros,expires_at,created_at) VALUES(?,'sample',100,100,?,?)",
+      )
+      .run(grant, monday, at + day);
+    free.raw
+      .prepare("INSERT INTO credit_claims VALUES(?,?,'sample',?)")
+      .run(Number(id), grant, at + day);
+  }
+  const read = () =>
+    gatewayTotals(f.db, monday, 7, {
+      ...config,
+      ANALYTICS_ACCOUNTS: JSON.stringify(ids),
+      GRANT_ATTRIBUTION_FROM: String(at),
+      GRANT_ATTRIBUTION: {
+        measure: async (request: string) => {
+          calls.push(request);
+          return grantConversion(free, request, monday);
+        },
       },
-    },
+    });
+  return { f, read, signups, calls };
+}
+
+for (const { name, count, duplicate } of [
+  {
+    name: 'pages invited and open members by their exact GitHub identities',
+    count: 257,
+    duplicate: undefined,
+  },
+  {
+    name: 'omits both histories of an ambiguous identity inside a page',
+    count: 11,
+    duplicate: 3,
+  },
+  {
+    name: 'excludes an ambiguity across the 256th and 257th rows before paging',
+    count: 258,
+    duplicate: 256,
+  },
+]) {
+  void test('private grant matching ' + name, async (t) => {
+    const { f, read, signups, calls } = privateGrants(t, count, duplicate);
+    const report = await read();
+    assert.deepEqual(report.welcome?.subsidy, {
+      accounts: signups.length,
+      activated: signups.length,
+      reported: 0,
+    });
+    assert.equal(calls.length, 1);
+    const envelope = calls[0];
+    assert.ok(envelope);
+    assert.doesNotMatch(envelope, /public-|github-|@accounts.invalid/);
+    const body: unknown = JSON.parse(envelope);
+    assert.ok(record(body) && Array.isArray(body.members));
+    assert.deepEqual(
+      body.members.map((row: unknown) => record(row) && row.signup),
+      signups,
+    );
+    assert.equal(
+      f.sql.prepare('SELECT count(*) n FROM product_paths').get()?.n,
+      count + Number(!!duplicate),
+    );
   });
-  assert.equal(report.welcome?.subsidy?.accounts, count);
-  assert.doesNotMatch(envelope, /public-|github-|@accounts.invalid/);
-  const body: unknown = JSON.parse(envelope);
-  assert.ok(
-    record(body) &&
-      typeof body.nonce === 'string' &&
-      Array.isArray(body.members),
-  );
-  const nonce = body.nonce;
-  assert.deepEqual(
-    body.members.map((row: unknown) => record(row) && row.match),
-    await Promise.all(ids.sort().map((id) => matchFor(nonce, id))),
-  );
+}
+
+void test('nine unambiguous grant identities and one duplicate never reach the private credit service', async (t) => {
+  const { read, calls } = privateGrants(t, 10, 2);
+  assert.equal((await read()).welcome, null);
+  assert.equal(calls.length, 0);
 });

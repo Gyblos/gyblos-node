@@ -84,3 +84,25 @@ void test('only local CLI and Desktop adapters may consume the data-free client 
     },
   );
 });
+
+void test('private reporting and analytics bundles stay independent of chain configuration', async () => {
+  await fixture(
+    {
+      'apps/analytics-admin/src/index.ts':
+        "import '../../../packages/config/src/chain.js';",
+      'apps/analytics/src/index.ts':
+        "import '../../../packages/config/src/chain.js';",
+      'packages/config/src/chain.ts': 'export const fixture = true;',
+    },
+    async (files, root) => {
+      const result = await analyze(files, root);
+      assert.deepEqual(
+        result.entries
+          .filter((entry) => entry.rule === 'bundled-apps-skip-config-chain')
+          .map((entry) => entry.source)
+          .sort(),
+        ['apps/analytics-admin/src/index.ts', 'apps/analytics/src/index.ts'],
+      );
+    },
+  );
+});
