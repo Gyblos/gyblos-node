@@ -28,11 +28,12 @@ import {
 import { options } from './support/gateway-managed-buyer';
 import { connect } from './support/gateway-recheck';
 
-for (const valid of [true, false])
+for (const proofCase of ['matching', 'wrong digest', 'wrong expiry'])
   void test(
-    `managed engine timeout recovers zero only with the exact confirmed release (valid: ${valid})`,
+    `managed engine timeout recovers zero only with the exact confirmed release (${proofCase})`,
     { timeout: 15000 },
     async (t) => {
+      const valid = proofCase === 'matching';
       let current: BuyerApiKeyOperation | undefined;
       const channel = await blockProduct({
         maxInFlight: 2,
@@ -52,8 +53,25 @@ for (const valid of [true, false])
       offers.generate(async () => {
         throw new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT);
       });
-      if (!valid)
+      if (proofCase === 'wrong digest')
         f.seller().absentRequest = () => ({ releasedDigest: 'e'.repeat(64) });
+      if (proofCase === 'wrong expiry') {
+        const remote = f.seller();
+        const { absentRequest } = remote;
+        assert.ok(absentRequest);
+        const snapshot = remote.snapshot.bind(remote);
+        let answering = false;
+        remote.absentRequest = (id) => {
+          answering = true;
+          return absentRequest(id);
+        };
+        remote.snapshot = () => {
+          const state = snapshot();
+          if (!answering) return state;
+          answering = false;
+          return { ...state, expiresAt: state.expiresAt + 1 };
+        };
+      }
       const quote = await offers.quote(1);
       const { nodeId: seller, selection } = quote.offer;
       const model = selection.modelId;
