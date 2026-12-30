@@ -65,6 +65,7 @@ type Reading = Pick<LandedMoney, 'landed'> & {
   since: number;
   agreed: boolean;
   settled: boolean;
+  paired: boolean;
 };
 
 function useUnseenRefund(
@@ -94,7 +95,7 @@ function useUnseenRefund(
   let doubt = changed ? null : doubted;
   if (reading)
     doubt =
-      compared && refundUnseen(compared, reading)
+      compared && !read.paired && refundUnseen(compared, reading)
         ? reading.balanceAtomic + ' ' + read.channels
         : null;
   const unseen = doubt !== null && (doubt !== waived || !read.agreed);
@@ -164,10 +165,11 @@ export function useChatFunding({
     preparedAt,
   });
   const beside = readBeside(listed.list, wallet);
+  const paired = beside && !!listed.list?.wallet;
   const openChannels = beside ? listed : { ...listed, heldAtomic: null };
   const { changedAfter } = openChannels;
   const failedAfter = useNewerBalance(
-    active && balanceAtomic !== null && since <= changedAfter,
+    active && !paired && balanceAtomic !== null && since <= changedAfter,
     changedAfter,
     payer,
   );
@@ -178,12 +180,14 @@ export function useChatFunding({
     listedWith: openChannels.balanceAtomic,
     changedAfter,
   });
+  const unsettled = !paired && agreement === MONEY_AGREEMENT.SETTLING;
   const settled = agreement === MONEY_AGREEMENT.AGREED;
   const read = {
     ...openChannels,
     balanceAtomic,
     since,
     settled,
+    paired,
     agreed: settled && openChannels.balanceSince === since,
   };
   const unseenRefund = useUnseenRefund(active, wallet, read, openChannels);
@@ -208,9 +212,7 @@ export function useChatFunding({
       settling:
         !beside ||
         unseenRefund ||
-        (opening
-          ? money.refunding
-          : agreement === MONEY_AGREEMENT.SETTLING && !money.landing),
+        (opening ? money.refunding : unsettled && !money.landing),
     },
   };
 }
