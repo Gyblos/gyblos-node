@@ -211,6 +211,7 @@ export function useChatFunding({
       unsure,
       settling:
         !beside ||
+        listed.waits ||
         unseenRefund ||
         (opening ? money.refunding : unsettled && !money.landing),
     },

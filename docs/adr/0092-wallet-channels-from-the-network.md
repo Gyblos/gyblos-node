@@ -43,16 +43,18 @@ the channels come from.
   balance.
 - The search competes with a question for the same RPC, so none starts between
   **Send** in Chat, its check included, and the first text of the answer. The
-  app reuses the last reading, and adds to it an opening or a recharge the
-  journal confirmed since, while the balance explains both. During the answer it
-  reads once for each changed balance, and once more after the question ends. A
-  question sent with an API key does not hold the search back: the journal
-  cannot tell one that is running from one in doubt. At other times it reuses
-  the reading for up to one minute, or for a whole opening, while the shown
-  balance and the journal's confirmed deposits stay the same. When either
-  changed otherwise, the reading no longer counts: the app reads again, or shows
-  no figure until it can. **Refresh** always reads again, unless a reading is
-  running.
+  app reuses the last reading, and applies to it the openings, recharges and
+  returns the journal names since: none of them changes the total, so any set of
+  them that explains the balance shown gives the same one. Without such a set
+  the window shows no figure until the first text, and then reads. During the
+  answer it reads once for each changed balance, again after a reading that
+  failed or does not match it, and once more after the question ends. A question
+  sent with an API key does not hold the search back: the journal cannot tell
+  one that is running from one in doubt. At other times it reuses the reading
+  for up to one minute, or for a whole opening, while the shown balance and the
+  journal's confirmed deposits stay the same. When either changed otherwise, the
+  reading no longer counts: the app reads again, or shows no figure until it
+  can. **Refresh** always reads again, unless a reading is running.
 - A failed search, one that takes over five seconds, an impossible amount or
   more than 99 unfinished channels is unknown, never zero. The last answer is
   kept only while the wallet balance has not changed.

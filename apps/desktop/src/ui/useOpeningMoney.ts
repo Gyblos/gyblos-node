@@ -37,6 +37,7 @@ type Listed = {
 };
 let mismatched = { payer: '', count: 0 };
 let rereading = '';
+let unexplained = false;
 
 function askNewerBalance(payer: string) {
   if (rereading === payer) return;
@@ -84,7 +85,7 @@ function withLastRead(list: DesktopChannelList): Listed {
     list: {
       ...own,
       channels: since.channels,
-      elsewhere: lastRead.list.elsewhere,
+      elsewhere: since.elsewhere,
       wallet: { payer, balanceAtomic },
     },
     counted: since.counted,
@@ -95,7 +96,7 @@ function scanNow(): ChannelScan {
   const phase = questionPhase();
   if (phase === QUESTION_PHASE.SENDING) return CHANNEL_SCAN.REUSE;
   if (takeRefreshRequest()) return CHANNEL_SCAN.FRESH;
-  return phase === QUESTION_PHASE.ANSWERING
+  return phase === QUESTION_PHASE.ANSWERING && !unexplained
     ? CHANNEL_SCAN.CHANGED
     : CHANNEL_SCAN.USUAL;
 }
@@ -103,11 +104,16 @@ function scanNow(): ChannelScan {
 export async function listDesktopChannels() {
   const listed = openingMoney().listing();
   const shown = walletRead()?.balanceAtomic ?? null;
+  const scan = scanNow();
   const read =
-    (await window.desktopChannels
-      ?.list({ scan: scanNow(), shown })
-      .catch(() => null)) ?? null;
-  const { list, counted } = read ? withLastRead(read) : { list: null };
+    (await window.desktopChannels?.list({ scan, shown }).catch(() => null)) ??
+    null;
+  const { list: found, counted } = read ? withLastRead(read) : { list: null };
+  unexplained = !!found && !found.elsewhere;
+  const list: DesktopChannelList | null =
+    unexplained && found && scan === CHANNEL_SCAN.REUSE
+      ? { ...found, waits: true }
+      : found;
   const count = () =>
     listed(
       counted ?? list?.channels ?? null,

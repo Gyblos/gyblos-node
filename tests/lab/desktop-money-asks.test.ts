@@ -85,3 +85,33 @@ void test('a top-up equal to an open channel shows its Total at once', async () 
   const { known } = await framesOf(MONEY_CASE.ASK_EQUAL_TOP_UP);
   assert.ok(known(5, '4.00') < 25, String(known(5, '4.00')));
 });
+
+void test('one refused scan during an answer is asked again before the answer ends', async () => {
+  const { at, known } = await framesOf(MONEY_CASE.ASK_SCAN_FAILS);
+  assert.ok(known(20, '3.70') < 45, String(known(20, '3.70')));
+  assert.equal(at(329).scans, 2);
+});
+
+void test('money the journal cannot explain is being checked until the first text, never unknown', async () => {
+  const { seen, at, known } = await framesOf(MONEY_CASE.ASK_REPLACED);
+  assert.match(at(35).text, /Checking/);
+  assert.equal(at(39).scans, 0);
+  assert.ok(known(40, '3.00') < 50, String(known(40, '3.00')));
+  assert.ok(seen.every(({ text }) => !text.includes('Unknown')));
+});
+
+void test('the only deposit moved from seller to seller keeps its Total through every question', async () => {
+  const { seen } = await framesOf(MONEY_CASE.ASK_SWITCHES);
+  const paidAt = [75, 175, 275];
+  for (const { second, total, text } of seen) {
+    const paid = paidAt.filter((charged) => second >= charged).length;
+    const totals = [paid, paid - 1].map((n) => (1 - n * 0.02).toFixed(2));
+    const charging = paidAt.some((at) => second >= at && second <= at + 5);
+    assert.ok(
+      total === totals[0] || (charging && (!total || total === totals[1])),
+      second + ' ' + text,
+    );
+    assert.doesNotMatch(text, /Unknown/, String(second));
+  }
+  assert.equal(seen.at(-1)?.total, '0.94');
+});

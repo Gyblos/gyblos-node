@@ -1,4 +1,5 @@
 import { requestBuyerFundingRefresh } from '@gyblos/desktop/buyer-funding-refresh';
+import type { DesktopChannel } from '@gyblos/desktop/channels-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { submitTurn, type SendContext } from '@gyblos/desktop/chat-send';
 import { ComposerFunding } from '@gyblos/desktop/composer-funding-view';
@@ -12,10 +13,12 @@ import {
   type X402Progress,
 } from '@gyblos/desktop/x402-model';
 
+import { depositMoves, DEPOSITS } from './desktop-deposit-moves';
 import {
   moneyChannel as channel,
   MONEY_CASE,
   MONEY_PAGE,
+  OTHER_PAYER,
   PAYER,
   wallet,
 } from './desktop-money-case';
@@ -137,8 +140,8 @@ const end = (usedAtomic?: string) => () => {
   if (usedAtomic) wallet.channels = [channel(false, usedAtomic)];
   answer(null);
 };
-const onChain = (depositAtomic = '1000000') => [
-  { channelId: PAYER, depositAtomic, heldAtomic: depositAtomic },
+const onChain = (depositAtomic = '1000000', channelId = PAYER) => [
+  { channelId, depositAtomic, heldAtomic: depositAtomic },
 ];
 const receive = (atomic: string) => () => {
   wallet.atomic = atomic;
@@ -148,6 +151,42 @@ const refuse = () => {
   wallet.scanFails = true;
   receive('2700000')();
 };
+
+const QUESTION_SECONDS = 100;
+
+function movesDeposit(index: number): Step[] {
+  const { channelId, deposit } = DEPOSITS[index]!;
+  const journal = depositMoves(index);
+  const lists = (rows: DesktopChannel[]) => () => (wallet.channels = rows);
+  const moved = (held: ReturnType<typeof onChain>, atomic: number) => () => {
+    wallet.onChain = held;
+    receive(String(atomic))();
+  };
+  const closes: Step[] = [
+    [2, lists(journal.returning)],
+    [6, moved([], deposit)],
+    [10, lists(journal.settled)],
+  ];
+  const steps: Step[] = [
+    [0, ask],
+    ...(index === 0 ? [] : closes),
+    [20, lists(journal.opening)],
+    [30, moved(onChain(String(deposit), channelId), 0)],
+    [45, lists(journal.open)],
+    [60, say],
+    [
+      70,
+      () => {
+        wallet.channels = journal.paid;
+        answer(null);
+      },
+    ],
+  ];
+  return steps.map(([second, run]) => [
+    second + 5 + index * QUESTION_SECONDS,
+    run,
+  ]);
+}
 
 const CASES: Record<string, { until: number; steps: Step[] }> = {
   [MONEY_CASE.ASK_IDLE]: {
@@ -247,6 +286,43 @@ const CASES: Record<string, { until: number; steps: Step[] }> = {
     until: 900,
     steps: [[5, receive('3000000')]],
   },
+  [MONEY_CASE.ASK_SCAN_FAILS]: {
+    until: 360,
+    steps: [
+      [5, ask],
+      [10, say],
+      [20, refuse],
+      [
+        24,
+        () => {
+          wallet.scanFails = false;
+        },
+      ],
+      [330, end('20000')],
+    ],
+  },
+  [MONEY_CASE.ASK_REPLACED]: {
+    until: 120,
+    steps: [
+      [5, ask],
+      [
+        10,
+        () => {
+          wallet.onChain = onChain('1000000', OTHER_PAYER);
+          wallet.channels = [
+            { ...channel(false, '0'), channelId: OTHER_PAYER },
+          ];
+          receive('2000000')();
+        },
+      ],
+      [40, say],
+      [100, end()],
+    ],
+  },
+  [MONEY_CASE.ASK_SWITCHES]: {
+    until: QUESTION_SECONDS * DEPOSITS.length,
+    steps: DEPOSITS.flatMap((_, index) => movesDeposit(index)),
+  },
 };
 
 export async function startAskPage(react: ReactPorts) {
@@ -254,7 +330,9 @@ export async function startAskPage(react: ReactPorts) {
   const { until, steps } = CASES[name]!;
   wallet.readMs = TICK_MS;
   wallet.listMs = TICK_MS;
-  const opens = name === MONEY_CASE.ASK_OPENS;
+  const switches = name === MONEY_CASE.ASK_SWITCHES;
+  if (switches) wallet.atomic = '1000000';
+  const opens = switches || name === MONEY_CASE.ASK_OPENS;
   wallet.onChain = opens ? [] : onChain();
   wallet.channels = opens ? [] : [channel(false, '0')];
   const fails = name === MONEY_CASE.ASK_FAILED_SCANS;

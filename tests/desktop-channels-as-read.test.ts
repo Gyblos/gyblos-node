@@ -4,6 +4,10 @@ import { test } from 'node:test';
 import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { MAINNET_RPC_URL } from '@gyblos/config';
+import {
+  openingChannelsAtomic,
+  walletChannelsAtomic,
+} from '@gyblos/desktop/channel-rows';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
 import type { DesktopChannel } from '@gyblos/desktop/channels-model';
 import { channelsSince } from '@gyblos/desktop/last-read';
@@ -106,11 +110,19 @@ void test('a deposit that lands after the last reading is a channel at once, in 
   for (const before of [[opening], []]) {
     assert.deepEqual(channelsSince([landed], lastRead(before), '3000000'), {
       channels: [landed],
-      counted: [{ ...landed, depositPending: true }],
+      counted: [
+        {
+          ...landed,
+          state: BUYER_CHANNEL_STATES.OPENING,
+          depositPending: true,
+        },
+      ],
+      elsewhere: [],
     });
     assert.deepEqual(channelsSince([landed], lastRead(before), '2000000'), {
       channels: [landed],
       counted: [landed],
+      elsewhere: [],
     });
     for (const shown of ['2500000', '4000000'])
       assert.equal(channelsSince([landed], lastRead(before), shown), null);
@@ -132,4 +144,85 @@ void test('the last channels are kept only while the money they describe has not
   assert.equal(kept([closed], [], '3000000'), null);
   assert.equal(kept([closed], [landed], '3000000'), null);
   assert.deepEqual(kept([closed], [closed], '3000000'), [closed]);
+});
+
+void test('a reading that finds nothing shows the return, and one that finds the deposit shows the channel open', () => {
+  const { OPENING, OPEN, RETURNING, CLOSED } = BUYER_CHANNEL_STATES;
+  const row = { ...own, returnsAtomic: '999277' };
+  const read = (journal: DesktopChannel, holds: boolean) =>
+    channelsAsRead([journal], {
+      returned: holds ? [] : [journal.channelId],
+      channels: holds
+        ? [
+            {
+              channelId: journal.channelId,
+              depositAtomic: journal.depositAtomic,
+              heldAtomic: journal.depositAtomic,
+            },
+          ]
+        : [],
+    })?.channels[0];
+  const returning = { ...row, state: RETURNING, refundSettled: true };
+  assert.equal(read(returning, false)?.state, CLOSED);
+  assert.equal(read(returning, true)?.state, RETURNING);
+  const pending = { ...moneyChannel(true), state: OPENING };
+  assert.deepEqual(
+    [read(pending, true)?.state, read(pending, true)?.depositPending],
+    [OPEN, false],
+  );
+});
+
+void test('a deposit moved from seller to seller keeps its total at every step the journal and the balance take', () => {
+  const { OPENING, OPEN, RETURNING, CLOSED } = BUYER_CHANNEL_STATES;
+  const first = { ...own, usedAtomic: '8', depositAtomic: '988183' };
+  const steps = [first, other].flatMap((from, index) => {
+    const amount = String(BigInt(from.depositAtomic) - BigInt(from.usedAtomic));
+    const ended = { ...from, returnsAtomic: amount };
+    const next = {
+      ...moneyChannel(true),
+      channelId: 'next ' + index,
+      depositAtomic: amount,
+      returnsAtomic: amount,
+    };
+    const returning = { ...ended, state: RETURNING };
+    const settled = { ...returning, refundSettled: true };
+    const closed = { ...ended, state: CLOSED };
+    const journal: [DesktopChannel[], string[]][] = [
+      [[ended], ['0']],
+      [[returning], ['0', amount]],
+      [[settled], ['0', amount]],
+      [[closed], ['0', amount]],
+      [
+        [closed, { ...next, state: OPENING }],
+        ['0', amount],
+      ],
+      [
+        [closed, { ...next, state: OPEN, depositPending: false }],
+        ['0', amount],
+      ],
+    ];
+    return journal.flatMap(([rows, balances]) =>
+      balances.map((shown) => ({ from, amount, rows, shown })),
+    );
+  });
+  assert.equal(steps.length, 22);
+  for (const { from, amount, rows, shown } of steps) {
+    const since = channelsSince(
+      rows,
+      {
+        channels: [from],
+        elsewhere: [],
+        wallet: { payer: PAYER, balanceAtomic: '0' },
+      },
+      shown,
+    );
+    const where = JSON.stringify([rows.map((row) => row.state), shown]);
+    assert.ok(since, where);
+    const total =
+      BigInt(shown) -
+      openingChannelsAtomic(since.counted) +
+      openingChannelsAtomic(since.channels) +
+      (walletChannelsAtomic(since) ?? 0n);
+    assert.equal(String(total), amount, where);
+  }
 });

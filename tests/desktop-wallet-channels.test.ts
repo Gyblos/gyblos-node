@@ -250,6 +250,11 @@ void test('channels that were not read leave Total and the open channels unknown
   );
   assert.equal(view.held, null);
   assert.equal(view.detail, 'Not available yet');
+  const waits = channelsOverviewView(
+    { channels: [own], solLamports: null, waits: true },
+    false,
+  );
+  assert.equal(waits.detail, 'Checking channels…');
 });
 
 void test('Billing counts and adds every channel of the wallet', () => {

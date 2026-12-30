@@ -61,6 +61,7 @@ export type DesktopChannelList = {
   wallet?: { payer: string; balanceAtomic: string } | null;
   solLamports: string | null;
   reused?: true;
+  waits?: true;
 };
 const KEYS = [
   'sellerNodeId',

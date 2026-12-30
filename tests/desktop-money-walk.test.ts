@@ -53,6 +53,7 @@ type Channel = {
   used: bigint;
   recorded: bigint;
   pending: boolean;
+  closing: boolean;
   settling: boolean;
   closed: boolean;
 };
@@ -68,7 +69,7 @@ function seeded(seed: number): Random {
 }
 const some = (random: Random, atMost: bigint) =>
   1n + BigInt(random(Number(atMost)));
-const isOpen = (row: Channel) => row.onChain && !row.pending && !row.settling;
+const isOpen = (row: Channel) => row.onChain && !row.pending && !row.closing;
 
 let created = 0;
 function opened(own: boolean, deposit: bigint): Channel {
@@ -82,6 +83,7 @@ function opened(own: boolean, deposit: bigint): Channel {
     used: 0n,
     recorded: deposit,
     pending: own,
+    closing: false,
     settling: false,
     closed: false,
   };
@@ -186,6 +188,15 @@ const TRANSITIONS: ((world: World, random: Random) => void)[] = [
     change(
       world,
       random,
+      (row) => row.own && isOpen(row) && row.recorded === row.deposit,
+      (row) => {
+        row.closing = true;
+      },
+    ),
+  (world, random) =>
+    change(
+      world,
+      random,
       (row) => row.own && !row.onChain && !row.pending,
       (row) => {
         row.closed ||= row.settling;
@@ -207,7 +218,7 @@ const total = ({ free, channels }: World) =>
 function stateOf(row: Channel) {
   if (row.closed) return STATE.CLOSED;
   if (row.pending) return STATE.OPENING;
-  return row.settling ? STATE.RETURNING : STATE.OPEN;
+  return row.closing || row.settling ? STATE.RETURNING : STATE.OPEN;
 }
 const journalRow = (row: Channel): DesktopChannel => ({
   ...moneyChannel(row.pending, String(row.used)),
@@ -215,6 +226,7 @@ const journalRow = (row: Channel): DesktopChannel => ({
   channelId: row.id,
   depositAtomic: String(row.recorded),
   refundSettled: row.settling,
+  returnsAtomic: String(row.recorded - row.used),
   state: stateOf(row),
 });
 

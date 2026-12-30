@@ -79,6 +79,9 @@ export const MONEY_CASE = {
   ASK_REFRESH: 'ask-refresh',
   ASK_FAILED_SCANS: 'ask-failed-scans',
   ASK_EQUAL_TOP_UP: 'ask-equal-top-up',
+  ASK_SCAN_FAILS: 'ask-scan-fails',
+  ASK_REPLACED: 'ask-replaced',
+  ASK_SWITCHES: 'ask-switches',
   SCANS_QUESTION: 'scans-question',
   SCANS_OPENING: 'scans-opening',
   SCANS_OPENING_MINUTE: 'scans-opening-minute',
@@ -93,6 +96,7 @@ export const MONEY_PAGE = {
 } as const;
 export const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
 export const OTHER_PAYER = 'So11111111111111111111111111111111111111112';
+export const THIRD_PAYER = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 
 export const moneyChannel = (
   depositPending: boolean,

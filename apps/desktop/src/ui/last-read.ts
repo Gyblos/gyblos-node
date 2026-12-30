@@ -1,5 +1,8 @@
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
 import type { DesktopChannel, DesktopChannelList } from '../channels-model';
-import { liveChannels, openingChannelsAtomic } from './channel-rows';
+import { asLanded, asReturned } from '../channels/as-read';
+import { CHANNEL_ROWS, openingChannelsAtomic } from './channel-rows';
 
 export function payable(rows: readonly DesktopChannel[], balance: string) {
   let free = BigInt(balance);
@@ -12,33 +15,116 @@ export function payable(rows: readonly DesktopChannel[], balance: string) {
   });
 }
 
-const byChannel = (rows: readonly DesktopChannel[]) =>
-  new Map(
-    liveChannels(rows).flatMap((row) =>
-      row.channelId ? [[row.channelId, row] as const] : [],
-    ),
-  );
-
 type LastRead = Pick<DesktopChannelList, 'channels' | 'elsewhere' | 'wallet'>;
+type Move = { atomic: bigint; confirmed: boolean };
+type Moved = {
+  row: DesktopChannel;
+  read: string | null;
+  paid?: Move;
+  refund?: Move;
+};
+type Story = ReadonlySet<Move>;
 
-function isLanded(row: DesktopChannel, last: DesktopChannel | undefined) {
-  if (row.depositPending || row.refundSettled) return false;
-  return !last || (last.depositPending && !last.refundSettled);
+const isClosed = (row: DesktopChannel) =>
+  row.state === BUYER_CHANNEL_STATES.CLOSED;
+const isOver = (row: DesktopChannel) =>
+  isClosed(row) || (row.refundSettled && !row.depositPending);
+const isEnding = (row: DesktopChannel) =>
+  isClosed(row) ||
+  row.refundSettled ||
+  row.state === BUYER_CHANNEL_STATES.RETURNING;
+
+function movesOf(
+  row: DesktopChannel,
+  last: DesktopChannel | undefined,
+  elsewhere: boolean,
+): Moved | null {
+  const over = !!last && isOver(last) && !elsewhere;
+  if (over) return { row: isClosed(row) ? row : asReturned(row), read: null };
+  const held = !!last && (elsewhere || !last.depositPending);
+  if (!held && row.depositPending && isEnding(row)) return { row, read: null };
+  if (elsewhere && !last) return null;
+  const read = held ? last.depositAtomic : '0';
+  const more = BigInt(row.depositAtomic) - BigInt(read);
+  const deposit = more > 0n ? row.depositAtomic : read;
+  const moved: Moved = {
+    row: { ...row, depositAtomic: deposit },
+    read: held ? read : null,
+    ...(more > 0n && {
+      paid: { atomic: -more, confirmed: !row.depositPending },
+    }),
+  };
+  if (!isEnding(row)) return moved;
+  if (row.returnsAtomic === null || row.refundLost)
+    return elsewhere ? moved : null;
+  const returns = BigInt(row.returnsAtomic) + (more < 0n ? -more : 0n);
+  const confirmed = isClosed(row) || row.refundSettled;
+  return { ...moved, refund: { atomic: returns, confirmed } };
 }
 
-const raised = (row: DesktopChannel, last: DesktopChannel | undefined) => {
-  const more = BigInt(row.depositAtomic) - BigInt(last?.depositAtomic ?? '0');
-  return last && !last.depositPending && more > 0n ? more : 0n;
-};
+const inWallet = ({ read, paid }: Moved, story: Story) =>
+  read === null && !!paid?.confirmed && !story.has(paid) ? -paid.atomic : 0n;
 
-function asRead(row: DesktopChannel, last = row): DesktopChannel {
-  const { depositAtomic, depositPending, refundSettled } = last;
-  return { ...row, depositAtomic, depositPending, refundSettled };
+function stories(moves: readonly Move[]) {
+  let found: Story[] = [new Set()];
+  for (const move of moves)
+    found = found.flatMap((story) => [story, new Set([...story, move])]);
+  return found;
+}
+
+const movesIn = (story: Story, confirmed: boolean) =>
+  [...story].filter((move) => move.confirmed === confirmed).length;
+
+function explain(rows: readonly Moved[], balance: string, shown: string) {
+  const moves = rows.flatMap(({ paid, refund }) => [
+    ...(paid ? [paid] : []),
+    ...(refund ? [refund] : []),
+  ]);
+  if (moves.length > CHANNEL_ROWS.openingStories) return null;
+  const change = BigInt(shown) - BigInt(balance);
+  const told = stories(moves)
+    .map((story) => ({
+      story,
+      free: rows.reduce(
+        (sum, row) => sum - inWallet(row, story),
+        BigInt(shown),
+      ),
+    }))
+    .filter(
+      ({ story, free }) =>
+        free >= 0n &&
+        [...story].reduce((sum, { atomic }) => sum + atomic, 0n) === change &&
+        rows.every(
+          ({ paid, refund }) =>
+            !paid || !refund || !story.has(refund) || story.has(paid),
+        ),
+    )
+    .sort(
+      (first, second) =>
+        movesIn(second.story, true) - movesIn(first.story, true) ||
+        movesIn(first.story, false) - movesIn(second.story, false),
+    );
+  return told[0] ?? null;
+}
+
+function rowIn({ row, read, paid, refund }: Moved, story: Story) {
+  if (refund && (story.has(refund) || isClosed(row)))
+    return isClosed(row) ? row : asReturned(row);
+  if (refund) {
+    const unpaid = paid && read !== null && !story.has(paid) ? paid.atomic : 0n;
+    const deposit = BigInt(row.usedAtomic) + refund.atomic + unpaid;
+    return asLanded({ ...row, depositAtomic: String(deposit) });
+  }
+  if (read === null) return row;
+  return asLanded(
+    paid && !story.has(paid) ? { ...row, depositAtomic: read } : row,
+  );
 }
 
 const overspent = (row: DesktopChannel) =>
+  !isEnding(row) &&
   BigInt(row.usedAtomic) >
-  (row.depositPending ? 0n : BigInt(row.depositAtomic));
+    (row.depositPending ? 0n : BigInt(row.depositAtomic));
 
 export function channelsSince(
   rows: readonly DesktopChannel[],
@@ -46,52 +132,59 @@ export function channelsSince(
   shown: string,
 ) {
   if (!wallet) return null;
-  const last = byChannel(before);
-  const listed = new Set(before.map((row) => row.channelId));
-  const now = byChannel(rows);
-  const landed = new Set(
-    [...now.values()]
-      .filter((row) => isLanded(row, last.get(row.channelId)))
-      .map((row) => row.channelId),
+  const last = new Map(before.map((row) => [row.channelId, row]));
+  const others = new Set(elsewhere.map((row) => row.channelId));
+  const named = new Set(rows.map((row) => row.channelId));
+  const moved = rows.flatMap(
+    (row) =>
+      movesOf(row, last.get(row.channelId), others.has(row.channelId)) ?? [],
   );
-  const unexplained =
-    rows.some(
-      ({ channelId, depositPending }) =>
-        !depositPending && !listed.has(channelId) && !landed.has(channelId),
-    ) ||
-    elsewhere.some(({ channelId }) => landed.has(channelId)) ||
-    [...last].some(([id, row]) => !now.has(id) && !row.refundSettled);
-  if (unexplained) return null;
-  let paid = 0n;
-  for (const [id, row] of now)
-    paid += landed.has(id)
-      ? BigInt(row.depositAtomic)
-      : raised(row, last.get(id));
-  const left = BigInt(wallet.balanceAtomic) - BigInt(shown);
-  if (left !== 0n && left !== paid) return null;
-  const known = rows.map((row) => {
-    const old = last.get(row.channelId);
-    if (landed.has(row.channelId)) return row;
-    const { depositAtomic } =
-      left !== 0n && raised(row, old) ? row : (old ?? row);
-    return { ...asRead(row, old), depositAtomic };
-  });
-  if (known.some((row) => now.has(row.channelId) && overspent(row)))
-    return null;
-  const counted = payable(
-    left === 0n
-      ? known.map((row) =>
-          landed.has(row.channelId) ? { ...row, depositPending: true } : row,
-        )
-      : known,
-    shown,
+  const vanished = before.some(
+    (row) =>
+      row.channelId !== '' &&
+      !named.has(row.channelId) &&
+      !isClosed(row) &&
+      !row.refundSettled,
   );
-  if (counted.some((row) => landed.has(row.channelId) && row.refundSettled))
-    return null;
+  if (vanished || moved.length < rows.length) return null;
+  const told = explain(moved, wallet.balanceAtomic, shown);
+  if (!told) return null;
+  const { story, free } = told;
+  const listed = moved.map((item) => rowIn(item, story));
+  if (listed.some(overspent)) return null;
+  const left = moved.map(({ paid }) => !!paid && story.has(paid));
+  const checked = payable(
+    listed.map((row, index) => (left[index] ? asLanded(row) : row)),
+    String(free),
+  );
+  const ending = moved.filter(({ refund }) => refund);
   return {
-    counted,
-    channels: counted.map((row, index) =>
-      landed.has(row.channelId) ? known[index]! : row,
+    channels: listed.map((row, index) => (left[index] ? row : checked[index]!)),
+    counted: checked.map((row, index) =>
+      inWallet(moved[index]!, story) > 0n
+        ? {
+            ...moved[index]!.row,
+            state: BUYER_CHANNEL_STATES.OPENING,
+            depositPending: true,
+            refundSettled: false,
+          }
+        : row,
     ),
+    elsewhere: elsewhere
+      .filter((item) =>
+        ending.every(({ row }) => row.channelId !== item.channelId),
+      )
+      .concat(
+        ending.flatMap(({ row, refund }) =>
+          refund && !story.has(refund) && isClosed(row)
+            ? [
+                {
+                  channelId: row.channelId,
+                  heldAtomic: String(refund.atomic),
+                },
+              ]
+            : [],
+        ),
+      ),
   };
 }

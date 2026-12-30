@@ -22,19 +22,37 @@ function leftIn(
   return left > 0n ? left : 0n;
 }
 
+export const asLanded = (row: DesktopChannel): DesktopChannel => ({
+  ...row,
+  depositPending: false,
+  refundSettled: false,
+  state:
+    row.state === BUYER_CHANNEL_STATES.OPENING
+      ? BUYER_CHANNEL_STATES.OPEN
+      : row.state,
+});
+
+export const asReturned = (row: DesktopChannel): DesktopChannel => ({
+  ...row,
+  depositPending: false,
+  refundSettled: true,
+  state:
+    row.state === BUYER_CHANNEL_STATES.RETURNING
+      ? BUYER_CHANNEL_STATES.CLOSED
+      : row.state,
+});
+
 function rowAsRead(
   row: DesktopChannel,
   read: Reading['channels'][number] | undefined,
   returned: boolean,
 ): DesktopChannel {
-  if (returned) return { ...row, refundSettled: true };
+  if (returned) return asReturned(row);
   if (!read) return row;
   const left = leftIn(row, read);
   return {
-    ...row,
+    ...asLanded(row),
     depositAtomic: String(BigInt(row.usedAtomic) + left),
-    depositPending: false,
-    refundSettled: false,
     returnsAtomic: row.returnsAtomic === null ? null : String(left),
   };
 }

@@ -338,7 +338,7 @@ export function channelsOverviewView(
   failed: boolean,
   funding: ShownBalance | null = null,
 ) {
-  if (!readBeside(list, funding)) {
+  if (list?.waits || !readBeside(list, funding)) {
     const text = CHANNEL_COPY.checking;
     return { held: null, detail: text, row: text };
   }

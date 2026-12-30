@@ -50,6 +50,7 @@ function channelMoney(list: DesktopChannelList | null) {
     heldAtomic: held === null ? null : String(held),
     openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
     opening,
+    waits: !!list?.waits,
     channels: rows ? landedChannelsKey(rows) : '',
     landed: [
       ...(rows ? landedChannels(rows) : []),
