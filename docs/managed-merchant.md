@@ -196,9 +196,17 @@ A live merchant completion can relay the engine's
 frame. This count is included in `prompt_tokens`. The HTTPS merchant contract
 uses the ordinary input rate for every input token. The channel approves the
 same total whether the count is missing, zero or positive. The optional count is
-observational and stays out of the merchant invoice and financial journal.
-Recovery without the original live terminal returns no count. Do not replay a
-request to obtain it.
+observational and stays out of the signed invoice. The private merchant SQLite
+journal retains this single optional integer with the completed line. On open,
+each process checks its existing journal identity and adds a nullable column to
+older journals in a local transaction. This does not migrate a Worker database.
+Keep the same private paths and reserve disk space for the change.
+
+After restart the buyer can return the original count for an acknowledged line
+without replaying the request. A measured zero survives. A missing, invalid or
+out-of-range count, a historical line without the column or a line that was
+never sent provides no measurement. Never infer a discount or a cache hit from
+the amount. See the [recovery checks](../tests/gateway-merchant-cache.test.ts).
 
 With the example prices, an answer with 25 input and 128 output tokens costs 83
 micro-USD in service credits and approves 82 micro-USDC on the channel. At the

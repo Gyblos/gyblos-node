@@ -20,6 +20,56 @@ require separate evidence from the intended installation.
 | GW3 · Offers and credits       | MODEL01–MODEL07 and CACHE01–CACHE06d separate free traffic, promotional balances and managed charges.                        | Campaign enrollment and a real provider invoice require separate checks.                                     |
 | GW4 · Concurrent paid channels | [G01–G04](channel-acceptance.md#managed-gateway) cover independent budgets, partial delivery, approval recovery and metrics. | Local Solana, a CPU model and synthetic funds. Keep billing and Stripe off.                                  |
 
+## Beta 22 local integration
+
+These three checks cover the combined Gateway, Network and Analytics build.
+Repeat them after a change to the relevant paths. Reopen a check if any linked
+assertion fails. The [channel roadmap](channel-acceptance.md) tracks separate
+load and crash targets.
+
+- [x] **B22-1 · Integration.** Upgrade both empty and populated databases with
+      [preserved histories](../tests/gateway-d1-upgrades.test.ts). Apply
+      `0009_gateway_analytics.sql` after `0008_gateway_byok_operation.sql` and
+      `0004_credit_analytics.sql` after the credit cache migration. Preserve
+      balances, outstanding reservations, permissions and historical unknowns.
+      Verify the [Worker bundle](../tests/lab/gateway-workerd.ts) and
+      [opt-in changes](../tests/analytics-consent-cutoff.test.ts). Follow the
+      [split receipt rollout](receipts.md#rolling-out-split-receipts) before any
+      writer upgrade.
+- [x] **B22-2 · Counting and settlement.** Run the
+      [shared workload](managed-channel-lab.md#shared-workload-and-signed-settlement)
+      with llama.cpp and the local validator. Require 100 separate accounts and
+      keys, 1,000 unique operations, one buyer, one seller, one channel, 980
+      full deliveries, 20 cancellations and no duplicate charges. Recover 20
+      complete approvals without another generation. Reconcile all 1,000 usage
+      rows with the ledger, including known zero and unknown cache observations
+      in separate fixtures. Check
+      [funding](../tests/gateway-analytics-funding.test.ts),
+      [credit isolation](../tests/gateway-promotion-isolation.test.ts),
+      [economics](../tests/analytics-economy.test.ts),
+      [consent](../tests/analytics-consent.test.ts) and
+      [interleaved receipts](../tests/receipt-v3-intervals.test.ts). Exclude
+      BYOK and promotions from the paid population. Match the
+      [private reports](analytics-data-health.md#acceptance-matrix) by request,
+      independently of the channel count.
+- [x] **B22-3 · Latency and recovery.** Compare
+      [first text and completion](managed-channel-lab.md#first-visible-text-and-model-changes)
+      through direct, Iroh, HTTPS and managed paths. Confirm one opening per
+      series, reuse, two distinct sellers on a model change and no third deposit
+      on return. Repeat concurrent cancellations, restart and receipt sweeps.
+      Test [lost terminal delivery](../tests/buyer-managed-undelivered.test.ts)
+      and [non-dispatch](../tests/buyer-managed-release.test.ts) separately.
+      Replay [overlapping failures](../tests/lab/channel-execution-failures.ts)
+      with llama.cpp, Ollama and the local validator. Require separate prefix
+      charges, no stranded verified releases and the same channel on reuse.
+      Preserve holds without conclusive proof. Measure high concurrency
+      separately from the serial latency comparison.
+
+The local issuer, funding entries and identities are fixtures. The local
+validator uses disposable test tokens. This evidence cannot authorize an
+upgrade, a payment, a real signup campaign or performance claims for a seller's
+GPU. Leave the [live checks](#checks-before-promotion) open.
+
 ## Repeat locally
 
 Use the repository's pinned Node and pnpm with installed dependencies and fresh,
@@ -365,9 +415,10 @@ node --import tsx --test --test-concurrency=2 \
       [native buyer](../tests/gateway-cache-pricing.test.ts) verifies approval
       before capture and returns cache usage in JSON and streaming replies. The
       [merchant HTTPS connector](../tests/gateway-merchant-cache.test.ts) relays
-      valid reads on live JSON and terminal stream frames, still rejects a
-      separate cache rate and returns no count on recovery from the financial
-      journal. Check that approval is independent of the count.
+      valid reads on live JSON and terminal stream frames and recovers the
+      observed subset from its local journal after a restart. Check explicit
+      zero, missing or damaged observations and older rows independently. It
+      rejects a separate cache rate. Approval is independent of the count.
       [Playground](../tests/gateway-billing-ui.test.ts) submits the reviewed
       rates. The [Worker](../tests/gateway-managed-access.test.ts) refuses a
       stale price before reserving money or contacting a seller, even with an

@@ -213,6 +213,14 @@ every charge and show isolation under failures before any rollout decision.
 | H140 | 4     | Resolved | G03  | The local Worker test expected the previous bundle name. Resolve the configured entry and verify the bundled Worker against the migrated D1 fixtures.                                                                                |
 | H141 | 4     | Resolved | G01  | A 200-call loopback fixture could stall on socket admission. Limit pending connection attempts and still require all 200 executions to overlap before releasing the barrier.                                                         |
 | H142 | 4     | Resolved | G04  | The private audit treated a single channel as a single execution lane. Keep the one-slot default and verify a declared concurrent limit separately from complete signed coverage.                                                    |
+| H143 | 4     | Resolved | G04  | A GitHub identity with public and invited records could distort a cohort at a page boundary. Exclude ambiguous identities before pagination and apply the minimum to the eligible population.                                        |
+| H144 | 4     | Resolved | G01  | A zero-cost owner could unlock financial reports for nine payers. Require positive matched amounts and flag one-sided evidence in both directions.                                                                                   |
+| H145 | 4     | Resolved | G02  | Verified native usage could lose its receipt after a failed final delivery. Bind the complete reveal to the original reservation and retain a minimal completion on a successful durable write.                                      |
+| H146 | 4     | Resolved | G04  | Merchant restart lost the measured cache subset on cancelled streams. Store the optional bounded count with the observed usage, preserving unknowns and the original approval.                                                       |
+| H147 | 4     | Resolved | G02  | The combined terminal and interval handlers lost access to the receipt setting. Type-check the integrated buyer and exercise both managed failures and split receipts together.                                                      |
+| H148 | 1     | Resolved | C02  | A slow ownership check held a streaming consumer past the transport deadline. Pause the test engine before completion and require both consumers to drain every fragment. Keep the transport deadline intact.                        |
+| H149 | 4     | Resolved | G03  | The HTTPS-only connector command used a working-directory-relative path that failed the repository link check. Link the tracked script, show the working directory and verify the build without Iroh.                                |
+| H150 | 1     | Resolved | C03  | The buyer retained 1,200 units after a simultaneous engine refusal and sibling approvals. Refresh the named proofs, check exact balances and publish concurrent releases atomically.                                                 |
 
 ## Concurrency and cancellation
 
@@ -274,7 +282,10 @@ every charge and show isolation under failures before any rollout decision.
       [Ownership](../tests/channel-ownership.test.ts) denies admission when only
       the root is known. Delay local recognition of a second request and fail
       the first status read. Admission resumes only after both requests are
-      recognized and the channel is confirmed open.
+      recognized and the channel is confirmed open. Hold the synthetic engine
+      before final completion while both consumers keep reading. Require all
+      fragments in order, no active request after both completions and one
+      deposit. A separate slow reader must still respect the egress deadline.
       [Cancel the opener](../tests/session-pool-window.test.ts) and check that
       the pool still recognizes its live sibling without retaining the cancelled
       request. [Router](../tests/buyer-routing.test.ts) holds four paid owners
@@ -310,7 +321,11 @@ every charge and show isolation under failures before any rollout decision.
       negotiated window of two at one outstanding call. The
       [timing checks](../tests/lab/channel-benchmark.test.ts) require visible
       text, an exact certified prefix, one generation per call and unchanged
-      final approval. This measures streaming latency, not burst capacity.
+      final approval. For the
+      [separate native bursts](managed-channel-lab.md#first-visible-text-and-model-changes)
+      compare direct and Iroh for both checkpoint profiles on the local
+      validator. Both real engines reached 32 in-flight calls, approved 80,264
+      units each and left no holds. Keep H58 open for completion regressions.
       [Seller bursts](../tests/lab/channel-capacity.ts) submit N+1 twice.
       Omission defaults to one for a single offer. At default, 1, 2, 8 and 16,
       hold N llama.cpp adapter calls in flight, reject overflow immediately and
@@ -455,7 +470,20 @@ every charge and show isolation under failures before any rollout decision.
       reservations and a 998,624 refund on each engine. The original 226 errors
       remain unattributed. A generic
       [mapped error](../packages/protocol/src/batch-channel-validation.ts)
-      cannot identify the failed component.
+      cannot identify the failed component. For H150, reproduce a sibling
+      finishing between a confirmed refusal and its write in
+      [decline races](../tests/batch-window-decline.test.ts). Starting from 137
+      units in use by a healthy sibling, one failed request left 337 and two
+      left 537. Require 137 after each verified release and retain the higher
+      amounts if the digest or cumulative proof fails.
+      [Grouped writes](../tests/batch-window-decline-group.test.ts) reject a
+      duplicate, a different channel or amount, an inconsistent total and a
+      signed prefix. Check the surviving 137 after reopening. The
+      [burst observer](../tests/lab/channel-burst-proof.test.ts) must count each
+      released request even when they share one durable write. The
+      [three simultaneous unbilled failures](channel-concurrency-lab.md#h150-simultaneous-unbilled-releases)
+      held zero after recovery with each engine. The next request used the same
+      channel and closed for 376 with 999,624 returned.
       [Channel cost measurements](channel-concurrency-lab.md#where-channel-time-goes)
       separate voucher signing, verification, local RPC reads, journal work and
       durable writes. The [profiler tests](../tests/lab/channel-cost.test.ts)
@@ -607,7 +635,10 @@ every charge and show isolation under failures before any rollout decision.
       complete the next call. A hung engine ignores cancellation after delivery.
       Its verified terminal recount signs 40 units. Keep its slot occupied until
       the engine actually exits, complete another call on the healthy slot, then
-      reclaim both. Close for 200 including warmup.
+      reclaim both. Close for 200 including warmup. During an
+      [interrupted request](../tests/batch-window-decline.test.ts) observe the
+      seller's named release again if a sibling advances the cumulative amount.
+      Retain the hold if the disagreement outlasts the bounded proof reads.
 
 ## Financial correctness
 
@@ -623,7 +654,11 @@ every charge and show isolation under failures before any rollout decision.
       seller and preserve BINDING. Check that a duplicate and a malformed row
       leave the next valid sibling's budget intact. Observe both peer results
       immediately so that an expected refusal cannot escape the test.
-- [x] **F02** Verified.
+- [x] **F02** Verified. Check
+      [concurrent unbilled releases](../tests/batch-window-decline-group.test.ts)
+      against the original journal before and after restart. Require a unique
+      target and matching digest per hold, exact remaining collateral and no
+      pending or approved checkpoint on a released request.
       [Competing releases](../tests/session-pool-release-together.test.ts) must
       share a single close when two questions need the same idle deposit. A
       seller with an uncertain payment keeps its deposit reserved.
@@ -907,9 +942,16 @@ separately. H88 still applies.
       one buyer, one seller and one channel over ten waves of 100 accounts.
       Confirm 100 concurrent reservations per wave, 100 distinct keys and 1,000
       distinct request IDs. One deposit, ten batch approvals and one refund must
-      explain all signed usage. Require 97,000 micro-USD captured, 95,350 USDC
-      atomic units approved, 904,650 refunded and zero held. Separate
-      [mixed invoices](../tests/analytics-reconciliation.test.ts) retain every
+      explain all signed usage. With controlled usage require 97,000 micro-USD
+      captured, 95,350 test units approved and 904,650 refunded. Repeat with
+      [llama.cpp streams](../tests/lab/gateway-scale-engine.test.ts) and
+      `GYBLOS_LAB_SCALE_VALIDATOR=1` in the shared workload. At 31 inputs and
+      eight outputs per request verify 8,000 micro-USD captured, 7,000 approved,
+      993,000 returned and zero held. Follow the
+      [balance checks](managed-channel-lab.md#shared-workload-and-signed-settlement).
+      [Economics](../tests/analytics-economy.test.ts) excludes zero amounts from
+      paid cohorts and flags one-sided approvals and charges. Separate
+      [mixed invoices](../tests/analytics-interleaved.test.ts) retain every
       reservation ceiling but only count positively charged requests. The
       loopback [merchant flow](../tests/gateway-merchant-flow.test.ts) must
       reach 200 overlapping executions even with bounded socket setup.
@@ -949,8 +991,17 @@ separately. H88 still applies.
       that hold once. A 503 or a mismatch cannot authorize release. In the
       [shared workload](../tests/lab/gateway-scale.ts) stop delivery on 20
       streams after first text. The seller finishes all 20. Recover signed usage
-      once after both peers restart and reject 100 replays. This case uses a
-      controlled engine, clock and chain.
+      once after both peers restart and reject 100 replays. Repeat with a
+      controlled backend and on local Solana with a real engine and the full
+      review delay.
+      [A failed last delivery](../tests/buyer-managed-undelivered.test.ts) with
+      a complete verified native reveal must survive a successful ledger write
+      and restart. Look up the original request once without repeating
+      inference. Run with
+      [split receipts](../tests/receipt-v3-intervals.test.ts) on the same build.
+      A prefix, hidden final, malformed closing data or failed write supplies no
+      recoverable terminal. Preserve the original failure and require review
+      when evidence is inconclusive.
       [Disconnect after approval](../tests/lab/managed-channel-local.ts) and
       before Worker delivery. Keep the hold, restart the delegated HTTP endpoint
       and key store, then race two sweeps and repeat a third.
@@ -979,7 +1030,11 @@ separately. H88 still applies.
       a dedicated ledger for each seller and one Gateway database. The safeguard
       preserves available evidence. It cannot restore lost volumes or resolve an
       unknown charge without a valid receipt.
-- [x] **G03** Verified.
+- [x] **G03** Verified. Follow the
+      [connector build](gateway.md#configure-a-shared-buyer) instructions.
+      Require the [path checks](../tests/docs-links.test.ts) and
+      [bundle checks](../tests/gateway-connector-bundle.test.ts) to pass.
+      Exercise the HTTPS-only build in isolation.
       [Database upgrades](../tests/gateway-d1-upgrades.test.ts) preserve the
       original histories. Check the migrated local Worker with product analytics
       disabled before opting in to any synthetic campaign. The transport-aware
@@ -1029,10 +1084,18 @@ separately. H88 still applies.
       declared window and allocate only the covered prefix per request.
       [Settlement](../tests/analytics-settlement.test.ts) excludes matching zero
       captures from the ten-payer threshold.
+      [Eligibility](../tests/analytics-network-funding.test.ts) excludes
+      duplicate GitHub identities, including the 256/257 page split.
       [Analytics replay](../tests/lab/gateway-scale.ts) preserves 980 completed
       deliveries after 64 duplicates. All 1,000 requests retain their delivery
-      result and financial evidence. Check 11,810 measured reads across 980
-      requests and 20 unmeasured counts. Never infer a zero read on recovery.
+      result and financial evidence. In the controlled workload check 12,000
+      reads across 1,000 measured lines, including 190 reads recovered across 20
+      cancellations. Require the actual engine reports to match the
+      [independent totals](../tests/lab/gateway-scale-usage.test.ts). Compare
+      completed performance with completed responses only. Check all signed
+      consumption per key separately.
+      [Merchant restarts](../tests/gateway-merchant-cache.test.ts) distinguish
+      zero from historical, missing or invalid observations.
       [Agent routes](../tests/gateway-clients.test.ts) bind one Activity record
       to a key for each admitted call. Check cancellation and holds across
       translated responses.

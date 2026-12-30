@@ -496,12 +496,17 @@ welcome offer still needs its signed eligibility policy. Set `iroh` or `https`
 to allow only that route. Relay-only mode limits the buyer to Iroh. It conflicts
 with an explicit HTTPS-only setting.
 
-The connector build includes Iroh when installed. For an HTTPS-only artifact,
-run `node --import tsx scripts/connector.ts --without-iroh` from `apps/gateway`
-and set the buyer to `https`. For dual mode keep the native binding. Test both
-paths before serving requests. A connection can change before dispatch. An
-uncertain generation must be reconciled against the existing channel before
-another attempt.
+The [connector build](../apps/gateway/scripts/connector.ts) includes Iroh when
+installed. For an HTTPS-only artifact, run this from the repository root.
+
+```sh
+(cd apps/gateway && node --import tsx scripts/connector.ts --without-iroh)
+```
+
+Set the buyer to `https` for that build. For dual mode keep the native binding.
+Test both paths before serving requests. A connection can change before
+dispatch. An uncertain generation must be reconciled against the existing
+channel before another attempt.
 
 The Worker setting `"transport": "native"` selects this buyer even when it
 reaches a seller over HTTPS. The separate `"transport": "https"` setting selects
@@ -1017,6 +1022,18 @@ recorded approval can justify capture. Verify the request, seller, model, usage,
 prices, approval amount and ceiling before resolving the hold once. A recovered
 approval carries no answer text and does not establish on-chain settlement.
 
+A buyer can finish verifying and recounting a signed final block before the
+client loses the last text or the transport closes. A matching durable receipt
+can then resolve the original charge after restart. Keep the delivery failure in
+Activity. A prefix, a missing or invalid final reveal, or a crash before
+persisting the completion leaves no recoverable final receipt on this path. Keep
+that hold in review. See the
+[delivery tests](../tests/buyer-managed-undelivered.test.ts).
+
+The [merchant connector](managed-merchant.md) can recover an observed cache
+subset from an acknowledged line. Older rows without this measurement retain
+unknown coverage. This observation does not change the merchant price.
+
 For a cancelled operation the buyer may have committed an exact
 [non-dispatch record](managed-channel-lab.md#verify-a-cancelled-native-request)
 with the release of the original reservation. Upgrade the buyer, connector and
@@ -1092,6 +1109,21 @@ changes require separate approval.
    Preserve every applied name and its original contents. Reconcile any
    divergence separately before continuing. Never rewrite migration records,
    replay a column addition or discard an existing database.
+
+For the combined analytics build, the Gateway history appends one migration
+after `0008_gateway_byok_operation.sql`. Credits appends one after
+`0003_cache_input_rate.sql`. The private Analytics receiver owns a separate
+history. A database using an earlier experimental analytics sequence can have
+the same final columns but different migration names. Treat that history as
+divergent. Do not run the new sequence against it.
+
+To compare offline, replay each original history and the candidate independently
+in empty SQLite databases. Run integrity and foreign-key checks. Compare column
+names, types, defaults, nullability, primary keys and generated columns, foreign
+keys, ordered indexes, uniqueness, views and triggers. Require each expected
+attribute to survive. Check populated fixtures separately with
+[the upgrade tests](../tests/gateway-d1-upgrades.test.ts). A schema match alone
+cannot establish which migrations a remote installation has applied.
 
 Review each applicable path before upgrading its Worker.
 

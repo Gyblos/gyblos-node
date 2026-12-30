@@ -239,6 +239,179 @@ four-request case uses two keys per account, preserving the two-request account
 limit. The barrier measures concurrent admission to the engine. It cannot
 establish simultaneous GPU execution or production throughput.
 
+## Shared workload and signed settlement
+
+[Gateway scale](../tests/lab/gateway-scale.ts) offers a controlled baseline, a
+[loopback engine](../tests/lab/gateway-scale-engine.ts) and an independent
+[validator switch](../tests/lab/gateway-scale-validator.ts). Use the pinned
+Qwen3 tokenizer, the matching `GYBLOS_LAB_GGUF` and `llama-server` on `PATH`.
+Keep both flags for the combined check. Omitting the engine selects synthetic
+streams. Omitting the validator selects a controlled settlement backend. Never
+infer an on-chain result from the latter.
+
+```sh
+(
+  set -eu
+  root=$(mktemp -d)
+  trap 'node -e "require(\"node:fs\").rmSync(process.argv[1],{recursive:true,force:true})" "$root"' EXIT
+  shared_workload() {
+    env -i PATH="$PATH" HOME="$root" TMPDIR="$root" \
+      GYBLOS_HOME="$root/user" GYBLOS_LAB_HOME="$root/lab" \
+      GYBLOS_LAB_TOKEN="$GYBLOS_LAB_TOKEN" \
+      GYBLOS_LAB_GGUF="$GYBLOS_LAB_GGUF" \
+      GYBLOS_LAB_QWEN3_TOKENIZER="$GYBLOS_LAB_QWEN3_TOKENIZER" "$@" \
+      node --import tsx --test --test-concurrency=1 tests/lab/gateway-scale.ts
+  }
+  shared_workload
+  shared_workload GYBLOS_LAB_SCALE_VALIDATOR=1
+  shared_workload GYBLOS_LAB_SCALE_ENGINE=llama.cpp GYBLOS_LAB_SCALE_VALIDATOR=1
+)
+```
+
+1. Create 100 invited accounts with a simulated GitHub issuer, separate keys and
+   synthetic balances. Opt each account in. Run the Worker handlers, local
+   database and a test bridge to the merchant pair. The connector uses HTTP on
+   loopback. This exercises the HTTPS merchant contract without a remote
+   network, public TLS or live OAuth. Stripe stays off.
+2. Issue ten waves of 100 streams. Reuse the same idempotency value across
+   owners within a wave. Hold final usage behind a barrier until 100 separate
+   reservations exist. The server has eight generation slots. A wave measures
+   100 admitted operations, not 100 simultaneous GPU generations.
+3. After first text, stop 20 customer streams during the fifth wave. Let the
+   upstreams complete and verify all lines. Restart both merchant peers. In
+   validator mode wait the real 60-second minimum, run two concurrent receipt
+   sweeps and run a third. Require exactly 20 lookups. Replay all 100 requests
+   in that wave and require 409 with the original IDs and no extra execution.
+4. Compare each key's Activity, held and available balances, charge and usage
+   with the [independent calculation](../tests/lab/gateway-scale-usage.ts).
+   Check exactly 1,000 upstream IDs, 1,000 captures, ten batch approvals, one
+   open channel, no outstanding reservations and one final distribution.
+   Disabled, missing or invalid cache observations stay unknown. The timing
+   snapshot still reflects what was delivered. The reconciled usage view can
+   recover additional observations from acknowledged receipts.
+5. [Compare deliveries and balances](../tests/lab/gateway-scale-metrics.ts).
+   Keep 980 successes and 20 cancellations. Lose an acknowledgement and replay
+   the outbox. Count each completed delivery once, match both fingerprints and
+   attribute every event to its original account. The reference fixture
+   deduplicates 64 events. Verify four separate groupings by seller, buyer,
+   model and provider. Never sum these views together.
+
+| Fixture                                     | Input / output tokens | Credit capture in micro-USD | Approved | Seller | Protocol fee | Program remainder | Returned |
+| ------------------------------------------- | --------------------: | --------------------------: | -------: | -----: | -----------: | ----------------: | -------: |
+| Controlled usage                            |      25,000 / 149,500 |                      97,000 |   95,350 | 91,688 |        3,661 |                 1 |  904,650 |
+| llama.cpp with eight output tokens per call |        31,000 / 8,000 |                       8,000 |    7,000 |  6,731 |          268 |                 1 |  993,000 |
+
+The controlled engine reports 12,000 cache reads over 1,000 calls. A local
+llama.cpp example reports 29,760 reads over 1,000 calls, including 600 reads
+from the 20 recovered lines. Those lines contribute 620 inputs, 160 outputs, 160
+micro-USD captured and 140 test units approved. They are already in the table
+totals. Real cache usage varies with scheduling. Compare each line with its
+original upstream observation, including zero or absence.
+
+The last five columns use atomic units of a disposable local mint. Require
+seller, fee and program remainder to sum to approval, and approval plus return
+to equal the single 1,000,000 deposit. Check the buyer's final balance against
+its initial 2,000,000 less approval. Recompute each rounded line before summing.
+The difference between retail and approval is gross spread before other costs. A
+cancellation is billable in this fixture because the seller finished, the buyer
+verified the entire line and the batch was approved. A disconnect alone proves
+neither consumption nor a release.
+
+## First visible text and model changes
+
+Run the [route comparison](../tests/lab/gateway-route-benchmark.ts) first with
+Ollama and llama.cpp, then with the dedicated vLLM port. Use the isolated
+environment described above. Put `ollama` and `llama-server` on `PATH` and pass
+`OLLAMA_MODELS`, `GYBLOS_LAB_GGUF` and `GYBLOS_LAB_QWEN3_TOKENIZER`. Leave
+`GYBLOS_LAB_VLLM_PORT` unset for the first run. Use the loopback port for the
+second. These commands belong inside a temporary home.
+
+```sh
+GYBLOS_LAB_ROUTE_WINDOW=2 node --import tsx --test --test-concurrency=1 \
+  --test-name-pattern='direct vs' tests/lab/gateway-route-benchmark.ts
+GYBLOS_LAB_ROUTE_WINDOW=2 GYBLOS_LAB_VLLM_PORT=18497 \
+  node --import tsx --test --test-concurrency=1 \
+  --test-name-pattern='direct vs' tests/lab/gateway-route-benchmark.ts
+node --import tsx --test --test-concurrency=1 tests/lab/model-switch-local.ts
+node --import tsx --test --test-concurrency=1 \
+  --test-name-pattern='C03 paired (first|control)' tests/lab/channel-benchmark.ts
+node --import tsx --test --test-concurrency=1 \
+  --test-name-pattern='C03 paired first' tests/lab/channel-cost.ts
+```
+
+Warm the engine before opening a channel. Alternate direct and routed calls.
+Measure time from dispatch to the first nonempty text seen by the client and to
+stream completion. [Route samples](../tests/lab/gateway-route-sample.ts) also
+track headers and the buyer's request phases. Use one cold-channel sample and
+five reuses. The engine, stream parser, seller, buyer and selected transport are
+local. The Gateway runs through its local handler and connector. This comparison
+uses LiteSVM. Separate validator tests below verify settlement.
+
+| Engine    | Route | Direct first |   Buyer first | Gateway cold first | Gateway warm first | Gateway warm finish |
+| --------- | ----- | -----------: | ------------: | -----------------: | -----------------: | ------------------: |
+| Ollama    | Iroh  |    577 / 579 |     621 / 412 |      1,861 / 1,227 |          512 / 271 |           617 / 469 |
+| Ollama    | HTTPS |    569 / 577 |     350 / 249 |      1,358 / 1,175 |          343 / 244 |           455 / 457 |
+| llama.cpp | Iroh  |        8 / 8 |     359 / 273 |          774 / 697 |          393 / 257 |           488 / 470 |
+| llama.cpp | HTTPS |        6 / 7 |     349 / 233 |          656 / 544 |          350 / 228 |           455 / 425 |
+| vLLM CPU  | Iroh  |    196 / 239 |   2,512 / 963 |      2,969 / 1,424 |      2,656 / 1,013 |       2,758 / 3,328 |
+| vLLM CPU  | HTTPS |    203 / 233 | 3,638 / 1,282 |      4,127 / 1,671 |      3,866 / 1,231 |       3,954 / 3,773 |
+
+Each pair shows milliseconds for a sequential channel and for a negotiated
+window of two, in that order. Direct and buyer columns give warm medians.
+Compare the matching direct call within each trial. Requests here run one at a
+time in both configurations. In the 31-input, 32-output fixture each series has
+one opening, six generations and 594 signed atomic units. Gateway series also
+require 606 micro-USD captured and zero held. The sequential target of 64
+releases the entire reply. The early target of eight releases a verified prefix
+plus its separator, nine tokens in this fixture. The first visible text can
+improve even when completion slows. Keep the seller's configured capacity and
+existing payment defaults. Small samples, local scheduling, cache state and CPU
+inference limit comparisons. These are illustrative measurements, not throughput
+or latency guarantees.
+
+[Switching models](../tests/lab/model-switch-local.ts) uses Iroh and
+`solana-test-validator` with two sellers. Start with two deposits available. Go
+from Qwen3 on llama.cpp to Qwen2.5 on Ollama and back to Qwen3. Verify two
+openings, the original channel on return, three distinct charges and a
+reconciled close on each channel. One local example measured opening or reuse at
+1,420 / 890 / 9 ms and first text at 2,276 / 3,589 / 560 ms. A second example
+measured 714 / 706 / 5 ms for opening or reuse and 1,434 / 1,851 / 278 ms for
+first text. Reusing the channel still requires a request, inference and a
+verified response. The two channels approved 86 and 61 atomic units. The final
+buyer, seller, fee and program balances were 1,999,853 / 140 / 5 / 2. This tests
+switching sellers and reusing a buyer pool. See the
+[same-seller transport tests](../tests/https-channel-switch.test.ts) for the
+independent transport contract.
+
+[Paired bursts](../tests/lab/channel-benchmark.ts) use native Iroh, a real local
+validator, an already open channel and 96 generated tokens. Compare widths 1, 2,
+8, 16 and 32. Check 79 channel generations including warmup, 80,264 approved,
+919,736 returned and no pending reservation for either engine. Check peak engine
+calls separately from admitted requests. Do not add the durations of overlapping
+phases.
+
+| Width | Ollama direct / Iroh first | llama.cpp direct / Iroh first | Ollama Iroh finish | llama.cpp Iroh finish |
+| ----: | -------------------------: | ----------------------------: | -----------------: | --------------------: |
+|     1 |                   14 / 175 |                       9 / 168 |                731 |                   593 |
+|     2 |                   18 / 206 |                      11 / 246 |                903 |                   912 |
+|     8 |                   79 / 459 |                      62 / 477 |              1,990 |                 2,037 |
+|    16 |                  118 / 858 |                     151 / 944 |              4,105 |                 4,657 |
+|    32 |                263 / 1,532 |                   154 / 1,800 |              8,081 |                 9,406 |
+
+Values are warm medians in ms with the early target. At 32 the first-text p95
+was 2,954 ms on Ollama and 3,506 ms on llama.cpp. At the uniform target of 64,
+corresponding medians for first text were 3,192 and 2,950 ms and p95 was 5,034
+and 4,284 ms. Median completion was 8,303 and 6,862 ms. The extra approval
+improved first text in this example but lengthened llama.cpp completion. Keep
+H58 open and repeat on the target host. A separate
+[instrumented comparison](../tests/lab/channel-cost.ts) verifies each signature,
+verification and journal publication count. At width 32 it observed 128
+approvals and 647 publications for each engine. The union of file and directory
+sync intervals took 9,227 and 6,264 ms. Signature creation alone covered 77 and
+19 ms. Instrumentation changes elapsed time. Measure durable publication and
+final approval queues before changing cryptography. Never weaken sync, recovery
+or proof checks to improve a timing.
+
 ## Paid benchmark
 
 Budget up to one hour for the full fourteen generations of each local CPU
@@ -289,6 +462,16 @@ excluding the smoke, discovery, quoting and opening.
 | Final only, repeat            |  534 |             252.5 |             305 |      12638.5 |      16118 |
 | Two slots, target 8 tokens    |  713 |             213.5 |          1331.5 |        11885 |    11828.5 |
 | Sequential, target 64 tokens  |  794 |               207 |          7972.5 |        12052 |    14586.5 |
+
+A separate two-slot [local rehearsal](../tests/lab/multiplychain-local.ts) with
+one active request and the same model measured 718 ms to open. Across six
+repeats, median first text was 240 ms direct and 1,289.5 ms over Iroh. Direct
+completion ranged from 11,221 to 17,230 ms with a median of 12,861 ms. Iroh
+completion ranged from 10,471 to 12,194 ms with a median of 11,080 ms. Execution
+order and changing CPU load can reverse the observed completion order. Each path
+used one smoke and six repeats. The seven channel requests reconciled exactly
+574 units and a refund of 999,426. Repeat on the seller's hardware before
+drawing any inference about GPU performance.
 
 The first direct series ranged from 24,092 to 74,472 ms. Retain it separately to
 make host variability visible. All samples had 33 input and 128 output tokens.

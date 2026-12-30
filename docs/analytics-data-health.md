@@ -435,12 +435,14 @@ freshness, approved amount and retail total. It also checks the request's owner,
 key, model alias, start time, token totals and limits against the managed call
 and binds the original rates, cache observation and transport evidence to the
 exact capture set. A matched zero ledger entry with zero cost and zero approved
-amount contributes neither a paid request nor a paying account. A positive
-approval paired with zero cost cannot silently disappear. Keep a previously
-unmeasured cache read unknown. Rebuilding the same amount with a different
-observed count or tariff must change the fingerprint. Malformed, incomplete,
-expired, future or unavailable evidence never supplies a zero difference. No
-fingerprint is returned to the dashboard.
+amount remains an operational request. Only a positive capture with a matching
+positive approval counts toward a paid cohort or its ten-account threshold.
+[One-sided amounts](../tests/analytics-economy.test.ts) in either direction flag
+a mismatch and stay out of paid totals. Keep a previously unmeasured cache read
+unknown. Rebuilding the same amount with a different observed count or tariff
+must change the fingerprint. Malformed, incomplete, expired, future or
+unavailable evidence never supplies a zero difference. No fingerprint is
+returned to the dashboard.
 
 Use posted credits, confirmed captures, available credit and unresolved holds in
 USD micros. Independently compare incremental channel approvals minus confirmed

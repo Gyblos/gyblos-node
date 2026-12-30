@@ -22,6 +22,15 @@ approval data. Bind the request, seller, model, original requested ceiling and
 all rates by digest. Keep an absent cached input rate distinct from zero. Never
 store the answer, prompt, tool arguments or bearer in this record.
 
+A failed last delivery can still have a verified terminal approval. Keep a
+single-use in-memory proof with that local error only after verifying and
+recounting the final reveal and starting delivery. Bind it to the delegated key,
+both request digests, execution, seller and maximum. Consume the proof while
+writing the ordinary minimal completion. A prefix, a hidden or malformed
+terminal, an unrelated operation or an interrupted write provides no such
+receipt. Preserve the delivery failure if saving the result fails. A process
+loss before that durable write can still require manual reconciliation.
+
 Allow a receipt-only GET on the same route. Require the active delegated
 credential, the original binding and the pinned buyer. Validate the returned
 amount, seller, capacity of the deposit and counts against the original Worker
