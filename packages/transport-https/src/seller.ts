@@ -43,7 +43,7 @@ function listener(options: HttpsSellerOptions) {
 
 async function listen(options: HttpsSellerOptions): Promise<SellerEndpoint> {
   const server = listener(options);
-  const pending = new Inbox<PeerIncoming>();
+  const pending = new Inbox<PeerIncoming>(options.limits.maxPendingConnections);
   const sessions = new Set<ServerHttp2Session>();
   const sockets = new Set<Socket>();
   server.maxConnections =

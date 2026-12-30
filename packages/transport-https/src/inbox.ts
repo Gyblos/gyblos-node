@@ -5,8 +5,10 @@ export class Inbox<T extends object> {
   private receive?: (entry: T | null) => void;
   private closed = false;
 
-  push(entry: T, limit: number) {
-    if (this.closed || this.entries.length >= limit) return false;
+  constructor(public limit: number) {}
+
+  push(entry: T) {
+    if (this.closed || this.entries.length >= this.limit) return false;
     if (!this.receive) this.entries.push(entry);
     else {
       const take = this.receive;

@@ -103,8 +103,10 @@ function sellerConnection(
       );
     },
     setMaxConcurrentBiStreams(count) {
-      if (Number(count) !== session.localSettings.maxConcurrentStreams)
-        session.settings({ maxConcurrentStreams: Number(count) });
+      const maxConcurrentStreams = Number(count);
+      if (maxConcurrentStreams !== session.localSettings.maxConcurrentStreams)
+        session.settings({ maxConcurrentStreams });
+      data.limit = maxConcurrentStreams;
     },
     setMaxConcurrentUniStreams(count) {
       if (count !== 0n) throw new HttpsPeerError(HTTPS_FAILURES.FRAME);
@@ -138,7 +140,7 @@ function receive(
         if (
           headers[':path'] !== HTTPS_PEER.connectPath ||
           !(flags & constants.NGHTTP2_FLAG_END_STREAM) ||
-          !hello.push({ stream, headers }, 1)
+          !hello.push({ stream, headers })
         )
           return session.destroy();
         stream.resume();
@@ -153,8 +155,7 @@ function receive(
       )
         return session.destroy();
       const exchange = httpsStream(stream);
-      if (!streams.push(exchange, options.limits.maxPeerConcurrent))
-        return session.destroy();
+      if (!streams.push(exchange)) return session.destroy();
       stream.respond({ ':status': constants.HTTP_STATUS_OK });
     } catch {
       session.destroy();
@@ -168,8 +169,8 @@ export function offerPeer(
   pending: Inbox<PeerIncoming>,
   onClose: () => void,
 ) {
-  const hello = new Inbox<Handshake>();
-  const streams = new Inbox<PeerStream>();
+  const hello = new Inbox<Handshake>(HTTPS_TRANSPORT.handshakeStreams);
+  const streams = new Inbox<PeerStream>(options.limits.maxPeerConcurrent);
   const refuse = async () => session.destroy();
   const address = socketAddress(
     session.socket.remoteAddress ?? '',
@@ -207,6 +208,5 @@ export function offerPeer(
     ignore: refuse,
   };
   receive(session, options, hello, streams, () => authenticated);
-  if (!pending.push(incoming, options.limits.maxPendingConnections))
-    session.destroy();
+  if (!pending.push(incoming)) session.destroy();
 }
