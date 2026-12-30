@@ -120,7 +120,7 @@ export async function blockProduct(
     maxInFlight?: number;
     managed?: Pick<
       Parameters<typeof createBuyerBatchSession>[0],
-      'credentialId' | 'beforeInference'
+      'credentialId' | 'beforeInference' | 'unsentRelease'
     > & {
       network: string;
       mint: string;
@@ -225,6 +225,7 @@ export async function blockProduct(
     stopping: options.stopping,
     credentialId: options.managed?.credentialId,
     beforeInference: options.managed?.beforeInference,
+    unsentRelease: options.managed?.unsentRelease,
   });
   setup.defer(() => buyer.settled());
   setup.defer(() => buyer.disconnect());
