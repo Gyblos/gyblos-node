@@ -142,9 +142,9 @@ async function verifyAccount(
   account: Account,
   charges: Map<string, Priced>,
 ) {
-  const totals = scaleTotals(
-    [...account.ids.keys()].map((id) => charges.get(id)!),
-  );
+  const rows = [...account.ids.keys()].map((id) => charges.get(id)!);
+  const totals = scaleTotals(rows);
+  const delivered = scaleTotals(rows, false);
   const { recent, byKey, performance } = await account.summary();
   const { overall } = performanceReport.parse(performance);
   const { availableMicros, heldMicros, frozen, entries } =
@@ -197,7 +197,7 @@ async function verifyAccount(
   assert.equal(overall.first.samples, successes);
   assert.equal(overall.beforeOutput, 0);
   assert.equal(overall.review + overall.missing + overall.incomplete, 0);
-  assert.equal(overall.cached, totals.cached);
+  assert.equal(overall.cached, delivered.cached);
   assert.equal(metric.keyId, account.key);
   assert.equal(metric.total, waves);
   assert.equal(metric.success, successes);

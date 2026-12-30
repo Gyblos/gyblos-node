@@ -22,10 +22,10 @@ export function pricedUsage(
   );
   const cost = Math.ceil((input * 60_000 + output * 600_000) / 945_000);
   const approved = Math.ceil((input * 62_400 + output * 624_000) / 1_000_000);
-  return { input, output, cached: stopped ? null : cached, cost, approved };
+  return { input, output, cached, cost, approved, stopped };
 }
 export type Priced = ReturnType<typeof pricedUsage>;
-export function scaleTotals(entries: Iterable<Priced>) {
+export function scaleTotals(entries: Iterable<Priced>, stopped?: boolean) {
   const total = {
     input: 0,
     output: 0,
@@ -35,6 +35,7 @@ export function scaleTotals(entries: Iterable<Priced>) {
     approved: 0,
   };
   for (const row of entries) {
+    if (stopped !== undefined && row.stopped !== stopped) continue;
     total.input += row.input;
     total.output += row.output;
     total.cached += row.cached ?? 0;
@@ -42,7 +43,7 @@ export function scaleTotals(entries: Iterable<Priced>) {
     total.spending += row.cost;
     total.approved += row.approved;
   }
-  return total;
+  return { ...total, cached: total.measured ? total.cached : null };
 }
 
 export function sampleUsage(index: number) {
@@ -96,15 +97,27 @@ export function reportUsage(
   charges: Map<string, Priced>,
 ) {
   const totals = scaleTotals(charges.values());
-  if (profile === undefined)
+  const recovered = scaleTotals(charges.values(), true);
+  if (profile === undefined) {
     assert.deepEqual(totals, {
       input: 25_000,
       output: 149_500,
-      cached: 11_810,
-      measured: 980,
+      cached: 12_000,
+      measured: 1000,
       spending: 97_000,
       approved: 95_350,
     });
-  t.diagnostic(JSON.stringify({ profile: profile ?? 'controlled', ...totals }));
+    assert.deepEqual(recovered, {
+      input: 500,
+      output: 2190,
+      cached: 190,
+      measured: 20,
+      spending: 1432,
+      approved: 1407,
+    });
+  }
+  t.diagnostic(
+    JSON.stringify({ profile: profile ?? 'controlled', ...totals, recovered }),
+  );
   return totals;
 }

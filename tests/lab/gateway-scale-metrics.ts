@@ -27,7 +27,6 @@ function verifyLedger(f: Gateway, totals: Totals) {
       batches: 10,
       lines: 1000,
       ...totals,
-      cached: totals.measured ? totals.cached : null,
     },
   );
 
@@ -45,7 +44,7 @@ function verifyLedger(f: Gateway, totals: Totals) {
 function timings(f: Gateway, totals: Totals) {
   const counts = f.db.raw
     .prepare(
-      "SELECT count(*) AS rows, sum(t.outcome='ok') AS ok, sum(t.outcome='cancelled') AS stopped, count(t.first_output) AS begun, count(t.cached) AS cacheReports, sum(t.cached) AS cached FROM inference_timings t JOIN requests r ON r.id=t.id AND r.status=t.outcome JOIN managed_calls m ON m.id=t.id AND m.cached_input IS t.cached WHERE t.finalized=1 AND t.streamed=1",
+      "SELECT count(*) AS rows, sum(t.outcome='ok') AS ok, sum(t.outcome='cancelled') AS stopped, count(t.first_output) AS begun, count(m.cached_input) AS cacheReports, sum(m.cached_input) AS cached FROM inference_timings t JOIN requests r ON r.id=t.id AND r.status=t.outcome JOIN managed_calls m ON m.id=t.id AND m.cached_input IS r.cached_input AND t.cached IS CASE WHEN t.outcome='ok' THEN m.cached_input END WHERE t.finalized=1 AND t.streamed=1",
     )
     .get();
   assert.deepEqual(
@@ -56,7 +55,7 @@ function timings(f: Gateway, totals: Totals) {
       stopped: 20,
       begun: 1000,
       cacheReports: totals.measured,
-      cached: totals.measured ? totals.cached : null,
+      cached: totals.cached,
     },
   );
 }
