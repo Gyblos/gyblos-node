@@ -799,6 +799,28 @@ engine queueing. Callback wait includes intermediate payments. Terminal time
 includes queueing and durable writes. The last measurement excludes the buyer's
 final ACK. Percentiles need not add up.
 
+#### H87 at the ordinary paid rate
+
+Use the same pinned model, temporary homes and local validator as H62. Run each
+engine in sequence. Leave the width unset for the original 500-worker stress
+test. Select the smaller profile explicitly.
+
+```sh
+node --import tsx --test tests/lab/channel-pressure-profile.test.ts
+GYBLOS_LAB_PRESSURE_WIDTH=32 node --import tsx --test --test-concurrency=1 --test-reporter=tap tests/lab/channel-pressure.ts
+```
+
+Keep 32 requests in flight by replacing each completed call until 96 have
+started. The signed warm-up and all 96 calls fit under the ordinary limit of 120
+paid requests per minute. Require 24 completions of each length, 62,208 approved
+units plus 1,016 for warm-up, zero holds, a refund of 936,776 and a final buyer
+balance of 1,936,776. Check the observed request peak separately from
+overlapping adapter calls and the peak number of completed generations awaiting
+terminal acceptance. Record p50, p95, p99 and maximum terminal wait in
+milliseconds, the smallest offer margin and the smallest execution margin. These
+are finite direct and Iroh trials on one host. They do not establish a sustained
+request rate for the Gateway.
+
 #### Fixed 500-request comparison
 
 The original 64-token control completed 500 calls per engine. Iroh completion

@@ -17,7 +17,7 @@ import {
 import { launch, benchmarkMessages as messages } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
 
-const profile = pressureProfile();
+const profile = pressureProfile(process.env.GYBLOS_LAB_PRESSURE_WIDTH);
 const { width, count } = profile;
 const timeoutMs = 900000;
 type Channel = Awaited<ReturnType<typeof qwenChannel>>;
@@ -172,9 +172,16 @@ async function measure(
     assert.equal(tokens, maxTokens);
     charges[i] = (inputTokens + tokens) * 8;
   }
-  const results = await issueBurst(count, width, run).finally(() =>
-    trace?.restore(),
-  );
+  let active = 0;
+  let requestPeak = 0;
+  const results = await issueBurst(count, width, async (index) => {
+    requestPeak = Math.max(requestPeak, ++active);
+    try {
+      await run(index);
+    } finally {
+      active--;
+    }
+  }).finally(() => trace?.restore());
   const elapsed = Math.round(performance.now() - start);
   const proof = trace?.report(
     order.map((i) => results[i]!),
@@ -211,6 +218,8 @@ async function measure(
     assert.fail('Incomplete rolling load');
   }
   assert.equal(results.length, count);
+  assert.equal(requestPeak, width);
+  assert.equal(active, 0);
   assert.equal(first.length, count);
   assert.equal(total.length, count);
   assert.ok(firstRefill > 0 && lastLaunch < elapsed);
@@ -223,6 +232,8 @@ async function measure(
   return {
     peer,
     elapsed,
+    requestPeak,
+    budgetMarginMs: phases && Math.floor(phases.budget - max),
     firstRefill: Math.round(firstRefill),
     lastLaunch: Math.round(lastLaunch),
     first: percentiles(first),
@@ -235,7 +246,9 @@ async function measure(
 for (const ollama of [true, false]) {
   const name = ollama ? 'Ollama' : 'llama.cpp';
   void test(
-    'H62 rolling 500 with variable lengths on ' + name,
+    (width === 32 ? 'H87 rolling 32' : 'H62 rolling 500') +
+      ' with variable lengths on ' +
+      name,
     { timeout: timeoutMs },
     async (t) => {
       const engine = await launch(t, ollama, { slots: 32, timeoutMs });
@@ -281,6 +294,7 @@ for (const ollama of [true, false]) {
           name,
           width,
           count,
+          requestsPerMinute: profile.requestsPerMinute,
           paid,
           refund: closed.refundedAtomic,
           direct,
