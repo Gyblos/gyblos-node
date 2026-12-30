@@ -177,7 +177,7 @@ function RequestTokens({ hit }: { hit: Hit }) {
   );
 }
 
-function Requests({ rows, show }: { rows: Hit[]; show: (hit: Hit) => void }) {
+function Requests({ rows, show }: { rows: Hit[]; show: (id: string) => void }) {
   return (
     <Table aria-label="Recent requests" className="@max-md/table:table-fixed">
       <TableHeader>
@@ -240,7 +240,7 @@ function Requests({ rows, show }: { rows: Hit[]; show: (hit: Hit) => void }) {
               <IconAction
                 label={'View request ' + hit.id}
                 icon={ArrowRight01Icon}
-                onClick={() => show(hit)}
+                onClick={() => show(hit.id)}
               />
             </TableCell>
           </TableRow>
@@ -250,15 +250,18 @@ function Requests({ rows, show }: { rows: Hit[]; show: (hit: Hit) => void }) {
   );
 }
 export function History({
-  rows,
+  recent,
+  rows = recent,
   preview = false,
   filtered = false,
 }: {
-  rows: Hit[];
+  recent: Hit[];
+  rows?: Hit[];
   preview?: boolean;
   filtered?: boolean;
 }) {
-  const [selected, show] = useState<Hit>();
+  const [selectedId, show] = useState<string>();
+  const selected = recent.find((hit) => hit.id === selectedId);
 
   return (
     <Card className="gap-0 py-0">
@@ -278,7 +281,10 @@ export function History({
       )}
       <CardContent className="px-0">
         {rows.length ? (
-          <Requests rows={rows} show={show} />
+          <Requests
+            rows={preview ? rows.slice(0, UI.spark) : rows}
+            show={show}
+          />
         ) : (
           <Empty>
             <EmptyHeader>
@@ -297,12 +303,7 @@ export function History({
           </Empty>
         )}
       </CardContent>
-      {selected && (
-        <Details
-          hit={rows.find((row) => row.id === selected.id) ?? selected}
-          close={() => show(undefined)}
-        />
-      )}
+      {selected && <Details hit={selected} close={() => show(undefined)} />}
     </Card>
   );
 }
@@ -359,7 +360,11 @@ export function Activity({ account }: { account: Summary }) {
             </SelectContent>
           </Select>
         </div>
-        <History rows={rows} filtered={!!term || !!status} />
+        <History
+          recent={account.recent}
+          rows={rows}
+          filtered={!!term || !!status}
+        />
         <p className="text-xs">
           Search covers the latest {LIMITS.history} requests within{' '}
           {LIMITS.month} days. Times use your local time zone.

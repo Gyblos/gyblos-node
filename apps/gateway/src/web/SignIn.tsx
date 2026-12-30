@@ -156,7 +156,7 @@ function Username({
 function SignInIntro({ code, open }: { code: boolean; open?: boolean }) {
   return (
     <>
-      <h1>{open && !code ? 'Try Gyblos for free' : 'Sign in to Gyblos'}</h1>
+      <h1>{open && !code ? 'Get started with Gyblos' : 'Sign in to Gyblos'}</h1>
       <p>
         {code
           ? 'Use a one-time GitHub code to connect your buyer for free models.'

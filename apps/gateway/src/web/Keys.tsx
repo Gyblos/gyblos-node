@@ -253,12 +253,14 @@ function Revoke({
 function KeyTable({
   account,
   credit,
+  models,
   buyer,
   revoke,
 }: Props & {
   buyer: boolean;
   revoke: (item: Key) => void;
 }) {
+  const { shared } = account;
   return (
     <Table aria-label="API keys">
       <TableHeader>
@@ -279,7 +281,7 @@ function KeyTable({
       </TableHeader>
       <TableBody>
         {account.keys.map((item) => {
-          const access = keyAccess(item, buyer, account.shared, credit);
+          const access = keyAccess(item, buyer, shared, credit, models?.data);
           return (
             <TableRow key={item.id}>
               <TableCell>

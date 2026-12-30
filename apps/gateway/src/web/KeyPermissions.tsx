@@ -24,8 +24,8 @@ export function KeyPermissions({
     <>
       {account.shared && account.promotions && (
         <FieldDescription>
-          This key can use free models. After you claim welcome credit, all
-          active keys share that balance on models marked Welcome credit.
+          After you claim welcome credit, this key and all other active keys
+          share that balance on models marked Welcome credit.
         </FieldDescription>
       )}
       {account.creditsEnabled && (

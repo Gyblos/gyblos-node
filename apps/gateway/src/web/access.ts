@@ -97,6 +97,21 @@ function activeWelcome(credit?: Trial) {
   );
 }
 
+export function sharedStatus(models: Catalog['data'], credit?: Trial) {
+  const free = models.some((row) => row.funding === FUNDING.FREE);
+  const welcome =
+    activeWelcome(credit) &&
+    models.some((row) => row.funding === FUNDING.WELCOME);
+  const label = free
+    ? 'Free models online'
+    : welcome
+      ? 'Welcome models online'
+      : canClaim(credit)
+        ? 'Welcome credit available'
+        : 'No Gyblos models available';
+  return { free, welcome, label };
+}
+
 export function sharedModels(data: Catalog['data'], credit?: Trial) {
   const granted = activeWelcome(credit);
   const available = data.filter(
@@ -155,9 +170,9 @@ export function keyDescription(
   }: Pick<Summary, 'creditsEnabled' | 'shared' | 'promotions'>,
 ) {
   if (shared && promotions)
-    return 'All active keys can use free models. After you claim welcome credit, they also share that balance on models marked Welcome credit. BYOK is optional.';
+    return 'After you claim welcome credit, all active keys share that balance on models marked Welcome credit. Free models, when available, use no credit. BYOK is optional.';
   if (shared)
-    return 'New keys can use free models. Enable BYOK only for apps that need your connected providers.';
+    return 'New keys can use any available free models. Enable BYOK only for apps that need your connected providers.';
   if (buyer) return 'Create a separate key for each app or environment.';
   return creditsEnabled
     ? 'Credits let a key spend your balance on managed models. BYOK lets it use your connected providers.'
@@ -169,11 +184,17 @@ export function keyAccess(
   buyer = true,
   shared = false,
   credit?: Trial,
+  models: Catalog['data'] = [],
 ) {
   if (key.revoked !== null) return 'Revoked';
-  if (shared && activeWelcome(credit))
-    return key.external ? 'Free + Welcome + BYOK' : 'Free + Welcome';
-  if (shared) return key.external ? 'Free + BYOK' : 'Free models';
+  if (shared) {
+    const { free, welcome } = sharedStatus(models, credit);
+    if (free && welcome)
+      return key.external ? 'Free + Welcome + BYOK' : 'Free + Welcome';
+    if (free) return key.external ? 'Free + BYOK' : 'Free models';
+    if (welcome) return key.external ? 'Welcome + BYOK' : 'Welcome credit';
+    return key.external ? 'BYOK' : 'No Gyblos models';
+  }
   if (key.managed) return key.external ? 'Credits + BYOK' : 'Credits';
   if (!buyer) return key.external ? 'BYOK' : 'No chat access';
   return key.external ? 'Gyblos + BYOK' : 'Gyblos only';

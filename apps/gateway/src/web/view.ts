@@ -33,6 +33,7 @@ export {
   loginOptions,
   loadSessionModels,
   keyAccess,
+  sharedStatus,
   workspacePage,
 } from './access';
 
