@@ -62,7 +62,8 @@ import {
 } from './components/ui/table';
 import { BRAND_NAMES, UI } from './constants';
 import type { Hit, Summary } from './data';
-import { creditAmount } from './view';
+import { InferencePerformance } from './InferencePerformance';
+import { creditAmount, fundingLabel } from './view';
 
 const labels = {
   [RESULT.OK]: 'Success',
@@ -121,6 +122,8 @@ function Details({ hit, close }: { hit: Hit; close: () => void }) {
           </dd>
           <dt>Provider</dt>
           <dd>{BRAND_NAMES[hit.provider]}</dd>
+          <dt>Funding</dt>
+          <dd>{fundingLabel(hit.funding)}</dd>
           <dt>Model</dt>
           <dd>
             <code>{hit.model}</code>
@@ -207,7 +210,7 @@ function Requests({ rows, show }: { rows: Hit[]; show: (hit: Hit) => void }) {
                 {hit.model}
               </strong>
               <span className="data-sub whitespace-normal">
-                {BRAND_NAMES[hit.provider]}
+                {BRAND_NAMES[hit.provider]} · {fundingLabel(hit.funding)}
                 {hit.heldMicros != null && hit.heldMicros > 0
                   ? ' · ' + creditAmount(hit.heldMicros) + ' on hold'
                   : hit.costMicros != null
@@ -321,6 +324,7 @@ export function Activity({ account }: { account: Summary }) {
         title="Activity"
         description="Inspect recent requests without storing prompts or responses."
       />
+      <InferencePerformance report={account.performance} />
       <Breakdown account={account} />
       <section className="grid min-w-0 gap-3" aria-label="Request history">
         <div className="flex flex-wrap items-center gap-3">

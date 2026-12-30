@@ -18,6 +18,20 @@ Private access is still available by invitation. Follow the instructions for you
 
 If the console denies access after GitHub accepts your sign-in, check whether signup is open or your invitation requires a specific account or sign-in method.
 
+If **Share optional product analytics** appears, leave it off or opt in. Both choices let you sign in. On an eligible account, the choice also covers subsequent API activity. Open **Privacy** to change it or request deletion of linked analytics.
+
+**Also share clicks on this browser** adds this browser to an account that already shares analytics. It cannot turn account sharing back on. If you change your choice in another tab while GitHub is open, you can still sign in. The pending sign-in cannot enroll your account using that later choice.
+
+If another tab signs out or switches accounts, the gateway can reject an outdated choice. Reload the page, check which account is signed in and confirm the setting in **Privacy**. An earlier sign-in or request to share browser clicks cannot turn sharing back on after you withdraw. This choice is separate from your [billing and operational records](/en/reference/data-and-privacy#gateway).
+
+Playground can display responses that arrive as plain text or as a list of OpenAI-compatible text and thinking blocks. It displays the answer text and leaves the thinking blocks out.
+
+With your permission, Playground measures how long the browser takes to receive the first text and whether the response finishes. These timings have no effect on billing.
+
+If you opened the console from the public site, sharing the referral requires your permission on both sites. The link can carry a one-use code for five minutes. Neither sign-in nor key creation requires analytics.
+
+With your permission, Gyblos can measure failed attempts, the models you use and whether you return. It may compare welcome credit use with your first credited top-up through a temporary account match. You can use the gateway and keep this option off.
+
 ## Make a first request [#first-request]
 
 With open signup, you share the operator’s buyers with other users. The operator selects which sellers can serve each model. For free access, a shared buyer accepts only offers that charge zero for both input and output tokens. Free requests use no welcome credit or prepaid balance. If one fails, the gateway never switches it to a paid model or an external provider.
@@ -268,6 +282,8 @@ while the first is unresolved.
 ## Manage usage [#usage]
 
 **Overview** shows today's allowance and request volume over 7 or 30 UTC days. In **Activity**, switch between **Models** and **API keys** for a 30-day breakdown. Search the last 80 requests by model, key name or request ID, or filter by status. Totals include only reported tokens. Timing averages include only successful requests with reported measurements. A stream can start with HTTP 200 and still end as interrupted. Check the result in **Activity**. Check your provider for billing details.
+
+When enabled, **Activity → Inference performance** shows p50, p90, p95 and p99 over 30 UTC days. Choose a segment to compare models, providers or keys. The gateway measures from HTTP entry. Reasoning or a tool call can arrive before answer text. Total duration includes non-streaming successes. Decode speed estimates text-only output between the first and last text fragments. The table separates interrupted and cancelled streams. Check samples against eligible observations and missing records before comparing tails. Seller numbers only identify sellers within this report.
 
 The account allows 250 admitted chat requests per UTC day, including Playground and failed attempts. A new key defaults to 100. You can have up to 16 active keys. **Revoke** blocks new calls. To sign out, open the account menu at the bottom of the sidebar and select **Sign out**. Your API keys stay active.
 

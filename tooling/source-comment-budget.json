@@ -318,7 +318,7 @@
   "apps/metrics-collector/src/chain/indexer.ts": 13,
   "apps/metrics-collector/src/chain/json.ts": 2,
   "apps/metrics-collector/src/chain/list.ts": 23,
-  "apps/metrics-collector/src/chain/rpc.ts": 29,
+  "apps/metrics-collector/src/chain/rpc.ts": 28,
   "apps/metrics-collector/src/chain/run.ts": 3,
   "apps/metrics-collector/src/chain/writes.ts": 18,
   "apps/metrics-collector/src/constants.ts": 79,

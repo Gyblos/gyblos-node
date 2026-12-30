@@ -1,7 +1,6 @@
 import { isAddress } from '@solana/kit';
 
 import { MAINNET_USDC } from '@gyblos/config/network';
-import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
 import {
   CREDITS,
@@ -11,18 +10,11 @@ import {
   METHODS,
   PATHS,
   PROVIDERS,
-  SSE,
   STATUS,
+  type Funding,
   type Method,
 } from '../constants';
-import {
-  isExternal,
-  limitedText,
-  parseJson,
-  record,
-  selectModel,
-} from '../contract';
-import { usage, type Counts } from '../usage';
+import { isExternal, record, selectModel } from '../contract';
 import { sharedModels } from './access';
 import { LANGUAGES, UI, type Language } from './constants';
 import {
@@ -34,6 +26,7 @@ import {
   type Trial,
 } from './data';
 
+export { readChat, observedChat } from './chat-stream';
 export {
   firstScope,
   githubStart,
@@ -42,6 +35,16 @@ export {
   keyAccess,
   workspacePage,
 } from './access';
+
+const fundingNames = {
+  [FUNDING.FREE]: 'Free',
+  [FUNDING.WELCOME]: 'Welcome credit',
+  [FUNDING.CREDITS]: 'Account credits',
+  [FUNDING.EXTERNAL]: 'BYOK',
+};
+export function fundingLabel(funding?: Funding | null) {
+  return funding ? fundingNames[funding] : 'Unknown';
+}
 
 export function chatControls({
   available,
@@ -168,60 +171,6 @@ export function example(
     "  -d '" + body + "'",
   ].join(' \\\n');
 }
-function interrupted(): never {
-  throw new ServiceError(STATUS.PROVIDER, ERRORS.UPSTREAM);
-}
-function accept(frame: unknown, append: (delta: string) => void) {
-  if (!record(frame) || frame.error) return interrupted();
-  const choice: unknown = Array.isArray(frame.choices)
-    ? frame.choices[0]
-    : undefined;
-  const part = record(choice) ? (choice.delta ?? choice.message) : undefined;
-  if (record(part) && typeof part.content === 'string') append(part.content);
-  return usage(frame);
-}
-export async function readChat(
-  response: Response,
-  append: (delta: string) => void,
-) {
-  if (!response.headers.get('content-type')?.startsWith(SSE))
-    return accept(
-      parseJson(await limitedText(response, LIMITS.answer)),
-      append,
-    );
-  const reader = response.body?.getReader();
-  if (!reader) return interrupted();
-  const decoder = new TextDecoder();
-  let pending = '';
-  let counts: Counts | null = null;
-  let ended = false;
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      pending += decoder.decode(chunk.value, { stream: !chunk.done });
-      const lines = pending.split('\n');
-      pending = chunk.done ? '' : (lines.pop() ?? '');
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice('data:'.length).trim();
-        if (data === AGENT_CHAT.STREAM_DONE) {
-          ended = true;
-          continue;
-        }
-        if (data) counts = accept(parseJson(data), append) ?? counts;
-      }
-      if (chunk.done) break;
-    }
-    if (!ended) return interrupted();
-    return counts;
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 export function topupMethod(methods: Method[], selected?: Method) {
   return methods.find((method) => method === selected) ?? methods[0];
 }

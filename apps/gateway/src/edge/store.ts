@@ -3,6 +3,7 @@ import type { D1Database } from '@gyblos/worker/d1';
 import {
   CREDITS,
   LIMITS,
+  OBSERVATION,
   PLAYGROUND,
   PROVIDERS,
   RESULT,
@@ -10,18 +11,22 @@ import {
   type Provider,
 } from '../constants';
 import type { Counts } from '../usage';
+import { performanceFor } from './performance';
 import { accountName, promotionSlots } from './shared';
 import type { GatewayEnv, Principal } from './types';
 
 export function day(now: number) {
   return now - (now % LIMITS.day);
 }
+export function requestHistoryStart(now: number) {
+  return day(now) - (LIMITS.month - 1) * LIMITS.day;
+}
 export async function summary(bindings: GatewayEnv, actor: Principal) {
   const { DB } = bindings;
   const { owner, account } = actor;
   const now = Date.now();
   const today = day(now);
-  const month = today - (LIMITS.month - 1) * LIMITS.day;
+  const month = requestHistoryStart(now);
   const usageRows =
     ' FROM requests r LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id ';
   const cached =
@@ -62,6 +67,11 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
     ).bind(...successful, owner, month, LIMITS.history),
   ]);
   return {
+    ...(bindings.INFERENCE_METRICS === OBSERVATION.enabled && {
+      performance: await performanceFor(bindings, owner, month, now).catch(
+        () => null,
+      ),
+    }),
     login: account.login,
     ...('managedOnly' in account && { buyer: false }),
     ...('shared' in account && {
@@ -152,7 +162,7 @@ export async function finish(
   tokens: Counts | null,
   firstToken: number | null = null,
 ) {
-  await db
+  const write = await db
     .prepare(
       'UPDATE requests SET status=?,code=?,latency=?,input=?,cached_input=?,output=?,first_token=? WHERE owner=? AND id=? AND status=?',
     )
@@ -169,10 +179,11 @@ export async function finish(
       RESULT.RUNNING,
     )
     .run();
+  return write.meta.changes === 1;
 }
 export async function expire(db: D1Database, now: number) {
   const stale = now - LIMITS.cliTimeout;
-  const month = day(now) - (LIMITS.month - 1) * LIMITS.day;
+  const month = requestHistoryStart(now);
   const oldest = day(now) - (LIMITS.cohortDays - 1) * LIMITS.day;
   await db.batch([
     db

@@ -28,6 +28,7 @@ import {
   record,
   type Member,
 } from '../contract';
+import { bindAttempt } from './consent-reference';
 import { githubEndpoints } from './github';
 import { payload, reject } from './http';
 import * as schema from './schema';
@@ -38,6 +39,7 @@ export function auth(
   bindings: GatewayEnv,
   verified?: Member,
   ports?: GatewayPorts,
+  source?: Scope,
 ) {
   const orm = createD1Orm(bindings.DB, schema, 'gateway');
   return betterAuth({
@@ -70,7 +72,11 @@ export function auth(
       {
         id: 'gyblos-buyer',
         endpoints: {
-          ...githubEndpoints(bindings, ports),
+          ...githubEndpoints(
+            bindings,
+            ports,
+            source && ((state) => bindAttempt(source, state)),
+          ),
           buyerSession: createAuthEndpoint(
             '/device',
             { method: 'POST' },
@@ -99,6 +105,14 @@ export function auth(
                 return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
               const session = await adapter.createSession(user.id);
               await setSessionCookie(ctx, { session, user });
+              if (session.createdAt instanceof Date)
+                source?.set('login', {
+                  owner: user.id,
+                  account: verified.id,
+                  session: session.id,
+                  created: session.createdAt.getTime(),
+                  registered: !existing,
+                });
               return ctx.json({ ok: true });
             },
           ),
@@ -107,7 +121,21 @@ export function auth(
     ],
   });
 }
-export type Scope = Context<{ Bindings: GatewayEnv }>;
+export interface VerifiedLogin {
+  owner: string;
+  account: string;
+  session: string;
+  created: number;
+  registered: boolean;
+}
+export type GatewayContext = {
+  Bindings: GatewayEnv;
+  Variables: {
+    login?: VerifiedLogin;
+    attempt?: (reference: string) => Promise<string>;
+  };
+};
+export type Scope = Context<GatewayContext>;
 const cookie = {
   secure: true,
   httpOnly: true,
@@ -146,6 +174,7 @@ export async function begin(context: Scope, ports: GatewayPorts) {
   )
     return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
   const expiresIn = Math.min(data.expiresIn, LIMITS.deviceExpires);
+  bindAttempt(context, challenge);
   setCookie(context, DEVICE_COOKIE, account.login + '.' + challenge, {
     ...cookie,
     maxAge: expiresIn,
@@ -164,6 +193,7 @@ export async function complete(context: Scope, ports: GatewayPorts) {
     !/^[0-9a-f-]{36}$/.test(parts[1])
   )
     return reject(ERRORS.EXPIRED, STATUS.AUTH);
+  bindAttempt(context, parts[1]);
   const cancel = (await payload(context.req.raw)).cancel === true;
   const reply = await ports.bridge(
     account,
@@ -183,7 +213,12 @@ export async function complete(context: Scope, ports: GatewayPorts) {
   const data = parseJson(await limitedText(reply, LIMITS.console));
   if (!record(data) || data.accountId !== account.id)
     return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
-  const response = await auth(context.env, account).api.buyerSession({
+  const response = await auth(
+    context.env,
+    account,
+    undefined,
+    context,
+  ).api.buyerSession({
     headers: new Headers({ origin: context.env.ORIGIN }),
     asResponse: true,
   });

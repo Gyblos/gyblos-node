@@ -210,6 +210,10 @@ Cuando un vendedor rechaza una pregunta y el comprador comprobó que no se cobr�
 
 Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pregunta y el texto que recibiste, y el chat muestra `Stopped. You pay for the text you received.` con el importe; antes de cualquier texto, muestra `Stopped. Nothing was charged.` Detener puede tardar unos segundos mientras se firma el pago. Pulsa Ctrl+C otra vez para salir de inmediato: no se pierde nada, y tu siguiente chat usa el mismo canal.
 
+### Tiempos opcionales del chat [#local-timing]
+
+Define `GYBLOS_CLI_ANALYTICS=1` antes de iniciar `gyblos buyer chat` para guardar en tu equipo un resumen de los últimos 256 turnos del proceso. El archivo es `analytics/cli.json` en la carpeta de Gyblos, normalmente `~/.gyblos`. Incluye los resultados y los tiempos hasta el primer texto y hasta el final de las transmisiones completas. La salida JSON queda fuera de los percentiles del primer texto. La opción está desactivada de forma predeterminada. [Almacenamiento y borrado](/es/reference/data-and-privacy#local-timing).
+
 ## Salida legible por máquina [#json-output]
 
 `gyblos buyer init`, `max`, `balance`, `doctor`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`,

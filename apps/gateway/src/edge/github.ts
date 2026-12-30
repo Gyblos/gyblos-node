@@ -130,7 +130,11 @@ async function identity(
   return member.id;
 }
 
-export function githubEndpoints(bindings: GatewayEnv, ports?: GatewayPorts) {
+export function githubEndpoints(
+  bindings: GatewayEnv,
+  ports?: GatewayPorts,
+  started?: (state: string) => void,
+) {
   return {
     beginWeb: createAuthEndpoint(
       '/github/start',
@@ -146,6 +150,7 @@ export function githubEndpoints(bindings: GatewayEnv, ports?: GatewayPorts) {
           state,
           codeVerifier,
         });
+        started?.(state);
         return ctx.json({ url: url.href });
       },
     ),

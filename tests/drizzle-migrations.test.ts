@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { generateSQLiteDrizzleJson } from 'drizzle-kit/api';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 
+import * as analytics from '@gyblos/analytics/schema';
 import * as auth from '@gyblos/buyer-auth/schema';
 import * as discovery from '@gyblos/discovery-index/schema';
 import * as credits from '@gyblos/free-credits/schema';
@@ -16,6 +17,17 @@ import * as collector from '@gyblos/metrics-collector/schema';
 
 const BASELINE_INDEX = 7;
 const APPS = [
+  {
+    name: 'analytics',
+    schema: analytics,
+    firstIndex: 0,
+    withoutRowid: false,
+    checkConstraints: false,
+    baseline: {
+      '0000_analytics_events.sql':
+        '6455c977494939ab5e7712544b7367a22f3296ce1a83cd82c13cfc3b45e3e5f9',
+    },
+  },
   {
     name: 'discovery-index',
     schema: discovery,

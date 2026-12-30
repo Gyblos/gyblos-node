@@ -21,6 +21,7 @@ import {
 import { registerBuyerIpc } from './buyer-ipc';
 import { closeThroughBuyer } from './channels/close';
 import { CHANNEL_CLOSE_LIMITS } from './channels/constants';
+import { desktopAnalytics } from './client-analytics';
 import { desktopDiagnostics } from './desktop-diagnostics';
 import { payerSync } from './payer-sync';
 import {
@@ -313,7 +314,8 @@ export function registerDesktopX402(
   authorized: () => boolean,
 ) {
   const { budget, release } = ownedBudget(profile);
-  const client = new X402Client(budget, fetch, network, sink, welcome);
+  const meter = desktopAnalytics(profile, process.env);
+  const client = new X402Client(budget, fetch, network, sink, welcome, meter);
   let connected = () => {};
   const { environment, managed, fork, post, listen } = managedBuyer(
     profile,

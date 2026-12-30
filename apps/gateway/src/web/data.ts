@@ -3,6 +3,7 @@ import { z } from 'zod/mini';
 import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 
 import {
+  CONSENT_HEADER,
   CONSOLE_HEADER,
   CREDIT_EVENT,
   CREDITS,
@@ -22,6 +23,7 @@ import {
   WORKSPACE_HEADER,
 } from '../constants';
 import { limitedText, parseJson, record, reviewedRates } from '../contract';
+import { performanceReport } from '../performance';
 
 const string = z.string();
 const number = z.number();
@@ -95,6 +97,7 @@ const connection = z.object({
   updated: number,
 });
 const entry = z.object({
+  funding: z.optional(z.nullable(z.enum(FUNDING))),
   id: string,
   keyId: string,
   name: z.nullable(string),
@@ -111,7 +114,10 @@ const entry = z.object({
   input: maybe,
   output: maybe,
 });
+
 export const overview = z.object({
+  analytics: z.optional(z.literal(true)),
+  performance: z.optional(z.nullable(performanceReport)),
   login: string,
   workspace: string,
   creditsEnabled: z.optional(z.boolean()),
@@ -160,6 +166,7 @@ export const device = z.object({
   expiresIn: number,
 });
 export const setup = z.object({
+  analytics: z.optional(z.literal(true)),
   multiple: z.boolean(),
   github: z.optional(z.literal(true)),
   device: z.optional(z.boolean()),
@@ -231,7 +238,7 @@ export function errorText(error: unknown) {
     ? error.message
     : 'Could not reach the gateway. Check your connection and try again.';
 }
-export function consoleClient(workspace?: string) {
+export function consoleClient(workspace?: string, revision?: string) {
   async function send(
     path: string,
     body?: unknown,
@@ -240,6 +247,13 @@ export function consoleClient(workspace?: string) {
   ) {
     const headers = new Headers({ [CONSOLE_HEADER]: '1' });
     if (workspace) headers.set(WORKSPACE_HEADER, workspace);
+    if (
+      !workspace &&
+      revision &&
+      body !== undefined &&
+      (path === PATHS.github || path === PATHS.device)
+    )
+      headers.set(CONSENT_HEADER, revision);
     if (
       model?.funding === FUNDING.CREDITS &&
       model.maxChargeMicros !== undefined

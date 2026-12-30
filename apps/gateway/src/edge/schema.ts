@@ -9,6 +9,9 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+import type { Funding } from '../constants';
+import { productOutcomes, productSignals } from './product-schema';
+
 const id = () => text('id').primaryKey();
 const stamp = (name: string) => int(name, { mode: 'timestamp_ms' });
 const times = () => ({
@@ -140,6 +143,7 @@ export const requests = table(
     input: int('input'),
     cachedInput: int('cached_input'),
     byokOperation: text('byok_operation'),
+    funding: text('funding').$type<Funding>(),
     output: int('output'),
   },
   (t) => [
@@ -264,3 +268,130 @@ export const promotionMembers = table('promotion_members', {
   createdAt: int('created_at').notNull(),
   buyerNode: text('buyer_node'),
 });
+
+export const inferenceTimings = table('inference_timings', {
+  id: text('id')
+    .primaryKey()
+    .references(() => requests.id, { onDelete: 'cascade' }),
+  version: int('version').notNull(),
+  streamed: int('streamed').notNull(),
+  duration: int('duration'),
+  first: int('first_output'),
+  text: int('first_text'),
+  reasoning: int('first_reasoning'),
+  tool: int('first_tool'),
+  tps: int('milli_tps'),
+  cached: int('cached'),
+  reasoningTokens: int('reasoning_tokens'),
+  finalized: int('finalized').notNull(),
+  outcome: text('outcome').notNull(),
+});
+export const accessCounts = table(
+  'inference_access',
+  {
+    owner: owner(),
+    day: int('day').notNull(),
+    kind: text('kind').notNull(),
+    code: int('code').notNull(),
+    total: int('total').notNull(),
+  },
+  (fields) => [
+    primaryKey({
+      columns: [fields.owner, fields.day, fields.kind, fields.code],
+    }),
+    index('access_expiry').on(fields.day),
+  ],
+);
+
+export const participants = table('product_members', {
+  owner: owner().primaryKey(),
+  person: text('person').notNull().unique(),
+  since: int('since').notNull(),
+});
+export const visits = table(
+  'product_visits',
+  {
+    token: text('token').primaryKey(),
+    visit: text('visit').notNull().unique(),
+    started: int('started').notNull(),
+    person: text('person').references(() => participants.person, {
+      onDelete: 'cascade',
+    }),
+  },
+  (fields) => [
+    index('product_visit_age').on(fields.started),
+    index('product_visit_owner').on(fields.person),
+  ],
+);
+export const logins = table(
+  'product_logins',
+  {
+    id: id(),
+    visit: text('visit')
+      .notNull()
+      .references(() => visits.visit, { onDelete: 'cascade' }),
+    started: int('started').notNull(),
+    completed: int('completed'),
+    registered: int('registered'),
+  },
+  (fields) => [
+    index('product_login_visit').on(fields.visit),
+    index('product_login_age').on(fields.started),
+  ],
+);
+export const deliveries = table(
+  'product_deliveries',
+  {
+    person: text('person')
+      .notNull()
+      .references(() => participants.person, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    source: text('source').notNull(),
+    operation: text('operation').notNull().unique(),
+    occurred: int('occurred').notNull(),
+    sent: int('sent'),
+    attempted: int('attempted'),
+  },
+  (fields) => [
+    primaryKey({ columns: [fields.person, fields.name, fields.source] }),
+    index('product_dispatch').on(
+      fields.sent,
+      fields.attempted,
+      fields.occurred,
+    ),
+    index('product_expiry').on(fields.occurred),
+  ],
+);
+export const withdrawals = table(
+  'product_withdrawals',
+  {
+    owner: owner().primaryKey(),
+    requested: int('requested').notNull(),
+  },
+  (fields) => [index('product_withdrawal_age').on(fields.requested)],
+);
+
+export const removals = table(
+  'product_removals',
+  {
+    reference: text('reference').primaryKey(),
+    requested: int('requested').notNull(),
+  },
+  (fields) => [index('product_erasure').on(fields.requested)],
+);
+
+export const { paths, refusals, choices, checkout, coverage } = productSignals(
+  participants.owner,
+  managedCalls.id,
+  topups.id,
+);
+
+export { progress } from './product-schema';
+export { preparedReports } from '@gyblos/worker/prepared';
+export { reportSnapshot } from '@gyblos/worker/snapshot';
+
+export const { activities, exits, reviewReasons } = productOutcomes(
+  participants.owner,
+  logins.id,
+  topups.id,
+);

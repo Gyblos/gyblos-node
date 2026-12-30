@@ -55,6 +55,7 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
     key = '',
     origin = url,
     workspace = invited.get(cookie),
+    revision?: string,
   ) => {
     const headers = new Headers();
     if (cookie) headers.set('cookie', cookie);
@@ -63,6 +64,7 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
       headers.set('origin', origin);
       headers.set('x-gyblos-console', '1');
       if (workspace) headers.set('x-gyblos-workspace', workspace);
+      if (revision) headers.set('x-gyblos-consent-revision', revision);
     }
     if (body !== undefined) headers.set('content-type', 'application/json');
     return app.request(

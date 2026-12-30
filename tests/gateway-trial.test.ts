@@ -155,10 +155,9 @@ void test('an existing higher balance stays available without a second claim', a
     true,
     list,
   );
-  assert.equal(
-    (await asMap(await offer.describe(true, signal))).remaining,
-    9_900_000,
-  );
+  const existing = await asMap(await offer.describe(true, signal));
+  assert.equal(existing.remaining, 9_900_000);
+  assert.equal(existing.existing, true);
   assert.equal(await offer.active(signal), true);
   assert.equal(calls.includes(R.CREDIT_CLAIM), false);
 });

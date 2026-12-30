@@ -740,6 +740,16 @@ either limit. A recorded answer approval counts toward the budget while
 settlement is pending. The buyer supplies the deposit and duration shown in the
 confirmation.
 
+## Optional local chat timing
+
+Set `GYBLOS_DESKTOP_ANALYTICS=1` in the environment of a new app process to
+record aggregate chat outcomes and timings in `analytics/desktop.json` under the
+app profile. The main process records accepted content deltas. The renderer does
+not load the SDK. The
+[local timing contract](gateway-analytics-plan.md#local-client-summaries) covers
+the rolling window, metrics, failure handling and deletion. This option defaults
+off and does not change receipt uploads.
+
 ## Network contact
 
 The renderer has no network access. The host process makes these contacts:

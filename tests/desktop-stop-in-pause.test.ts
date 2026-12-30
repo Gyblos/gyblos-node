@@ -7,15 +7,18 @@ import { stoppableRests } from '@gyblos/buyer/paid-stop';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { DEVNET, DEVNET_USDC, HTTP_STATUS } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import { FailedTurn } from '@gyblos/desktop/failed-turn';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
+import { X402Client } from '@gyblos/desktop/x402-client';
 import { actionFailure } from '@gyblos/desktop/x402-failure';
 import { DESKTOP_X402, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { DeclinedEngineFailure } from '@gyblos/node/batch-buyer';
 import { bounded } from '@gyblos/node/operation';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { createLocalMeter } from '@gyblos/sdk-analytics/client';
 
 import { batchDeferred } from './support/batch-deferred';
 import { renderedText } from './support/desktop-markup';
@@ -86,14 +89,26 @@ async function questionInItsPause(t: test.TestContext) {
     },
   );
   const budget = ledger();
-  const client = devnetClient(budget);
+  const meter = createLocalMeter({
+    enabled: () => true,
+    now: Date.now,
+    save: async () => {},
+  });
+  const client = new X402Client(
+    budget,
+    fetch,
+    SOLANA_NETWORKS.DEVNET,
+    undefined,
+    undefined,
+    meter,
+  );
   t.after(async () => {
     await client.close();
     await host.close();
   });
   await client.connect(host.url, token);
   await client.authorize('1000');
-  return { resting, budget, client };
+  return { resting, budget, client, meter };
 }
 
 function stoppedTurn(error: unknown) {
@@ -119,7 +134,7 @@ function stoppedTurn(error: unknown) {
 
 for (const onDelta of [undefined, nothing])
   void test(`Stop in the app during a pause says that nothing was charged${onDelta ? ', also when the answer comes in parts' : ''}`, async (t) => {
-    const { resting, budget, client } = await questionInItsPause(t);
+    const { resting, budget, client, meter } = await questionInItsPause(t);
     const sent = client.send(QUESTION, 'asked', onDelta, BUYER_API.AUTO);
     await resting.promise;
     assert.equal(client.stop(QUESTION), true);
@@ -128,6 +143,8 @@ for (const onDelta of [undefined, nothing])
     assert.equal(error.code, CHAT_FAILURE.UNSERVED);
     assert.equal(stoppedTurn(error)[0], UNSERVED);
     assert.equal((await budget.summary()).blocked, false);
+    assert.equal(meter.snapshot().cancelled, 1);
+    assert.equal(meter.snapshot().failed, 0);
   });
 
 void test('Stop in the app does not wait without a limit for a buyer that never sends the end of the question', async (t) => {

@@ -23,6 +23,25 @@ function database(
   return { db, through };
 }
 
+void test('fresh analytics databases start without participants, traffic or balances', (t) => {
+  const gateway = database(t, 'gateway');
+  gateway.through('0009_gateway_analytics.sql');
+  assert.deepEqual(
+    gateway.db.prepare('SELECT * FROM product_members').all(),
+    [],
+  );
+  assert.deepEqual(
+    gateway.db.prepare('SELECT * FROM inference_timings').all(),
+    [],
+  );
+  const credits = database(t, 'free-credits');
+  credits.through('0004_credit_analytics.sql');
+  assert.deepEqual(
+    { ...credits.db.prepare('SELECT * FROM credit_usage_totals').get() },
+    { budget: 0, remaining: 0, reserved: 0, consumed: 0 },
+  );
+});
+
 void test('gateway upgrades keep existing key permissions, unresolved calls and historical usage', (t) => {
   const { db, through } = database(t, 'gateway');
   through('0000_gateway.sql');
@@ -48,6 +67,19 @@ void test('gateway upgrades keep existing key permissions, unresolved calls and 
   through('0007_request_cached_input.sql');
   db.exec("UPDATE requests SET cached_input=0 WHERE id='b'");
   through('0008_gateway_byok_operation.sql');
+  db.exec(`
+    INSERT INTO promotion_members (github_id, created_at, buyer_node) VALUES ('member', 6, 'buyer');
+    UPDATE requests SET byok_operation='same-operation' WHERE id='a';
+  `);
+  through('0009_gateway_analytics.sql');
+  assert.equal(
+    db
+      .prepare('SELECT buyer_node FROM promotion_members WHERE github_id=?')
+      .get('member')?.buyer_node,
+    'buyer',
+  );
+  assert.deepEqual(db.prepare('SELECT * FROM product_members').all(), []);
+  assert.deepEqual(db.prepare('SELECT * FROM inference_timings').all(), []);
   assert.deepEqual(
     {
       ...db
@@ -79,7 +111,7 @@ void test('gateway upgrades keep existing key permissions, unresolved calls and 
   assert.deepEqual(
     db
       .prepare(
-        'SELECT id, input, output, cached_input, byok_operation FROM requests ORDER BY id',
+        'SELECT id, input, output, cached_input, byok_operation, funding FROM requests ORDER BY id',
       )
       .all()
       .map((row) => ({ ...row })),
@@ -89,12 +121,19 @@ void test('gateway upgrades keep existing key permissions, unresolved calls and 
         input: 12,
         output: 4,
         cached_input: null,
-        byok_operation: null,
+        byok_operation: 'same-operation',
+        funding: null,
       },
-      { id: 'b', input: 20, output: 8, cached_input: 0, byok_operation: null },
+      {
+        id: 'b',
+        input: 20,
+        output: 8,
+        cached_input: 0,
+        byok_operation: null,
+        funding: null,
+      },
     ],
   );
-  db.exec("UPDATE requests SET byok_operation='same-operation' WHERE id='a'");
   assert.throws(
     () =>
       db.exec(
@@ -122,6 +161,11 @@ void test('a credits upgrade keeps open v2 reservations distinct from free cache
       cached_input_usd_micros_per_million)
       VALUES ('c', 'g', 'seller', 'model', 3, 6, 10, 0, 'reported', 5, 6, 0);
   `);
+  through('0004_credit_analytics.sql');
+  assert.deepEqual(
+    { ...db.prepare('SELECT * FROM credit_usage_totals').get() },
+    { budget: 100, remaining: 55, reserved: 40, consumed: 5 },
+  );
   assert.deepEqual(
     db
       .prepare(
@@ -136,6 +180,14 @@ void test('a credits upgrade keeps open v2 reservations distinct from free cache
       { state: 'reported', balance: 55, held: 10, spent: 5, cache: null },
       { state: 'reported', balance: 55, held: 10, spent: 0, cache: 0 },
     ],
+  );
+  db.exec(`
+    UPDATE credit_reservations SET actual_usd_micros=15, state='reported' WHERE id='a';
+    UPDATE credit_grants SET remaining_usd_micros=80 WHERE id='g';
+  `);
+  assert.deepEqual(
+    { ...db.prepare('SELECT * FROM credit_usage_totals').get() },
+    { budget: 100, remaining: 80, reserved: 0, consumed: 20 },
   );
 });
 

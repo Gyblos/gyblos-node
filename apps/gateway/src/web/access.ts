@@ -3,7 +3,6 @@ import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 import { ERRORS, FUNDING, GITHUB_WEB, PATHS, PROVIDERS } from '../constants';
 import { PAGES, type Page } from './constants';
 import {
-  call,
   catalog,
   consoleClient,
   github,
@@ -25,11 +24,17 @@ export function loginOptions(value: unknown) {
     device,
     multiple: config.multiple,
     ...(config.open && { open: true }),
+    ...(config.analytics && { analytics: config.analytics }),
   };
 }
 
-export async function githubStart(signal: AbortSignal) {
-  const result = await call(PATHS.github, github, {}, signal);
+export async function githubStart(signal: AbortSignal, revision?: string) {
+  const result = await consoleClient(undefined, revision).call(
+    PATHS.github,
+    github,
+    {},
+    signal,
+  );
   const url = new URL(result.url);
   if (
     url.username ||

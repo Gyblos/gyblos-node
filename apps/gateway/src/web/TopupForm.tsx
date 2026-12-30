@@ -20,6 +20,7 @@ import {
 import { Spinner } from './components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
 import { PAYMENT_NAMES } from './constants';
+import { useInteractions } from './interactions';
 import {
   creditAmount,
   topupCents,
@@ -121,9 +122,11 @@ export function TopupForm({
   const [selected, select] = useState<Method>();
   const method = topupMethod(methods, selected);
   const cents = topupCents(amount);
+  const activity = useInteractions();
   const previous = useRef<PaymentOrder>(undefined);
   function submit() {
     if (!method || !cents || busy) return;
+    activity?.order(method, cents);
     const last = previous.current;
     if (!last || last.method !== method || last.cents !== cents)
       previous.current = { id: crypto.randomUUID(), method, cents };

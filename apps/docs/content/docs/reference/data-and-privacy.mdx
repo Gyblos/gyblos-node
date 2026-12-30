@@ -71,6 +71,32 @@ A connected provider key is encrypted in the gateway database. The operator cont
 
 The gateway stores request identifiers, key references, provider, model, times, result, HTTP status and reported token counts. The dashboard covers 30 UTC days. Hourly cleanup removes older usage rows and expired sessions. For 90 UTC days from activity, the operator retains counts of accounts with successful API calls and the number of successful calls outside Playground, grouped by signup day and activity day. These counts contain no account, key or request identifiers. The usage database excludes prompts, responses and tool contents. A seller can still publish the usual [receipt metadata](#receipts). Infrastructure backups and provider retention are separate.
 
+If the operator enables inference metrics, the gateway keeps timing and outcome metadata for 30 UTC days. This includes the first text, reasoning and tool timings, estimated text speed, reported cached and reasoning token counts, and daily counts of authenticated model lists and refusals by HTTP status. The private report uses your account’s requests. When the funding source is known, the report distinguishes zero-price models, welcome grants, inference credits and your own provider (BYOK). It stores no text fragments, reasoning content or tool arguments.
+
+### Optional console analytics [#console-analytics]
+
+When the console offers analytics, you can choose whether to share usage data. Your choice does not affect your account metrics, balance or charges.
+
+Opting in sets a secure, HTTP-only cookie for 30 days. The sign-in form sends a reference to the choice you saw when you started. A separate short-lived reference identifies the GitHub or device code attempt. The gateway links the visit to an eligible account only if both still match when you finish signing in. A missing or changed reference leaves your existing account preference in place. This also applies if two sign-ins overlap.
+
+If your browser sends the Global Privacy Control signal, the console blocks optional click tracking in that browser. You can withdraw account consent in **Privacy**.
+
+If another tab starts a new visit, the gateway discards clicks from the previous visit that arrive with the new cookie. With your permission, the gateway can record clicks, example language, amount ranges, key lifecycle, successful Playground and API calls, orders and credits. The analytics service receives random references and event times. It never receives the cookie, GitHub ID, API key, prompts or responses.
+
+When a private console link appears on the public site, that site asks for permission to count views and clicks with a language, an approved campaign and broad source and referrer groups. A one-use code in the link expires in five minutes and is removed from the address on arrival. Only separate consent in the console allows linking that visit to your account. You can open the console without sharing these measurements.
+
+With consent, the gateway may record a sign-in outcome such as a cancellation or a callback error, whether saving or removing a provider key succeeded, welcome credit refusal categories and matched refund or dispute notifications. These events exclude credentials, the original referral URL and error text. A refund notification does not indicate the amount refunded.
+
+With optional analytics enabled, the signed-in Playground can report elapsed milliseconds to the first text accepted by the browser app, total duration, streaming mode and final status. Reports exclude message content. The percentage of streams that delivered text requires at least ten linked accounts that requested streaming. Latency percentiles require at least ten linked accounts with completed streams containing text. These measurements cannot verify what appeared on screen or how much to charge.
+
+With your permission, the gateway can also measure request errors, model usage and returns, alternate routes, unavailable models and confirmed checkout failures. The gateway keeps these extra refusal, route and checkout records for up to 30 days and first-use milestones for the current UTC day and the previous 90 complete UTC days. Requests for unavailable models use an approved list of names. Other names are grouped without storing the submitted text in these analytics.
+
+Where enabled, the gateway and Free Credits can use your verified GitHub account to measure whether you buy credits after spending your welcome grant. They compare a temporary reference that changes on each report and times for signup, first successful API use and first credited order. This comparison only includes eligible accounts sharing analytics from signup. Free Credits returns group totals for at least ten accounts. The services do not save a new identity mapping. The operator also receives separate aggregate usage and billing reports.
+
+Raw events are retained for 30 days after receipt. After cookie expiry, the gateway can retain the visit reference for another 30 days plus five minutes to locate recent clicks for erasure. Daily activity and conversion records cover 90 days, pending final aggregation. Use **Privacy** to stop sharing and queue erasure. Signing out clears the browser’s analytics and login cookies. Your account preference stays in effect. If you withdraw while a batch is in flight, the deletion request also covers that batch. Previously aggregated anonymous statistics, security records, account usage and billing history remain separate.
+
+When you withdraw account consent, the gateway keeps your account reference and the withdrawal time for the 30-day lifetime of a browser choice. This prevents an earlier request to sign in or share clicks on another device from turning sharing back on. The record stays in the gateway and is excluded from reports. You can opt in again with a new choice.
+
 ## What stays on a local buyer or seller [#never-sent]
 
 - **Private keys.** The owner, node, TLS and payment keys of a seller, the buyer key and the desktop wallet
@@ -94,6 +120,12 @@ The gateway stores request identifiers, key references, provider, model, times, 
 With per-model costs enabled, the seller keeps seven UTC days of earnings estimates and the
 latest sample for each model and day in `offer-earnings.json`. The file contains no prompts or buyer identifiers.
 The estimates, cost table and margin target stay local. Buyers can see the resulting prices.
+
+## Local chat timings [#local-timing]
+
+Terminal chat and Desktop offer separate optional timing summaries. Both default off. Enable one with `GYBLOS_CLI_ANALYTICS=1` or `GYBLOS_DESKTOP_ANALYTICS=1`. The file contains counts of chat outcomes and timing percentiles for completed streams, including first text accepted by the app. It measures up to 256 turns of the current process. It excludes prompts, answers, identifiers and credentials. Gyblos does not upload the file.
+
+Each report replaces the previous summary. Remove the setting and restart to stop recording. After closing the app, you can delete just `analytics/cli.json` under your Gyblos home or `analytics/desktop.json` under the app profile. Existing files stay until replaced or deleted. Receipt and telemetry settings are separate.
 
 ## Desktop tokenizer download [#desktop-tokenizer]
 
@@ -162,10 +194,12 @@ engine provider.
 
 The same receipt rules apply over [Iroh and HTTPS](/en/sellers/transports).
 A seller can sign a receipt for an individual request. The buyer can add its own signed verdict.
-One channel can have many receipts. If another request spends between two approvals for your
-answer, the current format cannot represent your separate charges. Both sides skip that receipt.
-This does not change the signed charges. Welcome credit uses a [private report](#buyer-github)
-instead. Managed HTTPS purchases use [private gateway records](#gateway).
+One channel can have many receipts. If another request spends between two charges for your
+answer, compatible nodes record each range of the cumulative amount you authorized for your
+request. The buyer, seller and collector receiving the receipt can read those ranges. The
+collector does not publish them. The older format skips the receipt in this case. Signed
+charges still apply. Welcome credit uses a [private report](#buyer-github) instead.
+Managed HTTPS purchases use [private gateway records](#gateway).
 
 A receipt can include the following details.
 
@@ -174,8 +208,8 @@ A receipt can include the following details.
 - token counts, input and output sizes in bytes and characters, and timings;
 - the outcome and finish or failure code, the reasoning level and metering mode, the offer's prices,
   and the amount and fee charged for this request;
-- for a paid receipt, the payment channel: its address, the payer wallet, the cumulative
-  authorization before and after this request, and the channel's fee rate;
+- for a paid receipt, the channel address, payer wallet, cumulative amount authorized before
+  and after each range, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
 
 Free and paid receipts can include `cachedInputTokens` when the buyer and seller agree to
