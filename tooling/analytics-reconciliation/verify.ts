@@ -32,6 +32,7 @@ function summary(evidence: Evidence, state: Finality | null) {
     proof: row.proof,
     input: row.input,
     output: row.output,
+    cachedInputTokens: row.cachedInputTokens,
     approvedAtomic: String(row.approved),
     settledAtomic: covered(row, state)?.toString() ?? null,
     firstTokenMs: row.timing?.firstTokenMs ?? null,

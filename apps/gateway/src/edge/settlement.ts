@@ -38,9 +38,10 @@ const audit = z
           (!row.mismatch && row.settledAtomic === row.approvedAtomic)),
     ),
   );
-const query = `SELECT * FROM (WITH scoped AS (SELECT ref,owner,amount,created FROM credit_ledger WHERE kind='${CREDIT_EVENT.CAPTURE}' AND created>=? AND created<?)
- SELECT l.ref id,m.batch_id batch,m.seller,m.model,m.input_rate inputRate,m.output_rate outputRate,m.input,m.output,l.amount cost,m.approved,m.cumulative,m.deposit,l.created resolved,
- CASE WHEN r.provider='${PROVIDERS.MANAGED}' AND r.model=m.alias AND r.started=m.created AND r.input=m.input AND r.output=m.output
+const query = `SELECT * FROM (WITH scoped AS (SELECT ref,owner,amount,created FROM credit_ledger c WHERE kind='${CREDIT_EVENT.CAPTURE}' AND created>=? AND created<?
+ AND NOT (c.amount=0 AND EXISTS (SELECT 1 FROM managed_calls z WHERE z.id=c.ref AND z.owner=c.owner AND z.cost=0 AND z.approved='0')))
+ SELECT l.ref id,m.batch_id batch,m.seller,m.model,m.input_rate inputRate,m.output_rate outputRate,m.cached_input_rate cachedInputRate,m.cached_input cachedInputTokens,m.input,m.output,l.amount cost,m.approved,m.cumulative,m.deposit,l.created resolved,
+ CASE WHEN r.provider='${PROVIDERS.MANAGED}' AND r.model=m.alias AND r.started=m.created AND r.input=m.input AND r.output=m.output AND r.cached_input IS m.cached_input
  AND m.cost=l.amount AND m.resolved=l.created AND m.cost<=m.ceiling AND m.input<=m.max_input AND m.output<=m.max_output
  AND ((m.transport='${MANAGED_TRANSPORT.HTTPS}' AND m.batch_id IS NOT NULL) OR (m.transport='${MANAGED_TRANSPORT.NATIVE}' AND m.batch_id IS NULL)) THEN 1 ELSE 0 END matched
  FROM scoped l LEFT JOIN managed_calls m ON m.owner=l.owner AND m.id=l.ref

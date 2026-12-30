@@ -1,5 +1,5 @@
 import { MAINNET, MAINNET_USDC, PROTOCOL_FEE } from '@gyblos/config/network';
-import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { chargeUsageV2 } from '@gyblos/core/pricing-v2';
 import {
   channelCost,
   grossPrices,
@@ -27,6 +27,7 @@ export interface Line {
   id: string;
   input: number;
   output: number;
+  cachedInputTokens: number | null;
   approved: bigint;
   base: bigint;
   end: bigint;
@@ -76,6 +77,8 @@ async function direct(
     pricing.asset !== MAINNET_USDC ||
     pricing.prices.inputAtomicPerMtok !== pin.prices.inputAtomicPerMtok ||
     pricing.prices.outputAtomicPerMtok !== pin.prices.outputAtomicPerMtok ||
+    pricing.prices.cachedInputAtomicPerMtok !==
+      pin.prices.cachedInputAtomicPerMtok ||
     !output ||
     approved === 0n ||
     observed.inputTokens !== input ||
@@ -84,7 +87,7 @@ async function direct(
     timing.receivedAt + timing.totalMs > now
   )
     controlFail();
-  const charge = chargeV2({ input, output }, pricing.prices);
+  const charge = chargeUsageV2(usage, pricing.prices);
   if (
     record.metering === CONTROL_METERING_MODES.DECLARED
       ? approved > charge
@@ -97,6 +100,7 @@ async function direct(
     id: record.requestId,
     input,
     output,
+    cachedInputTokens: usage.cachedInputTokens ?? null,
     approved,
     base: BigInt(channel.baseAtomic),
     end: BigInt(channel.cumulativeAtomic),
@@ -121,19 +125,25 @@ function rates(pin: Pin) {
 
 function verifiedCharge(pin: Pin, row: Capture, now: number) {
   const price = rates(pin);
-  const { input, output } = row;
+  const { input, output, cachedInputTokens } = row;
+  const counts = {
+    input,
+    output,
+    ...(cachedInputTokens != null && { cachedInputTokens }),
+  };
   const approved = BigInt(row.approved);
   if (
     row.seller !== pin.seller ||
     row.model !== pin.model ||
     row.inputRate !== price.inputAtomicPerMtok ||
     row.outputRate !== price.outputAtomicPerMtok ||
+    (row.cachedInputRate ?? undefined) !== price.cachedInputAtomicPerMtok ||
     row.resolved > now ||
     BigInt(row.deposit) < BigInt(row.cumulative) ||
     !output ||
     approved === 0n ||
-    approved !== channelCost(price, { input, output }) ||
-    row.cost !== priceFor(price, { input, output })
+    approved !== channelCost(price, counts) ||
+    row.cost !== priceFor(price, counts)
   )
     controlFail();
   return approved;
@@ -170,6 +180,7 @@ async function native(
     verifiedCharge(pin, capture, now) !== line.approved ||
     capture.input !== line.input ||
     capture.output !== line.output ||
+    (capture.cachedInputTokens ?? null) !== line.cachedInputTokens ||
     BigInt(capture.cumulative) !== line.end
   )
     controlFail();
@@ -212,6 +223,7 @@ function merchant(
       id: row.id,
       input,
       output,
+      cachedInputTokens: row.cachedInputTokens ?? null,
       approved,
       base: BigInt(manifest.baseAtomic),
       end: BigInt(bill.cumulativeAtomic),

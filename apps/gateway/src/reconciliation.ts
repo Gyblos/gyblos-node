@@ -9,21 +9,30 @@ export { ANALYSIS, LIMITS, REPORT_MINIMUM } from './constants';
 const value = z.int().check(z.nonnegative());
 const digest = z.string().check(z.regex(/^[a-f0-9]{64}$/u));
 const atomic = z.transform(controlAtomic);
-const capture = z.strictObject({
-  id: z.uuidv4(),
-  batch: z.nullable(z.string().check(z.regex(/^[a-f0-9]{32}$/u))),
-  inputRate: atomic,
-  outputRate: atomic,
-  seller: digest,
-  model: z.string().check(z.minLength(1), z.maxLength(LIMITS.modelLen)),
-  input: value,
-  output: value,
-  cost: value,
-  approved: atomic,
-  cumulative: atomic,
-  deposit: atomic,
-  resolved: value,
-});
+const capture = z
+  .strictObject({
+    id: z.uuidv4(),
+    batch: z.nullable(z.string().check(z.regex(/^[a-f0-9]{32}$/u))),
+    inputRate: atomic,
+    outputRate: atomic,
+    cachedInputRate: z.optional(z.nullable(atomic)),
+    cachedInputTokens: z.optional(z.nullable(value)),
+    seller: digest,
+    model: z.string().check(z.minLength(1), z.maxLength(LIMITS.modelLen)),
+    input: value,
+    output: value,
+    cost: value,
+    approved: atomic,
+    cumulative: atomic,
+    deposit: atomic,
+    resolved: value,
+  })
+  .check(
+    z.refine(
+      (row) =>
+        row.cachedInputTokens == null || row.cachedInputTokens <= row.input,
+    ),
+  );
 export type Capture = z.infer<typeof capture>;
 export function readCaptures(value: unknown) {
   const rows = z.parse(
@@ -58,6 +67,9 @@ export async function captureTotals(rows: Capture[], through: number) {
       row.cumulative,
       row.deposit,
       row.resolved,
+      ...(row.cachedInputTokens == null && row.cachedInputRate == null
+        ? []
+        : [row.cachedInputTokens ?? null, row.cachedInputRate ?? null]),
     ];
   });
   if (
