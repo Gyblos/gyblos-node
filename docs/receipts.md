@@ -9,10 +9,10 @@ addresses.
 An ordinary free request can produce a `receipt/v1` record. A paid
 [session](payment-sessions.md) can produce a `receipt/v2` record, which
 identifies the channel that authorized the request. A channel can carry many
-requests. An [interleaved request](#concurrent-block-receipts) can complete
-without a representable receipt. The
-[protocol specification](../packages/protocol/SPEC.md) defines both records and
-their upload envelopes.
+requests. A completed [interleaved request](#concurrent-block-receipts) can
+produce a single `receipt/v3` with the exact ranges it used. The
+[protocol specification](../packages/protocol/SPEC.md) defines all three records
+and their upload envelopes.
 
 Welcome requests use private [credit reports](free-credits.md) and skip the
 receipt publisher. A managed HTTPS purchase uses the gateway's private operation
@@ -81,14 +81,14 @@ privacy policy is in [public decisions](public-decisions.md).
 
 ## What a receipt proves
 
-| Term                    | Meaning                                                                                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Seller-only             | Signed by the seller only. The buyer disconnected or never confirmed. It is never treated as countersigned.                                                      |
-| Agreed (bilateral)      | Both node keys signed, and no comparable measurement differs.                                                                                                    |
-| Disputed                | The buyer's known input or output token count, or output bytes, differ from the seller's.                                                                        |
-| `declared`, `recounted` | Whether the seller reports the engine's own token count or recounts it with the pinned tokenizer.                                                                |
-| Paid fields             | Prices, network, asset, charge and fee for a payment-session request.                                                                                            |
-| Channel                 | A v2 paid receipt also names the channel: its address, the payer wallet, the cumulative authorization before and after this request, and the channel's fee rate. |
+| Term                    | Meaning                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seller-only             | Signed by the seller only. The buyer disconnected or never confirmed. It is never treated as countersigned.                                                               |
+| Agreed (bilateral)      | Both node keys signed, and no comparable measurement differs.                                                                                                             |
+| Disputed                | The buyer's known input or output token count, or output bytes, differ from the seller's.                                                                                 |
+| `declared`, `recounted` | Whether the seller reports the engine's own token count or recounts it with the pinned tokenizer.                                                                         |
+| Paid fields             | Prices, network, asset, charge and fee for a payment-session request.                                                                                                     |
+| Channel                 | Paid receipts include the channel address, payer wallet, cumulative authorization bounds and fee rate. A v3 record also lists the amounts between this request's charges. |
 
 A signature attests what its signer claims, not that the usage is true:
 
@@ -115,18 +115,19 @@ filesystem, transport, engine or payment. Callers inject their node signer.
   the buyer's verified execution, never from the received receipt.
   `createFreeBuyerReceipt(input, signer)` adds the buyer's signed observation.
 - `buildPaidSellerReceipt`, `createPaidSellerReceipt`, `buildPaidBuyerReceipt`
-  and `createPaidBuyerReceipt` sign `receipt/v2` from a validated payment block
-  (pricing, `amountAtomic`, `feeAtomic` and the session's `channel`). The
-  channel's cumulative interval must equal `amountAtomic`, and its fee the
-  difference of the channel's shares across that interval. The paid buyer
-  compares the channel, payer, interval and fee rate with its own payment
-  session and refuses to countersign any mismatch. A recounted record's
-  `amountAtomic` must equal the price of its usage; a declared one may be lower
-  (the bill is capped at the request's `maxAtomic`), never higher. The paid
-  buyer builders also take the quote's `metering` and refuse a seller record
-  that names another, so a declared sale cannot be published as recounted. A
-  declared record's usage is the seller's bounded count, which the buyer did not
-  recount: read `metering: declared` as unverified usage.
+  and `createPaidBuyerReceipt` use a validated payment block with pricing,
+  `amountAtomic`, `feeAtomic` and the session's `channel`. The builders choose
+  v3 when the channel includes `gaps` and v2 otherwise. The covered ranges must
+  total `amountAtomic`. Each range contributes the difference of the channel's
+  fee shares across its boundaries. The paid buyer compares the channel, payer,
+  every range and the fee rate with its own payment session and refuses to
+  countersign any mismatch. A recounted record's `amountAtomic` must equal the
+  price of its usage. A declared record may have a lower amount when the bill
+  reaches the request's `maxAtomic`, never a higher amount. The paid buyer
+  builders also take the quote's `metering` and refuse a seller record that
+  names another, so a declared sale cannot be published as recounted. A declared
+  record's usage is the seller's bounded count, which the buyer did not recount:
+  read `metering: declared` as unverified usage.
 - `receiptTextSizes(input, output)` returns UTF-8 byte and Unicode code-point
   counts and keeps no text.
 
@@ -149,25 +150,55 @@ private signed offer includes both this option and `blockWindow`. The
 does not activate the window. Without agreement a new channel uses the existing
 sequential path.
 
-A reservation can precede other requests' charges. For a completed stream, each
-peer derives the starting channel balance from the first signed block's
-cumulative authorization minus its charge. A v2 receipt is valid when this
-balance plus the stream's full charge equals the terminal authorization.
+Each peer tracks the accepted approvals of its own request in order. A
+reservation alone carries no charge. For each block, subtract the previous
+request charge from the current request charge. Subtract this increase from the
+signed channel total to recover the block's start. Merge adjacent ranges. Use v2
+if all charges are contiguous. Use v3 when another request increased the channel
+total between two approvals. A terminal block can add zero and still bind the
+final cumulative total.
 
-When another request spends between two blocks of the same stream, v2 cannot
-represent the separated intervals. Both peers omit that stream's receipt.
-Receipt totals can therefore undercount completed work on shared channels.
-Signed authorizations and settlement are unaffected.
+At a protocol fee of 400 basis points, these four approvals produce three
+receipts. Each fee is the difference of the integer-rounded Gyblos share at the
+two boundaries.
 
-For example, at a protocol fee of 400 basis points on the net amount, a stream
-covering 90–126 and 216–270 atomic units pays 90 units including a fee of 3. A
-single interval of 180–270 would overlap the intervening request and attribute a
-fee of 4. The seller can
-[estimate its net earnings](adr/0105-hosted-model-economics.md) by summing the
-fee increments for its actual checkpoints as they are accepted. A v2 receipt
-still lacks the fields to attest those separate intervals. The
-[concurrent receipt tests](../tests/paid-session-receipts.test.ts) cover both
-cases.
+| Request | Channel range | Gross atomic units | Fee atomic units |
+| ------- | ------------- | -----------------: | ---------------: |
+| First   | (0, 90]       |                 90 |                3 |
+| A       | (90, 126]     |                 36 |                1 |
+| B       | (126, 216]    |                 90 |                4 |
+| A       | (216, 270]    |                 54 |                2 |
+
+The seller signs one v3 record for A with bounds 90 and 270 and
+`gaps: [["126","216"]]`. The gross charge for A is 90 and its fee is 3. Together
+the receipts cover 270 atomic units including 10 in fees. Treating A as (180,
+270] would overlap B and shift one fee unit to A. The
+[concurrent receipt tests](../tests/paid-session-receipts.test.ts) check the
+allocation independently on both sides.
+
+A completed split requires a full sequence and a matching accepted terminal
+bill. More than 256 gaps, more than 6144 canonical bytes for the seller record,
+an interruption or missing evidence can leave a request without a receipt. Never
+truncate the list or fill missing ranges from timing, reservations or the last
+channel total. Signed charges remain valid. The
+[wire definition](../packages/protocol/SPEC.md#paid-receiptv3-interleaved-approvals)
+and [ADR 0112](adr/0112-split-receipts.md) describe the limits.
+
+## Rolling out split receipts
+
+1. Upgrade the metrics collector and every private reader that consumes its
+   records. Check that `HEAD /v1/health` returns `Gyblos-Receipt-Version: 3`
+   through the configured proxy. The existing receipt table holds v3 and needs
+   no new column.
+2. Upgrade seller and buyer nodes before using the shared block window. A buyer
+   sends `acceptVersion: 3` only when its own approval history contains gaps. An
+   older reader gets no split record. The collector's capability check runs only
+   for upload pages containing v3. Without confirmation the uploader leaves v3
+   pending and keeps processing older formats.
+3. Check each side's receipt status and pending capacity. A journal containing
+   v3 requires a compatible reader. Keep the journal, use a compatible binary
+   and let pending uploads finish. Never delete or rewrite payment records to
+   address a receipt failure.
 
 ## Local store and upload cursor
 
@@ -182,10 +213,11 @@ failures.
   compare-and-swap on that fingerprint.
 - A later buyer confirmation keeps the original `storedAt` and returns the pair
   to pending, so an old seller-only acknowledgement can't acknowledge the pair.
-- Pending capacity is 16,384 receipts or 64 MiB, reserving 4 KiB per receipt so
-  a seller-only body can grow into its countersigned pair. At that limit new
-  writes fail with `RECEIPT_STORAGE_FULL` and existing receipts are kept; the
-  `rejectedWrites` counter counts failed write attempts.
+- Pending capacity is 16,384 receipts or 64 MiB. Each v1 or v2 entry reserves 4
+  KiB and each v3 entry 8 KiB so a seller-only body can grow into its
+  countersigned pair. At that limit new writes fail with `RECEIPT_STORAGE_FULL`
+  and existing receipts are kept; the `rejectedWrites` counter counts failed
+  write attempts.
 - Only uploaded receipts are pruned, by the 256-receipt, 1 MiB and seven-day
   history limits.
 - The store is an append-only private journal, synced before each write succeeds
