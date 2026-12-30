@@ -59,6 +59,18 @@ void test('Responses keeps only measured details from the same stream totals', (
   });
 });
 
+void test('Responses validates every usage trailer before accepting later totals', () => {
+  refuses(
+    delta({ content: 'hello' }, 'stop') +
+      data({
+        choices: [],
+        usage: { prompt_tokens: Number.MAX_SAFE_INTEGER, completion_tokens: 1 },
+      }) +
+      data({ choices: [], usage: counts }) +
+      done,
+  );
+});
+
 void test('Responses refuses partial text without a terminal choice even after usage and DONE', () => {
   const message = { content: 'partial' };
   const totals = data({ choices: [], usage: counts });
