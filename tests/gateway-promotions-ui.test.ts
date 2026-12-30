@@ -138,6 +138,51 @@ void test('only active keys show the shared welcome allowance, independently of 
   assert.equal(view.keyAccess(key, true, false, grant), 'Credits');
 });
 
+void test('a campaign without free offers never advertises free inference on the key or account status', () => {
+  const key = { external: 0, revoked: null };
+  const connected = { ...key, external: 1 };
+  const empty = { ...catalog, data: [external] };
+  const active = { ...catalog, data: [welcome, external] };
+  assert.equal(
+    view.keyAccess(key, true, true, grant, active.data),
+    'Welcome credit',
+  );
+  assert.equal(
+    view.keyAccess(connected, true, true, grant, active.data),
+    'Welcome + BYOK',
+  );
+  for (const credit of [
+    { state: 'eligible' } as const,
+    { ...grant, remaining: 0 },
+  ]) {
+    assert.equal(
+      view.keyAccess(key, true, true, credit, empty.data),
+      'No Gyblos models',
+    );
+    assert.equal(
+      view.keyAccess(connected, true, true, credit, empty.data),
+      'BYOK',
+    );
+  }
+  assert.equal(
+    view.sharedStatus(active.data, grant).label,
+    'Welcome models online',
+  );
+  assert.equal(
+    view.sharedStatus(empty.data, { state: 'eligible', models: [welcome.id] })
+      .label,
+    'Welcome credit available',
+  );
+  assert.equal(
+    view.sharedStatus(empty.data, { ...grant, remaining: 0 }).label,
+    'No Gyblos models available',
+  );
+  assert.equal(
+    view.sharedStatus([free, welcome], grant).label,
+    'Free models online',
+  );
+});
+
 void test('an exhausted welcome model does not suggest a top-up, attach a paid limit or retry another model', async (t) => {
   const request = t.mock.method(
     globalThis,
