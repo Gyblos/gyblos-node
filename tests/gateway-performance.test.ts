@@ -337,7 +337,11 @@ void test('Worker ties refusals to valid accounts only and prunes old timing and
         body: '{}',
       }),
       bindings,
-      { waitUntil: (task) => tasks.push(task) },
+      {
+        waitUntil: (task) => tasks.push(task),
+        passThroughOnException: () => assert.fail(),
+        props: {},
+      },
     );
   assert.equal((await refuse('invalid')).status, 401);
   assert.equal(tasks.length, 0);

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -32,8 +32,15 @@ async function bundle(root: string) {
   );
   const values: unknown = parsed.config;
   assert.ok(!parsed.error && record(values) && record(values.vars));
-  for (const key of ['CREDITS_ENABLED', 'OPEN_SIGNUP', 'STRIPE_ENABLED'])
+  for (const key of [
+    'CREDITS_ENABLED',
+    'OPEN_SIGNUP',
+    'STRIPE_ENABLED',
+    'PRODUCT_ANALYTICS',
+  ])
     assert.equal(values.vars[key], '0');
+  const main = values.main;
+  assert.ok(typeof main === 'string' && main.endsWith('.ts'));
   const date = values.compatibility_date;
   const options: unknown = values.compatibility_flags;
   assert.ok(typeof date === 'string' && Array.isArray(options));
@@ -77,7 +84,7 @@ async function bundle(root: string) {
   assert.equal(run.status, 0, 'Local Wrangler bundle failed');
   return {
     modules: true as const,
-    scriptPath: join(destination, 'worker.js'),
+    scriptPath: join(destination, basename(main, '.ts') + '.js'),
     modulesRoot: destination,
     compatibilityDate: date,
     compatibilityFlags: flags,

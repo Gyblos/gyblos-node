@@ -73,7 +73,22 @@ export class StreamMeter {
         'data: ' + JSON.stringify(filter ? filter(frame) : frame) + '\n\n',
       );
       this.clock?.observe(frame);
-      this.tokens = usage(frame) ?? this.tokens;
+      const next = usage(frame);
+      if (next) {
+        const details = record(frame.usage)
+          ? frame.usage.prompt_tokens_details
+          : undefined;
+        const same =
+          this.tokens?.input === next.input &&
+          this.tokens.output === next.output;
+        if (
+          filter ||
+          !same ||
+          details !== undefined ||
+          this.tokens?.cachedInputTokens === undefined
+        )
+          this.tokens = next;
+      }
       const first: unknown = Array.isArray(frame.choices)
         ? frame.choices[0]
         : undefined;
@@ -141,7 +156,6 @@ export class OutputClock {
   private last: number | null = null;
   private reasoning: number | null = null;
   private tool: number | null = null;
-  private cached: number | null = null;
   private reasoningTokens: number | null = null;
   private multiple = false;
   private mixedUsage = false;
@@ -150,11 +164,7 @@ export class OutputClock {
   observe(frame: Record<string, unknown>) {
     const counts = usage(frame);
     if (counts && record(frame.usage)) {
-      const prompt = frame.usage.prompt_tokens_details;
       const completion = frame.usage.completion_tokens_details;
-      this.cached = record(prompt)
-        ? subset(prompt.cached_tokens, counts.input)
-        : null;
       this.reasoningTokens = record(completion)
         ? subset(completion.reasoning_tokens, counts.output)
         : null;
@@ -195,8 +205,8 @@ export class OutputClock {
     }
   }
   values(tokens: Counts | null) {
-    const { first, text, reasoning, tool, last, cached, reasoningTokens } =
-      this;
+    const { first, text, reasoning, tool, last, reasoningTokens } = this;
+    const cached = tokens?.cachedInputTokens ?? null;
     const measurable =
       tokens &&
       tokens.output > 1 &&

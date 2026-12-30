@@ -385,8 +385,7 @@ void test('shared buyer setup rejects invalid slots, unsafe plans and oversized 
 
 void test('gateway pilot generation preserves login throttling and keeps optional analytics bindings separate and off', (t) => {
   for (const analyticsService of [undefined, 'gyblos-analytics-sandbox']) {
-    const { file, run, read } = fixture({ ...setup, analyticsService });
-    t.after(() => rmSync(file(''), { recursive: true, force: true }));
+    const { file, run, read } = fixture(t, { ...setup, analyticsService });
     const output = run();
     assert.equal(output.status, 0);
     const worker = JSON.parse(read('wrangler.private.jsonc'));
@@ -422,12 +421,11 @@ void test('gateway pilot generation preserves login throttling and keeps optiona
   }
 });
 void test('credit attribution needs an explicit source and does not turn on with the service binding', (t) => {
-  const { file, read, run } = fixture({
+  const { file, read, run } = fixture(t, {
     ...setup,
     analyticsService: 'analytics-private',
     grantService: 'grants-private',
   });
-  t.after(() => rmSync(file(''), { recursive: true, force: true }));
   assert.equal(run().status, 0);
   const worker = JSON.parse(read('wrangler.private.jsonc'));
   assert.equal(worker.vars.GRANT_ATTRIBUTION_FROM, undefined);
@@ -437,19 +435,17 @@ void test('credit attribution needs an explicit source and does not turn on with
     entrypoint: 'GrantAttribution',
     service: 'grants-private',
   });
-  const invalid = fixture({ ...setup, grantService: 'grants-private' });
-  t.after(() => rmSync(invalid.file(''), { recursive: true, force: true }));
+  const invalid = fixture(t, { ...setup, grantService: 'grants-private' });
   assert.notEqual(invalid.run().status, 0);
 });
 
 void test('only a private analytics service can configure optional queue wakeups and collection remains disabled', (t) => {
   const analyticsQueue = 'analytics-drain';
-  const f = fixture({
+  const f = fixture(t, {
     ...setup,
     analyticsService: 'analytics-private',
     analyticsQueue,
   });
-  t.after(() => rmSync(f.file(''), { recursive: true, force: true }));
   assert.equal(f.run().status, 0);
   const settings = JSON.parse(f.read('wrangler.private.jsonc'));
   assert.equal(settings.vars.PRODUCT_ANALYTICS, '0');
@@ -458,7 +454,6 @@ void test('only a private analytics service can configure optional queue wakeups
   ]);
   assert.equal(settings.queues.consumers[0].queue, analyticsQueue);
   assert.equal(settings.queues.consumers[0].max_concurrency, 1);
-  const unset = fixture({ ...setup, analyticsQueue });
-  t.after(() => rmSync(unset.file(''), { recursive: true, force: true }));
+  const unset = fixture(t, { ...setup, analyticsQueue });
   assert.notEqual(unset.run().status, 0);
 });
