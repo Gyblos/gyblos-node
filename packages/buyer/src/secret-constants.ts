@@ -18,8 +18,9 @@ export const SECRET_LIMITS = {
   patternCharacters: 8192,
   keypairChecks: 512,
   commandCharacters: 4096,
-  givenValues: 64,
+  givenValues: 1024,
   givenCharacters: 8192,
+  givenTotalCharacters: 524_288,
   restoredCharacters: 1_000_000,
 } as const;
 

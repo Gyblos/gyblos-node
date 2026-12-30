@@ -368,13 +368,13 @@ For seller fees and channel closure, see
   finds the command in fields such as `command`, `cmd` or `script`; a tool that
   uses another field, or that types into a running program, receives the
   `GYBLOS_SECRET_` name.
-- The buyer remembers the last 64 keys it gave back to each API key so that they
-  stay hidden, and forgets them when it stops. A value that the model itself
-  wrote first is not remembered. After a restart, a key or password can reach
-  the seller when the conversation shows it only without its label or with text
-  joined to it, and the original message is gone. A returned value longer than
-  8,192 characters is not remembered. One shorter than 8 characters, or one that
-  reads like an identifier, can reach the seller from a file or a command's
+- The buyer remembers the last 1,024 keys it gave back to each API key so that
+  they stay hidden, and forgets them when it stops. A value that the model
+  itself wrote first is not remembered. After a restart, a key or password can
+  reach the seller when the conversation shows it only without its label or with
+  text joined to it, and the original message is gone. A returned value longer
+  than 8,192 characters is not remembered. One shorter than 8 characters, or one
+  that reads like an identifier, can reach the seller from a file or a command's
   output.
 - A type or variable name without quotes after a password label is not hidden,
   so an unquoted password made of capitalized words, such as `RedFoxJump`, and

@@ -15,7 +15,7 @@ interface CommandRewrites {
 
 const FOLDER = `(?!["']?//)(?:~/)?(?:[\\p{L}\\p{N}_./@][\\p{L}\\p{N}_./@-]*|'[\\p{L}\\p{N}_./@][\\p{L}\\p{N}_ ./@-]*'|"[\\p{L}\\p{N}_./@][\\p{L}\\p{N}_ ./@-]*")`;
 const PATCHES = new RegExp(
-  `^\\s*(?:cd ${FOLDER} && )*apply_patch << ?["'](\\w+)["']$`,
+  `^\\s*(?:cd ${FOLDER} && )*apply_patch << ?(["'])(\\w+)\\1$`,
   'u',
 );
 const CONTROL = /[^\P{Cc}\n\t]/u;
@@ -23,8 +23,17 @@ const SHELL = /(?:^|[\\/])(?:ba|z)?sh(?:\.exe)?$/iu;
 const RUNS_SCRIPT = /^-l?c$/u;
 const REFUSED = ['sh', '-c', SECRET_COMMAND_REFUSAL] as const;
 
-const isShell = (program: string) =>
-  SHELL.test(program) && !isNetworkPath(program);
+const isShell = (program: unknown) =>
+  typeof program === 'string' && SHELL.test(program) && !isNetworkPath(program);
+
+function runsElsewhere(json: string, input: object): boolean {
+  const { shell, env: environment }: { shell?: unknown; env?: unknown } = input;
+  return (
+    leavesMachine(json) ||
+    (shell !== undefined && shell !== null && !isShell(shell)) ||
+    Object.keys(environment ?? {}).length > 0
+  );
+}
 
 function shownScript(
   script: string,
@@ -35,7 +44,7 @@ function shownScript(
   while (lines.at(-1) === '') lines.pop();
   if (head.length > SECRET_LIMITS.commandCharacters)
     return SECRET_COMMAND_REFUSAL;
-  const mark = PATCHES.exec(head)?.[1];
+  const mark = PATCHES.exec(head)?.[2];
   if (!mark || holdsKey(head) || lines.pop() !== mark)
     return SECRET_COMMAND_REFUSAL;
   const body = lines.join('\n');
@@ -74,12 +83,9 @@ export function shownCommand(
   const input: unknown = JSON.parse(call.arguments);
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     return call;
-  const shell: unknown = Reflect.get(input, 'shell');
-  const rewrites =
-    leavesMachine(call.arguments) ||
-    (typeof shell === 'string' && !isShell(shell))
-      ? { ...allowed, patch: (text: string) => text }
-      : allowed;
+  const rewrites = runsElsewhere(call.arguments, input)
+    ? { ...allowed, patch: (text: string) => text }
+    : allowed;
   const shown = Object.entries(input).map(
     ([name, value]: [string, unknown]): [string, unknown] => {
       if (!SECRET_COMMAND_FIELDS.has(name)) return [name, value];

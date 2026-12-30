@@ -67,6 +67,11 @@ function withinLimits(
 
 function givenBack(known: ReadonlyMap<string, string>, memory: SecretMemory) {
   const own = new Set<string>();
+  let values = new Set<string>();
+  const inUse = () => {
+    if (values.size < known.size) values = new Set(known.values());
+    return values;
+  };
   return {
     seen(message: ToolChatMessage) {
       if (message.role !== FREE_CHAT_ROLES.ASSISTANT)
@@ -76,7 +81,7 @@ function givenBack(known: ReadonlyMap<string, string>, memory: SecretMemory) {
     },
     remember(name: string, secret: string) {
       if (own.has(name) || memory.has(known.get(name) ?? secret))
-        memory.add(secret);
+        memory.add(secret, inUse());
     },
   };
 }
