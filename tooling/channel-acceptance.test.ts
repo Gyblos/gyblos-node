@@ -263,7 +263,7 @@ void test('shared buyer, transport, protocol and managed ledger changes need cha
     'tests/gateway-native-listing.test.ts',
     'tests/gateway-stream-disconnect.test.ts',
     'tests/lab/seller-session-profiles-native.test.ts',
-    'packages/node/src/seller-session-offer.ts',
+    'packages/node/src/seller-sessions.ts',
     'tests/buyer-window-compatibility.test.ts',
     'tests/control-window-negotiation.test.ts',
     'tests/session-pool-handoff.test.ts',

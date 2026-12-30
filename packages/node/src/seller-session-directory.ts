@@ -21,8 +21,8 @@ import {
   cutToolCall,
   mayRunLong,
   observeOutput,
+  usesWindow,
 } from './seller-long-requests';
-import { usesWindow } from './seller-session-offer';
 import {
   startSellerSessions,
   type SellerSessionHost,

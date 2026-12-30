@@ -44,6 +44,10 @@ type ExecuteRequest = Extract<
   { method: typeof BATCH_METHODS.EXECUTE }
 >;
 
+export function usesWindow(method: BatchChannelRequest['method']) {
+  return method === BATCH_METHODS.OPEN || PAID_QUESTIONS.includes(method);
+}
+
 export function isLongRequest(request: BatchChannelRequest) {
   if (request.method === BATCH_METHODS.PREPARE)
     return request.params.agentLimits === true;

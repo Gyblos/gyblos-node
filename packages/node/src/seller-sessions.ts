@@ -9,6 +9,7 @@ import {
   verifyBatchQuote,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { EngineKind } from '@gyblos/protocol/constants';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import type { PaymentDescription } from '@gyblos/protocol/payment';
@@ -24,6 +25,7 @@ import type {
 } from '@gyblos/transport-iroh/batch-server';
 
 import { isBlockSeller } from './batch-block-ports';
+import { batchLiveOffer } from './batch-generation';
 import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
@@ -31,8 +33,8 @@ import {
   undeliveredUnbilledReport,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
+import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
-import { requireSellerOffer } from './seller-session-offer';
 import type { SellerSessionBackend } from './session-backend';
 
 export interface SellerSessionOptions {
@@ -43,9 +45,7 @@ export interface SellerSessionOptions {
   diagnostics?: import('@gyblos/runtime/diagnostics').DiagnosticSink;
   telemetry?: {
     sink: import('@gyblos/protocol/telemetry').TelemetrySink;
-    engineKind: (
-      index: number,
-    ) => import('@gyblos/protocol/constants').EngineKind;
+    engineKind: (index: number) => EngineKind;
     now?: () => number;
   };
   buyerNodeId: string;
@@ -152,6 +152,24 @@ async function restoreBinding(options: SellerSessionOptions) {
   if (!stored) return undefined;
   const terms = ownTerms(stored.terms, options, false);
   return binding(options, terms, await options.backend.create(terms));
+}
+function requireSellerOffer(
+  options: SellerSessionOptions,
+  request: BatchChannelRequest,
+  offer: Awaited<ReturnType<typeof verifyBatchQuote>>,
+  blockMode: boolean,
+  bound?: SessionSeller,
+) {
+  const opening = request.method === BATCH_METHODS.OPEN;
+  const live = batchLiveOffer(offer, options.offers(), options.now(), opening);
+  if (blockMode && !live.meter.stablePrefix)
+    return batchFail(SESSION_CODES.UNAVAILABLE);
+  requireBlocksForLongRequest(request, live, blockMode);
+  const width = offer.blockWindow;
+  if (width && (!blockMode || width > (options.blockWindow ?? 1)))
+    return batchFail(SESSION_CODES.BINDING);
+  if (bound && isBlockSeller(bound) && bound.blockWindow !== width)
+    return batchFail(SESSION_CODES.BINDING);
 }
 async function operation(
   options: SellerSessionOptions,
