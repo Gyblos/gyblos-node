@@ -162,36 +162,36 @@ with them: moving the only deposit to another seller keeps Total, and the bar
 stops saying "opening", without a new reading. When no set of moves explains it,
 both amounts read "Checking…" until the first text, and the first list after
 that text reads the network. A reading that failed or does not match the balance
-is repeated after 10, 20 and 40 seconds and then every minute, and so is a list
-that `channelsSince` worked out (`inferred`), because money from outside with
-the same amount as a pending move looks like that move. While a question runs,
-such a list is asked again only after a reading that failed. Listing it again
-(`reused`) is not one more failure, and **Refresh** reads again at once unless a
-reading is running. The Channels tab lists only the pool. A deposit that is
-still pending is never added to that sum; it is named apart as money that is
-opening (`openingChannelsAtomic`), and the card's figure reads "1.50 opening"
-when every live channel is still opening. A released opening leaves the list.
-**Available USDC** is the wallet balance as the status bar shows it, without
-subtracting that sum: a channel deposit has already left the wallet. Every
-screen shows the newest balance read for the same wallet and network, whichever
-screen read it (`createSharedBalance` in `buyer-funding-reads.ts`); a failed
-read stays with the screen that made it. The status bar reads it again when a
-request sent from the app ends, and Overview when a deposit enters, opens in or
-leaves a channel. Until the first list arrives both read "Checking channels…";
-if the list call fails before any list has arrived, they read "Not available
-yet". An empty wallet reads "No USDC in your wallet". **Spent USDC** adds the
-API keys' spending to what the chat paid (`chatSpentAtomic` in
-`spent-detail.ts`): the spending of the active chat budget or, without one,
-every answer paid from this wallet and network since the window opened, also
-after the buyer restarts with a new policy. While charges of earlier answers are
-being confirmed, **Spent USDC** shows what is known and, below it, the sum of
-their maximums ("Up to 0.00001 more being confirmed"; `spentFigure`), counting
-only this wallet, network and, with an active chat budget, its session. **Spent
-USDC** shows no figure while the chat budget or a key reservation is under
-review ("Can't be shown while a payment is being checked") or when the spending
-cannot be read ("Spending could not be read"); `spentDetail` in
-`spent-detail.ts` picks the text. In other cases, such as before the first read,
-the figure is missing without a reason.
+is repeated after 10, 20 and 40 seconds and then less often, up to every five
+minutes, and so is a list that `channelsSince` worked out (`inferred`), because
+money from outside with the same amount as a pending move looks like that move.
+While a question runs, such a list is asked again only after a reading that
+failed. Listing it again (`reused`) is not one more failure, and **Refresh**
+reads again at once unless a reading is running. The Channels tab lists only the
+pool. A deposit that is still pending is never added to that sum; it is named
+apart as money that is opening (`openingChannelsAtomic`), and the card's figure
+reads "1.50 opening" when every live channel is still opening. A released
+opening leaves the list. **Available USDC** is the wallet balance as the status
+bar shows it, without subtracting that sum: a channel deposit has already left
+the wallet. Every screen shows the newest balance read for the same wallet and
+network, whichever screen read it (`createSharedBalance` in
+`buyer-funding-reads.ts`); a failed read stays with the screen that made it. The
+status bar reads it again when a request sent from the app ends, and Overview
+when a deposit enters, opens in or leaves a channel. Until the first list
+arrives both read "Checking channels…"; if the list call fails before any list
+has arrived, they read "Not available yet". An empty wallet reads "No USDC in
+your wallet". **Spent USDC** adds the API keys' spending to what the chat paid
+(`chatSpentAtomic` in `spent-detail.ts`): the spending of the active chat budget
+or, without one, every answer paid from this wallet and network since the window
+opened, also after the buyer restarts with a new policy. While charges of
+earlier answers are being confirmed, **Spent USDC** shows what is known and,
+below it, the sum of their maximums ("Up to 0.00001 more being confirmed";
+`spentFigure`), counting only this wallet, network and, with an active chat
+budget, its session. **Spent USDC** shows no figure while the chat budget or a
+key reservation is under review ("Can't be shown while a payment is being
+checked") or when the spending cannot be read ("Spending could not be read");
+`spentDetail` in `spent-detail.ts` picks the text. In other cases, such as
+before the first read, the figure is missing without a reason.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
