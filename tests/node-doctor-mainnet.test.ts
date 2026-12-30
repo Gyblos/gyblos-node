@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import {
   doctor,
   line,
+  NODE_ID,
   paidToml,
   scenario,
   withOllama,
@@ -94,4 +97,30 @@ void test('doctor: a mainnet paid offer without payment keys is told to fund the
     assert.match(payments, /FAIL\s+payments\s+SELLER_PAYMENT_ROLE_MISSING/);
     assert.match(payments, /fund the fee payer with SOL/);
     assert.doesNotMatch(payments, DEVNET_FUNDING);
+  }));
+
+void test('doctor: warns when welcome credit is on and no offer accepts it', (t) =>
+  scenario({}, async (run) => {
+    await mainnetPaidSeller(run);
+    const row = WELCOME_NODES[0];
+    const saved = { ...row };
+    t.after(() => Object.assign(row, saved));
+    const on = { GYBLOS_WELCOME_CREDIT: '1' };
+    const credits = async (env = {}) => {
+      const { code, output } = await doctor(run, [], env);
+      assert.equal(code, 0, output);
+      return line(output, 'credits');
+    };
+    assert.equal(await credits(on), '');
+    Object.assign(row, { id: MODEL_IDS.QWEN3_0_6B, node: NODE_ID });
+    assert.equal(await credits(), '');
+    assert.match(
+      await credits(on),
+      /WARN\s+credits\s+CREDITS_NOT_ACCEPTED\s+.*\[offers\.promotions\]/,
+    );
+    await appendFile(
+      join(run.root, 'config.toml'),
+      '[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "20.00"\n',
+    );
+    assert.equal(await credits(on), '');
   }));

@@ -287,8 +287,9 @@ export function validateNodeConfig(document: unknown): NodeConfigResult {
   const discovery = optional(root, 'discovery', [], (value, path) =>
     readDiscovery(value, path, issues),
   );
+  const offers = readOffers(root.offers, ['offers'], issues);
   const limits = optional(root, 'limits', [], (value, path) =>
-    readLimits(value, path, issues),
+    readLimits(value, path, issues, offers),
   );
   const telemetry = optional(root, 'telemetry', [], (value, path) =>
     readTelemetry(value, path, issues),
@@ -296,7 +297,6 @@ export function validateNodeConfig(document: unknown): NodeConfigResult {
   const diagnostics = optional(root, 'diagnostics', [], (value, path) =>
     readDiagnosticSettings(value, path, issues),
   );
-  const offers = readOffers(root.offers, ['offers'], issues);
   unknownKeys(root, [], ROOT_KEYS, issues);
   if (
     issues.issues.length ||

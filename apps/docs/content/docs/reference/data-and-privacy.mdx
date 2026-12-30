@@ -280,6 +280,11 @@ Each model in a signed v2 catalog can include `profiles`, an ordered list of the
 it supports. The names include a version and are public. The list contains no request data, prices or
 credentials. The seller omits this field by default so older buyers and indexes can still read the catalog.
 
+A listed seller can also publish a signed declaration of its total and per-model limits for simultaneous
+requests and which models accept welcome credits. Anyone can request it with `policy=1` on `GET /v1/sellers`.
+It reports configured limits. Current availability, private daily budgets, their remaining amounts and
+engine credentials stay off the index. The seller keeps each model's daily total in its private storage.
+
 `gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
 address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
 store your IP address and registration collects no contact. Registering also writes a public entry in

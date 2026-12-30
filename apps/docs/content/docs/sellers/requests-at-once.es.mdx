@@ -21,10 +21,22 @@ Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea
   de bienvenida de todas las ofertas.
 - Cada comprador sigue recibiendo una respuesta a la vez.
 - Tu vendedor revisa el motor de cada oferta de vez en cuando. Esa revisión usa un lugar libre, y una solicitud que
-  necesita ese lugar la cancela.
+  necesita ese lugar la cancela y espera a que termine antes de usarlo.
 - `1` significa una solicitud en total, aunque tengas varias ofertas.
-- Sin este ajuste, cada oferta responde una solicitud a la vez, y ofertas distintas pueden responder al mismo
-  tiempo.
+- Sin límites configurados para el vendedor ni para sus modelos, cada oferta responde una solicitud a la vez.
+  Ofertas distintas pueden responder al mismo tiempo, hasta 16 en total.
+
+## Limita un modelo [#limite-del-modelo]
+
+Agrega `max_concurrent_requests = 2` justo debajo de `[[offers]]` para ese modelo, antes de las tablas
+anidadas. Elige de 1 a 16. Con un límite compartido de 5, ese modelo puede usar dos lugares y otro modelo
+puede ocupar los tres restantes. Ningún modelo puede superar el límite compartido. Un modelo sin ajuste
+propio hereda el límite compartido o usa uno por defecto. Si solo fijas límites por modelo, su suma
+determina el límite compartido, hasta 16. La versión 0.1.0-beta.20 rechaza un archivo con un límite por modelo:
+actualiza antes de agregarlo y quítalo antes de volver a ella.
+
+Ejecuta `gyblos doctor` para revisar los ajustes. El vendedor puede publicar los límites configurados.
+Un límite no indica cuántos lugares quedan libres ahora. Cada canal de pago sigue procesando una solicitud a la vez.
 
 ## Qué ve un comprador cuando no quedan lugares [#sin-lugares]
 

@@ -65,47 +65,80 @@ later profile needs explicit selection and tests before use.
 
 ### Usage and prices
 
-- [ ] Define cache evidence on free, paid, streamed and promotional requests.
-      Include a signed result and receipt for each supported shape. A missing
-      count is unknown. A reported zero is measurable. Reject impossible counts.
-      The buyer verifies bounds and billing arithmetic. Physical cache reuse is
-      reported by the engine.
-- [ ] Keep the existing base pricing and final result grammar. Place any new
-      economic terms in a separately understood contract, with golden vectors
-      for the full offer, ceiling, receipt and usage. Do not append fields to a
-      base result because the engine happened to report them.
-- [ ] Verify normal input, cached input and output pricing with exact integer
-      amounts. Omitted read rate means the normal rate. An explicit zero means
-      free measured reads. Round once after summing component costs. Reserve
-      against a cache miss. Test nonzero price, zero, omitted, invalid,
-      discount, ceiling and cancellation. Keep seller cost accounting separate.
+Use the [cache compatibility checks](network-compatibility-cache.md) for the
+wire vectors, engine setup and rollout order.
+
+- [x] Distinguish an unknown count from measured zero and positive reads in
+      [free requests](../tests/inference-pipeline.test.ts),
+      [paid responses](../tests/batch-cache-price.test.ts),
+      [streams and cancellations](../tests/session-blocks-cache.test.ts) and
+      [welcome credits](../tests/free-credits-cache.test.ts). The buyer checks
+      that reads fall within the input total and verifies the charge. It relies
+      on the engine for evidence of physical reuse.
+- [x] Keep two prices in the public catalog. Extend the result only when both
+      peers agree to `cache_usage_v1`. Verify that the request digest binds the
+      ceiling and the [signed quote](../tests/control-cache-vectors.test.ts)
+      binds the option and rates.
+      [Signed receipts](../tests/paid-cache-receipts.test.ts) bind reported
+      usage when peers exchange them. Welcome credits use a private signed
+      report. The protocol does not require an independent signature on each
+      token or answer. A channel approval authorizes the cumulative amount.
+- [x] Check [integer pricing](../tests/cached-pricing.test.ts) and
+      [renewal ceilings](../tests/buyer-price-consent.test.ts). Reserve for a
+      cache miss. Charge the input rate when the read rate is absent and zero
+      for measured reads at an explicit zero rate. Round once after summing
+      uncached input, cached input and output costs. Keep seller costs separate.
+      Compare the
+      [local engine counts and settlement](../tests/lab/cache-policy-local.ts)
+      with the buyer's calculation.
 
 ### Seller policy
 
-- [ ] A seller can cap concurrent generations per model and across its node.
-      Announced capacity, instantaneous admission and the number of requests
-      allowed in a payment channel have different meanings. Verify a larger
-      advertised limit does not invalidate other listings for earlier buyers.
-- [ ] Explicitly configure promotional eligibility and budgets by model. Test
-      unrelated models on one seller and verify that a missing setting grants no
-      eligibility. Keep internal budgets and upstream credentials out of public
-      records.
+Follow the [seller policy checks](network-compatibility-seller.md) for model
+limits, credit eligibility and the optional signed declaration.
+
+- [x] Enforce [model and seller limits](../tests/seller-offer-capacity.test.ts)
+      independently. Availability depends on free slots. Each payment channel
+      still handles one request at a time. Verify that
+      [earlier readers](../tests/discovery-index-seller-policy.test.ts) retain
+      the original catalog and that a
+      [duplicate publication](../tests/discovery-index-atomic.test.ts) cannot
+      replace the accepted policy. Keep one-model and 64-model catalogs within
+      the [D1 parameter limits](../tests/d1-load.test.ts).
+- [x] Check [per-model credit budgets](../tests/seller-offer-promotion.test.ts)
+      across concurrent reservations and restart. Require explicit opt-in and a
+      positive daily budget for each eligible model. Publish limits and
+      eligibility in a separate signed declaration. Keep budgets, running totals
+      and upstream credentials private.
 
 ### Services and integrators
 
-- [ ] Preserve the current API key format, stored limits, routes, streaming
-      event order, usage meanings and error handling. Freeze examples for Chat,
-      Responses and Anthropic, with tool calls, missing counts and
-      cancellations. If a usage field changes meaning, version the interface or
-      finish the change before freezing the first client.
-- [ ] Prove that credits reservations, reports and receipts survive updates of
-      either participant. Replay a duplicate report and simulate a lost reply.
-      Reconcile to one charge or a retained uncertain hold. Never turn a
-      promotional request into a wallet charge automatically.
-- [ ] Record old and new request counts, cancellations, latency, cache coverage
-      and verified amounts by request. Count open deposits separately from
-      consumption. Verify retries and repeated receipt uploads stay idempotent
-      without exposing prompts, credentials or wallet material.
+Use the [service and client checks](network-compatibility-services.md) to replay
+the original exchanges and compare reports before and after recovery.
+
+- [x] Preserve [API routes and errors](../tests/buyer-api-vectors.test.ts) and
+      [existing key formats, limits and holds](../tests/buyer-client-compatibility.test.ts).
+      Compare tool calls, event order, usage and disconnects for Chat
+      Completions, Responses and Anthropic Messages. Readers of Chat Completions
+      and Anthropic Messages must accept missing cache details. Responses always
+      reports a count, with zero when the engine supplied no measurement.
+      Version later changes to the meaning of a usage field.
+- [x] Replay
+      [credit reservations and reports](../tests/free-credit-compatibility.test.ts)
+      against retained local state after a lost reply. Keep a single charge or a
+      pending hold. Never convert a promotional failure to a wallet charge.
+      Verify [pending receipt retries](../tests/receipt-uploader.test.ts) and
+      [collector deduplication](../tests/metrics-collector.test.ts).
+- [x] Compare [per-request evidence](../tests/lab/service-evidence.test.ts) for
+      cancellations, elapsed time, measured cache reads and verified amounts.
+      Count each request once and report open deposits separately. Exclude
+      content, credentials and wallet addresses. Check
+      [local settlement and refund](../tests/lab/service-apis-local.ts)
+      independently of receipt agreement.
+
+These checks use source builds, local services and synthetic balances. The
+[release matrix](#release-matrix), platform checks and service rollout remain
+open for packaged peers and deployed services.
 
 ### First supported release
 

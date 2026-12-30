@@ -294,6 +294,12 @@ perfiles de ejecución que admite. Los nombres incluyen la versión y son públi
 datos de las solicitudes, precios ni credenciales. Por defecto, el vendedor omite este campo para que
 los compradores e índices anteriores puedan seguir leyendo el catálogo.
 
+Un vendedor listado también puede publicar una declaración firmada con sus límites de solicitudes simultáneas,
+en total y por modelo, y qué modelos aceptan créditos de bienvenida. Cualquiera puede pedirla con `policy=1` en
+`GET /v1/sellers`. Indica los límites configurados. El índice no recibe los lugares libres en ese momento,
+los presupuestos diarios privados, sus saldos ni las credenciales del motor. El vendedor guarda el total
+diario de cada modelo en su almacenamiento privado.
+
 `gyblos seller register` envía tu NodeId público al índice. El índice guarda tu NodeId, la dirección
 del dueño y el asset del registro de agentes 8004, la hora y el país de la solicitud en dos letras. No
 guarda tu dirección IP y el registro no recoge ningún contacto. El registro también escribe una entrada

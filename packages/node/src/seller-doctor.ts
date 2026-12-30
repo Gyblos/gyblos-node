@@ -52,6 +52,7 @@ import {
   type SellerBaseSettings,
   type SellerOfferSettings,
 } from './seller-settings';
+import { creditsCheck } from './welcome-promotion';
 
 export type DoctorResultCode =
   DoctorCode | NodeErrorCode | RelayConfigurationCode | EngineErrorCode;
@@ -345,26 +346,22 @@ function relaysCheck(settings: SellerBaseSettings): Result {
     return fail(errorCode(error));
   }
 }
-
 export async function sellerDoctor(
   options: DoctorOptions,
 ): Promise<DoctorReport> {
-  const { environment } = options;
   const checks: DoctorCheck[] = [];
   const add = (check: DoctorCheckName, result: Result) =>
     checks.push({ check, ...result });
   const notChecked = warn(DOCTOR_CODES.NOT_CHECKED);
   const config = await configCheck(options);
+  const { settings } = config;
   add(DOCTOR_CHECKS.CONFIG, config.result);
-  add(DOCTOR_CHECKS.HOME, await homeCheck(environment));
-  const role = await roleChecks(environment);
+  add(DOCTOR_CHECKS.HOME, await homeCheck(options.environment));
+  const role = await roleChecks(options.environment);
   add(DOCTOR_CHECKS.ROLE, role.role);
   add(DOCTOR_CHECKS.KEYS, role.keys ?? notChecked);
   add(DOCTOR_CHECKS.SEQUENCE, role.sequence ?? notChecked);
-  add(
-    DOCTOR_CHECKS.TOKENIZER,
-    await tokenizerCheck(options, config.settings?.offers),
-  );
+  add(DOCTOR_CHECKS.TOKENIZER, await tokenizerCheck(options, settings?.offers));
   if (config.settings) {
     const engines: Result[] = [];
     for (const { engine } of config.settings.offers)
@@ -386,6 +383,7 @@ export async function sellerDoctor(
       DOCTOR_CHECKS.PAYMENTS,
       await paymentsCheck(role.config, options, config.settings.chain),
     );
+  checks.push(...creditsCheck(settings, role.config, options.environment));
   const index = config.settings?.publication?.baseUrl;
   if (options.online && index)
     add(DOCTOR_CHECKS.CLOCK, await clockCheck(index, options.probes?.fetch));
@@ -393,7 +391,9 @@ export async function sellerDoctor(
     checks,
     configIssues: config.issues,
     seller: role.seller,
-    offers: config.settings?.offers.map(({ offer }) => offer),
+    offers: config.settings?.offers.map(
+      ({ offer: { promotionBudgetUsdMicros: _budget, ...offer } }) => offer,
+    ),
     publication: config.settings?.publication?.baseUrl,
     limits: config.settings?.limits,
   };

@@ -111,7 +111,7 @@ de cada oferta.
 `max_concurrent_requests` cuenta juntas las solicitudes gratuitas, pagadas y con crédito de bienvenida; `1` significa
 una en total. Tu motor debe aceptar la misma cantidad: consulta
 [Cuántas solicitudes a la vez](/es/sellers/requests-at-once).
-Sin ella, un vendedor con varias ofertas responde una solicitud por cada una. Cuando tu vendedor puede responder más de
+Sin ella, cada oferta responde una solicitud a la vez salvo que fijes su propio límite. Cuando tu vendedor puede responder más de
 una, dos valores por defecto suben si los omites:
 
 - `max_connections` pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al
@@ -132,6 +132,20 @@ otro vendedor. Las solicitudes más cortas no cambian. Consulta [Cobra](/es/sell
 El vendedor necesita de 1 a 32 entradas `[[offers]]`. Cada modelo puede aparecer una sola vez, alias
 incluidos. Cada oferta debe pasar las comprobaciones de su motor, al menos un motor debe estar listo para que
 el vendedor arranque, y solo se publican las ofertas listas.
+
+En cada `[[offers]]`, fija `max_concurrent_requests` de 1 a 16 para limitar ese modelo. El límite compartido
+sigue vigente. Un modelo sin límite propio hereda el compartido o usa uno por defecto. Si solo fijas
+límites por modelo, su suma determina el límite del vendedor, hasta 16. Para cinco solicitudes
+simultáneas necesitas al menos 15 conexiones. Un límite global por minuto demasiado bajo también
+puede impedir que el vendedor alcance ese mínimo y provocar `INVALID_LIMIT`.
+
+Solo las ofertas de pago admiten `[offers.promotions]`. Un vendedor autorizado puede activar
+`accepts_gyblos_credits = true` con el campo obligatorio `daily_budget_usd`, un importe positivo en USD
+entre comillas de hasta `"9007199254.740991"` con seis decimales de precisión. En otro caso omite el presupuesto.
+Los créditos están desactivados por defecto en cada modelo. La versión 0.1.0-beta.20 rechaza un archivo con
+`[offers.promotions]` o con `max_concurrent_requests` propio de un modelo: actualiza antes de agregarlos y quítalos
+antes de volver a ella. Consulta los demás requisitos en
+[Créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida).
 
 | Campo                    | Regla                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

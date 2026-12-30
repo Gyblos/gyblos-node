@@ -44,9 +44,10 @@ export interface SellerLimits {
   longRequests: boolean;
 }
 const LONG_REQUESTS_KEY = 'long_requests';
+export const CONCURRENT_REQUESTS_KEY = 'max_concurrent_requests';
 
 const LIMIT_KEYS = {
-  max_concurrent_requests: 'maxConcurrentRequests',
+  [CONCURRENT_REQUESTS_KEY]: 'maxConcurrentRequests',
   max_connections: 'maxConnections',
   requests_per_minute: 'requestsPerMinute',
   global_requests_per_minute: 'globalRequestsPerMinute',
@@ -60,7 +61,7 @@ const BUDGET_KEYS = [
   'max_connections',
 ] as const;
 
-function limit(
+export function readLimit(
   value: unknown,
   path: ConfigPath,
   issues: IssueList,
@@ -77,7 +78,7 @@ function limit(
 // because the rate window (TRANSPORT_LIMITS.rateWindowMs) is fixed at one minute.
 export function sellerLimits(
   limits: NodeLimits = {},
-  offers = 1,
+  offers: Offers = 1,
 ): SellerLimits {
   const { maxConcurrentRequests } = limits;
   const requests = requestsAtOnce(maxConcurrentRequests, offers);
@@ -147,6 +148,7 @@ export function readLimits(
   value: unknown,
   path: ConfigPath,
   issues: IssueList,
+  offers: Offers = 1,
 ): NodeLimits | undefined {
   const section = table(value, path, issues);
   if (!section) return undefined;
@@ -157,7 +159,7 @@ export function readLimits(
     (typeof LIMIT_KEYS)[keyof typeof LIMIT_KEYS],
   ][])
     read[field] = optional(section, key, path, (item, at) =>
-      limit(item, at, issues, SELLER_LIMIT_CEILINGS[field]),
+      readLimit(item, at, issues, SELLER_LIMIT_CEILINGS[field]),
     );
   read.longRequests = optional(section, LONG_REQUESTS_KEY, path, (item, at) =>
     flag(item, at, issues),
@@ -169,19 +171,21 @@ export function readLimits(
     issues,
   );
   if (!issues.cleanSince(mark)) return undefined;
-  const requests = read.maxConcurrentRequests ?? 1;
+  const requests = requestsAtOnce(read.maxConcurrentRequests, offers);
+  const effective = sellerLimits(read, offers).transport;
   if (
+    (read.maxConcurrentRequests !== undefined || hasOfferLimit(offers)) &&
     requests > 1 &&
-    read.maxConnections !== undefined &&
-    read.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
+    effective.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
   )
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
       ...path,
-      'max_connections',
+      read.maxConnections === undefined
+        ? 'global_requests_per_minute'
+        : 'max_connections',
     ]);
   // Every connected buyer reserves its per-minute requests from the global budget, so the budget must
   // cover a full pool; otherwise later buyers are refused and one buyer can hold the whole budget.
-  const effective = sellerLimits(read).transport;
   if (
     effective.maxConnections * effective.requestsPerWindow >
     effective.globalRequestsPerWindow
@@ -193,17 +197,37 @@ export function readLimits(
   return withoutUndefined(read);
 }
 
-const requestsAtOnce = (limit: number | undefined, offers: number) =>
-  limit ?? Math.min(offers, SELLER_LIMIT_CEILINGS.maxConcurrentRequests);
+type Offers = number | readonly { maxConcurrentRequests?: number }[];
+function hasOfferLimit(offers: Offers) {
+  return (
+    typeof offers !== 'number' &&
+    offers.some((offer) => offer.maxConcurrentRequests !== undefined)
+  );
+}
+function requestsAtOnce(limit: number | undefined, offers: Offers) {
+  if (limit !== undefined) return limit;
+  const total =
+    typeof offers === 'number'
+      ? offers
+      : offers.reduce(
+          (sum, offer) => sum + (offer.maxConcurrentRequests ?? 1),
+          0,
+        );
+  return Math.min(total, SELLER_LIMIT_CEILINGS.maxConcurrentRequests);
+}
 
 export function sellerCapacity(
   { maxConcurrentRequests: limit, transport }: SellerLimits,
-  offers = 1,
+  offers: Offers = 1,
 ) {
   const requests = requestsAtOnce(limit, offers);
+  const shared =
+    limit !== undefined ||
+    hasOfferLimit(offers) ||
+    (typeof offers === 'number' ? offers : offers.length) > requests;
   return {
     perOffer: limit ?? 1,
-    slots: limit === undefined ? undefined : new GenerationSlots(limit),
+    slots: shared ? new GenerationSlots(requests) : undefined,
     requests,
     operations: requests > 1 ? transport.maxConcurrent : 1,
   };
