@@ -512,6 +512,30 @@ The control contract and its admission, framing, trust and rollout constraints
 are described in this section. Broader discovery choices remain proposed; see
 [discovery](../../docs/discovery.md) and [limitations](../../docs/limitations.md).
 
+### Seller policy declaration v1
+
+A seller can add a `Gyblos-Seller-Policy` header to a signed v2 catalog
+publication. Its value is `<signature>:<policy>` with a maximum length of 8192
+ASCII characters. The signature is 128 lowercase hexadecimal characters.
+The policy is canonical JSON with exactly `maxConcurrentRequests` and
+`offers`. The latter has one entry per model in catalog order. Each contains
+exactly `maxConcurrentRequests` and a boolean `acceptsGyblosCredits`. Counts
+are positive safe integers and each model limit is at most the shared limit.
+The implementation's local configuration ceiling does not constrain readers.
+
+Use the catalog's Ed25519 NodeId key. Sign the UTF-8 bytes of
+`gyblos/seller-policy/v1\n` (one final line feed) followed by canonical JSON
+of `{"catalogSignature":"<signed v2 catalog signature>","policy":<policy>}`.
+Verify the signed catalog first, then the declaration, which expires with the
+catalog. An absent, invalid or mismatched declaration leaves policy unknown
+and the catalog usable. The optional `policy=1` sellers query requests the raw
+header value as `policy` alongside the catalog and presence. The signed records,
+their domains, ordinary query and channel limits retain their existing format.
+The declaration conveys no credit authorization or instantaneous availability.
+
+`vectors/seller-policy-v1.json` fixes the signed catalog, policy, signing bytes
+and detached signature for independent verification.
+
 ### Seller release declaration v1
 
 A seller may send a `Gyblos-Seller-Version` HTTP header with a signed v2

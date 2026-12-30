@@ -6,7 +6,10 @@ import { rollupNetworkHours } from '@gyblos/discovery-index/network-history';
 import { createD1SellerProfileStore } from '@gyblos/discovery-index/profile-store-d1';
 import { createD1RegistrationStore } from '@gyblos/discovery-index/registration-store-d1';
 import { createD1Storage } from '@gyblos/discovery-index/storage-d1';
-import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import {
+  PUBLIC_RECORD_LIMITS,
+  SELLER_POLICY,
+} from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import { D1_LOAD_LABELS, measureD1Step, type D1LoadRow } from './d1-load-log';
@@ -43,7 +46,7 @@ async function expectStatus(response: Response, status: number) {
   await response.arrayBuffer();
 }
 
-async function productionIndex() {
+export async function productionIndex() {
   const database = await createSqliteD1();
   if (!database) return null;
   const storage = createD1Storage(database);
@@ -60,13 +63,14 @@ async function productionIndex() {
   });
   const call = (path: string, init?: RequestInit) =>
     app.fetch(new Request(INDEX_ORIGIN + path, init));
-  const publish = async (signed: SignedPublicV2) =>
+  const publish = async (signed: SignedPublicV2, policy?: string) =>
     expectStatus(
       await call('/v1/records', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'CF-Connecting-IP': CLIENT_IP,
+          ...(policy && { [SELLER_POLICY.header]: policy }),
         },
         body: JSON.stringify({ record: signed }),
       }),

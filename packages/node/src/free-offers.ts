@@ -17,7 +17,13 @@ import {
 import type { SellerReceiptPublisher } from './receipt-seller';
 import { listedPrices, type FreeSellerOffer } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
-import type { WelcomeSeller } from './welcome-seller';
+import {
+  promotionBudget,
+  type WelcomeOffer,
+  type WelcomeSeller,
+} from './welcome-promotion';
+
+export { createPromotionBudget } from './promotion-budget';
 
 interface SellerFreeOffersOptions {
   welcome?: WelcomeSeller;
@@ -48,9 +54,10 @@ export function createSellerFreeOffers(
   offers: () => readonly LiveSellerOffer[],
   options: SellerFreeOffersOptions,
 ): FreeOfferService {
-  const services = new Map<number, FreeOffer>();
-  const serve = (live: LiveSellerOffer) => {
-    const prices = isFree(live) ? undefined : listedPrices(live.offer);
+  const services = new Map<number, FreeOffer & { budget?: number }>();
+  const serve = (live: LiveSellerOffer, welcome?: WelcomeOffer) => {
+    const held = services.get(live.index);
+    if (held && held.budget === welcome?.promotionBudgetUsdMicros) return held;
     const offer: FreeSellerOffer = isFree(live)
       ? live.offer
       : {
@@ -64,8 +71,6 @@ export function createSellerFreeOffers(
             perBuyerCap: Number.MAX_SAFE_INTEGER,
           },
         };
-    const held = services.get(live.index);
-    if (held) return held;
     const created: FreeOffer = {
       selection: live.selection,
       service: createSellerFreeExecution({
@@ -77,17 +82,14 @@ export function createSellerFreeOffers(
             }
           : undefined,
         receipts:
-          !prices && options.receipts
+          !welcome && options.receipts
             ? {
                 publisher: options.receipts.publisher,
                 engineKind: options.receipts.engineKind(live.index),
               }
             : undefined,
         offer,
-        welcome:
-          prices && options.welcome
-            ? { seller: options.welcome, prices }
-            : undefined,
+        welcome,
         selection: live.selection,
         model: live.model,
         capabilities: live.capabilities,
@@ -98,22 +100,33 @@ export function createSellerFreeOffers(
         reserve: live.reserve,
       }),
     };
-    services.set(live.index, created);
+    services.set(live.index, {
+      ...created,
+      budget: welcome?.promotionBudgetUsdMicros,
+    });
     return created;
   };
   return createSellerFreeRouter(
     () =>
-      offers()
-        .filter(
-          (live) =>
-            isFree(live) ||
-            options.welcome?.nodes.some(
-              (row) =>
-                row.node === options.nodeId &&
-                row.id === live.selection.modelId,
-            ),
+      offers().flatMap((live) => {
+        if (isFree(live)) return serve(live);
+        const budget = promotionBudget(
+          options.welcome,
+          options.nodeId,
+          live.offer,
+        );
+        if (
+          !options.welcome ||
+          budget === undefined ||
+          live.selection.modelId !== live.offer.modelId
         )
-        .map(serve),
+          return [];
+        return serve(live, {
+          seller: options.welcome,
+          prices: listedPrices(live.offer),
+          promotionBudgetUsdMicros: budget,
+        });
+      }),
     options.requireBuyerAccess,
   );
 }

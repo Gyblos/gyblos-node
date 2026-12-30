@@ -82,6 +82,10 @@ Por defecto, cada oferta responde una solicitud a la vez. Si tu motor puede trab
 `max_concurrent_requests` permite que tu vendedor responda hasta 16.
 [Cuántas solicitudes a la vez](/es/sellers/requests-at-once) explica cómo elegir el número y qué configurar en tu motor.
 
+Fija el límite en `[limits]` para todo el vendedor y bajo `[[offers]]` para limitar un modelo concreto.
+Los [créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida) también requieren un presupuesto
+independiente en cada modelo de pago autorizado.
+
 ## Modelos y motores [#cambiar-de-modelo-o-motor]
 
 Cambiar `model` no descarga ningún modelo ni inicia ningún motor; el instalador solo descarga `qwen3:0.6b`.

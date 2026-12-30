@@ -365,3 +365,32 @@ void test('with a limit of one an idle offer keeps the catalog fresh while anoth
   busy.calls[0]!.resolve(RESULT);
   await work;
 });
+
+for (const sibling of [false, true])
+  void test(`a one-slot model waits for its cancelled check to settle, sibling took check: ${sibling}`, async (t) => {
+    const slots = new GenerationSlots(2);
+    const model = seller(t, 1, slots);
+    const other = seller(t, 2, slots);
+    const first = sibling ? other.hold() : undefined;
+    model.pass(VALID_MS - 50);
+    const checking = model.observed.tick();
+    await settle();
+    assert.equal(model.checks.length, 1);
+    const borrowed = sibling ? other.hold() : undefined;
+    first?.release();
+    const work = generate(model.hold());
+    await settle();
+    const early = model.calls.length;
+    const spare = sibling ? undefined : other.observed.reserve();
+    model.checks[0]!.resolve();
+    await settle();
+    assert.equal(model.calls.length, 1);
+    model.calls[0]!.resolve(RESULT);
+    borrowed?.release();
+    spare?.release();
+    await work;
+    assert.equal(await checking, false);
+    assert.equal(early, 0);
+    if (!sibling) assert.ok(spare);
+    assert.equal(model.full(), false);
+  });

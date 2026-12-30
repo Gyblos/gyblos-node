@@ -110,6 +110,7 @@ export function listingQuery(database: DiscoveryDatabase, query: SellerQuery) {
     .select({
       nodeId: page.nodeId,
       catalogJson: columnField(catalogs.json, 'catalogJson'),
+      policy: columnField(catalogs.policy, 'policy'),
       presenceJson: columnField(presence.json, 'presenceJson'),
     })
     .from(page)
