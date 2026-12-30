@@ -100,6 +100,42 @@ void test('merchant HTTPS carries only measured cache reads in JSON and SSE with
   assert.equal(flow.calls.length, 2);
 });
 
+void test('merchant recovery preserves measured hits and misses across repeated usage trailers', async (t) => {
+  const readings = [19, 0];
+  const flow = await merchantFlow(t, {
+    send: async (request) => {
+      const id = request.headers.get('x-request-id');
+      assert.ok(id);
+      const original = completion(id, true, readings.shift());
+      const trailer = JSON.stringify({
+        choices: [],
+        usage: { prompt_tokens: 25, completion_tokens: 128, total_tokens: 153 },
+      });
+      return new Response(
+        (await original.text()).replace(
+          'data: [DONE]',
+          'data: ' + trailer + '\n\ndata: [DONE]',
+        ),
+        { headers: original.headers },
+      );
+    },
+  });
+  for (const cached_tokens of [19, 0]) {
+    const input = flow.input(true);
+    const answer = await terminal(await flow.run(input), true);
+    const expected = {
+      prompt_tokens: 25,
+      completion_tokens: 128,
+      total_tokens: 153,
+      prompt_tokens_details: { cached_tokens },
+    };
+    assert.deepEqual(answer.usage, expected);
+    assert.equal(approvalFor(answer, flow.terms, 1024).approvedAtomic, '82');
+    await flow.restart();
+    assert.deepEqual(await recovered(flow, input), expected);
+  }
+});
+
 void test('missing or invalid cache counts stay unknown without interrupting merchant delivery', async (t) => {
   const readings = [undefined, -1, 0.5, 26];
   const flow = await merchantFlow(t, {

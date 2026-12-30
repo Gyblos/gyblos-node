@@ -96,6 +96,37 @@ void test('Messages SSE streams unicode and thinking before a separate final usa
     usage: { input_tokens: 5, output_tokens: 5, cache_read_input_tokens: 4 },
   });
 });
+void test('Messages preserves measured reads only on a matching trailer with omitted details', () => {
+  for (const [prompt_tokens, cached, expected] of [
+    [9, undefined, 4],
+    [9, 0, 0],
+    [9, 10, undefined],
+    [10, undefined, undefined],
+  ] as const) {
+    const trailer = data({
+      choices: [],
+      usage: {
+        prompt_tokens,
+        completion_tokens: 5,
+        ...(cached !== undefined && {
+          prompt_tokens_details: { cached_tokens: cached },
+        }),
+      },
+    });
+    const { events } = input(
+      chunk({ content: 'hello' }) + end + usage + trailer + done,
+    );
+    assert.deepEqual(events.at(-2), {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: {
+        input_tokens: prompt_tokens - (expected ?? 0),
+        ...(expected !== undefined && { cache_read_input_tokens: expected }),
+        output_tokens: 5,
+      },
+    });
+  }
+});
 void test('Messages SSE sends a visible text delta before the provider finishes', () => {
   const stream = messagesStream(request);
   const output = stream.transform(
