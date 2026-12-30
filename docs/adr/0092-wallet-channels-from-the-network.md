@@ -44,8 +44,12 @@ the channels come from.
 - The search competes with a question for the same RPC, so none starts between
   **Send** in Chat, its check included, and the first text of the answer. The
   app reuses the last reading, and applies to it the openings, recharges and
-  returns the journal names since: none of them changes the total, so any set of
-  them that explains the balance shown gives the same one. Without such a set
+  returns the journal names since. None of them changes the total, so a set of
+  them that explains the balance shown keeps it. The set is a guess: money from
+  outside with the same amount as a pending movement looks like that movement,
+  and Total is then wrong until the next reading. So a list built this way
+  counts as unread and is asked again; during a question, only after a reading
+  that failed, and never with a search before the first text. Without such a set
   the window shows no figure until the first text, and then reads. During the
   answer it reads once for each changed balance, again after a reading that
   failed or does not match it, and once more after the question ends. A question

@@ -87,6 +87,7 @@ function withLastRead(list: DesktopChannelList): Listed {
       channels: since.channels,
       elsewhere: since.elsewhere,
       wallet: { payer, balanceAtomic },
+      inferred: true,
     },
     counted: since.counted,
   };

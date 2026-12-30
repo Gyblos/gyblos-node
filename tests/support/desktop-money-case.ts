@@ -71,6 +71,7 @@ export const MONEY_CASE = {
   ASK_REFRESH: 'ask-refresh',
   ASK_FAILED_SCANS: 'ask-failed-scans',
   ASK_EQUAL_TOP_UP: 'ask-equal-top-up',
+  ASK_OUTSIDE_EQUAL: 'ask-outside-equal',
   ASK_SCAN_FAILS: 'ask-scan-fails',
   ASK_KEY_OPENS: 'ask-key-opens',
   ASK_AUTO_OPENS: 'ask-auto-opens',

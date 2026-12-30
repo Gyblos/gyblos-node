@@ -18,7 +18,11 @@ import {
   walletChannelsAtomic,
 } from './channel-rows';
 import { onJournalChange } from './journal-watch';
-import { useQuestionPhase } from './question-phase';
+import {
+  QUESTION_PHASE,
+  questionPhase,
+  useQuestionPhase,
+} from './question-phase';
 import { readBeside } from './read-beside';
 import { balanceReadsStarted } from './useBuyerFunding';
 import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
@@ -75,7 +79,8 @@ const isUnread = (
   balanceAtomic: string | null,
 ) =>
   !!list &&
-  (!list.elsewhere ||
+  (list.inferred ||
+    !list.elsewhere ||
     !readBeside(list, balanceAtomic === null ? null : { balanceAtomic }));
 
 function missesAfter(
@@ -84,7 +89,9 @@ function missesAfter(
   balanceAtomic: string | null,
 ) {
   if (!isUnread(list, balanceAtomic)) return 0;
-  return list?.reused ? Math.max(misses, 1) : misses + 1;
+  if (!list?.reused) return misses + 1;
+  const held = list.inferred && questionPhase() !== QUESTION_PHASE.NONE;
+  return held ? misses : Math.max(misses, 1);
 }
 
 function useListPoll(

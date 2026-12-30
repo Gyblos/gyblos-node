@@ -157,7 +157,10 @@ with them: moving the only deposit to another seller keeps Total, and the bar
 stops saying "opening", without a new reading. When no set of moves explains it,
 both amounts read "Checking…" until the first text, and the first list after
 that text reads the network. A reading that failed or does not match the balance
-is repeated after 10, 20 and 40 seconds and then every minute; listing it again
+is repeated after 10, 20 and 40 seconds and then every minute, and so is a list
+that `channelsSince` worked out (`inferred`), because money from outside with
+the same amount as a pending move looks like that move. While a question runs,
+such a list is asked again only after a reading that failed. Listing it again
 (`reused`) is not one more failure, and **Refresh** reads again at once unless a
 reading is running. The Channels tab lists only the pool. A deposit that is
 still pending is never added to that sum; it is named apart as money that is

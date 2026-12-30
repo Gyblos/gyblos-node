@@ -87,6 +87,12 @@ void test('a top-up equal to an open channel shows its Total at once', async () 
   assert.ok(known(5, '4.00') < 25, String(known(5, '4.00')));
 });
 
+void test('money from outside equal to a pending refund is told apart soon after one refused scan', async () => {
+  const { known, last } = await framesOf(MONEY_CASE.ASK_OUTSIDE_EQUAL);
+  assert.ok(known(19, '3.96') < 45, String(known(19, '3.96')));
+  assert.equal(last.total, '3.96');
+});
+
 void test('one refused scan during an answer is asked again before the answer ends', async () => {
   const { at, known } = await framesOf(MONEY_CASE.ASK_SCAN_FAILS);
   assert.ok(known(20, '3.70') < 45, String(known(20, '3.70')));

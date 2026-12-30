@@ -63,6 +63,7 @@ export type DesktopChannelList = {
   solLamports: string | null;
   reused?: true;
   waits?: true;
+  inferred?: true;
 };
 const KEYS = [
   'sellerNodeId',

@@ -149,9 +149,9 @@ const receive = (atomic: string) => () => {
   wallet.atomic = atomic;
   void observeBuyerFunding(PAYER);
 };
-const refuse = () => {
+const refuse = (atomic: string) => () => {
   wallet.scanFails = true;
-  receive('2700000')();
+  receive(atomic)();
 };
 
 const QUESTION_SECONDS = 100;
@@ -272,7 +272,7 @@ const CASES: Record<string, { until: number; steps: Step[] }> = {
   [MONEY_CASE.ASK_REFRESH]: {
     until: 900,
     steps: [
-      [5, refuse],
+      [5, refuse('2700000')],
       [
         90,
         () => {
@@ -295,12 +295,20 @@ const CASES: Record<string, { until: number; steps: Step[] }> = {
     until: 900,
     steps: [[5, receive('3000000')]],
   },
+  [MONEY_CASE.ASK_OUTSIDE_EQUAL]: {
+    until: 300,
+    steps: [
+      [2, () => (wallet.channels = depositMoves(1).returning)],
+      [15, refuse('2980000')],
+      [19, () => (wallet.scanFails = false)],
+    ],
+  },
   [MONEY_CASE.ASK_SCAN_FAILS]: {
     until: 360,
     steps: [
       [5, ask],
       [10, say],
-      [20, refuse],
+      [20, refuse('2700000')],
       [24, () => (wallet.scanFails = false)],
       [330, end('20000')],
     ],
