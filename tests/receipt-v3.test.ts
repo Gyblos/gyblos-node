@@ -27,6 +27,7 @@ import {
   parseReceiptChannelResponse,
 } from '@gyblos/protocol/receipt-channel';
 import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
+import { verifyReceiptV3 } from '@gyblos/protocol/receipt-v3';
 import { signingBytes } from '@gyblos/protocol/signing';
 import { createReceiptService } from '@gyblos/transport-iroh/receipt-service';
 
@@ -120,7 +121,7 @@ void test('split receipt collector upgrades one seller record and keeps one item
 
 void test('a split receipt response requires an explicit capable buyer and preserves exact replay', async () => {
   const data = await vector();
-  const receipt = await verifyReceiptByVersion(data.receipt);
+  const receipt = await verifyReceiptV3(data.receipt);
   const record = receipt.seller.record;
   const signal = new AbortController().signal;
   let confirmations = 0;

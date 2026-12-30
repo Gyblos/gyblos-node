@@ -283,7 +283,10 @@ void test('a verified zero capture never changes paid coverage or brings the pay
   for (const size of [9, 10]) {
     const f = await audit(t, size);
     const owner = f.member(42, through - 2 * day);
-    const id = capture(f, owner, through - hour, { amount: 0, approved: 0 });
+    const id = capture(f.market, owner, through - hour, {
+      amount: 0,
+      approved: 0,
+    });
     f.sql
       .prepare('UPDATE managed_calls SET output=0,batch_id=? WHERE id=?')
       .run('ab'.repeat(16), id);

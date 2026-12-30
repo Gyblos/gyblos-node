@@ -164,7 +164,7 @@ void test('the upgraded collector stores a split pair once after a seller-only r
   t.after(() => db.raw.close());
   const storage = createD1Storage(db);
   const { app } = testCollector(storage);
-  const { store, send } = uploader(f, (input, init) =>
+  const { store, send } = uploader(f, async (input, init) =>
     app.request(String(input), init),
   );
   const pair = await separated(f, 20);

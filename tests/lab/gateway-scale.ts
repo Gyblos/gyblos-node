@@ -143,7 +143,9 @@ async function begin(account: Account, wave: number) {
   return { reader, id, stop };
 }
 
-async function finish({ reader, stop }: Awaited<ReturnType<typeof begin>>) {
+type Stream = Awaited<ReturnType<typeof begin>>;
+
+async function finish({ reader, stop }: Stream) {
   let body = '';
   for (;;) {
     const { value, done } = await reader.read();
@@ -305,7 +307,7 @@ void test(
       ready = batchDeferred<void>();
       terminal = batchDeferred<void>();
       admitted = 0;
-      const streams = await within(
+      const streams: Stream[] = await within(
         Promise.all(accounts.map((a) => begin(a, wave))),
         timeout,
       )
