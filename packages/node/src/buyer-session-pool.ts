@@ -94,16 +94,17 @@ async function execute<Remote extends BatchDestination>(
   if (lease.joined)
     return joinWindow(state, lease, quote, input, signal, onDelta);
   await finishPreviousClose(state, quote, signal);
-  const { terms, fresh, quoted, openingHeld } = await poolTerms(
-    state,
-    quote,
-    signal,
-    state.options.idleSellers?.(quote.offer.requestId)?.size !== 0,
-  );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
     quote,
     signal,
+  );
+  const { terms, fresh, quoted, openingHeld } = await poolTerms(
+    state,
+    quote,
+    signal,
+    state.options.sparesIdle?.(quote.offer.requestId) !== true,
+    authority.start,
   );
   const preparation = fresh
     ? await prepareOpening(
@@ -129,7 +130,7 @@ async function execute<Remote extends BatchDestination>(
     const entry = await authority.start(() =>
       allocateFunded(pool, terms, window),
     );
-    state.admission.reserved.delete(terms.sellerNodeId);
+    state.admission.spent(terms.sellerNodeId);
     signal.throwIfAborted();
     await pool
       .begin(terms.sellerNodeId, quote.offer.requestId)
@@ -237,7 +238,6 @@ async function run<Remote extends BatchDestination>(
         }
         throw await said(error);
       } finally {
-        state.admission.reserved.delete(id);
         state.admission.leave(id, lease);
         if (state.admission.isBlocked(id)) state.doubts?.add(id);
       }
@@ -291,7 +291,7 @@ async function prepare<Remote extends BatchDestination>(
           const pool = await countedPool(state.options, ready, terms, true);
           const window = preparation?.blockWindow;
           const allocated = await allocateFunded(pool, terms, window);
-          state.admission.reserved.delete(id);
+          state.admission.spent(id);
           await pool.begin(id, quote.offer.requestId);
           return allocated;
         });
@@ -370,6 +370,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     windowSize: () => poolWidth(state),
     sharing: (id: string) =>
       !!state.managers.get(id)?.sharing() && !state.admission.isBlocked(id),
+    opensSeller: state.admission.opensSeller,
     ownsRequest: state.admission.ownsRequest,
     unresolved: (id: string) => settleDoubt(state, id),
     followDoubts: doubts.start,

@@ -21,6 +21,7 @@ import type {
   ExpiryOptions,
   startChannelReconciliation,
 } from './channel-reconcile-job-expiry';
+import type { PoolQuestion } from './channel-reconcile-job-freed';
 import { bounded } from './operation';
 import { markRequestDispatch } from './request-timing';
 
@@ -33,6 +34,7 @@ export type Options<Remote extends BatchDestination> = Omit<
     pool(): Promise<BatchBuyerPool>;
     queueWhenFull?: boolean;
     askedAt?(requestId: string): number | undefined;
+    question?(requestId: string): PoolQuestion | undefined;
     withdrawExpired?: ExpiryOptions['withdrawExpired'];
     probeOpening?: ExpiryOptions['probeOpening'];
     keysBlocked?: ExpiryOptions['keysBlocked'];
@@ -144,7 +146,11 @@ export function manager<Remote extends BatchDestination>(
         )?.stored;
       },
       backend: async () =>
-        poolChannelBackend(await catalog(state), id, state.admission.reserved),
+        poolChannelBackend(
+          await catalog(state),
+          id,
+          state.admission.releases.freed.heldFrom,
+        ),
     });
     state.managers.set(id, found);
   }

@@ -49,6 +49,7 @@ export interface CliE2eSellerOptions {
   readonly sessionWindow?: number;
   readonly beforeStart?: readonly string[];
   readonly engine?: CliE2eEngine;
+  readonly freeTokens?: { readonly daily: number; readonly buyer: number };
   readonly prepare?: (environment: HomeEnvironment) => Promise<void>;
   readonly config?: (indexUrl: string, engineUrl: string) => string;
 }
@@ -68,6 +69,10 @@ export function cliE2eSellerConfig(
   options: CliE2eSellerOptions = {},
 ) {
   if (options.config) return options.config(indexUrl, engineUrl);
+  const { daily, buyer } = options.freeTokens ?? {
+    daily: 10_000,
+    buyer: 1_000,
+  };
   return [
     'version = 1',
     '[node]',
@@ -85,7 +90,7 @@ export function cliE2eSellerConfig(
     'reasoning = ["off"]',
     `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${options.upstreamModel ?? FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.thinking ? `, thinking = "${options.thinking}"` : ''} }`,
     offer === CLI_E2E_OFFERS.FREE
-      ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
+      ? `free = { daily_token_cap = ${daily}, per_buyer_cap = ${buyer} }`
       : `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,
     '',
   ].join('\n');

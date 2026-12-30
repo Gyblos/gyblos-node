@@ -4,33 +4,28 @@ import { maximumRises, refuseDearer } from './requote-terms';
 import type { busySellers } from './turn-waiting';
 import {
   alternative,
+  askingOnly,
+  FREE_ONLY,
   picker,
   refusalOf,
   unlisted,
   withoutDeposit,
 } from './usable-channel-choice';
 
+interface Spared {
+  quotes: Set<string>;
+  depositFirst: boolean;
+}
 export interface Sparing {
-  sparing?: Set<{
-    quotes: Set<string>;
-    byStopped: boolean;
-    freesStopped: boolean;
-  }>;
+  sparing?: Set<Spared>;
 }
 
 function sparedQuotes(state: Sparing, requestId: string) {
   return [...(state.sparing ?? [])].find(({ quotes }) => quotes.has(requestId));
 }
 
-function depositLeft(state: Sparing, requestId: string) {
-  const spared = sparedQuotes(state, requestId);
-  return spared?.byStopped === true && !spared.freesStopped;
-}
-export function idleSellersFor(state: Sparing, stopped: () => string[]) {
-  return (requestId: string): ReadonlySet<string> | undefined => {
-    const spared = sparedQuotes(state, requestId);
-    return spared && new Set(spared.freesStopped ? stopped() : []);
-  };
+export function sparesIdleFor(state: Sparing) {
+  return (requestId: string) => sparedQuotes(state, requestId) !== undefined;
 }
 export function spareRequoted<
   Winner extends { quote: { offer: { requestId: string } } },
@@ -59,11 +54,8 @@ async function heldElsewhere(
   const held = (await usable().catch(() => [])).filter(others);
   const busy = (await holding()).some((id) => others(id) && !held.includes(id));
   const stops = new Set(stopped());
-  return {
-    byStopped: held.some((id) => stops.has(id)),
-    byOthers: held.some((id) => !stops.has(id)),
-    busy,
-  };
+  const open = held.filter((id) => !stops.has(id));
+  return { open, byStopped: open.length < held.length, busy };
 }
 function requoteRefusal(
   winner: Winner,
@@ -88,7 +80,11 @@ export function spareIdle<T>(
     ...holders
   }: Holders & {
     requote: BuyerRoutePorts<T>['select'];
-    instead: (winner: Winner, signal: AbortSignal) => Promise<boolean>;
+    instead: (
+      winner: Winner,
+      signal: AbortSignal,
+      refusal: ReturnType<typeof refusalOf>,
+    ) => Promise<boolean>;
   },
   policy: () => Parameters<BuyerRoutePorts<T>['select']>[2] | undefined,
   ports: BuyerRoutePorts<T>,
@@ -102,34 +98,33 @@ export function spareIdle<T>(
       if (chosen === true || (asked?.pinnedNodeId === nodeId && !waited))
         return ports.paid(winner, signal, ...rest);
       const held = await heldElsewhere(holders, nodeId);
-      if (!held.byOthers && !held.busy)
+      if (held.open.length === 0 && !held.busy)
         return ports.paid(winner, signal, ...rest);
-      const quotes = new Set([winner.quote.offer.requestId]);
-      const { byStopped } = held;
-      const spared = { quotes, byStopped, freesStopped: false };
+      const spared = {
+        quotes: new Set([winner.quote.offer.requestId]),
+        depositFirst: held.byStopped,
+      };
       const sparing = (state.sparing ??= new Set());
       sparing.add(spared);
       try {
         return await ports.paid(winner, signal, ...rest);
       } catch (error) {
         const route = policy();
-        if (
-          (held.byOthers && !byStopped) ||
-          !route ||
-          !refusalOf(error, nodeId).short
-        )
-          throw error;
+        const refused = refusalOf(error, nodeId);
+        if (!route || !refused.short) throw error;
         const pick = picker(requote, new Set(), signal);
-        const again = await pick({ ...route, pinnedNodeId: nodeId });
+        const again = await pick(askingOnly(route, nodeId));
         const refusal = requoteRefusal(winner, again, error);
         if (refusal || !again) {
-          if (byStopped && (await instead(winner, signal))) return undefined;
+          if (spared.depositFirst && (await instead(winner, signal, FREE_ONLY)))
+            return undefined;
           throw refusal;
         }
-        quotes.add(again.quote.offer.requestId);
-        spared.freesStopped = true;
+        spared.depositFirst = true;
         const now = await heldElsewhere(holders, nodeId);
-        if (!now.byOthers) sparing.delete(spared);
+        const late = now.open.some((id) => !held.open.includes(id));
+        if (late && (await instead(winner, signal, refused))) return undefined;
+        sparing.delete(spared);
         return await ports.paid(again, signal, ...rest);
       } finally {
         sparing.delete(spared);
@@ -177,7 +172,9 @@ export function otherSeller<T>(
           shortWallet: busy.wasShort(),
           cheaperTurn: (...held) => busy.turnFirst(winner.nodeId, ...held),
           depositFirst:
-            refusal.short && depositLeft(state, winner.quote.offer.requestId),
+            refusal.short &&
+            sparedQuotes(state, winner.quote.offer.requestId)?.depositFirst ===
+              true,
         });
   };
 }

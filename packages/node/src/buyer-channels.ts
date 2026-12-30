@@ -196,28 +196,26 @@ export async function listBuyerChannels(
   );
 }
 
-export async function listOtherWalletChannels(
+export const unclosedChannels = (
+  entries: readonly BatchPoolEntry[],
+  now: number,
+) =>
+  entries.flatMap((entry) => {
+    const { channelId } = entry.stored?.snapshot ?? {};
+    return channelId && channelState(entry, now) !== BUYER_CHANNEL_STATES.CLOSED
+      ? [{ channelId, openSlot: entry.stored?.openSlot }]
+      : [];
+  });
+
+export async function readWalletChannels(
   environment: HomeEnvironment,
   fetcher?: RpcFetch,
 ): Promise<WalletChannels | null> {
   if (!(await roleNetwork(P2P_ROLES.BUYER, environment)))
-    return { wallet: null, channels: [] };
+    return { wallet: null, channels: [], returned: [] };
   const role = await loadRole(P2P_ROLES.BUYER, environment);
   if (role.role !== P2P_ROLES.BUYER) return null;
-  const found = await buyerWalletChannels(
-    role.buyer,
-    role.rpcUrl,
-    role.mint,
-    fetcher,
-  );
-  if (!found) return null;
   const entries = await inspectBatchPool(batchPoolPathsIn(environment));
-  const own = new Set(
-    entries.flatMap(({ stored }) => [
-      stored?.snapshot.channelId,
-      ...(stored?.settledChannelIds ?? []),
-    ]),
-  );
-  const channels = found.channels.filter((row) => !own.has(row.channelId));
-  return { ...found, channels };
+  const own = unclosedChannels(entries, Date.now());
+  return buyerWalletChannels(role.buyer, role.rpcUrl, role.mint, fetcher, own);
 }

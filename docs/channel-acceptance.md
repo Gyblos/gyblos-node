@@ -176,6 +176,8 @@ every charge and show isolation under failures before any rollout decision.
 | H103 | 4     | Resolved | G03  | Renewing test seller readiness left the old signed listing to expire. Verify a stable listing before renewal and a fresh catalog and presence after expiry.                                                                       |
 | H104 | 2     | Resolved | R01  | Recovery discarded the seller balance after checking the release digest. Recheck remaining holds inside the journal operation before releasing a reservation.                                                                     |
 | H105 | 3     | Resolved | T01  | A new seller module broke the node kit freeze. Validate profile changes in existing session modules and check the frozen inventory before handoff.                                                                                |
+| H106 | 1     | Resolved | C02  | Cancelling the opening request hid a live sibling from the channel owner check. Track each active request until its own release.                                                                                                  |
+| H107 | 1     | Resolved | C02  | A late ownership update and a transient channel read could make a shared channel appear uncertain. Bound the wait and keep foreign requests blocked.                                                                              |
 
 ## Concurrency and cancellation
 
@@ -230,12 +232,16 @@ every charge and show isolation under failures before any rollout decision.
       mismatched window and progress on another seller. Preserve the low-level
       pool's immediate refusal unless the caller opts in.
       [Ownership](../tests/channel-ownership.test.ts) denies admission when only
-      the root is known. [Router](../tests/buyer-routing.test.ts) holds four
-      paid owners and rejects a fifth.
-      [Slot handoff](../tests/session-pool-handoff.test.ts) keeps an already
-      authorized sibling admitted when its parent finishes first.
-      [Applications](../tests/lab/channel-apps.ts) send four CLI requests after
-      restart on the original deposit and a desktop chat under a four-slot
+      the root is known. Delay local recognition of a second request and fail
+      the first status read. Admission resumes only after both requests are
+      recognized and the channel is confirmed open.
+      [Cancel the opener](../tests/session-pool-window.test.ts) and check that
+      the pool still recognizes its live sibling without retaining the cancelled
+      request. [Router](../tests/buyer-routing.test.ts) holds four paid owners
+      and rejects a fifth. [Slot handoff](../tests/session-pool-handoff.test.ts)
+      keeps an already authorized sibling admitted when its parent finishes
+      first. [Applications](../tests/lab/channel-apps.ts) send four CLI requests
+      after restart on the original deposit and a desktop chat under a four-slot
       profile. The desktop fixture exercises one chat. It does not establish
       four simultaneous UI chats.
 - [ ] **C03** Partial. [Seller bursts](../tests/lab/channel-capacity.ts) submit
@@ -544,6 +550,9 @@ every charge and show isolation under failures before any rollout decision.
       leave the next valid sibling's budget intact. Observe both peer results
       immediately so that an expected refusal cannot escape the test.
 - [x] **F02** Verified.
+      [Competing releases](../tests/session-pool-release-together.test.ts) must
+      share a single close when two questions need the same idle deposit. A
+      seller with an uncertain payment keeps its deposit reserved.
       [Local validator distributions](../tests/lab/channel-distribution.ts)
       reserve A/B/C at 300,000/200,000/100,000 against 1,000,000 test units.
       Finish B at 80,000, confirm C at zero and advance A by 40,000 then 60,000.
@@ -712,9 +721,10 @@ every charge and show isolation under failures before any rollout decision.
       synthetic chain. The test transport is an in-process message port. See
       also [CLI process loss](../tests/lab/channel-apps.ts). The loopback engine
       relay holds the first real bytes after the same request has been reserved
-      on both sides. Require unchanged cumulative charges on restart, zero holds
-      on each side and the same channel and deposit. The test does not assert
-      that an unknown or mismatched hold is releasable. Check the
+      on both sides. Verify the same pending request ID before stopping the
+      process. Require unchanged cumulative charges on restart, zero holds on
+      each side and the same channel and deposit. The test does not assert that
+      an unknown or mismatched hold is releasable. Check the
       [negative cases](../tests/batch-window-cut.test.ts), including a valid
       release digest with an excess seller reserve, and
       [reopened journals](../tests/batch-block-window.test.ts). When
@@ -798,6 +808,9 @@ or exercise GitHub, Cloudflare or a remote provider. Follow the
 separately. H88 still applies.
 
 - [x] **G01** Verified.
+      [A delegated question](../tests/buyer-opening-probe-order.test.ts) cannot
+      initiate a release after its key is blocked. If the block happens during
+      release, the same question cannot issue a second balance probe.
       [Two owners](../tests/gateway-channel-acceptance.test.ts) with two keys
       each race their last affordable holds. Each pair sees one success and one
       refusal. [Pause both streams](../tests/lab/managed-channel-local.ts)
@@ -893,13 +906,14 @@ separately. H88 still applies.
       eligible alternatives. For the same pair, check
       [seller admission](../tests/seller-session-closing-admission.test.ts),
       [pool renewal](../tests/batch-pool-renewal.test.ts) and the
-      [CLI round trip](../tests/lab/channel-apps.ts) across widths 1, 4, 2
-      and 1. Require one deposit per generation and preserve prior charges. The
-      four closes on the local VM with llama.cpp retained a cumulative 132
-      synthetic units. Compare each run to its own approvals.
-      [Release proof](../tests/batch-window-release.test.ts) confirms that a
-      plain response from an earlier peer cannot answer a targeted SNAPSHOT.
-      Check the exact request, digest and channel before releasing any hold.
+      [CLI round trip](../tests/lab/channel-apps.ts) across widths 1, 4, 2 and 1
+      on the same buyer and seller identity. Require one deposit per generation
+      and preserve prior charges. The four closes on the local VM with llama.cpp
+      retained a cumulative 132 synthetic units. Compare each run to its own
+      approvals. [Release proof](../tests/batch-window-release.test.ts) confirms
+      that a plain response from an earlier peer cannot answer a targeted
+      SNAPSHOT. Check the exact request, digest and channel before releasing any
+      hold.
       [Signed profile selection](../tests/batch-window-negotiation.test.ts)
       covers a current buyer choosing versions 4, 6 and 7, accepting signed
       windows of 2, 32, 128 and 500, granting only one dispatch per matching
@@ -926,7 +940,12 @@ separately. H88 still applies.
       funding or reserving. Tool choice none remains usable.
       [CLI and Electron](../tests/lab/channel-apps.ts) and
       [validator streams](../tests/lab/channel-local-blocks.ts) use Ollama,
-      llama.cpp and optional CPU vLLM with synthetic meters.
+      llama.cpp and optional CPU vLLM with synthetic meters. In separate desktop
+      journeys use [Auto](../tests/lab/desktop-journey-switch-auto.test.ts) and
+      [Cheapest](../tests/lab/desktop-journey-switch-chosen.test.ts) with funds
+      for one deposit. Switch A → B → C → A. On each turn check the receiving
+      seller and the wallet total. This tests routing and accounting separately
+      from model performance.
       [Qwen3 native metering](../tests/lab/channel-qwen.ts) loads independent
       pinned tokenizers for buyer and seller with `channel-qwen-engine.ts`. The
       [native benchmark](../tests/lab/channel-benchmark.ts) shares

@@ -318,9 +318,12 @@ export function channelOpensWith(balanceAtomic: string, depositAtomic: string) {
   );
 }
 export function openingShortfall(balanceAtomic: string, depositAtomic: string) {
-  return channelOpensWith(balanceAtomic, depositAtomic)
-    ? '0'
-    : depositShortfall(balanceAtomic, depositAtomic);
+  const { minDepositAtomic } = BATCH_SESSION_DEFAULTS;
+  const smallest =
+    BigInt(depositAtomic) < BigInt(minDepositAtomic)
+      ? depositAtomic
+      : minDepositAtomic;
+  return depositShortfall(balanceAtomic, smallest);
 }
 export function poolRefusalOf(value: unknown): BuyerPoolRefusal | undefined {
   return Object.values(BUYER_POOL_REFUSAL).find((reason) => reason === value);

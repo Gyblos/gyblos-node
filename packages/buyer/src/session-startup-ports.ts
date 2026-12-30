@@ -4,6 +4,7 @@ import type {
   BuyerRoutePorts,
   QuestionBound,
 } from '@gyblos/node/buyer-routing';
+import type { PoolQuestion } from '@gyblos/node/idle-deposit-release';
 import {
   BATCH_CHANNEL,
   withBatchOutputLimit,
@@ -84,6 +85,7 @@ interface SessionPortDependencies {
   retries: ReturnType<typeof delegatedFreeResends>;
   long: ReturnType<typeof retiring.refusals>;
   question?: QuestionBound;
+  asked?: PoolQuestion;
   select: BuyerRoutePorts<ChatResult>['select'];
   listingGuard?: Parameters<typeof settleAnswer>[0];
   renewal?: ListingRenewal;
@@ -306,6 +308,7 @@ function paidRun(
         model?.replacementConfirmed === true && !requoted,
         retiring.paysFromOpenChannel(attempt, requoted, model),
         listingGuard,
+        dependencies.asked,
       ).then(settleAnswer(listingGuard, attempt));
     };
     return paidOptions(

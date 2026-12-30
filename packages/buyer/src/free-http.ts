@@ -28,7 +28,7 @@ import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
 import { answerBuyerChallenge } from './buyer-proof';
 import { withReread } from './catalog-reread';
-import { routedSettings } from './catalog-routes';
+import { settingsFor } from './catalog-routes';
 import {
   admitChat,
   visibleSettings,
@@ -145,7 +145,7 @@ async function chatInput(
         api,
         body,
         withPaidAnswers(
-          await routedSettings(settings, signal),
+          await settingsFor(settings, body, signal),
           settings.paidAnswers === true && !selectedSellerAllowed,
         ),
         streaming,

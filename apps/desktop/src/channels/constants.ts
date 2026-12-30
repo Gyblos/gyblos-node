@@ -16,6 +16,7 @@ export const CHANNEL_LIST_CODES = {
   LIST_FAILED: 'CHANNEL_LIST_FAILED',
   ELSEWHERE_UNREAD: 'CHANNEL_ELSEWHERE_UNREAD',
 } as const;
+export const WALLET_SCAN = { retryMs: 10_000, maxAgeMs: 60_000 } as const;
 export const CHANNEL_CLOSE_DIAGNOSTICS = {
   component: 'desktop-channels',
   operation: 'close',

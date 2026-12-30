@@ -17,7 +17,7 @@ import { cliE2eTokenizer } from '../support/cli-e2e-tokenizer';
 import { journeyChat } from '../support/desktop-journey-chat';
 import { journeyNetwork } from '../support/desktop-journey-network';
 import { journeyReport } from '../support/desktop-journey-report';
-import { begin } from '../support/desktop-journey-steps';
+import { begin } from '../support/desktop-journey-setup';
 import { pausableEngine } from './channel-engine-pause';
 import { localEngineEndpoint } from './channel-engines';
 

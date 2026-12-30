@@ -435,6 +435,8 @@ export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
   maxFreshLookupMs: 3_600_000,
   refreshLeadMs: 60_000,
+  retryWaitsMs: [500, 1500],
+  retryMs: 3000,
 } as const;
 
 // Durable identity floors are never evicted; full stores fail closed.
@@ -637,7 +639,7 @@ export const BUYER_RECHARGE_DIAGNOSTICS = {
 export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'free-idle-deposit',
-  phases: { CLOSE: 'close' },
+  phases: { CLOSE: 'close', REFUSAL: 'refusal' },
   codes: {
     CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
     CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
@@ -647,7 +649,7 @@ export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
 export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
   component: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.component,
   operation: 'finish-previous-close',
-  phases: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases,
+  phases: { CLOSE: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases.CLOSE },
   codes: { UNFINISHED: 'PREVIOUS_CLOSE_UNFINISHED' },
 } as const;
 

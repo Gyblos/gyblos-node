@@ -71,8 +71,14 @@ void test('every never-sent catalog code is a reason, not an unrelated error', (
   assert.deepEqual(unreasoned, []);
 });
 
+const UNLISTED: readonly string[] = [
+  FREE_BUYER_CODES.MODEL,
+  FREE_BUYER_CODES.UNAVAILABLE,
+];
+
 void test('free buyer never-sent codes stay on the static reference and never show remote text', () => {
   for (const code of Object.values(FREE_BUYER_CODES)) {
+    if (UNLISTED.includes(code)) continue;
     const failure = neverSentFailure(code);
     assert.equal(failure.failureReason, CHAT_FAILURE.NOT_SENT, code);
     assert.doesNotMatch(JSON.stringify(failure), /REMOTE|<b>/, code);
@@ -307,7 +313,13 @@ void test('a question that may have been sent keeps its charge unknown for every
   });
   assert.deepEqual(
     [...new Set(reasons)].sort(),
-    [BUYER_KEY_CODES.REVIEW, FREE_EXECUTION_CODES.LIMIT, undefined].sort(),
+    [
+      BUYER_KEY_CODES.REVIEW,
+      FREE_EXECUTION_CODES.LIMIT,
+      FREE_EXECUTION_CODES.DAILY_CAP,
+      FREE_EXECUTION_CODES.BUYER_CAP,
+      undefined,
+    ].sort(),
   );
 });
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { idleSellersFor, spareIdle } from '@gyblos/buyer/idle-sparing';
+import { spareIdle, sparesIdleFor } from '@gyblos/buyer/idle-sparing';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { batchQuote } from './support/batch-quote';
@@ -13,8 +13,8 @@ void test('withholding idle-deposit freeing applies to the unpinned request only
     quote: { ...quote, offer: { ...quote.offer, requestId } },
   });
   const state = {};
-  const idleSellers = idleSellersFor(state, () => []);
-  const freeIdle = (requestId: string) => idleSellers(requestId) === undefined;
+  const sparesIdle = sparesIdleFor(state);
+  const freeIdle = (requestId: string) => !sparesIdle(requestId);
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;

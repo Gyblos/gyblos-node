@@ -5,6 +5,7 @@ import {
   IDENTITY_LOOKUP_KINDS,
   IDENTITY_POLICY_CODES,
   IDENTITY_TRUST_SOURCES,
+  type IdentityLookupFailure,
   type IdentityPolicyCode,
 } from './constants';
 import type {
@@ -54,6 +55,16 @@ const FAILURE_CODES = {
   [IDENTITY_LOOKUP_FAILURES.CANCELLED]: IDENTITY_POLICY_CODES.CANCELLED,
   [IDENTITY_LOOKUP_FAILURES.NETWORK]: IDENTITY_POLICY_CODES.NETWORK,
 };
+const UNANSWERED: readonly IdentityLookupFailure[] = [
+  IDENTITY_LOOKUP_FAILURES.UNAVAILABLE,
+  IDENTITY_LOOKUP_FAILURES.TIMEOUT,
+];
+export const unansweredLookup = (lookup: IdentityLookup) =>
+  lookup.kind === IDENTITY_LOOKUP_KINDS.UNAVAILABLE &&
+  UNANSWERED.includes(lookup.reason);
+export const unansweredIdentity = (decision: IdentityPolicyDecision) =>
+  !decision.ok &&
+  UNANSWERED.some((reason) => FAILURE_CODES[reason] === decision.code);
 function unavailable(
   lookup: Extract<
     IdentityLookup,

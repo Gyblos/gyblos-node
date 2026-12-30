@@ -8,13 +8,12 @@ import type { UsdcApiState } from '../usdc-api-model';
 import type { X402Result } from '../x402-model';
 
 export function chatSpentAtomic(
-  { policy, summary, error }: Pick<X402Result, 'policy' | 'summary' | 'error'>,
+  { policy, summary }: Pick<X402Result, 'policy' | 'summary' | 'error'>,
   since: number,
 ) {
   if (
     !policy ||
     !usdcMint(policy.mint) ||
-    error ||
     !summary.available ||
     summary.blocked ||
     summary.uncertain

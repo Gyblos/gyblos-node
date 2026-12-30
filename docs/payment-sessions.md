@@ -633,42 +633,52 @@ its refund credited, a third seller can open.
 
 When the wallet cannot reach the opening floor for a new deposit, and
 `when_exhausted` is `continue` with `automatic` on, the buyer first observes its
-idle channels, least recently used first. For an unpinned request this runs only
-when no other seller holds a usable open channel. A new quote for the same
-question does not change that. The channel of a seller stopped for its token
-counts or for an undelivered answer does not count as one: when no other open
-channel can take the question, the buyer asks the chosen seller for a new quote,
-no dearer than the first, and may close the idle channels of stopped sellers,
-and no others. The rules below apply to that close too. A channel the seller
-already settled counts as zero, because its refund is already in the wallet. The
-buyer then closes only as many of the others as the opening needs to reach the
-opening floor, not the full deposit. If the wallet balance plus their estimated
-refunds cannot reach the floor, none is closed. When a background check of a
-channel is running, the question waits for it, up to `operationMs`, and then
-looks again before it is refused for its balance. A refund can come in below its
-estimate; then the buyer may close further idle channels. A refund recorded as
-unknown counts as zero, so a second idle channel can be closed although the
-money came back; the amounts stay exact. The question is refused if the floor is
-still not reached. If a close fails, the question is refused after earlier
-closes ran, unless a free seller answers it. An idle channel has no request,
-reservation, uncertain payment or pending state and is not opening or closing;
-the seller being opened is never closed. The `max_channels` and continue-limit
-checks run before any close. If an observation or a close fails or does not
-return in time, the question is not sent to that seller. A free seller can still
-answer an unpinned request with a reasoning level above `off`; otherwise the
-question is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
+idle channels, least recently used first. An unpinned request first moves to
+another seller with a usable open channel that can answer it. When none can, the
+buyer asks the seller it chose first for one new quote, no dearer than the first
+and with no higher maximum, and closes idle channels for it. The channel of a
+seller stopped for its token counts or for an undelivered answer does not count
+as usable: when it is the only one, the first attempt already closes idle
+channels. The rules below apply in every case. A channel the seller already
+settled counts as zero, because its refund is already in the wallet. The buyer
+then closes only as many of the others as the opening needs to reach the opening
+floor, not the full deposit. If the wallet balance plus their estimated refunds
+cannot reach the floor, none is closed. When a background check of a channel is
+running, the question waits for it, up to `operationMs`, and then looks again
+before it is refused for its balance. A refund can come in below its estimate;
+then the buyer may close further idle channels. A refund recorded as unknown
+counts as zero, so a second idle channel can be closed although the money came
+back; the amounts stay exact. The question is refused if the floor is still not
+reached. A seller whose turns are all taken answers busy; the buyer asks it
+again for up to 30 seconds. If a close fails, the question is refused after
+earlier closes ran, unless a free seller answers it. An idle channel has no
+request, reservation, uncertain payment or pending state and is not opening or
+closing; the seller being opened is never closed. The `max_channels` and
+continue-limit checks run before any close. If an observation or a close fails
+or does not return in time, the question is not sent to that seller. A free
+seller can still answer an unpinned request with a reasoning level above `off`;
+otherwise the question is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
 `gyblos_never_sent: true`. The idle channel may still be closing, and its refund
 returns to the wallet when the seller settles it. Send the question again later.
 Once the freed balance is in the wallet, the buyer asks the seller for a new
 quote before it opens the channel, because a quote lasts at most 30 seconds and
-can expire while the refund returns. Questions to other sellers do not wait for
-that refund. A second question that also needs an idle deposit releases another
-idle channel. If there is none, or if both choose the same one, it waits until
-the first release ends and then looks again. A question that was already waiting
-when a close failed does not repeat that close: if the channel is still open, it
-is refused with the same code. An unpinned request that may not free idle
-channels does not wait for that release, and neither does a channel opened ahead
-of a question.
+can expire while the refund returns. The freed balance stays reserved for that
+question, also when it moves to another seller, until it opens a channel, ends
+or is cancelled, and for 15 seconds at most. Another question that needs that
+balance waits and then looks again, at most 10 times. One question closes idle
+channels once, unless the balance it freed cannot reach the opening floor of its
+next seller. An API key reserves the maximum of the question before the first
+close. Questions that arrive with an API key and have no chosen or fixed seller
+close at most 10 idle channels in any 10 minutes, counted per running buyer, so
+that a program does not move one deposit back and forth. A pinned seller with
+`allow_pinned_fallback = true` is not fixed. At that limit nothing is closed and
+the question is refused for its balance. A second question that also needs an
+idle deposit releases another idle channel. If there is none, or if both choose
+the same one, it waits until the first release ends and then looks again. A
+question that was already waiting when a close failed does not repeat that
+close: if the channel is still open, it is refused with the same code. An
+unpinned request that may not free idle channels does not wait for that release,
+and neither does a channel opened ahead of a question.
 
 An unpinned question that cannot fund a second channel while another question of
 the same buyer opens one, or uses the one that is open, waits its turn at that
@@ -721,6 +731,16 @@ which holds the deposit, and asks for another quote when its turn comes. The
 buyer opens no second channel for it. If the wait ends first, or the buyer is
 set to refuse busy sellers, the answer is `BUYER_ROUTING_BUSY`. A quote that
 expires again after that wait ends the question.
+
+A question for a seller whose channel this same buyer is already opening, for
+example because the person picked that seller in the app, waits for that opening
+and uses the channel; it makes no second deposit. Before each paid question the
+buyer checks the seller's channel in its journal and on chain. A read that fails
+is repeated after 0.25 seconds and again after 1 second. A check that takes 10
+seconds without an answer gets one second try, inside the time limit of the
+question. Only then is the question refused, unsent, with
+`PAYMENT_SESSION_STATUS_UNKNOWN`, so that refusal can take about 20 seconds. A
+payment in doubt is not repeated this way: it blocks its seller at once.
 
 A failure after the seller answered that the channel is open, and before the
 question goes out, ends the question with `gyblos_never_sent: true`: a lost
@@ -904,10 +924,10 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   configured price ceilings and the key's limit
   ([ADR 0069](adr/0069-dearer-open-channel-when-the-wallet-is-short.md)). If
   none takes it and the refused seller was chosen for a reasoning level above
-  `off`, it goes to a free seller at `off`. A short wallet that the deposit of a
-  stopped seller can help frees that deposit before the free seller is tried.
-  The buyer waits for the free seller while it is busy, at its request limit or
-  still closing its last connection, under the same limits as any other wait. If
+  `off`, it goes to a free seller at `off`. The free seller is tried before idle
+  channels are closed, except when a stopped seller holds one of them. The buyer
+  waits for the free seller while it is busy, at its request limit or still
+  closing its last connection, under the same limits as any other wait. If
   another seller with an open channel is busy too, the first of the two that can
   answer takes the question and no deposit is freed; if neither does in time,
   the refusal stays a 402. The free seller is also tried when a channel step
@@ -919,12 +939,10 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   a retryable 503 with its details, including the wallet amounts, and
   `Retry-After` when it is known. A question too long for the free seller is
   refused as too long. In `continue` mode with automatic channels on, a short
-  wallet frees idle channels for the chosen seller (see Multiple sellers) only
-  when no other seller holds a usable open channel, or only those of stopped
-  sellers when the move finds no seller; a request pinned to a seller or to a
-  seller the user chose always may. If the move finds no seller and no stopped
-  seller holds a channel, the refusal stands and the chosen seller is not tried
-  again.
+  wallet frees idle channels for the chosen seller (see Multiple sellers) when
+  the move finds no seller; a request pinned to a seller or to a seller the user
+  chose frees them at once. If the idle channels cannot fund the opening either,
+  the refusal stands.
 - The committed amount counts every live channel (open, idle, expired, opening
   or uncertain) and every retired channel whose final settlement isn't recorded
   yet. Each one counts its full first deposit or, after a
@@ -1226,7 +1244,7 @@ certified safe boundaries, the session approves usage block by block during a
 response:
 
 1. The seller targets a certified prefix of 64 output tokens. On an
-   [experimental windowed channel](adr/0095-funded-stream-admission.md) with a
+   [experimental windowed channel](adr/0110-funded-stream-admission.md) with a
    negotiated width of 2 through 128, the first target is eight tokens and later
    targets are 64 more tokens. Wider windows keep the uniform target. An
    explicit target applies to every block. A first block also covers the input
@@ -1378,6 +1396,12 @@ Selection errors:
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now; or the seller
   an unpinned request was waiting for stopped answering.
+- `SELLER_VERIFICATION_UNAVAILABLE` (503): the network did not answer the
+  identity check of the pinned seller, or of a seller when no other can serve,
+  also after repeating it. The text is
+  `Gyblos could not verify this seller on the network. Nothing was sent or charged. Try again in a moment.`
+  The answer carries `gyblos_never_sent: true`
+  ([ADR 0095](adr/0095-unanswered-identity-is-not-a-refusal.md)).
 - `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
   seller's requests per minute, no other seller can answer, and the time left
   does not fit in this request or `on_busy` is `reject`. The text is

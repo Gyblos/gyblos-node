@@ -133,19 +133,18 @@ void test(
     });
     const rejected = assert.rejects(first);
     await Promise.race([started.promise, first]);
-    const second = pool.execute(
-      await offers.quote(3),
-      offers.input,
-      t.signal,
-      async () => {
-        joined.resolve();
-        await resume.promise;
-      },
-    );
+    const b = await offers.quote(3);
+    const { nodeId, requestId } = b.offer;
+    const second = pool.execute(b, offers.input, t.signal, async () => {
+      joined.resolve();
+      await resume.promise;
+    });
     try {
       await Promise.race([joined.promise, second]);
       stop.abort();
       await rejected;
+      assert.equal(pool.opensSeller(nodeId), true);
+      assert.equal(pool.ownsRequest(requestId, nodeId), true);
       assert.equal(
         (await f.options.inspect())[0]?.requestId,
         a.offer.requestId,
@@ -154,6 +153,8 @@ void test(
       resume.resolve();
       await second;
     }
+    assert.equal(pool.opensSeller(nodeId), false);
+    assert.equal(pool.ownsRequest(requestId, nodeId), false);
     assert.equal((await f.options.inspect())[0]?.requestId, null);
     assert.equal((await second).approval.approvedAtomic, '80');
     assert.equal(

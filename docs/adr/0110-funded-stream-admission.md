@@ -1,4 +1,4 @@
-# ADR 0095: Bound funded inference separately from channel administration
+# ADR 0110: Bound funded inference separately from channel administration
 
 - Status: Proposed
 - Date: 2026-12-28

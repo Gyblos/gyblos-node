@@ -51,7 +51,13 @@ void test(
     try {
       await Promise.race([started.promise, first]);
       const { terms } = f.a;
-      const eligibility = (owned: boolean, onlyRoot = false) =>
+      const eligibility = (
+        activeRequest?: Parameters<
+          typeof paidChannelEligibility
+        >[1]['activeRequest'],
+        observe: Parameters<typeof paidChannelEligibility>[3] = async () =>
+          SESSION_STATES.OPEN,
+      ) =>
         paidChannelEligibility(
           { GYBLOS_HOME: join(f.a.root, 'multi') },
           {
@@ -60,21 +66,14 @@ void test(
             mint: terms.mint,
             nodeId: terms.sellerNodeId,
             owner: terms.owner,
-            activeRequest: onlyRoot
-              ? (id) => id === a.offer.requestId
-              : owned
-                ? pool.ownsRequest
-                : undefined,
+            activeRequest,
           },
           f.a.now,
-          async () => SESSION_STATES.OPEN,
+          observe,
           t.signal,
         );
-      assert.equal(
-        (await eligibility(false)).blocker,
-        SESSION_CODES.STATUS_UNKNOWN,
-      );
-      assert.equal((await eligibility(true)).blocker, null);
+      assert.equal((await eligibility()).blocker, SESSION_CODES.STATUS_UNKNOWN);
+      assert.equal((await eligibility(pool.ownsRequest)).blocker, null);
       const secondStarted = batchDeferred<void>();
       const second = pool.execute(
         await offers.quote(3),
@@ -88,14 +87,27 @@ void test(
       try {
         await Promise.race([secondStarted.promise, second]);
         assert.equal(
-          (await eligibility(false)).blocker,
+          (await eligibility()).blocker,
           SESSION_CODES.STATUS_UNKNOWN,
         );
         assert.equal(
-          (await eligibility(true, true)).blocker,
+          (await eligibility((id) => id === a.offer.requestId)).blocker,
           SESSION_CODES.STATUS_UNKNOWN,
         );
-        assert.equal((await eligibility(true)).blocker, null);
+        assert.equal((await eligibility(pool.ownsRequest)).blocker, null);
+        let siblingChecks = 0;
+        let observations = 0;
+        const ready = await eligibility(
+          (id, seller) =>
+            pool.ownsRequest(id, seller) &&
+            (id === a.offer.requestId || ++siblingChecks > 2),
+          async () => {
+            if (++observations === 1) throw new Error('Transient read failure');
+            return SESSION_STATES.OPEN;
+          },
+        );
+        assert.equal(ready.blocker, null);
+        assert.equal(observations, 2);
       } finally {
         resume.resolve();
         await second;

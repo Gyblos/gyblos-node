@@ -2,7 +2,10 @@ import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
-import { stoppedSellerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  stoppedSellerMessage,
+  UNVERIFIED_SELLER_MESSAGE,
+} from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -18,6 +21,7 @@ const REASON = {
   DEPOSIT_PENDING: 'never-sent-deposit-pending',
   FEE_PAYER_RENT: 'never-sent-fee-payer-rent',
   SELLER_UNAVAILABLE: 'never-sent-seller-unavailable',
+  SELLER_UNVERIFIED: 'never-sent-seller-unverified',
   NOT_PREPARED: 'never-sent-payment-not-prepared',
   SELLER_PRICE: 'never-sent-seller-price',
   BUSY: 'never-sent-busy',
@@ -61,6 +65,7 @@ const COPY: Record<FixedReason, string> = {
     'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
   [REASON.SELLER_UNAVAILABLE]:
     'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
+  [REASON.SELLER_UNVERIFIED]: UNVERIFIED_SELLER_MESSAGE,
   [REASON.NOT_PREPARED]: MONEY_COPY.notPrepared,
   [REASON.SELLER_PRICE]:
     'No seller fits your price limits right now. Your message was not sent. Choose another model or review your budget.',
@@ -110,7 +115,9 @@ type CatalogCode =
   | (typeof FREE_EXECUTION_CODES)[keyof typeof FREE_EXECUTION_CODES]
   | (typeof BUYER_KEY_CODES)[keyof typeof BUYER_KEY_CODES]
   | (typeof PAYMENT_ERROR_CODES)[keyof typeof PAYMENT_ERROR_CODES]
-  | typeof BUYER_API.CONTEXT_LENGTH_EXCEEDED;
+  | typeof BUYER_API.CONTEXT_LENGTH_EXCEEDED
+  | typeof BUYER_API.MODEL_NOT_FOUND
+  | typeof BUYER_API.NO_OFFER;
 
 const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [SESSION_CODES.OPENING_ABSENT, REASON.DEPOSIT_ABSENT],
@@ -126,6 +133,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [BUYER_ROUTING_CODES.INVALID, REASON.REQUEST_REFUSED],
   [SELLER_SELECTION_CODES.INVALID, REASON.REQUEST_REFUSED],
   [SELLER_SELECTION_CODES.NO_CANDIDATES, REASON.SELLER_UNAVAILABLE],
+  [SELLER_SELECTION_CODES.UNVERIFIED, REASON.SELLER_UNVERIFIED],
   [SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET, REASON.SELLER_PRICE],
   [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED, REASON.SELLER_UNAVAILABLE],
   [SELLER_SELECTION_CODES.PINNED_REJECTED, REASON.SELLER_UNAVAILABLE],
@@ -193,6 +201,8 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [PAYMENT_ERROR_CODES.UNAVAILABLE, REASON.PAYMENT_REFUSED],
   [PAYMENT_ERROR_CODES.SETTLEMENT_LAPSED, REASON.PAYMENT_REFUSED],
   [BUYER_API.CONTEXT_LENGTH_EXCEEDED, REASON.REQUEST_TOO_LARGE],
+  [BUYER_API.MODEL_NOT_FOUND, REASON.SELLER_UNAVAILABLE],
+  [BUYER_API.NO_OFFER, REASON.SELLER_UNAVAILABLE],
 ];
 const REASON_BY_CODE = new Map<string, NeverSentReason>(REASON_ENTRIES);
 const REASONS: ReadonlySet<string> = new Set(Object.values(REASON));

@@ -141,14 +141,25 @@ const retrySeconds = (view: ChatErrorView) =>
   retryAllowed(view) && view.cooldownUntil !== undefined
     ? secondsUntil(view.cooldownUntil)
     : undefined;
+function unverifiedView(
+  view: ChatErrorView,
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView {
+  if (view.code !== SELLER_SELECTION_CODES.UNVERIFIED) return view;
+  return view.neverSent && !dispatch?.asked
+    ? { ...view, uncharged: true }
+    : { ...view, code: SELLER_SELECTION_CODES.NO_CANDIDATES };
+}
 export const chatErrorView = (
   error: unknown,
   classify?: ChatErrorClassifier,
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView => {
   const classified = classify?.(error, dispatch);
-  const view =
-    classified ?? indexErrorView(error, dispatch) ?? freeErrorView(error);
+  const view = unverifiedView(
+    classified ?? indexErrorView(error, dispatch) ?? freeErrorView(error),
+    dispatch,
+  );
   if (!dispatch?.asked) return view;
   return {
     ...view,

@@ -117,6 +117,7 @@ export const SELLER_SELECTION_CODES = {
   // The pinned seller passes every filter except a local cooldown; the result carries its end.
   PINNED_IN_COOLDOWN: 'PINNED_SELLER_IN_COOLDOWN',
   RATE_LIMITED: 'SELLER_RATE_LIMITED',
+  UNVERIFIED: 'SELLER_VERIFICATION_UNAVAILABLE',
 } as const;
 export type SellerSelectionCode =
   (typeof SELLER_SELECTION_CODES)[keyof typeof SELLER_SELECTION_CODES];

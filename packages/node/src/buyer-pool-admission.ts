@@ -69,6 +69,8 @@ function createSummaryGate(
   const recoveries = createRecoveries();
   const touched = new Set<string>();
   let summarizing = false;
+  const reserved = new Map<string, bigint>();
+  const releases = createReleases(reserved);
   const touch: PoolTouch = async (sellerNodeId, work, signal) => {
     const recovered = recoveries.recovered(sellerNodeId);
     if (recovered) await (signal ? bounded(recovered, signal) : recovered);
@@ -98,7 +100,12 @@ function createSummaryGate(
     releaseEnded: expiries.ended,
     checksOverlap: expiries.overlap,
     checksEnded: expiries.settled,
-    releases: createReleases(),
+    releases,
+    reserved,
+    spent(sellerNodeId: string) {
+      reserved.delete(sellerNodeId);
+      releases.freed.spent(sellerNodeId);
+    },
     summarizing: () => summarizing,
     maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
       closing() ? forbid() : track(run()),
@@ -164,7 +171,10 @@ function poolOwners(
       if (!root) return;
       lease.finished = true;
       root.children.delete(lease.requestId);
-      if (root.finished && !root.children.size) leases.delete(id);
+      if (root.finished && !root.children.size) {
+        gate.reserved.delete(id);
+        leases.delete(id);
+      }
     },
   };
 }
@@ -188,8 +198,9 @@ export function createPoolAdmissions() {
   const opening = openingQueue(leases, owners.enter);
   return {
     leases,
-    reserved: new Map<string, bigint>(),
     ...gate,
+    opensSeller: (seller: string) =>
+      preparing.has(seller) || leases.get(seller)?.running === true,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id) ||
       (id !== null && ownsRequest(leases.get(seller)?.children.get(id), id)) ||
@@ -345,7 +356,7 @@ export function allocateFunded(
 export async function poolChannelBackend(
   pool: BatchBuyerPool,
   id: string,
-  reserved: ReadonlyMap<string, bigint>,
+  heldFrom: (sellerNodeId: string) => bigint,
 ): Promise<BuyerSessionBackend> {
   const backend = await pool.backend(id);
   return {
@@ -356,12 +367,13 @@ export async function poolChannelBackend(
     admitRenewal: (terms, retire) => pool.admitRenewal(id, terms, retire),
     topUp:
       pool.topUp &&
-      ((terms, request, sign, signal) => {
-        let reservedAtomic = 0n;
-        for (const [seller, held] of reserved)
-          if (seller !== id) reservedAtomic += held;
-        return pool.topUp!(terms, { ...request, reservedAtomic }, sign, signal);
-      }),
+      ((terms, request, sign, signal) =>
+        pool.topUp!(
+          terms,
+          { ...request, reservedAtomic: heldFrom(id) },
+          sign,
+          signal,
+        )),
     renew: (channelId, terms, switchSeller, retire, _pooled, maxInFlight) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)

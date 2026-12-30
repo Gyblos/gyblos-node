@@ -90,7 +90,7 @@ interface BuyerSessionOptionsBase<Remote extends BatchDestination> {
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   channelCurrent?(quote: SignedOfferV2, signal: AbortSignal): Promise<boolean>;
   retired?(channelId: string): boolean;
-  idleSellers?(requestId: string): ReadonlySet<string> | undefined;
+  sparesIdle?(requestId: string): boolean;
   retiredTotals?(): Promise<SummaryResult | undefined>;
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;

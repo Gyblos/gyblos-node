@@ -1,8 +1,12 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { LOCALHOST } from '@gyblos/config';
+import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
+import { CLI_E2E_ENV } from './cli-e2e-constants';
+import { engineQuestions } from './cli-e2e-engine';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -12,7 +16,8 @@ import {
   type CliE2ePrice,
 } from './cli-e2e-host';
 import { cliE2eSellerSummary } from './cli-e2e-seller-channel';
-import { cliE2eSlow } from './cli-e2e-slow';
+import { CLI_E2E_SLOW, cliE2eSlow } from './cli-e2e-slow';
+import { cliE2eUntil } from './cli-e2e-wait';
 import {
   buildJourneyApp,
   launchJourneyApp,
@@ -21,15 +26,25 @@ import {
 } from './desktop-journey-app';
 import { journeyAuth } from './desktop-journey-auth';
 import { JOURNEY_TIMES } from './desktop-journey-constants';
-import { contractCompletion, type Completion } from './fake-openai';
+import { journalWriting, slowJournal } from './desktop-journey-disk';
+import { JOURNEY_HELD_CHECK } from './desktop-journey-fetch';
+import { journeyRpc } from './desktop-journey-rpc';
+import { journeySplit } from './desktop-journey-split';
+import {
+  contractCompletion,
+  startFakeOpenAi,
+  type Completion,
+} from './fake-openai';
 
 export const JOURNEY_MODELS = {
   FIRST: MODEL_IDS.LLAMA_3_3_70B,
   SECOND: MODEL_IDS.GEMMA_4_26B,
-  WAITED: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+  WAITED: MODEL_IDS.GLM_5_3_FLASH,
   INTERRUPTED: MODEL_IDS.KIMI_K3,
 } as const;
-const FREE_MODEL = MODEL_IDS.INKLING_2_MINI;
+const AUTO_PRICE = { input: '0.4', output: '1.5' } as const;
+export const JOURNEY_FREE_MODEL = MODEL_IDS.INKLING_2_MINI;
+const FREE_TOKENS = { daily: 1_000_000, buyer: 100_000 } as const;
 const FEE_PAYER_LAMPORTS = 100_000_000n;
 const FUNDS = { lamports: 50_000_000n, usdc: 10_000_000n } as const;
 
@@ -40,17 +55,23 @@ export interface JourneyNetworkOptions {
   usdc?: bigint;
   prices?: ReadonlyMap<string, CliE2ePrice>;
   alsoFree?: readonly string[];
+  expires?: boolean;
+  auto?: boolean;
 }
 
 const freeKey = (model: string) => `${model} free`;
 
+const HOME = 'appData/gyblos-desktop/mainnet';
 const TOKENS = { input: 3n, output: 2n } as const;
 const PERCENT = 100n;
+const MILLION = 1_000_000n;
 const WITH_FEE = 104n;
 
 function answerCost({ input, output }: CliE2ePrice) {
-  const tokens = TOKENS.input * BigInt(input) + TOKENS.output * BigInt(output);
-  return (tokens * WITH_FEE + PERCENT - 1n) / PERCENT;
+  const atomic =
+    TOKENS.input * usdcToAtomic(input) + TOKENS.output * usdcToAtomic(output);
+  const scale = PERCENT * MILLION;
+  return (atomic * WITH_FEE + scale - 1n) / scale;
 }
 
 async function journeySellers(
@@ -61,31 +82,50 @@ async function journeySellers(
   localSeller?: JourneyNetworkOptions['localSeller'],
 ) {
   const completions = new Map<string, Completion>();
-  const seller = (model: string, offer: CliE2eOffer) =>
-    host.seller(
-      offer,
-      price(model),
-      FEE_PAYER_LAMPORTS,
-      (response) =>
-        (completions.get(model) ?? contractCompletion('ok'))(response),
-      { model, ...(offer === CLI_E2E_OFFERS.PAID && localSeller) },
-    );
+  const arrivals: { model: string; at: number }[] = [];
+  const seller = async (model: string, offer: CliE2eOffer) => {
+    if (offer === CLI_E2E_OFFERS.PAID && localSeller)
+      return host.seller(offer, price(model), FEE_PAYER_LAMPORTS, undefined, {
+        model,
+        ...localSeller,
+      });
+    let questions = 0;
+    const engine = await startFakeOpenAi((response) => {
+      const asked = engineQuestions(engine.seen);
+      const isQuestion = asked > questions;
+      questions = asked;
+      if (isQuestion) arrivals.push({ model, at: Date.now() });
+      const chosen = isQuestion ? completions.get(model) : undefined;
+      (chosen ?? contractCompletion('ok'))(response);
+    });
+    return host.seller(offer, price(model), FEE_PAYER_LAMPORTS, undefined, {
+      model,
+      engine,
+      freeTokens: FREE_TOKENS,
+    });
+  };
   const sellers = new Map<string, Awaited<ReturnType<typeof seller>>>();
   for (const model of models)
     sellers.set(model, await seller(model, CLI_E2E_OFFERS.PAID));
   for (const model of alsoFree)
     sellers.set(freeKey(model), await seller(model, CLI_E2E_OFFERS.FREE));
-  sellers.set(FREE_MODEL, await seller(FREE_MODEL, CLI_E2E_OFFERS.FREE));
-  return { completions, sellers };
+  sellers.set(
+    JOURNEY_FREE_MODEL,
+    await seller(JOURNEY_FREE_MODEL, CLI_E2E_OFFERS.FREE),
+  );
+  return { arrivals, completions, sellers };
 }
 
 export async function journeyNetwork(
   directory: string,
   options: JourneyNetworkOptions = {},
 ) {
-  const build = await buildJourneyApp(directory);
+  const build = await buildJourneyApp();
   const host = await cliE2eHost(
-    options.environment,
+    {
+      ...options.environment,
+      ...(options.expires && { [CLI_E2E_ENV.expiredCheckMs]: '1000' }),
+    },
     undefined,
     undefined,
     JOURNEY_TIMES.hostMs,
@@ -110,17 +150,21 @@ async function journeyWorld(
     prices,
     alsoFree = [],
     localSeller,
+    auto = false,
   }: JourneyNetworkOptions,
 ) {
-  const price = (model: string) => prices?.get(model) ?? CLI_E2E_PRICES.LOW;
-  const { completions, sellers } = await journeySellers(
+  const price = (model: string) =>
+    prices?.get(model) ?? (auto ? AUTO_PRICE : CLI_E2E_PRICES.LOW);
+  const { arrivals, completions, sellers } = await journeySellers(
     host,
     models,
     price,
     alsoFree,
     localSeller,
   );
-  const auth = await journeyAuth(host.issuer);
+  const auth = await journeyAuth(host.issuer, host.now);
+  const rpc = await journeyRpc(host.chain.url);
+  host.chain.searchable();
   const peers = join(directory, 'peers.json');
   await writeFile(
     peers,
@@ -143,6 +187,7 @@ async function journeyWorld(
   let closing: Promise<void> | undefined;
   let funded = 0n;
   let charged = 0n;
+  let uncollected = 0n;
   let session = 0n;
   return {
     host,
@@ -155,17 +200,64 @@ async function journeyWorld(
         root,
         routes: {
           auth: auth.url,
-          chain: host.chain.url,
+          chain: rpc.url,
           index: host.index.baseUrl,
           registry: host.registry.url,
         },
         issuer: host.issuer.publicKey,
         port,
         peers,
+        clock: host.child[CLI_E2E_ENV.clock],
       });
       opened.push(app);
       return app;
     },
+    holdCheck: (computer: string) =>
+      writeFile(join(directory, computer, JOURNEY_HELD_CHECK), ''),
+    releaseCheck: (computer: string) =>
+      rm(join(directory, computer, JOURNEY_HELD_CHECK), { force: true }),
+    slowJournal: (computer: string, ms: number) =>
+      slowJournal(join(directory, computer), ms),
+    journalWriting: (computer: string) =>
+      journalWriting(join(directory, computer)),
+    api: `http://${LOCALHOST}:${port}`,
+    rpc,
+    arrived: (model: string, since: number) =>
+      arrivals.find((entry) => entry.model === model && entry.at >= since)?.at,
+    receivers: (since: number) =>
+      arrivals.filter(({ at }) => at >= since).map(({ model }) => model),
+    listed: async (model: string) =>
+      (
+        await host.index.storage.list({
+          model,
+          now: host.now(),
+          limit: 1,
+          after: null,
+        })
+      ).length > 0,
+    async later(ms: number) {
+      if (app?.running()) throw new Error('Close the app before the clock.');
+      await host.advance(ms);
+      for (const model of models)
+        await cliE2eUntil(
+          async () => (await this.listed(model)) || undefined,
+          () => undefined,
+          `${model} is listed again`,
+        );
+    },
+    async stopSeller(model: string) {
+      await sellers.get(model)?.current().stop();
+    },
+    async otherBuyer(model: string) {
+      const seller = sellers.get(model);
+      if (!seller) throw new Error(`No seller serves ${model}.`);
+      const buyer = await host.buyer([seller]);
+      await buyer.start();
+      return buyer;
+    },
+    home: (computer: string) => ({
+      GYBLOS_HOME: join(directory, computer, HOME),
+    }),
     blocked: async () =>
       (await Promise.all(opened.map((entry) => entry.blocked()))).join(''),
     async fund(address: string) {
@@ -202,9 +294,20 @@ async function journeyWorld(
       session += amount;
     },
     spent: () => session,
+    split: (from: number, to: number) =>
+      journeySplit({ from, to }, host.chain.landings(), host.chain.log()),
+    trace: () => ({ calls: host.chain.log(), landings: host.chain.landings() }),
+    quietSince() {
+      if (host.chain.traveling()) return Infinity;
+      const landed = host.chain.landings().at(-1)?.landedAt ?? 0;
+      return landed + CLI_E2E_SLOW.finalMs;
+    },
+    uncollected(amount: bigint) {
+      uncollected += amount;
+    },
     async truth(address: string) {
       const available = await host.chain.balance(address);
-      const total = funded - charged;
+      const total = funded - charged + uncollected;
       return { total, available, held: total - available };
     },
     close: () =>
@@ -212,6 +315,7 @@ async function journeyWorld(
         clearInterval(slots);
         if (app?.running()) await app.kill();
         await auth.close();
+        await rpc.close();
         await host.close();
       })()),
   };

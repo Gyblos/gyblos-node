@@ -47,11 +47,8 @@ export function walletRead() {
   const funding = shared().newest()?.funding;
   if (!funding) return null;
   const { payer, network, balanceAtomic } = funding;
-  return {
-    payer,
-    balanceAtomic,
-    key: [payer, network, balanceAtomic].join(' '),
-  };
+  if (balanceAtomic === null) return null;
+  return { payer, network, balanceAtomic };
 }
 export const balanceReadsIdle = () => shared().whenIdle();
 

@@ -6,8 +6,10 @@ import type { JourneyApp } from './desktop-journey-app';
 import {
   JOURNEY_COMMANDS,
   JOURNEY_FIGURES,
+  JOURNEY_STRATEGIES,
   JOURNEY_TIMES,
   type JourneyFunding,
+  type JourneyStrategy,
 } from './desktop-journey-constants';
 
 const CLICKABLE =
@@ -17,8 +19,10 @@ const MODEL_MENU =
   ".preview-model-menu[aria-label^='Choose composer model']:popover-open";
 const PAID = "section[aria-label='Paid models']";
 const ANSWER = ".chat-root:not([hidden]) article[aria-label='Assistant']";
+const MODEL_LABEL = 'Choose composer model: ';
 const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
+const BAR = '.chat-root:not([hidden]) .pk-composer-tab';
 
 const position = (selector: string, label: string, exact: boolean) => `(() => {
   const names = (node) => [node.getAttribute('aria-label'), node.innerText, node.placeholder]
@@ -34,6 +38,17 @@ const position = (selector: string, label: string, exact: boolean) => `(() => {
   return JSON.stringify([Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]);
 })()`;
 
+const WATCH_CLICKS = `(() => {
+  if (!window.journeyClicks)
+    document.addEventListener('click', ({ target }) => {
+      const item = target.closest('[data-model-row],[data-strategy],button');
+      const menu = item?.closest('[role=menu]')?.getAttribute('aria-label');
+      const name = item?.dataset.modelRow ?? item?.innerText ?? target.tagName;
+      window.journeyClicks.push([menu, name.split('\\n')[0]].filter(Boolean).join(': '));
+    }, true);
+  window.journeyClicks = [];
+})()`;
+
 function atomic(value: string | undefined) {
   const match = /^(\d+)(?:\.(\d+))?/.exec(value ?? '');
   if (!match) return null;
@@ -45,12 +60,13 @@ export function parseJourneyFunding(text: string): JourneyFunding {
   const line = (label: string) =>
     new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1];
   const held = line(JOURNEY_FIGURES.held);
-  const opening = /\+ ([\d.]+) opening/.exec(held ?? '')?.[1];
+  const opening = /(?:^|\+ )([\d.]+) opening/.exec(held ?? '')?.[1];
+  const alone = /^[\d.]+ opening/.test(held ?? '');
   const status = /\n([\d.]+ USDC)\nGyblos /.exec(text)?.[1];
   return {
     total: atomic(line(JOURNEY_FIGURES.total)),
     available: atomic(line(JOURNEY_FIGURES.available)),
-    held: atomic(held),
+    held: alone ? 0n : atomic(held),
     opening: opening === undefined ? 0n : (atomic(opening) ?? 0n),
     status: status ?? null,
     shown: [
@@ -62,6 +78,11 @@ export function parseJourneyFunding(text: string): JourneyFunding {
       .map((value) => value ?? 'absent')
       .join(' | '),
   };
+}
+
+export function isBlankBar(bar: string) {
+  const { total, available, held } = parseJourneyFunding(bar);
+  return bar !== '' && [total, available, held].includes(null);
 }
 
 export function journeyScreen(app: JourneyApp) {
@@ -99,7 +120,9 @@ export function journeyScreen(app: JourneyApp) {
       options.ms ?? JOURNEY_TIMES.findMs,
     );
     if (!clicked)
-      throw new Error(`Could not click ${label || 'the selected control'}.`);
+      throw new Error(
+        `No "${label}" on screen:\n${(await text()).slice(-600)}`,
+      );
   }
   async function clickUntil(
     selector: string,
@@ -113,6 +136,8 @@ export function journeyScreen(app: JourneyApp) {
     }, JOURNEY_TIMES.findMs);
     if (!reached) throw new Error(`${selector} did not open.`);
   }
+  const can = async (selector: string, label: string) =>
+    typeof (await app.evaluate(position(selector, label, false))) === 'string';
   const type = (value: string) =>
     app.send({ kind: JOURNEY_COMMANDS.TYPE, text: value });
   const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
@@ -182,6 +207,10 @@ export function journeyScreen(app: JourneyApp) {
   }
   return {
     text,
+    conversation: () =>
+      read(
+        "document.querySelector('.chat-root:not([hidden])')?.innerText ?? ''",
+      ),
     dialog,
     until,
     exists,
@@ -193,10 +222,12 @@ export function journeyScreen(app: JourneyApp) {
       app.send({ kind: JOURNEY_COMMANDS.KEY, key, command: true }),
     holdEnter: () =>
       app.send({ kind: JOURNEY_COMMANDS.HOLD_ENTER, ms: JOURNEY_TIMES.heldMs }),
-    can: async (selector: string, label: string) =>
-      typeof (await app.evaluate(position(selector, label, false))) ===
-      'string',
+    can,
     funding: async () => parseJourneyFunding(await text()),
+    blankBar: async () =>
+      isBlankBar(
+        await read(`document.querySelector('${BAR}')?.innerText ?? ''`),
+      ),
     has: async (label: string) => (await text()).includes(label),
     focused: () =>
       read(
@@ -209,6 +240,14 @@ export function journeyScreen(app: JourneyApp) {
       read("document.querySelector('.composer-note')?.innerText ?? ''"),
     model: () =>
       read(`document.querySelector("${MODEL_BUTTON}")?.innerText ?? ''`),
+    composerModel: async () =>
+      (
+        await read(
+          `document.querySelector("${MODEL_BUTTON}")?.getAttribute('aria-label') ?? ''`,
+        )
+      ).replace(MODEL_LABEL, ''),
+    watchClicks: () => app.evaluate(WATCH_CLICKS),
+    clicks: () => read("(window.journeyClicks ?? []).join(', ')"),
     async rowAction(model: string) {
       let label = '';
       await until(async () => {
@@ -244,20 +283,31 @@ export function journeyScreen(app: JourneyApp) {
       );
       return /^\d+(?:\.\d{1,6})? USDC$/.test(amount) ? atomic(amount) : null;
     },
-    chooseRow: async (model: string) => {
-      await menu();
-      const selector = `${MODEL_MENU} [data-model-row=${JSON.stringify(model)}]`;
-      const sellers = await exists(selector + '[aria-haspopup=menu]');
-      process.stdout.write('# Chat · Select model row\n');
-      await click(modelTitle(model), { selector, exact: false });
-      if (sellers) {
-        process.stdout.write('# Chat · Cheapest seller\n');
-        await click('Cheapest', {
-          selector: '.preview-seller-flyout:popover-open [data-strategy]',
-          exact: false,
-        });
-      }
+    chooseRow: async (model: string, strategy: JourneyStrategy) => {
+      const row = `${MODEL_MENU} [data-model-row=${JSON.stringify(model)}]`;
+      const chosen = await until(async () => {
+        await menu();
+        const sellers = await exists(row + '[aria-haspopup=menu]');
+        if (!sellers && strategy === JOURNEY_STRATEGIES.AUTO) return false;
+        if (!(await point(row, modelTitle(model), false))) return false;
+        if (sellers) {
+          const press = () =>
+            point(
+              '.preview-seller-flyout:popover-open [data-strategy]',
+              strategy,
+              false,
+            );
+          if (!(await until(press, JOURNEY_TIMES.ignoredMs))) return false;
+        }
+        return until(
+          async () => !(await exists(MODEL_MENU)),
+          JOURNEY_TIMES.ignoredMs,
+        );
+      }, JOURNEY_TIMES.findMs);
+      if (!chosen)
+        throw new Error(`${strategy} for ${model} could not be chosen.`);
     },
+    caretInComposer: () => point(COMPOSER, 'Your message', true),
     focusComposer: () =>
       point(COMPOSER, 'Your message', true).then(() =>
         app.evaluate(`document.querySelector('${COMPOSER}')?.select()`),
@@ -274,7 +324,9 @@ export function journeyScreen(app: JourneyApp) {
         );
       }, JOURNEY_TIMES.findMs);
       if (!typed)
-        throw new Error(`Password field ${index} did not take the text.`);
+        throw new Error(
+          `Password field ${index} did not take the text:\n${(await text()).slice(-600)}`,
+        );
     },
     capture: (path: string) =>
       app.send({ kind: JOURNEY_COMMANDS.CAPTURE, path }),

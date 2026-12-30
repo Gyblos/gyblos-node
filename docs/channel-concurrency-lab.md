@@ -416,7 +416,7 @@ the same warm deposit per profile and engine. Alternate path order within each
 repeated width. At larger widths allow the normal control bucket 2.2 seconds
 before issuing the buyer burst. The control forces a uniform target of 64. The
 first-block profile uses the
-[funded window policy](adr/0095-funded-stream-admission.md). Use an explicit 120
+[funded window policy](adr/0110-funded-stream-admission.md). Use an explicit 120
 requests per minute at the seller. The default uncredited allowance of 30 can
 reject a burst of 32 before any sibling completes. Require exactly 79 billable
 responses including warm-up, a signed total of 80,264 test units and a refund of
@@ -644,7 +644,7 @@ work. They do not isolate disk latency.
 production Iroh stream handler with synthetic snapshot responses. After three
 sequential streams and two rounds of 500, the original handler could stop at 442
 simultaneous calls. With the bounded
-[credit allowance](adr/0095-funded-stream-admission.md) all 500 reached a
+[credit allowance](adr/0110-funded-stream-admission.md) all 500 reached a
 barrier before any response was released. Application slot 501 stayed
 unavailable. The barrier measures stream availability only.
 
