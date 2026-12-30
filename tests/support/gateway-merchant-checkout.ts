@@ -12,7 +12,10 @@ import { merchantFlow } from './gateway-merchant-flow';
 
 type Console = Awaited<ReturnType<typeof setupConsole>>;
 type Flow = Awaited<ReturnType<typeof merchantFlow>>;
-export function connections(flow: Flow, admit?: () => Promise<void>) {
+export function connections(
+  flow: Pick<Flow, 'settings' | 'service'>,
+  admit?: () => Promise<void>,
+) {
   const commands: string[] = [];
   const cancelled = new Set<string>();
   const receipts: string[] = [];

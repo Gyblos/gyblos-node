@@ -20,7 +20,11 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { sampleChat } from './gateway';
-import { managedRig, pair } from './gateway-merchant-runtime';
+import {
+  managedRig,
+  pair,
+  type MerchantChannel,
+} from './gateway-merchant-runtime';
 import { within } from './test-deadline';
 
 export const offer = {
@@ -70,21 +74,32 @@ export function completion(id: string, stream: boolean, cached?: number) {
     usage,
   });
 }
+export interface MerchantFlowOptions {
+  send?: (request: Request) => Promise<Response>;
+  actualHttp?: boolean;
+  capacity?: number;
+  inputAtomicPerMtok?: string;
+  maxBatchAtomic?: string;
+  upstreamModel?: string;
+}
+
 export async function merchantFlow(
   t: TestContext,
-  opts: {
-    send?: (request: Request) => Promise<Response>;
-    actualHttp?: boolean;
-    capacity?: number;
-    inputAtomicPerMtok?: string;
-    maxBatchAtomic?: string;
-  } = {},
+  opts: MerchantFlowOptions = {},
 ) {
   const cleanup = new AsyncDisposableStack();
   t.after(() => cleanup.disposeAsync());
   const rig = await managedRig();
   cleanup.defer(() => rm(rig.root, { recursive: true, force: true }));
   await rig.dispose();
+  return merchantOnChannel(cleanup, rig, opts);
+}
+
+export async function merchantOnChannel<R extends MerchantChannel>(
+  cleanup: AsyncDisposableStack,
+  rig: R,
+  opts: MerchantFlowOptions,
+) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-flow-'));
   cleanup.defer(() => rm(root, { recursive: true, force: true }));
   const settings = {
@@ -111,7 +126,7 @@ export async function merchantFlow(
     {
       endpoint: 'http://127.0.0.1:15930/v1/chat/completions',
       model: terms.model,
-      upstreamModel: 'engine-name',
+      upstreamModel: opts.upstreamModel ?? 'engine-name',
       maxConcurrentRequests: terms.capacity,
     },
     async (req) => {
