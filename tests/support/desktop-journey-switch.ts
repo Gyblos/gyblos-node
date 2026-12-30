@@ -1,4 +1,5 @@
 import type { ServerResponse } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { cliE2eQuestions } from './cli-e2e-ask';
 import { cliE2eUntil } from './cli-e2e-wait';
@@ -7,6 +8,7 @@ import { journeyChat } from './desktop-journey-chat';
 import {
   JOURNEY_DEPOSIT,
   JOURNEY_STRATEGIES,
+  JOURNEY_TEXT,
   JOURNEY_TIMES,
   type JourneyStrategy,
 } from './desktop-journey-constants';
@@ -19,6 +21,8 @@ import { contractCompletion } from './fake-openai';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
 const { AUTO } = JOURNEY_STRATEGIES;
 const REFUSED_READS = 3;
+const SHORT_ANSWER_MS = 15_000;
+const LONG_ANSWER_MS = 60_000;
 
 export async function switchTo(
   journey: Journey,
@@ -125,23 +129,64 @@ async function longAnswer(network: JourneyNetwork) {
   };
 }
 
-export async function busySellerJourney(
-  network: JourneyNetwork,
-  report: JourneyReport,
+async function waitsForTheBusySeller(
+  journey: Journey,
+  finish: () => Promise<void>,
 ) {
-  const { journey, step } = await begin(network, report, [FIRST, SECOND]);
-  const long = await longAnswer(network);
-  await step('ask the first model', () => switchTo(journey, FIRST, AUTO));
-  await step('ask another model while the first seller is busy', async () => {
-    const finish = await long.start();
-    try {
-      await switchTo(journey, SECOND, AUTO);
-    } finally {
-      await finish();
-    }
-  });
-  await report.unwatch();
-  return journey.app;
+  const finished = delay(SHORT_ANSWER_MS).then(finish);
+  try {
+    await switchTo(journey, SECOND, AUTO);
+  } finally {
+    await finished;
+  }
 }
+
+async function refusedByTheBusySeller(
+  journey: Journey,
+  finish: () => Promise<void>,
+) {
+  const { screen, report, network } = journey;
+  const least = delay(LONG_ANSWER_MS);
+  try {
+    const chat = journeyChat(screen, report, network);
+    if (!(await chat.pick(SECOND, AUTO)))
+      throw new Error(`${SECOND} could not be chosen.`);
+    const refused = await chat.ask(SECOND, `question for ${SECOND}`);
+    await report.capture(screen, 'busy');
+    report.expect(
+      'a question whose money waits for a busy seller',
+      JOURNEY_TEXT.busy.test(refused.shown) && refused.generated === 0,
+      `${refused.shown || 'nothing'} (${refused.generated} generated)`,
+      'the seller or this buyer is busy, and nothing was sent',
+    );
+    await review(journey, 'busy');
+  } finally {
+    await least;
+    await finish();
+  }
+}
+
+const busySellerJourney =
+  (
+    name: string,
+    ask: (journey: Journey, finish: () => Promise<void>) => Promise<void>,
+  ) =>
+  async (network: JourneyNetwork, report: JourneyReport) => {
+    const { journey, step } = await begin(network, report, [FIRST, SECOND]);
+    const long = await longAnswer(network);
+    await step('ask the first model', () => switchTo(journey, FIRST, AUTO));
+    await step(name, async () => ask(journey, await long.start()));
+    await report.unwatch();
+    return journey.app;
+  };
+
+export const shortlyBusyJourney = busySellerJourney(
+  'ask another model while the first seller ends another answer',
+  waitsForTheBusySeller,
+);
+export const longBusyJourney = busySellerJourney(
+  'ask another model while the first seller stays busy',
+  refusedByTheBusySeller,
+);
 
 export const JOURNEY_SWITCH_MODELS = [FIRST, SECOND, WAITED];

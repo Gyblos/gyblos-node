@@ -87,6 +87,7 @@ export const JOURNEY_TEXT = {
   ready: 'Enter to send',
   unsure: /unknown|don't know/i,
   stopped: /stopped|interrupted/i,
+  busy: /^The seller or this buyer is busy with another request\. Your message was not sent\./,
   refused:
     /before charging you|No charge was made|before anything was charged|can't serve this request\. You were not charged/,
 } as const;
