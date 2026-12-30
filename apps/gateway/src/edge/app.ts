@@ -27,6 +27,8 @@ import { accessOptions, finishWeb, startWeb } from './web-login';
 
 export type { GatewayEnv, GatewayPorts } from './types';
 
+const chatPaths = [PATHS.chat, PATHS.messages, PATHS.responses];
+
 function nativeModel(model: SponsoredModel, trial: boolean) {
   return {
     ...model,
@@ -223,14 +225,10 @@ export function createGateway(ports: GatewayPorts) {
   app.get(PATHS.models, async (context) =>
     catalog(context, await identify(context), ports),
   );
-  app.on(
-    'POST',
-    [PATHS.chat, PATHS.messages, PATHS.responses],
-    async (context) => chat(context, await identify(context), ports),
+  app.on('POST', chatPaths, async (context) =>
+    chat(context, await identify(context), ports),
   );
   app.notFound(() => problem(ERRORS.MISSING, STATUS.MISSING));
-  app.onError((error, context) =>
-    clientFailure(context.req.path, responseError(error)),
-  );
+  app.onError((err, ctx) => clientFailure(ctx.req.path, responseError(err)));
   return app;
 }
