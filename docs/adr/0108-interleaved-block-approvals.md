@@ -107,6 +107,24 @@ Check the exact request and digest and reject any pending or accepted checkpoint
 for that request. A live sibling cannot clear the seller's blocked state. Keep
 the durable marker through recovery while any child needs proof.
 
+A healthy sibling may advance the cumulative amount or finish between the
+seller's reply and the buyer's durable write. If a counted refusal or a
+confirmed interruption loses this race, refresh only the read-only absence
+proof. Bound those reads by the proof budget and channel lifetime. Require the
+same open channel, target and recorded release digest on every refresh. Never
+resend the execution, signature or stop as part of that refresh.
+
+Several unbilled requests can disappear from the seller before the first buyer
+write. Collect only simultaneous named refusals for this buyer outside the
+writer. The optional local block-buyer port can publish all releases together
+only for distinct requests with matching seller totals. Verify each unsigned
+hold and its maximum, each digest and target, the channel and the remaining
+reserve again under the writer. Publish all release markers in one journal
+update. A missing proof, pending checkpoint, accepted prefix or unexplained
+difference keeps the affected holds for reconciliation. This changes neither the
+peer protocol nor the journal format. The sequential and pre-admission refusal
+paths remain independent.
+
 Before admitting a new concurrent block request, budget one full checkpoint per
 active request, the terminal bills that must stay whole and the existing closing
 allowance. If a deposit permits charges too large to fold, allow for every live

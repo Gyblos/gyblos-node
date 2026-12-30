@@ -6,9 +6,16 @@ import {
   type SessionRequest,
   type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
-import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
+import type {
+  SessionBlockBuyer,
+  SessionDeclineProof,
+} from '@gyblos/protocol/session-blocks';
 
-import { confirmsOtherHolds, planReservation } from './batch-session-common';
+import {
+  confirmsOtherHolds,
+  planReservation,
+  sameHold,
+} from './batch-session-common';
 import { workCheckpoints } from './batch-session-history';
 import { releaseRequest } from './batch-session-released-requests';
 import type { BatchStore, serial } from './batch-session-store';
@@ -134,6 +141,50 @@ export function buyerReservations(
     begin: (request) =>
       exclusive(() => store.update(plan(request, false).change)),
   };
+}
+
+export function releaseDeclinedTogether(
+  store: BatchStore,
+  proofs: readonly SessionDeclineProof[],
+) {
+  return store.update((state) => {
+    requireIdleWriter(state);
+    if (
+      !state.maxInFlight ||
+      proofs.length < 2 ||
+      proofs.length > state.maxInFlight ||
+      workCheckpoints(state).length
+    )
+      return sessionFail(SESSION_CODES.UNVERIFIED);
+    const first = proofs[0]!.snapshot;
+    const ids = new Set<string>();
+    let total = 0n;
+    for (const {
+      request,
+      snapshot,
+      absentRequestId,
+      releasedDigest,
+    } of proofs) {
+      const id = request.requestId;
+      if (
+        ids.has(id) ||
+        absentRequestId !== id ||
+        releasedDigest !== request.requestDigest ||
+        !sameHold(state, request, state.blocks?.[id]?.questionDigest) ||
+        snapshot.channelId !== state.channelId ||
+        snapshot.state !== SESSION_STATES.OPEN ||
+        snapshot.expiresAt !== state.terms.expiresAt ||
+        snapshot.cumulativeAtomic !== state.cumulativeAtomic ||
+        snapshot.reservedAtomic !== first.reservedAtomic
+      )
+        return sessionFail(SESSION_CODES.UNVERIFIED);
+      ids.add(id);
+      total += BigInt(request.maxAtomic);
+    }
+    if (!confirmsOtherHolds(state, String(total), true, first))
+      return sessionFail(SESSION_CODES.UNVERIFIED);
+    for (const id of ids) releaseRequest(state, state.requests[id]!);
+  });
 }
 
 export function releaseDeclined(

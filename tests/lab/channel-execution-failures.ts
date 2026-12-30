@@ -17,6 +17,8 @@ import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
+import { batchDeferred } from '../support/batch-deferred';
+import { within } from '../support/test-deadline';
 import { traceLaunch } from './channel-burst-proof';
 import { benchmarkMessages, launch } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
@@ -132,6 +134,100 @@ for (const ollama of [true, false]) {
         JSON.stringify({
           name,
           idle,
+          paid: closed.chargedAtomic,
+          refund: closed.refundedAtomic,
+        }),
+      );
+    },
+  );
+  void test(
+    'H150 three unbilled engines release together before channel reuse on ' +
+      name,
+    { timeout: timeoutMs },
+    async (t) => {
+      const engine = await launch(t, ollama, { slots: 4, timeoutMs });
+      const { f, buyer, offers, quote, meter } = await qwenChannel(
+        t,
+        engine,
+        4,
+        {
+          timeoutMs,
+          blockTargetTokens: 8,
+          requestsPerMinute: TRANSPORT_LIMITS.paidRequestsPerWindow,
+        },
+      );
+      const seller = f.seller();
+      const channelId = f.buyer.snapshot().channelId;
+      const quotes = await Promise.all(
+        [1, 2, 3].map((i) => quote(i, input.maxTokens)),
+      );
+      const { releaseUnbilled } = seller;
+      assert.ok(releaseUnbilled);
+      const ready = batchDeferred<void>();
+      let releases = 0;
+      let discarded = 0;
+      seller.releaseUnbilled = async (id) => {
+        const answer = await releaseUnbilled(id);
+        if (answer && ++releases === quotes.length) ready.resolve();
+        await within(ready.promise, timeoutMs / 2);
+        return answer;
+      };
+      offers.generate(async (args) => {
+        const generated = await engine.generate({
+          ...args,
+          onText: async () => {},
+        });
+        assert.ok(generated.text.length);
+        discarded++;
+        throw new Error(canary);
+      });
+      const trace = traceLaunch(f, quotes);
+      const results = await Promise.allSettled(
+        quotes.map((q) => buyer.execute(q, input, t.signal)),
+      ).finally(() => trace.restore());
+      const proof = trace.report(
+        results,
+        0,
+        f.buyer.snapshot(),
+        seller.snapshot(),
+      );
+      assert.ok(results.every((r) => r.status === 'rejected'));
+      assert.equal(discarded, 3);
+      assert.equal(releases, 3);
+      assert.ok(proof.matches);
+      for (const row of proof.groups)
+        assert.ok(row.buyerDecline && row.sellerUnbilled);
+      for (const side of [seller, f.buyer]) {
+        assert.equal(side.snapshot().channelId, channelId);
+        assert.equal(side.snapshot().reservedAtomic, '0');
+        assert.equal(side.snapshot().cumulativeAtomic, '0');
+      }
+      seller.releaseUnbilled = releaseUnbilled;
+      offers.generate((args) => engine.generate(args));
+      const result = await buyer.execute(
+        await quote(4, input.maxTokens),
+        input,
+        t.signal,
+      );
+      assert.equal(meter.count(result.text), input.maxTokens);
+      assert.equal(offers.generations(), 4);
+      assert.equal(f.buyer.snapshot().channelId, channelId);
+      assert.deepEqual(f.buyer.snapshot(), seller.snapshot());
+      await buyer.disconnect();
+      await buyer.settled();
+      const closed = await seller.close();
+      assert.equal(closed.chargedAtomic, '376');
+      assert.equal(closed.refundedAtomic, '999624');
+      assert.equal(
+        (await f.buyer.reconcile(f.observe))?.transaction,
+        closed.transaction,
+      );
+      assert.equal(await f.balance(f.terms.buyer), 1999624n);
+      t.diagnostic(
+        JSON.stringify({
+          name,
+          releases,
+          discarded,
           paid: closed.chargedAtomic,
           refund: closed.refundedAtomic,
         }),

@@ -24,5 +24,6 @@ export {
   type SessionApproval,
   type SessionBlockIntent,
   type SessionBlockBuyer,
+  type SessionDeclineProof,
   type SessionBlockSeller,
 } from './session-block-ports';

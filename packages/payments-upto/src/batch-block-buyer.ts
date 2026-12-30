@@ -22,6 +22,7 @@ import {
 } from './batch-block-operations';
 import { closedParts } from './batch-session-archive';
 import { atomic } from './batch-session-checks';
+import { releaseDeclinedTogether } from './batch-session-reservations';
 import type { BatchStore, serial } from './batch-session-store';
 import type { BatchBuyerOptions } from './batch-session-types';
 
@@ -117,7 +118,11 @@ export function buyerWindow(
   options: BatchBuyerOptions,
 ): Pick<
   SessionBlockBuyer,
-  'acknowledgeBlock' | 'blockWindow' | 'acceptedBill' | 'stopAtPrefix'
+  | 'acknowledgeBlock'
+  | 'blockWindow'
+  | 'acceptedBill'
+  | 'stopAtPrefix'
+  | 'releaseDeclinedTogether'
 > {
   const restored = store.read().maxInFlight
     ? pendingBlockRequest(store)?.requestId
@@ -135,6 +140,8 @@ export function buyerWindow(
     ...(store.read().maxInFlight && {
       blockWindow: store.read().maxInFlight,
       acceptedBill: store.acceptedBill,
+      releaseDeclinedTogether: (proofs) =>
+        exclusive(() => releaseDeclinedTogether(store, proofs)),
       stopAtPrefix: (prefix) =>
         exclusive(async () => {
           await stopAtPrefix(store, prefix);

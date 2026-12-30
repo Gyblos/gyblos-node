@@ -17,6 +17,7 @@ import type {
   SessionBuyer,
   SessionRequest,
   SessionSeller,
+  SessionSnapshot,
   SessionVoucher,
 } from './payment-session';
 import type { SessionBlockApproval } from './session-block-wire';
@@ -36,7 +37,16 @@ interface BlockWindow {
   readonly blockWindow?: number;
   stopAtPrefix?(prefix: SessionBlockIntent): Promise<void>;
 }
+export interface SessionDeclineProof {
+  request: SessionRequest;
+  snapshot: SessionSnapshot;
+  absentRequestId: string;
+  releasedDigest: string;
+}
 export interface SessionBlockBuyer extends SessionBuyer, BlockWindow {
+  releaseDeclinedTogether?(
+    proofs: readonly SessionDeclineProof[],
+  ): Promise<void>;
   open(check?: () => void, blocks?: boolean): Promise<string>;
   acceptedBill?(requestId: string): SessionBill | undefined;
   usesBlocks(): boolean;

@@ -969,6 +969,29 @@ produced distinct local correlation IDs. Two buyer codes coincide, so a buyer
 code alone cannot locate a failure. These injected failures exercise the
 component boundaries. They do not estimate how often a component fails.
 
+#### H150 simultaneous unbilled releases
+
+Run the [concurrent failure cases](../tests/lab/channel-execution-failures.ts)
+with the same disposable homes, loopback engine setup and local validator as
+H63. Use `--test-name-pattern='H63|H150'` before the file name. Re-run both
+engines. The mixed case once retained 1,200 on the buyer and zero on the seller
+with 1,000 approved by each. To reproduce the ordering deterministically, pause
+the local release, finish an independent request and then permit the first
+write. Check the [reader and writer](../tests/batch-window-decline.test.ts)
+together. Refresh only the named proof. Never infer a release from a lower
+aggregate.
+
+In the second case, discard three real generations before any checkpoint. Wait
+for all three durable seller releases before sending the failure replies.
+Require the [per-request observer](../tests/lab/channel-burst-proof.test.ts) to
+attribute one local publication to all three distinct requests. Verify both
+balances, run another generation, reconcile the close and check the buyer's
+local token balance. On both llama.cpp and Ollama all three requests released
+their holds with zero approved. The fourth generation reused the same channel,
+approved 376 and returned 999,624 on close. The buyer ended with 1,999,624. This
+exercises an injected failure at a controlled boundary. It does not estimate
+production error frequency.
+
 ### Where channel time goes
 
 Use the same local setup and one process at a time. The

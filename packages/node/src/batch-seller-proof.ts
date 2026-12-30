@@ -23,7 +23,17 @@ import type {
 import { BUYER_SELLER_PROOF_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
-export async function verifiedWindowRelease<Remote extends BatchDestination>(
+export async function stoppedWindowRelease<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  proof: Pick<SellerProof, 'channelId' | 'requestId' | 'requestDigest'>,
+  signal: AbortSignal,
+) {
+  if (!proof.requestDigest) return undefined;
+  await stopAbandoned(context, proof, signal);
+  return namedWindowRelease(context, proof, signal);
+}
+
+export async function namedWindowRelease<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   {
     channelId,
@@ -33,7 +43,6 @@ export async function verifiedWindowRelease<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   if (!requestDigest) return undefined;
-  await stopAbandoned(context, { channelId, requestId }, signal);
   const result = await context
     .rpc(
       BATCH_METHODS.SNAPSHOT,
@@ -53,11 +62,13 @@ export async function verifiedWindowRelease<Remote extends BatchDestination>(
     'snapshot' in result &&
     result.snapshot.channelId === channelId &&
     result.snapshot.state === SESSION_STATES.OPEN &&
-    result.snapshot.cumulativeAtomic ===
-      context.options.buyer.snapshot().cumulativeAtomic &&
     result.absentRequestId === requestId &&
     result.releasedDigest === requestDigest
-    ? result.snapshot
+    ? {
+        snapshot: result.snapshot,
+        absentRequestId: requestId,
+        releasedDigest: requestDigest,
+      }
     : undefined;
 }
 
@@ -124,9 +135,12 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
   try {
     await options.buyer.releaseAbandoned?.(async (proof) => {
       if (proof.requestDigest) {
-        const confirmed = await verifiedWindowRelease(context, proof, current);
+        const named = await stoppedWindowRelease(context, proof, current);
+        const confirmed =
+          named?.snapshot.cumulativeAtomic ===
+          options.buyer.snapshot().cumulativeAtomic;
         refused ||= !confirmed;
-        return confirmed ?? false;
+        return confirmed ? named.snapshot : false;
       }
       const answer = await proven(proof);
       refused ||= !answer.confirmed;

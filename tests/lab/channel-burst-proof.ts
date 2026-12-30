@@ -266,7 +266,7 @@ export function traceLaunch(
     observe('acceptBlock', args[0], acceptBlock(...args));
   buyer.acknowledgeBlock = (...args) =>
     observe('acknowledgeBlock', args[0], acknowledgeBlock(...args));
-  const { releaseDeclined, stopAtPrefix } = buyer;
+  const { releaseDeclined, releaseDeclinedTogether, stopAtPrefix } = buyer;
   const { releaseUnbilled, releaseBlocks } = seller;
   if (releaseDeclined)
     buyer.releaseDeclined = (...args) =>
@@ -275,6 +275,15 @@ export function traceLaunch(
         args[1].requestId,
         timing.buyerDecline(() => releaseDeclined(...args)),
       );
+  if (releaseDeclinedTogether)
+    buyer.releaseDeclinedTogether = async (proofs) => {
+      const write = timing.buyerDecline(() => releaseDeclinedTogether(proofs));
+      await Promise.all(
+        proofs.map(({ request }) =>
+          observe('releaseDeclined', request.requestId, write),
+        ),
+      );
+    };
   if (stopAtPrefix)
     buyer.stopAtPrefix = (...args) =>
       observe(
@@ -314,6 +323,8 @@ export function traceLaunch(
         releaseBlocks,
       });
       if (releaseDeclined) buyer.releaseDeclined = releaseDeclined;
+      if (releaseDeclinedTogether)
+        buyer.releaseDeclinedTogether = releaseDeclinedTogether;
       if (stopAtPrefix) buyer.stopAtPrefix = stopAtPrefix;
       if (releaseUnbilled) seller.releaseUnbilled = releaseUnbilled;
     },

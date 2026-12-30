@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
@@ -249,4 +250,57 @@ void test('C03 captures an eight-unit unfinished terminal at the real ports and 
     assert.equal(trace.stages().checkpoint.completed, 2);
     assert.ok(!JSON.stringify(data).includes(request.requestId));
   }
+});
+
+void test('H150 one durable release is attributed to each independent unsigned failure', async () => {
+  await using cleanup = new AsyncDisposableStack();
+  const rig = await sessionRig({ maxInFlight: 3 });
+  cleanup.defer(() => rm(rig.root, { recursive: true, force: true }));
+  cleanup.defer(rig.dispose);
+  const { buyer, terms } = rig;
+  const seller = rig.seller();
+  const before = buyer.releaseDeclinedTogether;
+  assert.ok(before);
+  const requests = [1, 2, 3].map((id) => rig.request(id, String(id * 100)));
+  await rig.open();
+  const trace = traceLaunch(
+    rig,
+    requests.map((offer) => ({ offer })),
+  );
+  try {
+    for (const row of requests) {
+      await buyer.beginBlocks(row);
+      await seller.reserveBlocks(row, terms.buyerNodeId);
+    }
+    for (const row of requests)
+      assert.equal(await seller.releaseUnbilled?.(row.requestId), true);
+    const proofs = requests.map((request) => {
+      const releasedDigest = seller.absentRequest?.(
+        request.requestId,
+      )?.releasedDigest;
+      assert.ok(releasedDigest);
+      return {
+        request,
+        snapshot: seller.snapshot(),
+        absentRequestId: request.requestId,
+        releasedDigest,
+      };
+    });
+    await buyer.releaseDeclinedTogether?.(proofs);
+    const report = trace.report(
+      requests.map(() => ({ status: 'rejected' as const, reason: timeout })),
+      0,
+      buyer.snapshot(),
+      seller.snapshot(),
+    );
+    assert.equal(report.matches, true);
+    assert.equal(report.groups.length, 1);
+    assert.equal(report.groups[0]?.count, 3);
+    assert.equal(report.groups[0]?.buyerDecline, true);
+    assert.equal(report.buyer.reserved, 0);
+    assert.equal(report.seller.reserved, 0);
+  } finally {
+    trace.restore();
+  }
+  assert.equal(buyer.releaseDeclinedTogether, before);
 });

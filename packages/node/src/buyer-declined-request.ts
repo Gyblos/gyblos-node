@@ -19,8 +19,9 @@ import { isBlockBuyer } from './batch-block-ports';
 import { closeBatchChannel, finishBatchClose } from './batch-buyer-close';
 import { releaseWindowKey } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { sellerProof, verifiedWindowRelease } from './batch-seller-proof';
+import { sellerProof, stoppedWindowRelease } from './batch-seller-proof';
 import { rejectUnreached } from './buyer-channel-prepare';
+import { releaseWindowDecline } from './buyer-declined-request-window';
 import {
   ExpiredFundedQuoteError,
   openingProgress,
@@ -217,9 +218,9 @@ async function interruptedWindow<Remote extends BatchDestination>(
   try {
     const proof =
       buyer.releaseDeclined &&
-      (await verifiedWindowRelease(context, { channelId, ...request }, limit));
+      (await stoppedWindowRelease(context, { channelId, ...request }, limit));
     if (proof && buyer.releaseDeclined) {
-      await buyer.releaseDeclined(channelId, request, true, proof);
+      await releaseWindowDecline(context, request, proof.snapshot, limit);
       await release?.();
     }
   } catch {
@@ -277,10 +278,13 @@ async function releaseRefused<Remote extends BatchDestination>(
     result.snapshot.state !== SESSION_STATES.OPEN ||
     result.snapshot.channelId !== channelId ||
     (!window && !busy && result.snapshot.reservedAtomic !== '0') ||
-    result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
+    !buyer.releaseDeclined
   )
     throw failure;
-  if (!buyer.releaseDeclined) throw failure;
+  if (window && !busy && !expired)
+    return releaseWindowDecline(context, request, result.snapshot, signal);
+  if (result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic)
+    throw failure;
   await buyer.releaseDeclined(
     channelId,
     request,
