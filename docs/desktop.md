@@ -60,6 +60,9 @@ Holding Enter acts once: the window drops the repeated presses
 sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
 the message box.
 
+Any free model in the list can be chosen: the question names that model and only
+a free seller can answer it, whichever model the buyer profile is set to.
+
 A free choice never becomes a paid one by itself. If the free offer of a model
 leaves while its sellers window or the model menu is open, **Cheapest** stops
 being a choice there and says "The free offer is gone", and the model's row
@@ -706,18 +709,19 @@ content is not encrypted.
 Chat automatically lists signed network offers and refreshes them while the app
 is open. Each paid listing identifies its seller and shows input and output
 prices in the selected network's USDC per million tokens. Choose a seller and
-confirm the displayed channel terms. The buyer verifies the seller and quote
-before sending the first paid message, and it opens the seller's channel when
-you confirm the listing, if the wallet can fund it. A listing that expires while
-the question waits for the buyer or for the channel does not refuse it: the app
-reads the listing again, and the buyer accepts a new quote only from the same
-seller, for the same model and at no more than the price shown. A listing its
-seller no longer publishes, or a higher price, requires a fresh selection. A
-seller missing from one refresh stays usable until its signed listing expires,
-at most 90 seconds; after that the app reads that model's listings again, at
-most once every five seconds for each model. If a refresh shows it at another
-price, the old listing leaves the list; the buyer never pays more than the price
-shown.
+confirm the displayed channel terms. A question to a seller you chose does not
+wait for the buyer's own list of models, and that list cannot refuse it. The
+buyer verifies the seller and quote before sending the first paid message, and
+it opens the seller's channel when you confirm the listing, if the wallet can
+fund it. A listing that expires while the question waits for the buyer or for
+the channel does not refuse it: the app reads the listing again, and the buyer
+accepts a new quote only from the same seller, for the same model and at no more
+than the price shown. A listing its seller no longer publishes, or a higher
+price, requires a fresh selection. A seller missing from one refresh stays
+usable until its signed listing expires, at most 90 seconds; after that the app
+reads that model's listings again, at most once every five seconds for each
+model. If a refresh shows it at another price, the old listing leaves the list;
+the buyer never pays more than the price shown.
 
 The menu keeps a listing for up to 70 seconds after the last read that had it,
 so a seller that is renewing its listing does not disappear for a moment. A
