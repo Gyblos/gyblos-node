@@ -13,8 +13,11 @@ import {
 import { parseJson } from '../contract';
 import { accounts } from './consent';
 import { rows, type Settings } from './friction';
+import { paidCapture, validCapture } from './posted-credit';
 import { scope } from './product-sources';
 import { knownModels } from './signals';
+
+export { paidCapture, validAmount } from './posted-credit';
 
 const node = z.string().check(z.regex(/^[a-f0-9]{64}$/u));
 const label = z.string().check(z.regex(/^seller-[0-9]{2,4}$/u));
@@ -106,22 +109,8 @@ export const mapping = `mapping AS (
  SELECT json_extract(value,'$.seller') node,json_extract(value,'$.label') label,
  json_extract(value,'$.provider') provider,json_extract(value,'$.buyer') buyer,
  json_extract(value,'$.slots') slots FROM json_each(?))`;
-function atomic(field: string) {
-  return `(m.${field} IS NOT NULL AND CAST(m.${field} AS INTEGER) BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}
- AND CAST(CAST(m.${field} AS INTEGER) AS TEXT)=m.${field})`;
-}
-export const validAmount = `typeof(l.amount)='integer' AND l.amount BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}`;
-const measured = `${validAmount} AND ${atomic('approved')}`;
-export const paidCapture = `(${measured} AND l.amount>0 AND CAST(m.approved AS INTEGER)>0)`;
-const valid = `${measured} AND (l.amount=0)=(m.approved='0')
- AND typeof(h.amount)='integer' AND h.amount<=${Number.MAX_SAFE_INTEGER}
- AND h.created=m.created AND h.created<=l.created AND h.seq<l.seq
- AND m.resolved=l.created AND m.cost=l.amount AND m.owner=l.owner AND m.ceiling>=l.amount
- AND l.operation='end/' || m.id AND h.ref=m.id AND h.owner=m.owner AND h.kind='${CREDIT_EVENT.HOLD}' AND h.amount=m.ceiling
- AND ${atomic('cumulative')} AND ${atomic('deposit')}
- AND CAST(m.approved AS INTEGER)<=CAST(m.cumulative AS INTEGER) AND CAST(m.cumulative AS INTEGER)<=CAST(m.deposit AS INTEGER)`;
 const captures = `WITH ${mapping}, records AS (
- SELECT l.owner,l.ref,l.amount revenue,CAST(m.approved AS INTEGER) approved,${paidCapture} paid,coalesce(${valid},0) valid,
+ SELECT l.owner,l.ref,l.amount revenue,CAST(m.approved AS INTEGER) approved,${paidCapture} paid,coalesce(${validCapture},0) valid,
  '${PROVIDERS.MANAGED}/' || m.alias model,s.label,s.provider,s.buyer
  FROM credit_ledger l LEFT JOIN managed_calls m ON m.id=l.ref
  LEFT JOIN credit_ledger h ON h.operation='${CREDIT_EVENT.HOLD}/' || m.id
