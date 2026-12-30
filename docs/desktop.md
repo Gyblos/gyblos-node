@@ -771,10 +771,11 @@ wallet is **locked**: no address, backup-verification claim or balance is
 exposed. Passive status, opening **Billing** and quitting with an unused wallet
 never consult OS encryption.
 
-**Starting the buyer.** A buyer start that never became ready is asked for again
-for about 15 seconds, unless sign-in or a setting is needed, spending needs
-review or the app is closing; a buyer that was ready and ended is never started
-again by itself.
+**Starting the buyer.** When another process still holds the buyer home, for
+example the buyer of an app that was just killed, the app asks again after 1, 2,
+4 and 8 seconds, unless spending needs review, a setting changes or the app is
+closing. Any other refusal is shown at once, and a buyer that was ready and
+ended is never started again by itself.
 
 **Automatic unlock.** When a protected wallet already exists and this app has
 finished its onboarding for it, the app unlocks it once at startup, without the

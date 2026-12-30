@@ -21,8 +21,11 @@ import {
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
+import { BuyerInitError } from '@gyblos/node/buyer-init';
+import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { NodeError } from '@gyblos/node/errors';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { readDiagnostics } from '@gyblos/runtime/diagnostics';
@@ -30,7 +33,7 @@ import { readDiagnostics } from '@gyblos/runtime/diagnostics';
 import { cliE2eUntil } from './support/cli-e2e-wait';
 import { devnetClient } from './support/desktop-network';
 
-const RETRY = { limitMs: 400, waitMs: 20 };
+const WAITS = [10, 20, 40];
 const URL_ = 'http://127.0.0.1:8090/v1/chat/completions';
 const POLICY = {
   version: BUYER_API.VERSION,
@@ -77,7 +80,7 @@ async function desktop(
     attempt: number,
     environment: HomeEnvironment,
   ) => Promise<{ close(): Promise<void> }>,
-  limits = RETRY,
+  waits: readonly number[] = WAITS,
 ) {
   const directory = await realpath(
     await mkdtemp(join(tmpdir(), 'gyb-start-retry-')),
@@ -112,7 +115,7 @@ async function desktop(
     },
     client,
     budget,
-    limits,
+    waits,
   );
   t.after(async () => {
     await buyer.close();
@@ -147,13 +150,16 @@ async function askedAgain(workers: readonly Worker[], starting: Promise<void>) {
 const refusedFor = (reason: FreeBuyerStartupError['reason']) => async () => {
   throw new FreeBuyerStartupError(reason);
 };
+const inUse = async () => {
+  throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
+};
 
 void test('the app gets its buyer when the one of a killed app leaves the home late', async (t) => {
   const app = await desktop(
     t,
     (_attempt, environment) =>
       withBuyerRuntime(environment, async () => ({ close: async () => {} })),
-    { limitMs: 20_000, waitMs: 100 },
+    Array.from({ length: 100 }, () => 200),
   );
   const holder = spawn(
     process.execPath,
@@ -185,57 +191,60 @@ void test('the app gets its buyer when the one of a killed app leaves the home l
   );
 });
 
-void test('a buyer that is always refused is asked for until the limit and no longer', async (t) => {
-  const app = await desktop(
-    t,
-    refusedFor(FREE_BUYER_STARTUP.SELECTION_INVALID),
-  );
-  const from = performance.now();
+void test('a home that stays in use is asked for once per wait and no more', async (t) => {
+  const app = await desktop(t, inUse);
   await assert.rejects(app.buyer.start());
-  assert.ok(performance.now() - from < RETRY.limitMs * 5);
-  const asked = app.workers.length;
-  assert.ok(asked > 1);
-  await delay(RETRY.waitMs * 5);
-  assert.equal(app.workers.length, asked);
-  assert.deepEqual(
-    [...new Set(await app.codes())],
-    [FREE_BUYER_STARTUP.SELECTION_INVALID],
-  );
+  assert.equal(app.workers.length, WAITS.length + 1);
+  await delay(100);
+  assert.equal(app.workers.length, WAITS.length + 1);
+  assert.equal((await app.codes()).length, WAITS.length + 1);
 });
 
 for (const reason of [
   FREE_BUYER_STARTUP.LOGIN_REQUIRED,
   FREE_BUYER_STARTUP.SESSION_REQUIRED,
   FREE_BUYER_STARTUP.DEPOSIT_MINIMUM,
+  FREE_BUYER_STARTUP.SELECTION_INVALID,
+  FREE_BUYER_STARTUP.PORT_IN_USE,
 ])
-  void test(`a buyer refused with ${reason} waits for the person`, async (t) => {
+  void test(`a buyer refused with ${reason} is shown at once`, async (t) => {
     const app = await desktop(t, refusedFor(reason));
     await assert.rejects(app.buyer.start());
     assert.equal(app.workers.length, 1);
+    assert.deepEqual(await app.codes(), [reason]);
   });
 
-void test('closing the app stops asking for a refused buyer', async (t) => {
-  const app = await desktop(t, refusedFor(FREE_BUYER_STARTUP.PORT_IN_USE), {
-    limitMs: 5_000,
-    waitMs: 20,
+void test('a home that could not be prepared names its own code', async (t) => {
+  const app = await desktop(t, async () => {
+    throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
   });
-  const starting = app.buyer.start();
-  const ended = assert.rejects(starting);
-  assert.ok(await askedAgain(app.workers, starting));
-  await app.buyer.close();
-  await ended;
-  const asked = app.workers.length;
-  await delay(100);
-  assert.equal(app.workers.length, asked);
+  await assert.rejects(app.buyer.start());
+  assert.deepEqual(await app.codes(), [BUYER_INIT_CODES.UNAVAILABLE]);
 });
 
-void test('spending that needs review stops asking for a refused buyer', async (t) => {
+void test('closing the app ends a long wait for the home at once', async (t) => {
+  const app = await desktop(t, inUse, [30_000]);
+  const ended = assert.rejects(app.buyer.start());
+  await cliE2eUntil(
+    async () => (await app.codes()).length > 0 || undefined,
+    () => undefined,
+    'the first refusal',
+  );
+  await delay(50);
+  const from = performance.now();
+  await app.buyer.close();
+  await ended;
+  assert.ok(performance.now() - from < 5_000);
+  assert.equal(app.workers.length, 1);
+});
+
+void test('spending that needs review stops asking for a home in use', async (t) => {
   const app = await desktop(t, async (attempt) => {
     if (attempt === 1) {
       await app.budget.authorize(POLICY, '0');
       await app.budget.reserve('unfinished');
     }
-    throw new FreeBuyerStartupError(FREE_BUYER_STARTUP.PORT_IN_USE);
+    return inUse();
   });
   await assert.rejects(app.buyer.start());
   assert.equal(app.workers.length, 1);
@@ -246,6 +255,6 @@ void test('a buyer that was ready and died does not start again by itself', asyn
   await app.buyer.start();
   app.workers[0]!.emit('exit', 1);
   assert.equal(app.client.policy(), null);
-  await delay(RETRY.waitMs * 5);
+  await delay(100);
   assert.equal(app.workers.length, 1);
 });

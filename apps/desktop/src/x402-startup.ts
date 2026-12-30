@@ -17,7 +17,7 @@ import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { paidChatSessionOpen, PaidSellerLimitError } from './x402-model';
-import { patientStart, type Asks, type StartRetry } from './x402-start-retry';
+import { patientStart, type Asks, type StartWaits } from './x402-start-retry';
 import { X402_ACTION } from './x402/constants';
 
 export interface ChannelTerms {
@@ -276,7 +276,7 @@ export function automaticBuyer(
   service: Service,
   client: X402Client,
   budget: X402Budget,
-  retry?: StartRetry,
+  waits?: StartWaits,
 ) {
   let closed = false;
   let ready: Promise<void> | null = null;
@@ -286,7 +286,7 @@ export function automaticBuyer(
   const check = () => {
     if (closed) throw new Error('Local buyer is stopping');
   };
-  const ask = patientStart(client, budget, () => !closed && !change, retry);
+  const ask = patientStart(client, budget, () => !closed && !change, waits);
   const ports = { service, client, budget, check, ask };
   const reconnect = async (
     maxAtomic?: string,

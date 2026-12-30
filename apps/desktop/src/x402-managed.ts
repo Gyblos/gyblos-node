@@ -13,7 +13,7 @@ import {
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { isReceiptUploadAppVersion } from '@gyblos/protocol/receipt-upload';
 
-import { BuyerLoginRequired, BuyerSessionRequired } from './buyer-error';
+import { BuyerHomeInUse, BuyerSessionRequired } from './buyer-error';
 import { DESKTOP_X402 } from './x402/constants';
 
 export function buyerEnvironment(
@@ -151,11 +151,9 @@ function send(worker: BuyerWorker, message: unknown) {
     return false;
   }
 }
-function personNeeded(kind: unknown) {
+function refusal(kind: unknown) {
   if (isBuyerSessionConfigFailure(kind)) return new BuyerSessionRequired(kind);
-  return kind === BUYER_SIDECAR.LOGIN_REQUIRED
-    ? new BuyerLoginRequired()
-    : undefined;
+  return kind === BUYER_SIDECAR.HOME_IN_USE ? new BuyerHomeInUse() : undefined;
 }
 function supervise(
   worker: BuyerWorker,
@@ -198,8 +196,8 @@ function supervise(
     if (exited || stopping || accepted) return;
     if (!message || typeof message !== 'object') return fail();
     const value = message as Record<string, unknown>;
-    const needed = personNeeded(value.kind);
-    if (needed) return fail(needed);
+    const refused = refusal(value.kind);
+    if (refused) return fail(refused);
     if (
       value.kind !== BUYER_SIDECAR.READY ||
       typeof value.url !== 'string' ||

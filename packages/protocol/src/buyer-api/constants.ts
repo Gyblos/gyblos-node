@@ -58,7 +58,7 @@ export const BUYER_SIDECAR = {
   ERROR: 'buyer-error',
   DEPOSIT_MINIMUM: 'BUYER_SESSION_DEPOSIT_BELOW_MINIMUM',
   SESSION_REQUIRED: 'PAID_SELECTION_REQUIRES_SESSION',
-  LOGIN_REQUIRED: 'BUYER_LOGIN_REQUIRED',
+  HOME_IN_USE: 'buyer-home-in-use',
   STOP: 'buyer-stop',
   RECOVER: 'recover',
   RECOVERED: 'buyer-recovered',

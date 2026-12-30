@@ -51,7 +51,7 @@ export class BuyerSessionRequired extends Error {
   }
 }
 
-export class BuyerLoginRequired extends Error {}
+export class BuyerHomeInUse extends Error {}
 
 type BuyerCode =
   | typeof CHAT_FAILURE.NOT_SENT

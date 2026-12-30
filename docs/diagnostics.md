@@ -75,8 +75,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   content. Each chat record carries the request's `timing` block; see
   [request-timing.md](request-timing.md).
 - **Desktop buyer start.** Component `buyer`, operation `start`, phase `start`,
-  level `warn`: each start of the buyer that the desktop app runs and that is
-  refused records its startup code, such as `BUYER_RUNTIME_UNAVAILABLE` when
+  level `warn`: when a start of the desktop app's buyer fails with an error, the
+  record names its startup code, such as `BUYER_RUNTIME_UNAVAILABLE` when
   another process still holds the buyer home, or `BUYER_STARTUP_FAILED` when the
   error has none. It goes to the selected network's buyer home and holds no path
   or error text.

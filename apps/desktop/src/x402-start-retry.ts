@@ -1,27 +1,27 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { BuyerLoginRequired, BuyerSessionRequired } from './buyer-error';
+import { BuyerHomeInUse } from './buyer-error';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { DESKTOP_X402 } from './x402/constants';
 
-export interface StartRetry {
-  limitMs: number;
-  waitMs: number;
-}
+export type StartWaits = readonly number[];
 
 export interface Asks {
   ask: <T>(start: () => Promise<T>) => Promise<T>;
 }
 
-const needsPerson = (error: unknown) =>
-  error instanceof BuyerSessionRequired || error instanceof BuyerLoginRequired;
+async function pause(ms: number, idle: () => boolean) {
+  const until = performance.now() + ms;
+  for (let left = ms; left > 0 && idle(); left = until - performance.now())
+    await delay(Math.min(left, DESKTOP_X402.START_POLL_MS));
+}
 
 export function patientStart(
   client: X402Client,
   budget: X402Budget,
   idle: () => boolean,
-  { limitMs, waitMs }: StartRetry = DESKTOP_X402.START_RETRY,
+  waits: StartWaits = DESKTOP_X402.START_WAITS_MS,
 ): Asks['ask'] {
   const wanted = () =>
     budget.summary().then(
@@ -29,17 +29,16 @@ export function patientStart(
       () => false,
     );
   return async (start) => {
-    const until = performance.now() + limitMs;
-    for (;;) {
+    for (const ms of waits) {
       try {
         return await start();
       } catch (error) {
-        if (needsPerson(error) || performance.now() + waitMs > until)
+        if (!(error instanceof BuyerHomeInUse) || !(await wanted()))
           throw error;
-        if (!(await wanted())) throw error;
-        await delay(waitMs);
+        await pause(ms, idle);
         if (!(await wanted())) throw error;
       }
     }
+    return start();
   };
 }
