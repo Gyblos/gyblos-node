@@ -196,9 +196,12 @@ and [ADR 0112](adr/0112-split-receipts.md) describe the limits.
    for upload pages containing v3. Without confirmation the uploader leaves v3
    pending and keeps processing older formats.
 3. Check each side's receipt status and pending capacity. A journal containing
-   v3 requires a compatible reader. Keep the journal, use a compatible binary
-   and let pending uploads finish. Never delete or rewrite payment records to
-   address a receipt failure.
+   v3 requires a compatible reader. Even an archived v3 entry remains part of
+   the journal after upload. For rollback use a build with v3 read support and
+   leave the role directory intact. An older binary cannot replay that journal.
+   Never delete or rewrite receipts or payment records to downgrade. The
+   [delegated ledger](adr/0107-managed-approval-recovery.md) also needs a reader
+   that understands any proven releases already stored.
 
 ## Local store and upload cursor
 

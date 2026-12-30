@@ -29,6 +29,13 @@ purchase. Use the existing claim and balance transaction to post at most once.
 Retain the delivery error in Activity even if the charge becomes known. Never
 retry inference as recovery.
 
+For a cancelled operation with a final `releaseUnsent` decision, commit a
+private `managedReleases` entry in the same write as the ledger update. Bind it
+to the original request and terms. Both the connector and the Worker must check
+the full response on the authenticated lookup. A matching 422 can prove
+non-dispatch. A missing journal row, a status alone or an error cannot. Preserve
+approved consumption and keep unknown outcomes in review.
+
 Share the connector only with an explicit native capacity. The negotiated
 session window, seller admission and available balances can all reduce it.
 Deduplicate optional BYOK operations for each owner and API key before provider
@@ -38,18 +45,20 @@ dispatch. Provider billing stays separate from channel accounting.
 
 Run one dedicated delegated ledger per native seller under a single Gateway
 database. Keep aliases for that seller on the same ledger. The Worker counts
-outstanding holds and every capture after the oldest of those holds in ledger
-sequence order. An older operation that completes late also counts. Admit a new
-call only if that total is below the 128 approvals the buyer can retain. A full
-seller can resume as its oldest holds resolve. The buyer reserves bytes for
-unfinished work before it admits a key or a request. It refuses additional work
-under storage pressure and preserves the retained receipts. Old key files with
-no completion collection still load. A missing, disputed, stale or unreachable
-proof leaves a hold for review. A failure before the durable completion can
-still require reconciliation. Treat the completion as private evidence from the
-trusted buyer. It neither proves settlement nor replaces a dual-signed public
-receipt. Never downgrade a running buyer over a newer private ledger. Drain work
-and reconcile before a version change.
+outstanding holds and adds the larger of the counts of subsequent captures and
+releases since the oldest open hold in ledger sequence order. Include late
+completions. With no open holds, retained history does not reduce admission.
+Keep 128 approvals and 128 releases independently. Admit a new call only if both
+histories can fit the pending completions. A full seller can resume as its
+oldest holds resolve. The buyer reserves bytes for unfinished work before it
+admits a key or a request. It refuses additional work under storage pressure and
+preserves the retained receipts. Old key files with no completion collection
+still load. A missing, disputed, stale or unreachable proof leaves a hold for
+review. A failure before the durable completion can still require
+reconciliation. Treat the completion as private evidence from the trusted buyer.
+It neither proves settlement nor replaces a dual-signed public receipt. Never
+downgrade a running buyer over a newer private ledger. Drain work and reconcile
+before a version change.
 
 The local tests exercise restart of the HTTP service and delegated key store,
 out-of-order completion and a stalled hold at the retention bound. The channel

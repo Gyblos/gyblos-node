@@ -271,8 +271,9 @@ El vendedor puede firmar un recibo por solicitud y el comprador puede añadir su
 Un solo canal puede tener muchos recibos. Si entre dos cargos de tu respuesta se cobra otra
 solicitud, los nodos compatibles indican en el recibo los intervalos del importe acumulado
 que autorizaste para tu solicitud. Pueden verlos el comprador, el vendedor y el servicio de recopilación
-cuando recibe el comprobante. El servicio no los publica. El formato
-anterior omite el recibo en este caso. Los cargos firmados se mantienen.
+cuando recibe el comprobante. El servicio no los publica. Si el servicio aún no indica que admite
+estos intervalos, el nodo deja el recibo pendiente y puede seguir enviando los recibos anteriores.
+Los nodos antiguos omiten el recibo con intervalos. Los cargos firmados se mantienen.
 El crédito de bienvenida usa un
 [informe privado](#buyer-github). Las compras gestionadas por HTTPS usan
 [registros privados del gateway](#gateway).

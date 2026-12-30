@@ -1017,16 +1017,27 @@ recorded approval can justify capture. Verify the request, seller, model, usage,
 prices, approval amount and ceiling before resolving the hold once. A recovered
 approval carries no answer text and does not establish on-chain settlement.
 
-The buyer keeps up to 128 recent approvals in its private delegated-key ledger.
-Use one dedicated buyer ledger per native seller, across all aliases, under one
-Gateway D1 database. Upgrade both ends together. The Worker counts unresolved
-holds plus captures following the oldest unresolved hold in `credit_ledger.seq`
-order. On reaching 128 it stops admitting new work on that route. An eligible
-alternative remains available. Otherwise the request gets 429 before dispatch.
-The earlier review deadline still applies. Recover the oldest pending approvals
-to resume admission. The buyer reserves storage for pending completions within
-its 256 KiB ledger. It can decline new keys or work before that count limit.
-Neither action removes a pending charge.
+For a cancelled operation the buyer may have committed an exact
+[non-dispatch record](managed-channel-lab.md#verify-a-cancelled-native-request)
+with the release of the original reservation. Upgrade the buyer, connector and
+Worker together. The authenticated receipt lookup can then return an internal
+422 with a bound zero-charge result. Both readers must verify the original ID,
+seller, model, maximum and prices. A bare status, a retryable release or an
+absent record is insufficient. A matching result releases the hold once. Keep
+the cancellation in Activity. A sweep can check the request after the 60-second
+delay. Its two-minute schedule and bounded batch make that delay a minimum.
+
+The buyer keeps up to 128 recent approvals and 128 proven releases independently
+in its private delegated-key ledger. Use one dedicated buyer ledger per native
+seller, across all aliases, under one Gateway D1 database. The Worker counts
+unresolved holds plus the larger of captures and releases following the oldest
+unresolved hold in `credit_ledger.seq` order. With no open holds, past
+completions consume no slots. At 128 it pauses new work on that route. An
+eligible alternative remains available. Otherwise the request gets 429 before
+dispatch. The earlier review deadline still applies. Recover the oldest pending
+approvals to resume admission. The buyer reserves storage for pending
+completions within its 256 KiB ledger. It can decline new keys or work before
+that count limit. Neither action removes a pending charge.
 
 Retain the original credentials and buyer volume while holds exist. The guard
 cannot restore lost volumes, approvals evicted by previous builds, or evidence a

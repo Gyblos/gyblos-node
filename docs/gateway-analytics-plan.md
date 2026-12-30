@@ -9,6 +9,14 @@ field in source is evidence of a capability only. Verify deployed versions,
 consent, collection coverage and actual retention before reporting live figures.
 No production data was used to prepare this plan.
 
+For the local Gateway candidate use the
+[three integration checks](gateway-free-acceptance.md#beta-22-local-integration).
+Keep the existing Gateway and credit histories intact. The
+[credit analytics migration](../apps/free-credits/migrations/0004_credit_analytics.sql)
+follows the cache-rate migration. Verify
+[each deployment history](gateway.md#d1-upgrade-checks) independently before
+rollout.
+
 Start with [phase 1](#phase-1-preserve-conversion-evidence). Keep the current
 developer console and public Explorer. Build private operator views only after
 the underlying events and aggregates reconcile. No PostHog installation, new
@@ -345,7 +353,7 @@ after the cookie expires. The console stops recording immediately and prompts a
 stale tab to reload on failure.
 
 Apply
-[gateway migration 0012](../apps/gateway/migrations/0012_product_withdrawals.sql)
+[Gateway migration 0009](../apps/gateway/migrations/0009_gateway_analytics.sql)
 before the corresponding Worker. The gateway keeps only the account reference
 and its latest withdrawal time in `product_withdrawals`. The login batch
 discards anonymous choices made at or before that cutoff before any account
@@ -943,14 +951,20 @@ credential into the dashboard.
   indicate missing data, immature cohorts or suppression.
 - [Gateway](../apps/gateway/src/edge/operator.ts) counts retained committed keys
   and distinct owners, plus 7 or 14 complete UTC days of admitted external
-  requests by provider. Exclude Playground and unfunded managed attempts. Count
-  distinct models and managed sellers without exporting their identifiers.
-  Balance uses the latest ledger sequence per account. Compare lifetime credits
-  with available plus held plus captured micros. Duplicate posted order
-  references or inconsistent totals hide the money section. Credited orders
-  require ledger entries. Open orders, deposits and cumulative authorizations
-  have no weight in credit consumption. Authorized margin is a separate
-  calculation.
+  requests by provider. Exclude Playground and unfunded managed attempts. The
+  private External API report needs ten distinct owners per nonempty funding
+  class to show the Gyblos breakdown. If free, welcome or unknown falls below
+  that threshold, hide the entire breakdown, including the other cells. Keep the
+  provider total subject to its own threshold. For private grant comparison,
+  exclude ambiguous GitHub identities before pagination. An invited workspace
+  and an earlier open workspace keep separate data and consent. Upgrade the
+  strict admin reader before enabling the additional breakdown. Count distinct
+  models and managed sellers without exporting their identifiers. Balance uses
+  the latest ledger sequence per account. Compare lifetime credits with
+  available plus held plus captured micros. Duplicate posted order references or
+  inconsistent totals hide the money section. Credited orders require ledger
+  entries. Open orders, deposits and cumulative authorizations have no weight in
+  credit consumption. Authorized margin is a separate calculation.
 - [Free Credits](../apps/free-credits/src/operator.ts) independently reconciles
   grants against reported use, pending maxima and remaining spendable or expired
   amounts. Optional welcome matching uses a separate binding and consent cutoff.
@@ -1060,8 +1074,8 @@ assignments. Free Credits owns reported promotional spend.
   Under the current admission policy a full pool has no chosen seller. Report
   the affected public model rather than assigning the loss to one provider.
 - The generated
-  [gateway migration](../apps/gateway/migrations/0007_product_signals.sql) adds
-  first-use milestones, bounded daily refusal groups, checkout outcomes,
+  [Gateway migration](../apps/gateway/migrations/0009_gateway_analytics.sql)
+  adds first-use milestones, bounded daily refusal groups, checkout outcomes,
   alternate selections and collection coverage. Keep refusal, route and checkout
   evidence for 30 days. A member deletion cascades to linked rows. Scheduled
   cleanup removes expired rows and older hourly markers. Preserve the schedule
@@ -1421,7 +1435,7 @@ The [Worker](../apps/gateway/src/edge/worker.ts) supplies the ingress timestamp
 and background execution context. The [parser](../apps/gateway/src/usage.ts)
 keeps numeric observations only. The
 [writer](../apps/gateway/src/edge/observation.ts) uses the operational gateway
-D1 database. Migration `0005_inference_timings` adds one row per observed
+D1 database. Migration `0009_gateway_analytics` adds one row per observed
 request and separate daily access counters. No event goes to the product SDK or
 public collector. See
 [operator controls](gateway.md#optional-inference-performance). Turning
@@ -1435,11 +1449,12 @@ counters incrementally and retain numeric samples for exact ranks. Memory still
 grows with measured samples. A failed page hides the report. It returns the 25
 largest segments and flags truncation. Segment totals overlap. Key and seller
 numbers are local to one report. Seller and transport require an owned managed
-call. Network free and welcome routes stay combined when the source cannot
-distinguish them. Provider and model identify the route selected by the gateway.
-They cannot establish hardware performance. Access counts require verified
-identity and carry an HTTP status. Refusals without a managed call cannot
-inflate admitted inference totals.
+call. Record free, welcome, managed credit and BYOK funding at admission. Leave
+older rows without authoritative funding unclassified. Do not infer a funding
+source from the price, token count or buyer node. Provider and model identify
+the route selected by the gateway. They cannot establish hardware performance.
+Access counts require verified identity and carry an HTTP status. Refusals
+without a managed call cannot inflate admitted inference totals.
 
 Version 1 ends total duration after terminal bookkeeping. The first output clock
 accepts text, reasoning or a meaningful tool delta. Missing writes, ongoing

@@ -115,7 +115,7 @@ every charge and show isolation under failures before any rollout decision.
 | H42  | 4     | Resolved | G03  | A unique operation per owner and key reserves provider dispatch before any BYOK request. Retries return the original ID during retention.                                                                                            |
 | H43  | 1     | Resolved | F05  | Keep the acknowledged bill through slow terminal delivery even if its journal entry folds before the caller returns.                                                                                                                 |
 | H44  | 1     | Resolved | F03  | Both peers derive the starting balance from the first signed charge. A sibling can finish before that charge without suppressing the receipt.                                                                                        |
-| H45  | 1     | Open     | F03  | Receipt v2 cannot describe separated intervals for one request. Require accurate attribution on both sides before promotion.                                                                                                         |
+| H45  | 1     | Resolved | F03  | A contiguous v2 receipt cannot cover separated charges. Both peers now sign one v3 receipt with the gaps excluded. Verify fee deltas, retry and collector compatibility.                                                             |
 | H46  | 3     | Resolved | T03  | Reject callable tools before funding a block-only profile. The sequential tool path stays available.                                                                                                                                 |
 | H47  | 3     | Resolved | T02  | Both production adapters negotiate session/7. Pin the live destination and verify a signed checkpoint after switching routes in either direction.                                                                                    |
 | H48  | 4     | Resolved | G02  | The delegated buyer supports preflight, conditional execution and a receipt-only lookup on one managed route.                                                                                                                        |
@@ -206,6 +206,13 @@ every charge and show isolation under failures before any rollout decision.
 | H133 | 3     | Resolved | T03  | A custom llama.cpp offer could remain pending with Qwen3 and a short startup prompt. Configure the template switch in the local fixture and check it with Qwen2.5 and Qwen3.                                                         |
 | H134 | 1     | Resolved | C02  | An unpinned reroute or a remote busy retry could restore a paid ceiling after a free quote. Keep the zero limit for the request across all retries unless the buyer permits a higher price.                                          |
 | H135 | 2     | Resolved | R01  | An interrupted first journal write could stop either role from restarting. Recover only the matching temporary link under the store lock and carry the negotiated width into the buyer journal.                                      |
+| H136 | 4     | Resolved | G04  | Open signups could lose consented attribution while a configured allowlist matched invited users. Require the exact GitHub identity and active consent on both paths.                                                                |
+| H137 | 4     | Resolved | G04  | Stream finalization could lose an observed cache count and equal-price changes could evade settlement comparison. Match authoritative rates and observed subsets independently of amount.                                            |
+| H138 | 4     | Resolved | G01  | Zero captures could inflate paying accounts and mixed invoices could fail reconciliation. Verify the whole invoice and each ceiling, then reconcile only positive lines.                                                             |
+| H139 | 4     | Resolved | G02  | A confirmed non-dispatch could leave a native hold pending after restart. Persist the bound release atomically and check the original terms on both readers before release.                                                          |
+| H140 | 4     | Resolved | G03  | The local Worker test expected the previous bundle name. Resolve the configured entry and verify the bundled Worker against the migrated D1 fixtures.                                                                                |
+| H141 | 4     | Resolved | G01  | A 200-call loopback fixture could stall on socket admission. Limit pending connection attempts and still require all 200 executions to overlap before releasing the barrier.                                                         |
+| H142 | 4     | Resolved | G04  | The private audit treated a single channel as a single execution lane. Keep the one-slot default and verify a declared concurrent limit separately from complete signed coverage.                                                    |
 
 ## Concurrency and cancellation
 
@@ -296,13 +303,21 @@ every charge and show isolation under failures before any rollout decision.
       within the configured limits. The checklist guard covers queue
       cancellation, model routing, shared transport bindings and the client
       loopback harness.
-- [ ] **C03** Partial. [Seller bursts](../tests/lab/channel-capacity.ts) submit
-      N+1 twice. Omission defaults to one for a single offer. At default, 1, 2,
-      8 and 16, hold N llama.cpp adapter calls in flight, reject overflow
-      immediately and reuse all slots. The same parser accepts 32, 128, 200
-      and 500. Use the configured slots with a controlled engine at these
-      widths. [CPU vLLM](../tests/lab/channel-vllm.ts) completes ten bursts of
-      eight with overflow denied, percentile timing and sampled JS heap.
+- [ ] **C03** Partial.
+      [First visible text](../tests/lab/gateway-route-benchmark.ts) compares
+      direct, buyer and managed streams over Iroh and HTTPS. Separate initial
+      opening from five warm turns. Compare a sequential profile with a
+      negotiated window of two at one outstanding call. The
+      [timing checks](../tests/lab/channel-benchmark.test.ts) require visible
+      text, an exact certified prefix, one generation per call and unchanged
+      final approval. This measures streaming latency, not burst capacity.
+      [Seller bursts](../tests/lab/channel-capacity.ts) submit N+1 twice.
+      Omission defaults to one for a single offer. At default, 1, 2, 8 and 16,
+      hold N llama.cpp adapter calls in flight, reject overflow immediately and
+      reuse all slots. The same parser accepts 32, 128, 200 and 500. Use the
+      configured slots with a controlled engine at these widths.
+      [CPU vLLM](../tests/lab/channel-vllm.ts) completes ten bursts of eight
+      with overflow denied, percentile timing and sampled JS heap.
       [Model capacity](../tests/seller-model-transport-capacity.test.ts) starts
       the full seller with a two-slot offer and no global override. Require
       concurrent engine entries via Iroh, HTTPS and Auto on a dual seller.
@@ -659,12 +674,18 @@ every charge and show isolation under failures before any rollout decision.
       granting another execution. Reject changed terms, a different streaming
       callback and a second remote EXECUTE. After completion or restart recover
       only financial proof. Never store or regenerate text. A duplicated receipt
-      must not charge again. H45 separately tracks the inability to represent an
-      interrupted cumulative interval in a single v2 receipt.
+      must not charge again.
       [Receipt intervals](../tests/paid-session-receipts.test.ts) match three
-      receipt pairs for contiguous charges. For A1, B, A2 the split request has
-      no valid v2 interval. Verify two pairs and the signed total of 270. Do not
-      use receipt counts to reconstruct the monetary ledger.
+      pairs for both schedules. With A1, B, A2, request A excludes B's range
+      from 126 to 216. Each request owns 90 and the total is 270.
+      [Interval and fee checks](../tests/receipt-v3-intervals.test.ts) and
+      [signed exchange](../tests/receipt-v3.test.ts) cover H45. Verify both
+      sides preserve each gap and never count a sibling's fee. With an old
+      collector [delivery](../tests/receipt-v3-delivery.test.ts) defers 50 split
+      receipts and still drains a legacy receipt. On upgrade, retrying the pair
+      preserves one item in D1. Missing terminal evidence, more than 256 gaps or
+      more than 6,144 canonical seller bytes can prevent receipt creation.
+      Signed billing remains authoritative.
 - [x] **F04** Verified. Reorder and interleave blocks and inject stale evidence
       after renewal. Reject only the offending operation, preserve monotonic
       totals and prevent cross-channel or cross-generation attribution.
@@ -882,7 +903,16 @@ or exercise GitHub, Cloudflare or a remote provider. Follow the
 [public availability](gateway-free-acceptance.md#checks-before-promotion)
 separately. H88 still applies.
 
-- [x] **G01** Verified.
+- [x] **G01** Verified. [One thousand calls](../tests/lab/gateway-scale.ts) use
+      one buyer, one seller and one channel over ten waves of 100 accounts.
+      Confirm 100 concurrent reservations per wave, 100 distinct keys and 1,000
+      distinct request IDs. One deposit, ten batch approvals and one refund must
+      explain all signed usage. Require 97,000 micro-USD captured, 95,350 USDC
+      atomic units approved, 904,650 refunded and zero held. Separate
+      [mixed invoices](../tests/analytics-reconciliation.test.ts) retain every
+      reservation ceiling but only count positively charged requests. The
+      loopback [merchant flow](../tests/gateway-merchant-flow.test.ts) must
+      reach 200 overlapping executions even with bounded socket setup.
       [Verified usage after a delivery error](../tests/gateway-clients-fallback.test.ts)
       exercises a failed tool conversion after approval. Verify one capture, no
       held balance and a successful second account on the same seller.
@@ -913,6 +943,14 @@ separately. H88 still applies.
       and streaming through two keys, one channel, two generations and two
       captures on Iroh, HTTPS and dual sellers with both engine fixtures.
 - [x] **G02** Verified.
+      [Native non-dispatch](../tests/buyer-managed-release.test.ts) binds a
+      final cancellation to its original reservation. After a restart,
+      [repeated lookups](../tests/gateway-native-release.test.ts) release only
+      that hold once. A 503 or a mismatch cannot authorize release. In the
+      [shared workload](../tests/lab/gateway-scale.ts) stop delivery on 20
+      streams after first text. The seller finishes all 20. Recover signed usage
+      once after both peers restart and reject 100 replays. This case uses a
+      controlled engine, clock and chain.
       [Disconnect after approval](../tests/lab/managed-channel-local.ts) and
       before Worker delivery. Keep the hold, restart the delegated HTTP endpoint
       and key store, then race two sweeps and repeat a third.
@@ -935,17 +973,20 @@ separately. H88 still applies.
       [Merchant replay](../tests/gateway-channel-acceptance.test.ts) checks
       posting after restart on the separate HTTP path.
       [Retention](../tests/gateway-native-recheck.test.ts) counts pending holds
-      and later captures, including late completions, before accepting more work
-      on any alias of the seller. Check the 128-approval boundary and the
+      and the larger of later capture or release counts before accepting more
+      work on any alias. Check both independent 128-entry limits and the
       [byte limit](../tests/buyer-managed-receipt.test.ts) before dispatch. Use
       a dedicated ledger for each seller and one Gateway database. The safeguard
       preserves available evidence. It cannot restore lost volumes or resolve an
       unknown charge without a valid receipt.
-- [x] **G03** Verified. The transport-aware model list feeds a local CPU vLLM
-      seller. Two accounts use one wallet-free buyer across seven Chat
-      Completions, one Messages and one Responses request. Seven are free. Two
-      spend exactly 117 microdollars each from separate synthetic grants. Each
-      revoked key receives HTTP 401. See the
+- [x] **G03** Verified.
+      [Database upgrades](../tests/gateway-d1-upgrades.test.ts) preserve the
+      original histories. Check the migrated local Worker with product analytics
+      disabled before opting in to any synthetic campaign. The transport-aware
+      model list feeds a local CPU vLLM seller. Two accounts use one wallet-free
+      buyer across seven Chat Completions, one Messages and one Responses
+      request. Seven are free. Two spend exactly 117 microdollars each from
+      separate synthetic grants. Each revoked key receives HTTP 401. See the
       [independent comparison](gateway-free-acceptance.md#independent-real-engine-check).
       [Pinned catalog](../tests/gateway-https-host.test.ts) verifies route
       filtering, signed eligibility, bounded pagination and unauthenticated
@@ -978,9 +1019,23 @@ separately. H88 still applies.
       [installer](../tests/gateway-init.test.ts) also accepts a campaign-only
       pool. Verify an unconfigured issuer cannot open that pool in
       [promotion isolation](../tests/gateway-promotion-isolation.test.ts).
-- [x] **G04** Verified. [Agent routes](../tests/gateway-clients.test.ts) bind
-      one Activity record to a key for each admitted call. Check cancellation
-      and holds across translated responses.
+- [x] **G04** Verified. Check
+      [funding](../tests/gateway-analytics-funding.test.ts) and
+      [per-key timing](../tests/gateway-analytics-shared.test.ts) with open and
+      invited accounts. Separate missing cache coverage, zero and positive
+      reads. [Reconciliation](../tests/analytics-cache-reconciliation.test.ts)
+      binds the cache rate and signed count even when totals match.
+      [Interleaved positions](../tests/analytics-interleaved.test.ts) require a
+      declared window and allocate only the covered prefix per request.
+      [Settlement](../tests/analytics-settlement.test.ts) excludes matching zero
+      captures from the ten-payer threshold.
+      [Analytics replay](../tests/lab/gateway-scale.ts) preserves 980 completed
+      deliveries after 64 duplicates. All 1,000 requests retain their delivery
+      result and financial evidence. Check 11,810 measured reads across 980
+      requests and 20 unmeasured counts. Never infer a zero read on recovery.
+      [Agent routes](../tests/gateway-clients.test.ts) bind one Activity record
+      to a key for each admitted call. Check cancellation and holds across
+      translated responses.
       [Terminal validation](../tests/gateway-responses-terminal.test.ts) rejects
       an absent finish reason, incomplete tools, missing fragment indices and
       tools after truncation.
@@ -1067,14 +1122,16 @@ separately. H88 still applies.
       receipts and terms. Never execute twice or take an unauthorized route.
       [Both protocol directions](../tests/https-channel-switch.test.ts) cover
       interrupted output, lost acknowledgements and checkpoints, session/7
-      negotiation, contiguous receipt pairs and refusal of a fictitious interval
-      under H45. [Automatic recovery](../tests/transport-auto-recovery.test.ts)
-      uses the signed index and the buyer destination resolver. A sole
-      unavailable route cannot authorize the alternate. After an authorized
-      route change keep two executions, four distinct approvals in five
-      attempts, the original receipt for 80 and one deposit. Settle 112 and
-      refund 9,888. [Independent buyers](../tests/https-multiple-buyers.test.ts)
-      keep charges separate even with the same request ID.
+      negotiation and H45. Check three charges of 80 across both transports. The
+      split request owns the ranges from 80 to 112 and 192 to 240. Its sibling
+      owns 112 to 192. Require one channel closing at 240.
+      [Automatic recovery](../tests/transport-auto-recovery.test.ts) uses the
+      signed index and the buyer destination resolver. A sole unavailable route
+      cannot authorize the alternate. After an authorized route change keep two
+      executions, four distinct approvals in five attempts, the original receipt
+      for 80 and one deposit. Settle 112 and refund 9,888.
+      [Independent buyers](../tests/https-multiple-buyers.test.ts) keep charges
+      separate even with the same request ID.
       [Two listeners](../tests/https-seller-availability.test.ts) verify
       discovery and status when either listener retires.
       [Startup cleanup](../tests/https-startup-cleanup.test.ts) binds real HTTPS

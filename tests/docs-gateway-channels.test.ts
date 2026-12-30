@@ -98,3 +98,32 @@ void test('docs: both languages separate global slots, model capacity and final 
     }
   }
 });
+
+void test('docs: opt-in telemetry, native release and signed interval audits stay aligned with the rollout order', async () => {
+  const operations = await read('docs/gateway.md');
+  const audit = await read('docs/analytics-data-health.md');
+  const receipts = await read('docs/receipts.md');
+  const ledger = await read('docs/adr/0107-managed-approval-recovery.md');
+  const plan = await read('docs/gateway-analytics-plan.md');
+  for (const key of [
+    'cachedInputRate',
+    'cachedInputTokens',
+    'cachedInputAtomicPerMtok',
+    'maxInFlight',
+    'receipt/v3',
+  ])
+    assert.ok(audit.includes(key), key);
+  for (const key of ['managedReleases', 'releaseUnsent'])
+    assert.ok(ledger.includes(key), key);
+  for (const key of ['128 proven releases', '422', 'non-dispatch'])
+    assert.ok(operations.includes(key), key);
+  assert.match(receipts, /archived v3/);
+  for (const path of [
+    'gateway/migrations/0009_gateway_analytics.sql',
+    'free-credits/migrations/0004_credit_analytics.sql',
+  ]) {
+    assert.ok(plan.includes('../apps/' + path), path);
+    assert.ok((await read('apps/' + path)).length > 0);
+  }
+  assert.match(plan, /ten distinct owners per nonempty funding\s+class/u);
+});

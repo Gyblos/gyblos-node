@@ -256,8 +256,9 @@ A seller can sign a receipt for an individual request. The buyer can add its own
 One channel can have many receipts. If another request spends between two charges for your
 answer, compatible nodes record each range of the cumulative amount you authorized for your
 request. The buyer, seller and collector receiving the receipt can read those ranges. The
-collector does not publish them. The older format skips the receipt in this case. Signed
-charges still apply. Welcome credit uses a [private report](#buyer-github) instead.
+collector does not publish them. If the collector has not yet advertised support for split
+receipts, the node keeps them pending and can still upload older receipts. Older nodes skip
+the split receipt. The signed charges still apply. Welcome credit uses a [private report](#buyer-github) instead.
 Managed HTTPS purchases use [private gateway records](#gateway).
 
 A receipt can include the following details.

@@ -255,7 +255,8 @@ minimum account threshold to fit a larger dataset.
 
 ## Private paid pilot
 
-The paid pilot uses one seller and one slot. Use the private
+The paid pilot uses one seller and one slot. Keep that default for the one-slot
+rehearsal. Use the private
 [reconciler](../tooling/analytics-reconciliation/verify.ts) to validate an
 explicitly supplied evidence bundle on a trusted machine. The tool does not
 discover a wallet, open a channel, submit a transaction, read a role directory
@@ -287,18 +288,43 @@ distinct payer, payee, seller recipient and protocol treasury accounts for this
 check. The voucher authorizer is the signing authority recorded for the payer at
 channel opening. The seller's receiver authorizer has a different role.
 
-| Field                | Required evidence                                                                                                                                                                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `through`            | Current UTC midnight in Unix milliseconds. The finance day ends at this instant.                                                                                                                                                                                                                                    |
-| `channels`           | One direct channel or one to 32 independent managed channels, at most 2,048 lines in total. Supply complete authorization histories from the zero base.                                                                                                                                                             |
-| `source`, `expected` | `iroh` (direct), `gateway-iroh` (managed native) or `gateway` (managed HTTPS batch) and the independent count of positively charged lines on this channel. Repeated channels, request IDs, gaps and overlapping authorization ranges fail.                                                                          |
-| `pin`                | `channel`, `payer`, `authorizer`, `feePayer`, `payTo`, `owner`, `buyer`, `seller`, `model`, `prices`. Buyer and seller are node IDs. Use the payer's authorizer for the voucher, the designated payee for the opening and the actual seller recipient for distribution.                                             |
-| `prices`             | Decimal `inputAtomicPerMtok` and `outputAtomicPerMtok`. Supply the quoted gross price for direct inference and the merchant's seller price before the protocol fee and retail markup for the Gateway.                                                                                                               |
-| `voucher`            | Latest signed `channelId`, `maxClaimableAmount`, `expiresAt` and `signature`. Independently verify the authorizer and the channel's final cumulative approval with the existing x402 message format.                                                                                                                |
-| Direct `items`       | Signed seller and buyer halves of each `receipt/v2`. Check both signatures, linked digest, parties, model, quote, network, mint, applicable fee, outcome, observed tokens and output byte count. Reject missing observations, non-agreement and simultaneous seller-execution intervals in this one-slot benchmark. |
-| Managed Iroh `items` | One object per request with `receipt` (same signed pair as direct), `link` from the buyer and `capture`. Rebuild the gross offer from the seller rates before verifying the receipt.                                                                                                                                |
-| Merchant `items`     | One object per batch with `manifest`, `invoice` and `captures`. Validate the Gateway batch request and charge list, limits and cumulative bill. An x402 voucher binds a channel and an amount. It cannot authenticate each line as a bilateral usage receipt.                                                       |
-| Each managed capture | `id`, `batch`, `seller`, `model`, `inputRate`, `outputRate`, `input`, `output`, `cost`, `approved`, `cumulative`, `deposit`, `resolved` from the authorized export. Use integer USD micros for cost, decimal atomic strings for rates and channel fields and Unix milliseconds for resolution. Exclude identities.  |
+| Field                | Required evidence                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `through`            | Current UTC midnight in Unix milliseconds. The finance day ends at this instant.                                                                                                                                                                                                                                                                                             |
+| `channels`           | One direct channel or one to 32 independent managed channels, at most 2,048 lines in total. Supply complete authorization histories from the zero base.                                                                                                                                                                                                                      |
+| `source`, `expected` | `iroh` (direct), `gateway-iroh` (managed native) or `gateway` (managed HTTPS batch) and the independent count of positively charged lines on this channel. Repeated channels, request IDs, gaps and overlapping authorization ranges fail.                                                                                                                                   |
+| `pin`                | `channel`, `payer`, `authorizer`, `feePayer`, `payTo`, `owner`, `buyer`, `seller`, `model`, `prices`. Buyer and seller are node IDs. Use the payer's authorizer for the voucher, the designated payee for the opening and the actual seller recipient for distribution.                                                                                                      |
+| `prices`             | Decimal `inputAtomicPerMtok`, `outputAtomicPerMtok` and optional `cachedInputAtomicPerMtok`. Supply the quoted gross price for direct inference and the merchant's seller price before the protocol fee and retail markup for the Gateway.                                                                                                                                   |
+| `voucher`            | Latest signed `channelId`, `maxClaimableAmount`, `expiresAt` and `signature`. Independently verify the authorizer and the channel's final cumulative approval with the existing x402 message format.                                                                                                                                                                         |
+| Direct `items`       | Signed seller and buyer halves of each contiguous `receipt/v2` or split `receipt/v3`. Check both signatures, linked digest, parties, model, quote, network, mint, applicable fee, outcome, observed tokens and output byte count. Reject missing observations, disagreement and concurrency above the declared limit.                                                        |
+| Managed Iroh `items` | One object per request with `receipt` (same signed pair as direct), `link` from the buyer and `capture`. Rebuild the gross offer from the seller rates before verifying the receipt.                                                                                                                                                                                         |
+| Merchant `items`     | One object per batch with `manifest`, `invoice` and `captures`. Validate the Gateway batch request and charge list, limits and cumulative bill. An x402 voucher binds a channel and an amount. It cannot authenticate each line as a bilateral usage receipt.                                                                                                                |
+| Each managed capture | `id`, `batch`, `seller`, `model`, `inputRate`, `outputRate`, optional `cachedInputRate`, `input`, `output`, optional `cachedInputTokens`, `cost`, `approved`, `cumulative`, `deposit`, `resolved` from the authorized export. Use integer USD micros for cost, decimal atomic strings for rates and channel fields and Unix milliseconds for resolution. Exclude identities. |
+
+For a separate native concurrency check supply `maxInFlight` on the channel,
+from 1 to 500 and within the independently confirmed seller and model limits.
+Omission means one. Merchant invoices do not accept this option. Count
+overlapping seller executions independently of monetary ordering. Keep the
+single-model price pin for this pilot. A channel with several model tariffs
+needs independent per-request price evidence before it can be audited with this
+tool.
+
+With several slots, verify the [split intervals](adr/0112-split-receipts.md) on
+both signatures. Subtract the signed gaps, merge the remaining ranges from all
+requests, and require complete, disjoint coverage from zero to the voucher. For
+example, one request owns [0,35) and [105,140), the other owns [35,105). At 70
+settled, credit 35 to each. At 121, the first has 51 and the second 70. A gap
+with no matching charge fails. Missing receipt history cannot justify an
+estimated allocation. Upgrade every reader and collector before concurrent
+nodes. Until capability is advertised, keep the newer receipts pending.
+
+Cached input is a subset of input. Distinguish a missing observation from zero
+even at full price. With a native receipt match the signed subset exactly,
+including absence. A missing cache tariff uses ordinary input pricing. An
+explicit zero prices only those reads at zero. Recompute gross authorization and
+retail cost independently. A merchant invoice authenticates the batch amount
+through the accepted billing path. Its per-line token counts remain operator
+evidence.
 
 Direct reports map each result to the one-based input ordinal, show tokens,
 buyer-observed time to first token and total duration, and calculate nearest
@@ -330,9 +356,11 @@ must fit that deposit before the seller accepts the batch. Two lines with a
 ceiling of 99 each cannot reserve 198 against a deposit of 180, even if the
 final charges total only 146. A batch watermark covers that batch as a whole.
 Reject a partial batch allocation instead of inventing which user was settled
-first. A missing request, unsent line or unsupported zero-charge outcome needs
-explicit investigation. Never treat a bundle of paid successes as the
-denominator for availability.
+first. Retain zero-charge lines in the manifest and verified invoice, including
+their reservation ceilings, and omit them from the positive capture list. Reject
+a missing positive line, an extra capture or a repeated ID. Investigate
+non-dispatch and other zero outcomes separately. Never treat a bundle of paid
+successes as the denominator for availability.
 
 ### Finalized settlement and distribution
 
@@ -405,9 +433,14 @@ provides no writer authentication. Never write a hand-estimated total. The
 independent ledger, exact capture set, same day, safe integer bounds, one-hour
 freshness, approved amount and retail total. It also checks the request's owner,
 key, model alias, start time, token totals and limits against the managed call
-and binds the original rates and transport evidence to the exact capture set.
-Malformed, incomplete, expired, future or unavailable evidence never supplies a
-zero difference. No fingerprint is returned to the dashboard.
+and binds the original rates, cache observation and transport evidence to the
+exact capture set. A matched zero ledger entry with zero cost and zero approved
+amount contributes neither a paid request nor a paying account. A positive
+approval paired with zero cost cannot silently disappear. Keep a previously
+unmeasured cache read unknown. Rebuilding the same amount with a different
+observed count or tariff must change the fingerprint. Malformed, incomplete,
+expired, future or unavailable evidence never supplies a zero difference. No
+fingerprint is returned to the dashboard.
 
 Use posted credits, confirmed captures, available credit and unresolved holds in
 USD micros. Independently compare incremental channel approvals minus confirmed
@@ -421,6 +454,7 @@ public receipt count.
 
 | State                     | Evidence and expected result                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [x] Concurrent requests   | [Native intervals](../tests/analytics-interleaved.test.ts) verify one-slot rejection, negotiated overlap, coverage and partial settlement. [Cache pricing](../tests/analytics-cache-reconciliation.test.ts) verifies counts at equal or discounted rates. [Shared accounts](../tests/lab/gateway-scale.ts) compare delivered events, cancelled requests and signed charges.                              |
 | [x] Private evidence      | [Reconciliation cases](../tests/analytics-reconciliation.test.ts) exercise paired and missing signatures, altered usage, mismatched pins, repeated lines, overlapping executions, finality failure, partial settlement, wrong payee and payout diversion.                                                                                                                                                |
 | [x] Channel distribution  | [Escrow fixtures](../tests/support/analytics-distribution.ts) use the public distribution builder. Verify the same ordered accounts and payload in both RPC encodings. Exercise a redirected transfer followed by an independent credit. Require a mismatch, reject evidence for a different instruction, and accept verified immediate closure or a retained account with the correct payout watermark. |
 | [x] Private command       | [Command checks](../tests/analytics-reconcile-command.test.ts) exercise size, redaction, default offline behavior, pinned genesis, finalized reads and restricted statement output.                                                                                                                                                                                                                      |
