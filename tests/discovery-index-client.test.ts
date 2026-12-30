@@ -22,6 +22,7 @@ import {
 } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 import {
+  EXECUTION_PROFILES,
   PUBLIC_PRESENCE_STATE,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
@@ -29,7 +30,12 @@ import type {
   PublicCatalogV2,
   SignedPublicV2,
 } from '@gyblos/protocol/control-types';
-import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
+import {
+  catalogDigestV2,
+  signPublicV2,
+  supportsBaseProfile,
+  verifyPublicV2,
+} from '@gyblos/protocol/public-v2';
 
 import { rejectsWith } from './support/discovery-fixture';
 import {
@@ -327,5 +333,67 @@ eachStorage(
       record: await node.catalogAt(2),
       fetch,
     });
+  },
+);
+
+eachStorage(
+  'mixed profiles round-trip through discovery with the same compatible models as a direct catalog',
+  async ({ app, clock, publish }) => {
+    const seller = indexNode();
+    const template = seller.catalog(1).record;
+    assert.equal(template.kind, PUBLIC_RECORD_KINDS.CATALOG);
+    const model = template.models[0]!;
+    const catalog = seller.sign({
+      ...template,
+      models: [
+        { ...model, profiles: ['future-v2', EXECUTION_PROFILES.BASE] },
+        { ...model, variant: 'next', profiles: ['future-v2'] },
+      ],
+    });
+    const record = await verifyPublicV2(catalog, {
+      nodeId: seller.nodeId,
+      owner: template.owner,
+      now: clock.now,
+    });
+    assert.equal(record.kind, PUBLIC_RECORD_KINDS.CATALOG);
+    const direct = record.models.filter(supportsBaseProfile);
+    assert.equal(direct.length, 1);
+    const list = async () =>
+      fetchSellers({
+        baseUrl: DISCOVERY_INDEX_URL,
+        model: MODEL,
+        fetch: clientFetch(app),
+        now: () => clock.now,
+      });
+    assert.equal((await publish(catalog)).status, 201);
+    const presence = await seller.presence(2, catalog);
+    assert.equal((await publish(presence)).status, 201);
+    const result = await list();
+    assert.equal(result.dropped, 0);
+    assert.deepEqual(result.sellers[0]?.catalog, record);
+    assert.deepEqual(
+      result.sellers[0]?.catalog.models.filter(supportsBaseProfile),
+      direct,
+    );
+    clock.now = T0 + 90_000;
+    assert.deepEqual((await list()).sellers, []);
+    assert.equal(
+      (
+        await publish(
+          await seller.presence(3, catalog, { issuedAt: clock.now }),
+        )
+      ).status,
+      201,
+    );
+    assert.equal((await list()).sellers.length, 1);
+    const withdrawal = await seller.withdrawal(4, catalog, {
+      issuedAt: clock.now,
+    });
+    const capped = seller.sign({
+      ...withdrawal.record,
+      expiresAt: record.expiresAt,
+    });
+    assert.equal((await publish(capped)).status, 201);
+    assert.deepEqual((await list()).sellers, []);
   },
 );

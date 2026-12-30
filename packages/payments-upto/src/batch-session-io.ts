@@ -5,6 +5,8 @@ import { basename, dirname, join } from 'node:path';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import type { ProcessLock } from '@gyblos/runtime/private-file';
+import { finishPrivatePublication } from '@gyblos/runtime/private-file-publication';
 
 import type { BatchPaths } from './batch-session-types';
 
@@ -49,6 +51,14 @@ export async function withBatchState<T>(
   } finally {
     access.pending--;
     if (access.pending === 0) accesses.delete(key);
+  }
+}
+
+export async function finishBatchSeed(paths: BatchPaths, lock: ProcessLock) {
+  try {
+    await withBatchState(paths, () => finishPrivatePublication(paths, lock));
+  } catch {
+    return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
 }
 

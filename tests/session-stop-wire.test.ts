@@ -120,7 +120,7 @@ async function native(
     undefined,
     undefined,
     undefined,
-    { exchange, stop },
+    { exchange, stop, running: () => true },
   );
   const sellerId = seller.id().toString();
   const quiet = await endpoint(undefined, [BATCH_CHANNEL.alpn]);

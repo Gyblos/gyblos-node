@@ -75,12 +75,12 @@ void test('the composer and the limit notice read the same open-channel amount f
   assert.match(rows, /export function openChannelsAtomic\(/);
   assert.match(
     rows,
-    /held: usdcDigits\(String\(openChannelsAtomic\(rows\)\)\)/,
+    /openChannelsAtomic\(rows\) \+ elsewhereAtomic\(elsewhere\)/,
   );
   const hook = await read('apps/desktop/src/ui/useOpenChannels.ts');
   assert.match(
     hook,
-    /heldAtomic: list \? String\(openChannelsAtomic\(list\.channels\)\) : null/,
+    /const held = list \? walletChannelsAtomic\(list\) : null;/,
   );
   const chat = await read('apps/desktop/src/ui/useChatFunding.ts');
   assert.match(chat, /held: openChannels\.heldAtomic,/);

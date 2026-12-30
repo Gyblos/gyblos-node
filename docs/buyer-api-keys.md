@@ -26,33 +26,40 @@ visible output using only signed free quotes. A request that waits ten minutes
 in line returns HTTP 504 with `gyblos_never_sent: true`, unless its stream
 already started, and can safely be retried.
 
+The
+[local buyer API](https://docs.gyblos.com/en/reference/local-buyer-api#cache-reads)
+defines input totals for Chat Completions, Responses and Anthropic Messages.
+Treat a missing cache measurement as unknown. Responses always carries the
+field, as the OpenAI format requires, with zero when nothing was measured. Cache
+counts alone never authorize a different price or a larger key limit.
+
 ## Create a key
 
 1. The app starts its own local buyer. If it is not running, open **Billing →
    Limits → Manage chat budget** and choose **Retry local buyer** or **Connect a
    running buyer**.
-2. Open **Connect agents** and choose a tool.
-3. Choose **Create API key**, or **+** beside **API keys**, then enter a
-   **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
-   allows free models only.
+2. Open **API keys**, the first screen. With keys already in the list, choose
+   **Create API key**.
+3. Choose where you will use the key, check the **Name** and pick a **Spending
+   limit** in USDC. It starts at 1 USDC. **Free only** sets a limit of `0`,
+   which allows free models only.
 4. Choose **Create API key**.
-5. In the **API key created** dialog, choose **Copy API key**. This is the only
-   time the full key is copied.
+5. In **API key created**, choose **Copy API key**. This is the only time the
+   full key is copied.
 
 The **API keys** table lists each key with its name, a masked preview
-(`gyb_••••abcd`, the last four characters of the secret), its state, usage
-against its limit and two actions: **Connect a tool** (link icon) and **Manage**
-(gear icon). **Manage** opens the key's limit and **Revoke key**. A key's limit
-has no automatic reset and cannot be raised later; create a new key for more
-spending. A buyer holds at most 32 keys. A key whose limit is `0` shows **Free
-only**. The app never shows the full key again. The full key can be copied only
-while the create dialog is open and within 10 minutes after creation. After a
-restart it cannot be copied. A key created by an earlier version shows
-`gyb_••••` with no characters after it. The secret never enters status replies,
-a tool's settings file or chat history. The app stores the key in a private key
-file as soon as it is created, so it can be connected after a restart unless
-that save fails (see below); each connected tool gets its own copy in its
-private key file.
+(`gyb_••••abcd`, the last four characters of the secret), usage against its
+limit and two actions: **Connect a tool** (link icon) and **Manage** (gear
+icon). **Manage** opens the key's limit and **Revoke key**. A key's limit has no
+automatic reset and cannot be raised later; create a new key for more spending.
+A buyer holds at most 32 keys. A key whose limit is `0` shows **Free only**. The
+app never shows the full key again. The full key can be copied only while that
+creation step is open and within 10 minutes after creation. After a restart it
+cannot be copied. A key created by an earlier version shows `gyb_••••` with no
+characters after it. The secret never enters status replies, a tool's settings
+file or chat history. The app stores the key in a private key file as soon as it
+is created, so it can be connected after a restart unless that save fails (see
+below); each connected tool gets its own copy in its private key file.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -68,10 +75,10 @@ Clients send the key as a bearer token to the Base URL:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Replace `BASE_URL` with the Base URL shown for **Other tools** in **Connect
-agents**, and set `GYBLOS_API_KEY` to the copied key. A client may send the same
-key in both `Authorization: Bearer` and `x-api-key`; sending two different
-credentials in one request is rejected.
+Replace `BASE_URL` with the **OpenAI compatible** URL shown in **API keys**, and
+set `GYBLOS_API_KEY` to the copied key. A client may send the same key in both
+`Authorization: Bearer` and `x-api-key`; sending two different credentials in
+one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -85,8 +92,8 @@ its limit.
    the link button beside a key, which selects that key).
 2. Pick the key in the first step.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
-   Claude Code**. **Other tools** creates a key, copies it once in the **API key
-   created** dialog, and then copies the Base URL.
+   Claude Code**. For **Other tools**, copy the key when you create it and the
+   base URL from **API keys**.
 
 The app reads `GET /v1/models` from the same local buyer and configures every
 model it serves, with its output limit. That list is the network catalog the key
@@ -208,16 +215,17 @@ restart the buyer afterwards.
 
 ## Errors a client sees
 
-| Code                          | HTTP                                                        | Meaning                                                                                                                                                                                                                                         |
-| ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
-| `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
-| `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
-| `PAID_BUYER_SELLER_STOPPED`   | 503                                                         | This buyer paused the only seller that could answer, because its bills looked too high; nothing was sent or charged. The text gives the minutes left and `Retry-After` the seconds.                                                             |
-| `SELLER_RATE_LIMITED`         | 429                                                         | This buyer reached the seller's requests per minute, and no other seller could answer in the time of the request; nothing was sent. `Retry-After` says when to send it again.                                                                   |
-| `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
-| `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was charged                                                                                                                                                                                                        |
-| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
+| Code                              | HTTP                                                        | Meaning                                                                                                                                                                                                                                         |
+| --------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BUYER_KEY_LIMIT_REACHED`         | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
+| `PAID_BUYER_BALANCE_FREEING`      | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
+| `PAID_BUYER_SELLER_PAUSED`        | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
+| `PAID_BUYER_SELLER_STOPPED`       | 503                                                         | This buyer paused the only seller that could answer, because its bills looked too high; nothing was sent or charged. The text gives the minutes left and `Retry-After` the seconds.                                                             |
+| `SELLER_VERIFICATION_UNAVAILABLE` | 503                                                         | The network did not answer the check of the seller's identity; nothing was sent or charged. Send the request again in a moment.                                                                                                                 |
+| `SELLER_RATE_LIMITED`             | 429                                                         | This buyer reached the seller's requests per minute, and no other seller could answer in the time of the request; nothing was sent. `Retry-After` says when to send it again.                                                                   |
+| `INSUFFICIENT_WALLET_BALANCE`     | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
+| `BUYER_KEY_REVOKED`               | 403                                                         | The key was revoked; nothing was charged                                                                                                                                                                                                        |
+| `BUYER_KEY_NEEDS_REVIEW`          | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
 
 A seller can receive a request and refuse it because it is busy. If the wait
 then ends with `INSUFFICIENT_WALLET_BALANCE`, the body carries

@@ -121,6 +121,7 @@ export async function askWithFree(
     kept?: 'dropped' | 'busy';
     wait?: boolean;
     holder?: 'idle' | 'busy' | 'soon';
+    closesIdle?: boolean;
     requoted?: { maxAtomic?: string; prices?: typeof FREE } | 'gone';
   } = {},
   seen = { paid: 0, pauses: 0, quotes: 0, held: 0 },
@@ -261,8 +262,8 @@ export async function askWithFree(
     paid: ({ nodeId, quote: { offer } }) =>
       refusals.paid(nodeId, async () => {
         seen.paid++;
-        const idle = pool.idleSellers(offer.requestId);
-        const frees = nodeId === 'A' && (!idle || idle.has('C'));
+        const frees = nodeId === 'A' && !pool.sparesIdle(offer.requestId);
+        if (frees && waiting.closesIdle) return nodeId;
         if (frees && waiting.stopped && waiting.stopped !== 'small') {
           if (waiting.stopped === 'closes') return nodeId;
           throw new UnsentBalanceFreeingError(nodeId);

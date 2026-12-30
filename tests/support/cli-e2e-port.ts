@@ -45,7 +45,7 @@ function alive(pid: number) {
   }
 }
 
-async function lock(path: string) {
+export async function cliE2eLock(path: string) {
   try {
     await writeFile(path, String(process.pid), { flag: 'wx' });
     return true;
@@ -66,7 +66,7 @@ export function cliE2ePorts() {
       for (let attempt = 0; attempt < CLI_E2E_PORTS.attempts; attempt++) {
         const port = CLI_E2E_PORTS.floor + randomInt(CLI_E2E_PORTS.span);
         const path = join(LOCKS, String(port));
-        if (!(await lock(path))) continue;
+        if (!(await cliE2eLock(path))) continue;
         if ((await tcpBindable(port)) && (await udpBindable(port))) {
           held.push(path);
           return port;

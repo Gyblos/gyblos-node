@@ -24,11 +24,11 @@ export async function engineCapacity(
   engines: readonly { status: DoctorStatus }[],
   options: ProbeOptions,
 ) {
-  const requests = limits.maxConcurrentRequests ?? 1;
   const checks = [];
-  if (requests === 1) return [];
-  for (const [index, { engine }] of offers.entries()) {
-    if (engines[index]?.status !== DOCTOR_STATUS.OK) continue;
+  for (const [index, { engine, offer }] of offers.entries()) {
+    const requests =
+      offer.maxConcurrentRequests ?? limits.maxConcurrentRequests ?? 1;
+    if (requests === 1 || engines[index]?.status !== DOCTOR_STATUS.OK) continue;
     const { parallelRequests } = createSellerEngine(
       engine,
       engineDependencies(options),

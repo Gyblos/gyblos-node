@@ -62,12 +62,16 @@ const UNSUPPORTED_FILE_SETTINGS = [
 // The daemon reads the RPC from its role file, so this variable must not affect startup as before.
 const UNCONSUMED_ENVIRONMENT = [NODE_ENVIRONMENT.rpcUrl] as const;
 
+const atomicRate = (price: string) =>
+  String(pricePerMtokToAtomicPerMtok(price));
+
 const fail = (code: NodeErrorCode, context?: NodeErrorContext): never => {
   throw new NodeError(code, context);
 };
 
 // The environment and the variables no provider key may come from: the relay token's and any GYBLOS_*.
 interface OfferEnvironment {
+  maxConcurrentRequests?: number;
   values: HomeEnvironment;
   relayTokenEnv: string;
   paidSelling: boolean;
@@ -112,6 +116,12 @@ function offerSettings(
     offer.options ?? ENGINE_REQUEST_OPTIONS[offer.engine.kind].byDefault;
   const served = {
     reasoning: [...offer.reasoning],
+    ...(offer.maxConcurrentRequests !== undefined && {
+      maxConcurrentRequests: Math.min(
+        offer.maxConcurrentRequests,
+        environment.maxConcurrentRequests ?? offer.maxConcurrentRequests,
+      ),
+    }),
     ...(options.length ? { options: [...options] } : {}),
   };
   const { pricing } = offer;
@@ -125,13 +135,15 @@ function offerSettings(
         modelId: offer.model.id,
         ...served,
         kind: OFFER_PRICING_KINDS.PAID,
+        ...(offer.promotionBudgetUsdMicros !== undefined && {
+          promotionBudgetUsdMicros: offer.promotionBudgetUsdMicros,
+        }),
         prices: {
-          inputAtomicPerMtok: String(
-            pricePerMtokToAtomicPerMtok(pricing.inputPerMtok),
-          ),
-          outputAtomicPerMtok: String(
-            pricePerMtokToAtomicPerMtok(pricing.outputPerMtok),
-          ),
+          inputAtomicPerMtok: atomicRate(pricing.inputPerMtok),
+          ...(pricing.cachedInputPerMtok !== undefined && {
+            cachedInputAtomicPerMtok: atomicRate(pricing.cachedInputPerMtok),
+          }),
+          outputAtomicPerMtok: atomicRate(pricing.outputPerMtok),
         },
       },
       engine,
@@ -194,6 +206,7 @@ export function sellerSettings(
   return {
     ...base,
     offers: catalogOffers(offers, {
+      maxConcurrentRequests: base.limits.maxConcurrentRequests,
       values: environment,
       relayTokenEnv,
       paidSelling: options.paidSelling ?? false,
@@ -243,7 +256,7 @@ function resolveSeller(
     },
     publication,
     // File only: [limits] has no environment variables or flags.
-    limits: sellerLimits(file?.limits, settings.offers.length),
+    limits: sellerLimits(file?.limits, settings.offers),
   };
   return {
     base,

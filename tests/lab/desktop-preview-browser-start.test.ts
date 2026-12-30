@@ -98,6 +98,7 @@ async function browserStarts(
         .map((line) => ({
           profile: /--user-data-dir=(\S+)/.exec(line)?.[1],
           running: running(Number.parseInt(line, 10)),
+          mockKeychain: line.split(' ').includes('--use-mock-keychain'),
         })),
   };
 }
@@ -140,6 +141,15 @@ void test('a failure after the connection opened never starts another browser', 
   assert.deepEqual(
     (await browsers()).map((browser) => browser.running),
     [false],
+  );
+});
+
+void test('every preview browser start leaves the system keychain alone', async (t) => {
+  const { root, browsers } = await browserStarts(t, EXITS);
+  await assert.rejects(render(root, PAGE, WIDTH));
+  assert.deepEqual(
+    (await browsers()).map((browser) => browser.mockKeychain),
+    [true, true],
   );
 });
 

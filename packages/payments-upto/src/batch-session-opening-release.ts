@@ -1,7 +1,11 @@
 // Releases a seller opening whose deposit was never funded, so the seller never tries to close a channel
 // that does not exist and the buyer can open again. Only this seller's fee payer completes the buyer's
 // deposit, and the SDK records an attempt under the channel before it signs or sends.
-import { getTransactionDecoder } from '@solana/kit';
+import {
+  getSignatureFromTransaction,
+  getTransactionDecoder,
+  isSignature,
+} from '@solana/kit';
 
 import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
@@ -9,7 +13,7 @@ import type { openingFor } from './batch-session-checks';
 import { workCheckpoints } from './batch-session-history';
 import { hasQuestions, recordedQuestion } from './batch-session-questions';
 import type { BatchStore } from './batch-session-store';
-import type { BatchRecord } from './batch-session-types';
+import type { BatchRecord, SellerChannels } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS, OPENING_RELEASE_FAILED } from './constants';
 
 export type BatchOpening = ReturnType<typeof openingFor>;
@@ -29,6 +33,7 @@ function trackDepositSettlement<T>(store: BatchStore, settle: Promise<T>) {
 export const depositSettlementsRunning = (store: BatchStore) =>
   (settling.get(store) ?? 0) > 0;
 
+const DEPOSIT_KEY = 'batch:deposit:';
 const WIRE_KEY = /^batch:transaction:.+:wire$/;
 // The SDK stores a signed attempt as a `…:wire` transaction keyed by signature before it reserves the
 // channel key and sends. With no key naming the channel, an attempt of this deposit was never sent or
@@ -82,10 +87,7 @@ async function releaseUnsentOpening(
         opening.deposit.transaction,
       ))
         delete state.pending[key];
-      state.opening = null;
-      state.channelId = '';
-      state.voucher = null;
-      state.released = true;
+      emptyOpening(state);
     });
   } catch {
     try {
@@ -99,6 +101,69 @@ async function releaseUnsentOpening(
       /* The opening failure is still reported. */
     }
   }
+}
+
+function emptyOpening(state: BatchRecord) {
+  state.opening = null;
+  state.channelId = '';
+  state.voucher = null;
+  state.released = true;
+}
+export const unusedOpening = (record: BatchRecord) =>
+  record.opening !== null &&
+  record.state !== SESSION_STATES.CLOSED &&
+  record.cumulativeAtomic === '0' &&
+  Object.keys(record.requests).length === 0 &&
+  Object.keys(record.releasedRequests ?? {}).length === 0 &&
+  record.settlement === null;
+export function sentDeposits(
+  record: Pick<BatchRecord, 'channelId' | 'opening' | 'pending'>,
+) {
+  if (!record.opening) return [];
+  const recorded = Object.entries(record.pending).flatMap(([key, value]) =>
+    key.startsWith(DEPOSIT_KEY) &&
+    key.includes(record.channelId) &&
+    isSignature(value)
+      ? [value]
+      : [],
+  );
+  const wires = depositAttempts(
+    record.pending,
+    record.opening.deposit.transaction,
+  ).map((key) =>
+    getSignatureFromTransaction(
+      getTransactionDecoder().decode(
+        Buffer.from(record.pending[key]!, 'base64'),
+      ),
+    ),
+  );
+  return [...new Set([...wires, ...recorded])];
+}
+async function releaseEmptyPreparation(store: BatchStore) {
+  const record = store.read();
+  if (record.released || !emptyPreparation(record)) return;
+  await store.update((state) => {
+    state.released = true;
+  });
+}
+export async function releaseNeverLanded(
+  store: BatchStore,
+  opening: Pick<BatchOpening, 'deposit'>,
+) {
+  const record = store.read();
+  if (
+    record.opening?.deposit.transaction !== opening.deposit.transaction ||
+    !unusedOpening(record) ||
+    depositSettlementsRunning(store)
+  )
+    return false;
+  await store.update((state) => {
+    state.state = SESSION_STATES.OPENING;
+    state.closing = null;
+    state.pending = {};
+    emptyOpening(state);
+  });
+  return true;
 }
 
 export interface OpeningLease {
@@ -143,14 +208,23 @@ export async function withOpeningLease<T>(
   store: BatchStore,
   opening: BatchOpening,
   send: (lease: OpeningLease) => Promise<T>,
+  channels?: SellerChannels,
 ) {
   const lease = openingLease(store, opening);
-  await store.update((state) => {
-    state.opening = opening;
-    state.channelId = opening.voucher!.channelId;
-    state.voucher = opening.voucher!;
-    clearReleased(state);
-  });
+  const { channelId } = opening.voucher!;
+  const write = () =>
+    store.update((state) => {
+      state.opening = opening;
+      state.channelId = channelId;
+      state.voucher = opening.voucher!;
+      clearReleased(state);
+    });
+  if (channels)
+    await channels.claim(channelId, write).catch(async (error: unknown) => {
+      await releaseEmptyPreparation(store);
+      throw error;
+    });
+  else await write();
   try {
     return await send(lease);
   } catch (error) {
@@ -209,7 +283,8 @@ export async function reserveReleasedSlot(
   return store;
 }
 
-const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
+const CLOSING_CHECKPOINTS: ReadonlySet<string> = new Set([
+  BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED,
   BATCH_BUYER_CHECKPOINTS.WITHDRAWAL,
   BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
 ]);
@@ -221,7 +296,7 @@ export function neverRecorded(record: BatchRecord, requestId: string | null) {
       key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
       (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
         record.pending[key] !== requestId) ||
-      (closing && WITHDRAWAL_CHECKPOINTS.has(key)),
+      (closing && CLOSING_CHECKPOINTS.has(key)),
   );
   return (
     expected &&

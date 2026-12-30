@@ -10,6 +10,7 @@ import type { PreparedChannel } from './buyer-channel-prepare';
 import {
   createPoolAdmissions,
   poolChannelBackend,
+  type PoolLease,
 } from './buyer-pool-admission';
 import type { summarizePool } from './buyer-pool-summary';
 import {
@@ -20,6 +21,7 @@ import type {
   ExpiryOptions,
   startChannelReconciliation,
 } from './channel-reconcile-job-expiry';
+import type { PoolQuestion } from './channel-reconcile-job-freed';
 import { bounded } from './operation';
 import { markRequestDispatch } from './request-timing';
 
@@ -31,6 +33,7 @@ export type Options<Remote extends BatchDestination> = Omit<
     inspect(): Promise<BatchPoolEntry[]>;
     pool(): Promise<BatchBuyerPool>;
     askedAt?(requestId: string): number | undefined;
+    question?(requestId: string): PoolQuestion | undefined;
     withdrawExpired?: ExpiryOptions['withdrawExpired'];
     probeOpening?: ExpiryOptions['probeOpening'];
     keysBlocked?: ExpiryOptions['keysBlocked'];
@@ -83,6 +86,15 @@ export async function awaitsDeposit<Remote extends BatchDestination>(
     return true;
   }
 }
+export async function releaseUnsent<Remote extends BatchDestination>(
+  options: Options<Remote>,
+  lease: PoolLease,
+) {
+  if (!lease.sent)
+    await options
+      .unsentRelease?.(lease.requestId)?.()
+      .catch(() => undefined);
+}
 export async function resolveUnsentQuestion<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   id: string,
@@ -110,7 +122,7 @@ export function manager<Remote extends BatchDestination>(
       transport: {
         ...state.options.transport,
         beforeExecute: (request, path) => {
-          state.admission.beforeExecute(id);
+          state.admission.beforeExecute(id, request.quote.offer.requestId);
           markRequestDispatch(path);
           state.options.transport?.beforeExecute?.(request, path);
         },
@@ -124,7 +136,11 @@ export function manager<Remote extends BatchDestination>(
         )?.stored;
       },
       backend: async () =>
-        poolChannelBackend(await catalog(state), id, state.admission.reserved),
+        poolChannelBackend(
+          await catalog(state),
+          id,
+          state.admission.releases.freed.heldFrom,
+        ),
     });
     state.managers.set(id, found);
   }

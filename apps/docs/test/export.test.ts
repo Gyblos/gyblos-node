@@ -88,6 +88,8 @@ void test('docs export: LLM indexes cover both languages and full exports contai
   const index = await read('llms.txt');
   const full = await read('llms-full.txt');
   assert.match(index, /^# Gyblos Docs\n/);
+  assert.ok(index.includes('https://docs.gyblos.com/skill.md'));
+  assert.match(await read('skill.md'), /^---\nname: gyblos-setup\n/);
   for (const path of await pages()) {
     const { locale, slug } = route(path);
     const markdownPath = `markdown/${locale}/${slug}.md`;
@@ -213,6 +215,12 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
       `/${locale}/sellers/manual-install`,
       `/${locale}/buyers/desktop-app`,
       `/${locale}/buyers/use-from-code`,
+      `/${locale}/buyers/opencode`,
+      `/${locale}/buyers/claude-code`,
+      `/${locale}/buyers/codex`,
+      `/${locale}/buyers/pi`,
+      `/${locale}/buyers/openclaw`,
+      `/${locale}/buyers/hermes`,
       `/${locale}/buyers/command-line`,
       `/${locale}/buyers/payment-channel-settings`,
       `/${locale}/reference/cli`,

@@ -1,9 +1,5 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
-import {
-  BUYER_LIMITS,
-  BUYER_RELAY_ONLY_ENV,
-  FREE_OUTPUT_TOKENS,
-} from '@gyblos/config';
+import { BUYER_LIMITS, BUYER_RELAY_ONLY_ENV } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
   BUYER_AUTH_ORIGIN,
@@ -24,9 +20,8 @@ import {
   createLocalTelemetry,
   loadLocalTelemetry,
 } from '@gyblos/node/telemetry-startup';
-import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
@@ -52,10 +47,13 @@ import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
+  buyerHiddenValues,
   buyerNodeSecret,
   buyerRole,
   buyerSelection,
+  checkFreeRequest,
   endpointToken,
+  finishBuyerFiles,
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
@@ -103,7 +101,7 @@ export type BuyerExecutionFactory = (context: {
   inspect?(
     digest: string,
     signal?: AbortSignal,
-  ): Promise<SettledAmounts | undefined>;
+  ): Promise<BuyerChannelClose['settlement']>;
 }>;
 
 // A startup refusal with a static reason; it never carries paths or file contents.
@@ -169,7 +167,7 @@ function buyerHttp(
   ports: BuyerRuntimePorts = {},
 ) {
   const { request, models, session, discovery } = config;
-  return listenOrRefuse(() =>
+  return listenOrRefuse(async () =>
     startFreeBuyerHttp(
       (input, signal, _onDelta, model, permission) =>
         run(input, signal, undefined, model, permission),
@@ -189,6 +187,7 @@ function buyerHttp(
       {
         port,
         stream: run,
+        hiddenValues: await buyerHiddenValues(),
         apiKeys: execution?.apiKeys,
         diagnostics,
         onRequestTiming: ports.onRequestTiming,
@@ -251,17 +250,6 @@ function buyerHost(
 
 export type BuyerHost = ReturnType<typeof buyerHost>;
 
-function checkFreeRequest(
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
-) {
-  if (request.maxTokens > FREE_OUTPUT_TOKENS.max)
-    refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
-  if (
-    request.reasoning !== REASONING_LEVELS.OFF ||
-    request.lowestReasoning !== null
-  )
-    refuse(FREE_BUYER_STARTUP.REASONING);
-}
 // Buyer-only events (unserved demand, refusals, failures, experienced latency) feed the uploader.
 function buyerTelemetry(enabled: boolean, caip2: string, sink?: TelemetrySink) {
   const observations = uploadObservationBuffer(process.env, caip2);
@@ -373,8 +361,9 @@ export async function startFreeBuyer(
   const role = await buyerRole();
   if (role.role !== P2P_ROLES.BUYER)
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
-  return withBuyerRuntime(process.env, () =>
-    withBuyerDiagnostics((diagnostics) => {
+  return withBuyerRuntime(process.env, async (held) => {
+    await finishBuyerFiles(held);
+    return withBuyerDiagnostics((diagnostics) => {
       const start = (ports: BuyerRuntimePorts) =>
         startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
       if (options.recoveryOnly)
@@ -394,6 +383,6 @@ export async function startFreeBuyer(
         sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
         (ports) => start({ ...ports, rpcFetch: routedRpc(role, diagnostics) }),
       );
-    }),
-  );
+    });
+  });
 }

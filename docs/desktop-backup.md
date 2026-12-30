@@ -116,10 +116,11 @@ stale address is refused before any file dialog opens.
 
 The recovery file holds only the wallet key. The channel records stay in the
 buyer home that opened the channels (`gyblos-desktop`), and nothing rebuilds
-them from the wallet: channel discovery from the wallet alone is not part of
-[recovery](recovery.md). A wallet restored on another machine therefore lists no
-channel there and leaves its deposit out of **USDC in open channels** and
-**Total USDC**.
+them from the wallet. The app finds the wallet's channels on the network only to
+count their deposits in **USDC in open channels** and **Total USDC**
+([ADR 0092](adr/0092-wallet-channels-from-the-network.md)). A wallet restored on
+another machine lists none of them in **Billing → Channels** and cannot use or
+close them there: that is not part of [recovery](recovery.md).
 
 - Before changing machines, choose **Close** and then **Close channel** on each
   open channel in **Billing → Channels**, and keep the app open until each one

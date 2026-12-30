@@ -1,12 +1,16 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { MAINNET_RPC_URL } from '@gyblos/config';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
+import { cliE2eUntil } from './cli-e2e-wait';
 import { JOURNEY_ENV, type JourneyRoutes } from './desktop-journey-constants';
 
+export const JOURNEY_HELD_CHECK = 'held-check';
 const LOOPBACK: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 const REGISTRY_READS: readonly unknown[] = [
   'getProgramAccounts',
@@ -44,6 +48,16 @@ export function journeyBlocked(target: string): never {
   throw new Error('External access forbidden in the desktop journey.');
 }
 
+const notHeld = () =>
+  cliE2eUntil(
+    async () =>
+      !existsSync(
+        join(process.env[JOURNEY_ENV.root] ?? '', JOURNEY_HELD_CHECK),
+      ) || undefined,
+    () => undefined,
+    'the journey let the check go on',
+  );
+
 export function journeyFetch(
   routes: JourneyRoutes,
   original: typeof fetch,
@@ -72,7 +86,10 @@ export function journeyFetch(
   }
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (LOOPBACK.includes(url.hostname)) return original(input, init);
+    if (LOOPBACK.includes(url.hostname)) {
+      if (url.pathname === BUYER_API.CHANNEL_ELIGIBILITY_PATH) await notHeld();
+      return original(input, init);
+    }
     if (url.origin === BUYER_AUTH_ORIGIN)
       return original(new URL(url.pathname, routes.auth), init);
     if (url.origin === new URL(MAINNET_RPC_URL).origin) return chain(init);

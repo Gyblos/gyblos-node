@@ -158,7 +158,7 @@ void test('a settlement read that fails leaves a marked opening unproven and unr
       row: probeRow(rig),
       now: () => NOW,
       rpcUrl: RPC_URL,
-      rpc: withRpc(rig.options.rpc, failingRead('getTransaction')),
+      rpc: withRpc(rig.options.rpc, failingRead('getAccountInfo')),
       flights: new Map(),
       release: async (channelId) => {
         released.push(channelId);
@@ -230,6 +230,10 @@ void test('the shared settlement reading is unchanged: it still reports a close 
       rig.options.rpc,
       journal.snapshot.channelId,
       rig.financial.terms.mint,
+      false,
+      undefined,
+      undefined,
+      false,
     ),
   }).settlement(journal.snapshot.channelId, new AbortController().signal);
   assert.equal(observed?.chargedAtomic, '0');
@@ -301,7 +305,7 @@ void test('an escrow top-up after the refund close keeps the close unproven', as
   assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
 });
 
-for (const writer of ['seller', 'buyer', 'recovery'] as const) {
+for (const writer of ['seller', 'buyer'] as const) {
   void test(`a later escrow increase blocks the ${writer} settlement write`, async (t) => {
     const rig = await markedLandedRig(t);
     const { financial, options } = rig;
@@ -329,15 +333,9 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
       await assert.rejects(financial.seller().close(), unverified);
     } else {
       await financial.seller().close();
-      if (writer === 'buyer') {
-        const buyer = await createBatchBuyer(financial.buyerOptions);
-        t.after(() => buyer.dispose());
-        await assert.rejects(buyer.reconcile(observer.settlement), unverified);
-      } else {
-        options.rpc = rpc;
-        const [result] = await rig.recover();
-        assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
-      }
+      const buyer = await createBatchBuyer(financial.buyerOptions);
+      t.after(() => buyer.dispose());
+      assert.equal(await buyer.reconcile(observer.settlement), undefined);
     }
     const after = await inspectBatchSession(paths);
     assert.ok(after);
@@ -346,7 +344,7 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
   });
 }
 
-void test('a later receipt failure leaves one content-free diagnostic and no refund credit', async (t) => {
+void test('a receipt that cannot be read leaves one content-free diagnostic and no refund credit', async (t) => {
   const rig = await markedLandedRig(t);
   await rig.financial.seller().close();
   const pool = rig.options.paths;
@@ -355,7 +353,7 @@ void test('a later receipt failure leaves one content-free diagnostic and no ref
   assert.ok(id);
   const records: Records = [];
   const reconcile = reconciler(
-    withLaterTopUp(rig.options.rpc, id, rig.financial.terms.mint, true),
+    withRpc(rig.options.rpc, failingRead('getTransaction')),
     async () => assert.fail('no credit'),
     records,
   );
@@ -367,5 +365,7 @@ void test('a later receipt failure leaves one content-free diagnostic and no ref
   assert.equal(records[0]?.phase, 'reconcile');
   assert.equal(records[0]?.outcome, 'failure');
   assert.ok(!JSON.stringify(records).includes(id));
-  assert.ok(!JSON.stringify(records).includes('synthetic later read failure'));
+  assert.ok(
+    !JSON.stringify(records).includes('synthetic getTransaction failure'),
+  );
 });

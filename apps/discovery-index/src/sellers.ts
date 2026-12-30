@@ -1,19 +1,27 @@
 // Owns GET /v1/sellers: strict query parsing, deterministic paging and a size-bounded page body.
 // Signed envelopes are embedded byte-for-byte as published; ranking is the buyer's job.
+import { SELLER_POLICY } from '@gyblos/protocol/constants';
 import { controlIdentifier } from '@gyblos/protocol/control-validation';
 
 import { DISCOVERY_INDEX_LIMITS, INDEX_ERRORS } from './constants';
 import { indexFail, protocolStep } from './errors';
 import type { DiscoveryStorage, SellerCursor, SellerQuery } from './storage';
 
-const QUERY_KEYS: ReadonlySet<string> = new Set(['model', 'limit', 'cursor']);
+const QUERY_KEYS: ReadonlySet<string> = new Set([
+  'model',
+  'limit',
+  'cursor',
+  SELLER_POLICY.query,
+]);
 const LIMIT = new RegExp(
   `^[1-9][0-9]{0,${DISCOVERY_INDEX_LIMITS.maxLimitDigits - 1}}$`,
 );
 // The last NodeId of the previous page.
 const CURSOR = /^[0-9a-f]{64}$/;
 
-export type SellersQuery = Omit<SellerQuery, 'now'>;
+export type SellersQuery = Omit<SellerQuery, 'now'> & {
+  includePolicy?: boolean;
+};
 
 function invalidQuery(): never {
   return indexFail(INDEX_ERRORS.INVALID_QUERY);
@@ -40,7 +48,14 @@ export async function parseSellersQuery(url: string): Promise<SellersQuery> {
     limit = Math.min(Number(requested), DISCOVERY_INDEX_LIMITS.maxSellers);
   }
   const cursor = params.get('cursor');
-  return { model, limit, after: cursor === null ? null : parseCursor(cursor) };
+  const policy = params.get(SELLER_POLICY.query);
+  if (policy !== null && policy !== SELLER_POLICY.requested) invalidQuery();
+  return {
+    model,
+    limit,
+    after: cursor === null ? null : parseCursor(cursor),
+    ...(policy && { includePolicy: true }),
+  };
 }
 
 interface PageItem {
@@ -61,7 +76,11 @@ export async function sellersPage(
   let size = DISCOVERY_INDEX_LIMITS.responseFramingBytes;
   let next: string | null = null;
   for (const row of rows) {
-    const text = `{"catalog":${row.catalogJson},"presence":${row.presenceJson}}`;
+    const policy =
+      query.includePolicy && row.policy
+        ? `,"policy":${JSON.stringify(row.policy)}`
+        : '';
+    const text = `{"catalog":${row.catalogJson},"presence":${row.presenceJson}${policy}}`;
     const bytes = encoder.encode(text).byteLength + 1;
     const last = items.at(-1);
     if (items.length === query.limit || size + bytes > maxResponseBytes) {

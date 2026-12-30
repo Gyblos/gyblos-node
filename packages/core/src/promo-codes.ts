@@ -5,6 +5,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { controlFail, controlHex } from '@gyblos/protocol/control-validation';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import {
   PromoCodeError,
   verifyPromoCode,
@@ -18,23 +19,39 @@ export function discountPricesV2(
   const scale = BigInt(PROMO_CODE.maxDiscountBps - discountBps);
   const base = BigInt(PROMO_CODE.maxDiscountBps);
   const floor = (value: string) => (BigInt(value) * scale) / base;
-  if (discountBps >= PROMO_CODE.maxDiscountBps)
-    return { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
-  const atLeastOne = (value: string) => {
+  const discount = (value: string) => {
+    if (discountBps >= PROMO_CODE.maxDiscountBps) return '0';
     const discounted = floor(value);
-    return discounted === 0n && BigInt(value) > 0n ? 1n : discounted;
+    return discounted === 0n && BigInt(value) > 0n ? '1' : String(discounted);
   };
   return {
-    inputAtomicPerMtok: String(atLeastOne(prices.inputAtomicPerMtok)),
-    outputAtomicPerMtok: String(atLeastOne(prices.outputAtomicPerMtok)),
+    inputAtomicPerMtok: discount(prices.inputAtomicPerMtok),
+    outputAtomicPerMtok: discount(prices.outputAtomicPerMtok),
+    ...(prices.cachedInputAtomicPerMtok !== undefined && {
+      cachedInputAtomicPerMtok: discount(prices.cachedInputAtomicPerMtok),
+    }),
   };
 }
 
 export function tokenPricesOf(model: PublicModelV2): TokenPricesV2 {
-  return {
-    inputAtomicPerMtok: model.pricing.inputAtomicPerMtok,
-    outputAtomicPerMtok: model.pricing.outputAtomicPerMtok,
-  };
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = model.pricing;
+  return { inputAtomicPerMtok, outputAtomicPerMtok };
+}
+
+export function quotedPrices(
+  model: PublicModelV2,
+  agreed: { options?: readonly string[] },
+  {
+    cachedInputAtomicPerMtok: readRate,
+  }: Pick<TokenPricesV2, 'cachedInputAtomicPerMtok'>,
+  discountBps: number | undefined,
+) {
+  const prices = tokenPricesOf(model);
+  if (cacheUsageEnabled(agreed) && readRate !== undefined)
+    prices.cachedInputAtomicPerMtok = readRate;
+  return discountBps === undefined
+    ? prices
+    : discountPricesV2(prices, discountBps);
 }
 
 export class PromoRedemptionLedger {

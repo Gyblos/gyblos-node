@@ -24,6 +24,7 @@ import {
 for (const writer of ['seller', 'buyer', 'recovery'] as const) {
   for (const missing of [
     'copy',
+    'held',
     'pre',
     'post',
     'owner',
@@ -39,8 +40,9 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
     'secondarySignature',
     'absentSignature',
   ] as const) {
-    if (writer === 'recovery' && missing === 'copy') continue;
-    void test(`${writer} rejects ${missing === 'copy' ? 'a copied settlement without history' : 'ambiguous ' + missing + ' in a receipt after the close'}`, async (t) => {
+    if ((writer === 'recovery') === (missing === 'copy' || missing === 'held'))
+      continue;
+    void test(`${writer} ${missing === 'copy' ? 'rejects a copied settlement without history' : missing === 'held' ? 'records no close while the account still holds funds' : 'accepts a distributed channel despite ambiguous ' + missing + ' in a receipt after the close'}`, async (t) => {
       const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
       const { financial, options } = rig;
       t.after(() => financial.dispose());
@@ -51,7 +53,6 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
       const before = await inspectBatchSession(paths);
       assert.ok(before);
       let replayed: string | undefined;
-      let transaction: string | undefined;
       const rpc =
         missing === 'copy'
           ? options.rpc
@@ -60,10 +61,11 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
               before.snapshot.channelId,
               financial.terms.mint,
               false,
-              missing,
+              missing === 'held' ? undefined : missing,
               (signature) => {
                 replayed = signature;
               },
+              writer !== 'recovery',
             );
       const observer = batchSessionObserver({
         paths,
@@ -74,12 +76,15 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
       let observed = false;
       const observe = async (id: string) => {
         const found = await observer.settlement(id);
+        observed = true;
+        if (missing === 'held') {
+          assert.equal(found, undefined);
+          return undefined;
+        }
         assert.ok(found);
         assert.equal(found.channelId, before.snapshot.channelId);
         assert.ok(Object.isFrozen(found));
-        transaction = found.transaction;
-        observed = true;
-        return missing === 'copy' ? { ...found } : found;
+        return { ...found };
       };
       const unverified = { code: SESSION_CODES.UNVERIFIED };
       if (writer === 'seller') {
@@ -90,29 +95,26 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
         await assert.rejects(financial.seller().close(), unverified);
       } else {
         await financial.restart();
-        transaction = (await financial.seller().close()).transaction;
+        const { transaction } = await financial.seller().close();
         if (writer === 'buyer') {
           const buyer = await createBatchBuyer(financial.buyerOptions);
           t.after(() => buyer.dispose());
-          await assert.rejects(buyer.reconcile(observe), unverified);
+          if (missing === 'held')
+            assert.equal(await buyer.reconcile(observe), undefined);
+          else await assert.rejects(buyer.reconcile(observe), unverified);
         } else {
           options.rpc = rpc;
           const budget = await rig.budget();
           const [result] = await rig.recover();
-          assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
-          assert.deepEqual(await rig.budget(), budget);
+          assert.equal(result?.failure, null);
+          assert.equal(result.settlement?.transaction, transaction);
+          assert.notDeepEqual(await rig.budget(), budget);
           assert.equal(rig.signs(), 0);
+          assert.ok(!replayed || replayed === transaction);
+          return;
         }
       }
-      if (writer !== 'recovery') assert.ok(observed);
-      if (
-        missing === 'replayedClose' ||
-        missing === 'secondarySignature' ||
-        missing === 'absentSignature'
-      ) {
-        assert.ok(replayed);
-        assert.equal(replayed, transaction);
-      }
+      assert.ok(observed);
       const after = await inspectBatchSession(paths);
       assert.ok(after);
       assert.notEqual(after.snapshot.state, SESSION_STATES.CLOSED);
@@ -232,7 +234,7 @@ for (const variant of [
   });
 }
 
-void test('a replayed receipt cannot release an opening refund', async (t) => {
+void test('a replayed receipt cannot release an opening whose account still holds funds', async (t) => {
   const { financial, options } = await batchAbsenceRig(
     t,
     ABSENCE_PREPARATIONS.LANDED,
@@ -240,16 +242,12 @@ void test('a replayed receipt cannot release an opening refund', async (t) => {
   t.after(() => financial.dispose());
   await financial.restart();
   const closed = await financial.seller().close();
-  let replayed: string | undefined;
   const rpc = withLaterTopUp(
     options.rpc,
     closed.channelId,
     financial.terms.mint,
     false,
     'replayedClose',
-    (id) => {
-      replayed = id;
-    },
   );
   const release = t.mock.fn(async () => true);
   const proven = await proveUnsentBatchOpening(
@@ -272,7 +270,6 @@ void test('a replayed receipt cannot release an opening refund', async (t) => {
     },
     t.signal,
   );
-  assert.equal(replayed, closed.transaction);
   assert.equal(proven, false);
   assert.equal(release.mock.callCount(), 0);
   const journal = await inspectBatchSession(options.paths.legacy);

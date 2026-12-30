@@ -1,14 +1,17 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
-import { cp, mkdir, readFile, realpath } from 'node:fs/promises';
+import { existsSync, rmSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { build, type BuildOptions } from 'esbuild';
 
+import { cliE2eLock } from './cli-e2e-port';
+import { cliE2eUntil } from './cli-e2e-wait';
 import {
   JOURNEY_COMMANDS,
   JOURNEY_ENV,
@@ -21,7 +24,12 @@ import {
 const REPOSITORY = fileURLToPath(new URL('../../', import.meta.url));
 const DESKTOP = join(REPOSITORY, 'apps/desktop');
 const SUPPORT = join(REPOSITORY, 'tests/support');
+const BUILDS = join(DESKTOP, 'node_modules/.cache/gyblos-desktop-journey');
+const BUILD_LOCK = join(tmpdir(), 'gyblos-desktop-journey-build');
+const BUILD_MS = 300_000;
 const REPLY_MS = 30_000;
+const REPEAT_MS = 5_000;
+const OUTPUT = 2_000;
 const QUIT_MS = 30_000;
 const WINDOW_MS = 120_000;
 
@@ -58,11 +66,31 @@ async function backgroundElectron(directory: string) {
   return join(bundle, 'Contents/MacOS/Electron');
 }
 
-export async function buildJourneyApp(directory: string) {
-  execFileSync('pnpm', ['--filter', '@gyblos/desktop', 'build'], {
-    cwd: REPOSITORY,
-    stdio: 'ignore',
-  });
+async function desktopBuild(directory: string) {
+  await cliE2eUntil(
+    async () => (await cliE2eLock(BUILD_LOCK)) || undefined,
+    () => undefined,
+    'another journey builds the app',
+    BUILD_MS,
+  );
+  try {
+    execFileSync('pnpm', ['--filter', '@gyblos/desktop', 'build'], {
+      cwd: REPOSITORY,
+      stdio: 'ignore',
+    });
+    await cp(join(DESKTOP, 'dist'), directory, { recursive: true });
+  } finally {
+    await rm(BUILD_LOCK, { force: true });
+  }
+}
+
+async function buildJourney() {
+  await mkdir(BUILDS, { recursive: true });
+  const directory = await mkdtemp(join(BUILDS, 'app-'));
+  process.once('exit', () =>
+    rmSync(directory, { recursive: true, force: true }),
+  );
+  await desktopBuild(directory);
   const shared = {
     bundle: true,
     platform: 'node',
@@ -73,13 +101,13 @@ export async function buildJourneyApp(directory: string) {
   await build({
     ...shared,
     entryPoints: [join(SUPPORT, 'desktop-journey-main.ts')],
-    outfile: join(DESKTOP, 'dist/journey/main.cjs'),
+    outfile: join(directory, 'journey/main.cjs'),
   });
   await build({
     ...shared,
     entryPoints: [join(REPOSITORY, 'apps/buyer/src/desktop-worker.ts')],
     inject: [join(SUPPORT, 'desktop-journey-worker.ts')],
-    outfile: join(DESKTOP, 'dist/journey/buyer-service.cjs'),
+    outfile: join(directory, 'journey/buyer-service.cjs'),
     footer: { js: 'void module.exports.startBuyerWorker();' },
     plugins: [
       {
@@ -105,11 +133,13 @@ export async function buildJourneyApp(directory: string) {
   });
   return {
     electron: await backgroundElectron(directory),
-    main: join(DESKTOP, 'dist/journey/main.cjs'),
-    dist: join(DESKTOP, 'dist'),
+    main: join(directory, 'journey/main.cjs'),
+    dist: directory,
   };
 }
-export type JourneyBuild = Awaited<ReturnType<typeof buildJourneyApp>>;
+export type JourneyBuild = Awaited<ReturnType<typeof buildJourney>>;
+let built: Promise<JourneyBuild> | undefined;
+export const buildJourneyApp = () => (built ??= buildJourney());
 
 export interface JourneyLaunch {
   build: JourneyBuild;
@@ -118,6 +148,7 @@ export interface JourneyLaunch {
   issuer: string;
   port: number;
   peers: string;
+  clock: string;
 }
 
 function channel(child: ChildProcess) {
@@ -143,6 +174,10 @@ function channel(child: ChildProcess) {
   });
   return (command: JourneyCommand) =>
     new Promise<unknown>((resolve, reject) => {
+      if (!child.connected) {
+        reject(new Error('The app exited.'));
+        return;
+      }
       const id = ++sequence;
       const timer = setTimeout(() => {
         waiting.delete(id);
@@ -158,21 +193,46 @@ function channel(child: ChildProcess) {
           reject(error);
         },
       });
-      child.send({ id, command });
+      child.send({ id, command }, (error) => {
+        if (error) waiting.get(id)?.reject(error);
+      });
     });
 }
 
-async function windowReady(send: ReturnType<typeof channel>) {
+async function evaluateIn(send: ReturnType<typeof channel>, code: string) {
+  const command = { kind: JOURNEY_COMMANDS.EVALUATE, code };
+  const began = Date.now();
+  const first = send(command).then((value) => ({ value, repeated: false }));
+  const waited = delay(REPEAT_MS, undefined, { ref: false });
+  const early = await Promise.race([first, waited]);
+  if (early) return early.value;
+  const second = send(command).then((value) => ({ value, repeated: true }));
+  const reply = await Promise.any([first, second]).catch(() => first);
+  process.stdout.write(
+    `# page: no reply for ${REPEAT_MS} ms, then ${reply.repeated ? 'only the second' : 'the first'} request was answered at ${Date.now() - began} ms, machine load ${Math.round(loadavg()[0]!)}\n`,
+  );
+  return reply.value;
+}
+
+async function windowReady(
+  child: ChildProcess,
+  send: ReturnType<typeof channel>,
+) {
   const end = Date.now() + WINDOW_MS;
-  while (Date.now() < end) {
+  let last = 'nothing was read';
+  while (Date.now() < end && child.connected) {
     const ready = await send({
       kind: JOURNEY_COMMANDS.EVALUATE,
-      code: "document.readyState === 'complete' && document.body.innerText.length > 0",
-    }).catch(() => false);
-    if (ready === true) return;
+      code: "document.readyState + ' ' + document.body.innerText.length",
+    }).catch(String);
+    last = String(ready);
+    if (/^complete [1-9]/.test(last)) return;
     await delay(JOURNEY_TIMES.pollMs);
   }
-  throw new Error('The app opened no window.');
+  const state = await send({ kind: JOURNEY_COMMANDS.STATE }).catch(String);
+  throw new Error(
+    `${last}, machine load ${Math.round(loadavg()[0]!)}, ${JSON.stringify(state)}`,
+  );
 }
 
 export async function launchJourneyApp(options: JourneyLaunch) {
@@ -186,12 +246,15 @@ export async function launchJourneyApp(options: JourneyLaunch) {
       options.build.main,
       `--user-data-dir=${join(root, 'chromium')}`,
       '--use-mock-keychain',
+      ...(process.platform === 'linux' ? ['--disable-gpu'] : []),
     ],
     {
       cwd: root,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: {
         PATH: process.env.PATH,
+        DISPLAY: process.env.DISPLAY,
+        XAUTHORITY: process.env.XAUTHORITY,
         HOME: root,
         CFFIXED_USER_HOME: root,
         TMPDIR: temporary,
@@ -203,6 +266,7 @@ export async function launchJourneyApp(options: JourneyLaunch) {
         [JOURNEY_ENV.port]: String(options.port),
         [JOURNEY_ENV.peers]: options.peers,
         [JOURNEY_ENV.blocked]: blocked,
+        [JOURNEY_ENV.clock]: options.clock,
       },
     },
   );
@@ -211,15 +275,17 @@ export async function launchJourneyApp(options: JourneyLaunch) {
     stream?.on('data', (part: Buffer) => (output += part.toString('utf8')));
   const exited = once(child, 'exit');
   const send = channel(child);
-  await windowReady(send).catch((error: unknown) => {
+  await windowReady(child, send).catch((error: unknown) => {
     child.kill('SIGKILL');
-    throw error;
+    throw new Error(
+      `The app opened no window (${String(error)}): ${output.slice(-OUTPUT)}`,
+    );
   });
   return {
     send,
     output: () => output,
     running: () => child.exitCode === null && child.signalCode === null,
-    evaluate: (code: string) => send({ kind: JOURNEY_COMMANDS.EVALUATE, code }),
+    evaluate: (code: string) => evaluateIn(send, code),
     state: async () =>
       (await send({ kind: JOURNEY_COMMANDS.STATE })) as JourneyState,
     blocked: () => readFile(blocked, 'utf8').catch(() => ''),

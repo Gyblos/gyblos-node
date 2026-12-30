@@ -7,7 +7,9 @@ import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import {
   hasToolTurns,
+  nestsWithin,
   TOOL_CHOICES,
+  TOOL_LIMITS,
   TOOL_ROLE,
   type ToolCall,
   type ToolChatMessage,
@@ -192,7 +194,8 @@ function toolCall(
     !tools.some((tool) => tool.name === name) ||
     !args ||
     typeof args !== 'object' ||
-    Array.isArray(args)
+    Array.isArray(args) ||
+    !nestsWithin(args, TOOL_LIMITS.jsonLevels)
   )
     return undefined;
   return { id: newId(), name, arguments: JSON.stringify(args) };

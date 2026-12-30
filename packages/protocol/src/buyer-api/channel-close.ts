@@ -2,6 +2,7 @@ import {
   controlAddress,
   controlAtomic,
   controlObject,
+  controlRefundLost,
 } from '../control-validation';
 import type { SettledAmounts } from '../payment-session';
 import { SESSION_CODES } from '../sessions/constants';
@@ -28,12 +29,19 @@ export function channelCloseFailure(value: unknown): ChannelCloseFailure {
     SESSION_CODES.UNAVAILABLE
   );
 }
-function settlement(value: unknown) {
+function settlement(value: unknown): SettledAmounts | null {
   if (value === null) return null;
-  const row = controlObject(value, ['chargedAtomic', 'refundedAtomic']);
+  const lost = controlRefundLost(value);
+  const row = controlObject(value, [
+    'chargedAtomic',
+    'refundedAtomic',
+    ...lost.keys,
+  ]);
   return {
     chargedAtomic: controlAtomic(row.chargedAtomic),
-    refundedAtomic: controlAtomic(row.refundedAtomic),
+    refundedAtomic:
+      row.refundedAtomic === null ? null : controlAtomic(row.refundedAtomic),
+    ...lost.field,
   };
 }
 export function parseChannelCloseReply(

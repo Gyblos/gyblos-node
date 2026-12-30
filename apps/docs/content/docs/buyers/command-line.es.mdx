@@ -1,6 +1,6 @@
 ---
 title: Usa el comprador sin la app
-description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación a modelos gratuitos sin la app de escritorio.
+description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación sin la app de escritorio.
 ---
 
 La [app de escritorio](/es/buyers/desktop-app) es la forma más sencilla de usar Gyblos. Esta página es para
@@ -15,8 +15,9 @@ Como la app de escritorio, el comprador publicado sube recibos firmados y observ
 recolector de métricas de Gyblos. Los recibos no se pueden desactivar; las observaciones sí, con
 [`GYBLOS_OBSERVATIONS=off`](/es/reference/data-and-privacy#observaciones).
 
-Esta página cubre los modelos gratuitos. Para modelos de pago y claves de API con límite de gasto, usa las
-[claves de API de la app de escritorio](/es/buyers/use-from-code).
+El comprador empieza solo con modelos gratuitos. Para pagar respuestas, consulta
+[Fija lo máximo que puede costar una respuesta pagada](#max); para claves de API con límite de gasto, consulta
+[Gestiona claves de API desde la CLI](#keys).
 
 ## Instalación [#install]
 
@@ -33,6 +34,10 @@ la billetera y tu configuración. En Windows muestra los pasos en su lugar (`npm
 después de detener cualquier `gyblos` en ejecución), porque Windows bloquea el `gyblos` que está en
 ejecución. Cuando hay una versión más nueva, cada comando `gyblos buyer` muestra una línea `Update:` en
 stderr; la consulta se hace como mucho una vez al día y `GYBLOS_UPDATE_CHECK=0` la desactiva.
+
+Para volver a beta.20, detén primero el comprador. Saca `receipts-v1.json` de `~/.gyblos/buyer/receipts` y
+consérvalo: beta.20 no puede leer recibos que cuentan lecturas de caché. No muevas ni borres nada de la carpeta
+`payments`. Quita también `cached_input_usdc_per_mtok` del `config.toml` del comprador si lo definiste.
 
 ## Configura el comprador [#set-up]
 
@@ -76,7 +81,8 @@ gyblos buyer wallet address [--json]
 
 Muestra la dirección pública de tu billetera de comprador — la dirección que fondeas con USDC para inferencia
 pagada — y su red de Solana (por ejemplo `Solana mainnet`). Verifica que la dirección coincida con el rol de
-comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS, Linux y Windows.
+comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS y Windows, y en Linux si tienes
+`xclip` instalado.
 
 ## Lista vendedores [#sellers]
 
@@ -84,13 +90,22 @@ comprador antes de mostrarla. La dirección también se copia al portapapeles en
 gyblos buyer sellers [--model <id>] [--json]
 ```
 
-Muestra los vendedores que tu comprador puede usar: los configurados durante la configuración y, cuando tu
-configuración usa descubrimiento en la red, los que el índice de descubrimiento lista ahora para tu modelo. Las
-filas del índice muestran NodeId, propietario, estado, precios y si la oferta es gratuita o de pago; las filas
-configuradas muestran el NodeId, el propietario y si el vendedor está fijado. Los precios están en
-USDC por millón de tokens. Sin `--model`, una última línea nombra el modelo de tu configuración y los modelos
-que se ofrecen ahora; `--model <id>` lista otro. Cuando ningún vendedor ofrece el modelo, el comando lo dice,
-nombra los modelos que sí se ofrecen y sale con 0. `--json` escribe el mismo listado como un
+Muestra los vendedores de tu configuración. Si usas el índice de descubrimiento, también muestra a los
+vendedores con una oferta compatible para el modelo solicitado. Las filas del índice muestran NodeId,
+propietario, estado, precios y si la oferta es gratuita o de pago. Las filas configuradas muestran el
+NodeId, el propietario y si el vendedor está fijado. Los precios están en USDC por millón de tokens.
+
+Sin `--model`, el comando busca el modelo de tu configuración e incluye los demás modelos compatibles
+de cada vendedor que lo ofrece. Con `--model <id>`, las filas del índice muestran solo el modelo
+solicitado. Si el índice anuncia el modelo pero el comprador no encuentra un vendedor compatible, el
+comando lo indica. Si nadie lo ofrece, muestra los modelos que se ofrecen ahora. En ambos casos sale
+con el código 0.
+
+Si omites `--model`, la última línea indica el modelo de tu configuración. La lista `Models served now`
+muestra los modelos que anuncian los vendedores de la red. Algunos pueden exigir un perfil de
+ejecución diferente.
+
+`--json` escribe el mismo listado como un
 [documento de resultado](#json-output), con los precios exactos en unidades atómicas (1 USDC son 1.000.000) y con
 `data.degraded` en `true` cuando tu configuración usa descubrimiento y el índice no se pudo leer.
 `data.sellers` entonces tiene solo los vendedores configurados y el código de salida sigue en 0. Usa un NodeId de esta lista con `--seller`
@@ -113,7 +128,7 @@ fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de 
 
 Puedes autorizar una opción de precios por cada proceso de `chat` o `start`.
 
-- En Auto de pago, establece los máximos de entrada y salida con `gyblos buyer auto <entrada> <salida>` en USDC por millón de tokens. Luego añade `--auto-price-ceilings` sin `--seller`. Si alguna tarifa supera el límite, Auto puede elegir otro vendedor antes de enviar la pregunta. Auto comprueba estos límites independientemente de los precios que confirmaste antes y los conserva sin cambios.
+- En Auto de pago, detén el comprador, fija un máximo por respuesta mayor que 0 con `gyblos buyer max` y luego establece los máximos de entrada y salida con `gyblos buyer auto <entrada> <salida>` en USDC por millón de tokens. Luego añade `--auto-price-ceilings` sin `--seller`. Si alguna tarifa supera el límite, Auto puede elegir otro vendedor antes de enviar la pregunta. Auto comprueba estos límites independientemente de los precios que confirmaste antes y los conserva sin cambios.
 - Para un vendedor fijo, usa `--seller <nodeId> --price-tolerance 5` para autorizar hasta un 5 % por encima de cada tarifa confirmada para ese modelo. Una tarifa confirmada de 1,00 permite 1,05. La siguiente pregunta sigue teniendo un límite de 1,05. Una tarifa de cero debe mantenerse en cero.
 
 Ninguna opción se combina con `--accept-price-change`. Los límites de gasto siguen vigentes, incluso si caduca una cotización.
@@ -128,7 +143,7 @@ Si tu pregunta tiene que esperar porque el vendedor está respondiendo a otra pe
 
 Mientras un canal de pago se abre en la cadena, el chat imprime una línea `Preparing payment` en stderr al empezar la apertura y luego cada cinco segundos aproximadamente, con la fase y el tiempo transcurrido. La espera de la apertura de un canal está acotada: como máximo unos cuatro minutos y medio; pasado ese tiempo, el chat devuelve un error. Tu pregunta se envía cuando el canal está listo, mientras la cotización de precio sigue vigente. Si detienes el chat mientras se abre un canal y lo inicias de nuevo, tu próxima pregunta a ese vendedor espera el mismo depósito en lugar de abrir otro canal, y los demás vendedores siguen respondiendo. Si la cotización vence, o le quedan menos de 10 segundos, antes de firmar el depósito, el chat pide una nueva cotización al mismo vendedor, como máximo tres veces. Si la última también vence, o el vendedor no da una nueva cotización, el chat pregunta a otro vendedor dentro de tus límites de precio, y eso puede necesitar un depósito nuevo. Si no hay otro vendedor, o elegiste este, la pregunta no se envía y el chat devuelve un error `EXPIRED_PAID_EXECUTION_QUOTE`. Si la cotización vence mientras el canal se abre y luego el depósito se confirma, el chat pide una nueva cotización al mismo vendedor y envía la pregunta por el canal que ya tiene fondos. Hace lo mismo cuando la cotización vence justo al salir la pregunta. Si otro pago de este comprador sigue sin resolverse cuando toca pedir la nueva cotización, la pregunta no se envía y el chat devuelve un error `PAID_BUYER_UNRESOLVED_PAYMENT`. La nueva cotización nunca abre otro depósito: si el canal con fondos no la cubre, la pregunta no se envía y el chat devuelve un error, en cualquier modo de canal. Si la cotización vence mientras el chat todavía espera a ver el depósito en la cadena, la pregunta no se envía, el chat devuelve un error `PAYMENT_SESSION_OPENING_PENDING` y no pide una nueva cotización. Por defecto, los precios de entrada y salida no pueden superar los de la primera cotización, o los que publica el vendedor si un código promocional bajó esa cotización. Con `--auto-price-ceilings` o `--price-tolerance 5`, cada tarifa debe respetar tanto los límites autorizados como los límites más estrictos que imponga la ruta. Si una tarifa supera su límite o aumenta el monto máximo, la pregunta no se envía y el chat devuelve un error `PAYMENT_SESSION_PRICE_CHANGED`. Si el vendedor no da una nueva cotización después del depósito (o está ocupado), o esa también vence, la pregunta no se envía; una segunda cotización vencida devuelve `EXPIRED_PAID_EXECUTION_QUOTE`. Si el vendedor ya había recibido la pregunta cuando venció una cotización, el chat devuelve en su lugar `PAYMENT_SESSION_REQUEST_DECLINED`: la pregunta no se respondió, no se cobró nada y puedes volver a preguntar. Si la billetera no alcanza para la nueva cotización, el chat muestra el faltante y la dirección de depósito de la billetera, sale con código 3 y no pasa la pregunta a otro vendedor. Si el vendedor queda detenido para ese canal mientras tanto, la pregunta no se envía y la petición no pasa a otro vendedor. Cuando el depósito se confirma pero la pregunta no se envía, el depósito se queda en el canal sin usarse para esa pregunta. Si la cadena muestra que el depósito no llegó, el chat devuelve un error `PAYMENT_SESSION_OPENING_ABSENT` y la pregunta no se envía. Si el depósito llega y la cadena lo finaliza como fallido, por ejemplo porque el pagador de comisiones del vendedor no puede pagar el alquiler del canal, el chat espera a ese fallo finalizado y luego devuelve un error `PAYMENT_SESSION_FEE_PAYER_RENT`: no se movieron fondos, la pregunta no se envía y conviene elegir otro vendedor. Si el depósito sigue sin verse a tiempo y no se prueba que no llegó, la pregunta tampoco se envía y el chat devuelve un error `PAYMENT_SESSION_OPENING_PENDING`. La línea también se imprime con `--json`; la salida estándar y los documentos de resultado no cambian.
 
-Una billetera con menos que el depósito sigue abriendo un canal con el USDC disponible de la billetera cuando ese saldo es de al menos 0.01 USDC y cubre el máximo de la respuesta. Cuando una respuesta de pago necesita un depósito que la billetera no puede cubrir, una respuesta sin fijar pasa a otro vendedor con un canal abierto usable o, si su vendedor se había elegido por un nivel de razonamiento mayor que `off`, a un vendedor gratis en `off`. Se rechaza si ninguno puede atenderla: normalmente no cierra ningún canal inactivo. Para una respuesta fijada a un vendedor, el buyer cierra los canales inactivos para liberar su depósito (en modo `continue` con canales automáticos), solo si el saldo de la billetera más sus reembolsos estimados alcanzan la apertura. Si no, no se envía nada y no se cobra nada. Un cierre puede devolver menos de lo estimado; entonces puede cerrar otro canal inactivo, y la pregunta se rechaza si aún no se alcanza el piso. Si un cierre falla, la pregunta se rechaza después de cierres ya hechos, sin envío ni cobro. El chat muestra el faltante y la dirección de depósito de tu billetera, y termina con el código 3:
+Una billetera con menos que el depósito sigue abriendo un canal con el USDC disponible de la billetera cuando ese saldo es de al menos 0.01 USDC y cubre el máximo de la respuesta. Cuando una respuesta de pago necesita un depósito que la billetera no puede cubrir, una respuesta sin fijar pasa primero a otro vendedor con un canal abierto usable que pueda responderla. Si ninguno puede, o si la respuesta está fijada a un vendedor, el buyer cierra canales inactivos para liberar su depósito (en modo `continue` con canales automáticos), solo si el saldo de la billetera más sus reembolsos estimados alcanzan la apertura. Si no, no se envía nada y no se cobra nada. Un cierre puede devolver menos de lo estimado; entonces puede cerrar otro canal inactivo, y la pregunta se rechaza si aún no se alcanza el piso. Si un cierre falla, la pregunta se rechaza después de cierres ya hechos, sin envío ni cobro. Una respuesta sin fijar cuyo vendedor se había elegido por un nivel de razonamiento mayor que `off` va a un vendedor gratis en `off`, si alguno puede responder, antes de cerrar cualquier canal inactivo común; el buyer cierra primero un canal solo cuando lo tiene un vendedor detenido. El chat muestra el faltante y la dirección de depósito de tu billetera, y termina con el código 3:
 
 ```text
 Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (mainnet).
@@ -166,8 +181,8 @@ escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`
 desconocido; sin `--json` el uso se imprime como texto.
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
-defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
-lugar de preguntar, así que pasa `--yes` para firmar. Los valores de URL conservan solo su origen, así que
+defecto sin preguntar nada, y en mainnet `buyer withdraw --json` necesita `--yes` para firmar;
+`channels close --json` solo lo necesita cuando el vendedor no liquida y el comprador cierra en la cadena. Los valores de URL conservan solo su origen, así que
 una llave en la ruta de un proveedor nunca llega al documento.
 
 ## Mainnet [#mainnet]
@@ -204,12 +219,14 @@ gyblos buyer start
 ```
 
 Déjalo en marcha mientras tus herramientas lo usan. Escucha en `http://127.0.0.1:4031`, solo en tu equipo. El
-primer inicio crea un token privado en `~/.gyblos/buyer/api-token`. Cada solicitud debe llevarlo, y el
-comprador nunca lo muestra.
+primer inicio crea un token privado en `~/.gyblos/buyer/api-token`, y el comprador nunca lo muestra.
+Cada solicitud debe llevar ese token o una [clave de API](#keys). El token no tiene un límite de gasto propio, así
+que dales a tus herramientas una clave de API en su lugar.
 
 Para aceptar solo ofertas gratuitas, ejecuta `gyblos buyer free`. Usa el mismo token del operador que
 `gyblos buyer start`, incluso para consultar los modelos. Si falta el token o es incorrecto, el comprador
-responde con HTTP 401 antes de contactar a un vendedor.
+responde con HTTP 401 antes de contactar a un vendedor. Este modo acepta solo ese token, no claves de API. Para
+conectar una herramienta solo con modelos gratis, usa `gyblos buyer start` y una clave sin `--limit`.
 
 Con `--seller <nodeId>`, `gyblos buyer start --prepare` también abre el canal de pago de ese vendedor una vez que
 el comprador arranca, para que la primera pregunta pagada no espere el depósito. `--prepare` necesita `--seller`.
@@ -223,18 +240,27 @@ nuevo.
 
 ## Conecta un agente de programación [#connect]
 
-En la terminal donde inicias tu agente, guarda el token en una variable y deja que `gyblos` escriba la
-configuración del agente:
+Con `gyblos buyer start` en marcha, crea una clave de API para el agente. Sin `--limit`, solo puede usar modelos gratis:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer keys create codex
+```
+
+Para que use modelos pagados, agrega `--limit <usdc>`, lo máximo que esta clave puede gastar en total. El comprador
+también necesita [un máximo por respuesta y límites de precio](#max).
+
+La clave se muestra una sola vez. En la terminal donde inicias tu agente, guárdala en una variable y deja que
+`gyblos` escriba la configuración del agente:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 En Windows, en PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "<your key>"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -254,7 +280,7 @@ Usa un archivo normal en una carpeta en la que solo tú puedas escribir. Gyblos 
 configuración y perfiles enlazados. Si usas enlaces simbólicos, omite `--write` e integra manualmente
 los ajustes que muestra el comando. En Windows, usa una carpeta y archivos de configuración privados.
 
-Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y el mismo token:
+Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y la misma clave:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
@@ -322,6 +348,11 @@ valor predeterminado. Un monto mayor mantiene las respuestas gratuitas; si todav
 que aceptas (consulta `gyblos buyer auto`), el comprador no paga a nadie y el comando lo dice (salvo con `--json`).
 Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings).
+
+Antes de pagar respuestas, descarga el archivo público con el que el comprador cuenta los tokens:
+`gyblos buyer setup` para los modelos Qwen3, o `gyblos tokenizer --model <id>` para `qwen3.6-35b-a3b`,
+`qwen4-35b-a3b` o `deepseek-v4.1-flash-1214`. Sin él, las preguntas de pago a esos modelos se rechazan antes de
+enviarse.
 
 ## Consulta el saldo de la billetera [#balance]
 
@@ -395,7 +426,8 @@ muestra `models`, los modelos que usaron tus peticiones de pago en el canal, del
 `closedAt`, cuándo se vio cerrado por primera vez (`null` hasta entonces), `depositPending`, que es `true` mientras
 el depósito está pendiente (no se cuenta como retenido), y `refundSettled`, que es `true` cuando el vendedor ya cerró
 el canal y su reembolso está en tu billetera, mientras el comprador espera que la red haga definitivo ese cierre
-(tampoco se cuenta como retenido).
+(tampoco se cuenta como retenido). Una fila tiene `refundLost`, con `true`, solo cuando la cadena prueba que el
+reembolso no volvió.
 
 | Estado       | Significado                                                                                                                            |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -405,7 +437,7 @@ el canal y su reembolso está en tu billetera, mientras el comprador espera que 
 | `expiring`   | Termina en menos de 10 minutos.                                                                                                        |
 | `expired`    | Terminó; normalmente el vendedor lo cierra y el depósito no usado vuelve a tu billetera.                                               |
 | `returning`  | Se está cerrando, o terminó hace más de 10 minutos sin que el vendedor lo cerrara, así que un comprador en ejecución fuerza el cierre. |
-| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera.                                                                                 |
+| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera. Puede decir `Closed: the network no longer shows if your refund came back.`.    |
 | `uncertain`  | Aún no se conoce el resultado de una petición de pago; solo este vendedor espera hasta resolverlo. Su retorno es `unknown`.            |
 
 ## Cierra un canal ahora [#close-channel]
@@ -433,6 +465,15 @@ Spent: 0.000008 USDC (paid to the seller)
 Returned to the wallet: 0.999992 USDC (final on chain)
 Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
 ```
+
+`Closed: the network no longer shows if your refund came back.` significa que el canal está cerrado, pero la cadena
+ya no muestra si volvió el resto del depósito. Revisa el saldo de tu billetera. El comprador busca ese monto
+durante unos 20 segundos, o hasta unos 10 minutos si la red no responde. Después queda desconocido, aunque la red lo
+muestre más tarde.
+
+`Not returned: your USDC account was closed when the channel ended.` (No volvió: tu cuenta USDC estaba cerrada
+cuando terminó el canal) significa que la cadena muestra que el resto del depósito fue al programa de pagos y no a ti,
+porque tu billetera no tenía cuenta USDC en ese momento. Ese dinero no vuelve.
 
 Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena por su cuenta, como hace
 [`gyblos buyer withdraw`](#withdraw). Pide el cierre, muestra cuánto tiempo puede el vendedor reclamar aún lo

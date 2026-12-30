@@ -259,7 +259,7 @@ void test('a legacy settlement recorded while another seller stays open keeps it
   assert.ok(totals);
   assert.ok(BigInt(totals.chargedAtomic) >= 40n);
   assert.ok(
-    BigInt(totals.refundedAtomic) >= BigInt(f.a.terms.depositAtomic) - 40n,
+    BigInt(totals.refundedAtomic!) >= BigInt(f.a.terms.depositAtomic) - 40n,
   );
 });
 

@@ -24,6 +24,7 @@ import { PaymentError } from '@gyblos/protocol/payment';
 
 import { beforeAbort } from './buyer-observation-rpc';
 import {
+  BUYER_CHANNELS_RPC_METHODS,
   BUYER_OBSERVATION,
   BUYER_OBSERVATION_RPC_METHODS,
   BUYER_RECOVERY_RPC_METHODS,
@@ -54,7 +55,9 @@ function unavailable(): never {
 function invalid(): never {
   throw new FailedRead(FAILED.INVALID);
 }
-type BuyerRpcMethod = (typeof BUYER_RECOVERY_RPC_METHODS)[number];
+type BuyerRpcMethod =
+  | (typeof BUYER_RECOVERY_RPC_METHODS)[number]
+  | (typeof BUYER_CHANNELS_RPC_METHODS)[number];
 export interface ObservationFailure<
   M extends BuyerRpcMethod = (typeof BUYER_OBSERVATION_RPC_METHODS)[number],
 > {
@@ -197,6 +200,17 @@ export function createBuyerObservationRpc(
     now,
     BUYER_OBSERVATION_RPC_METHODS,
     onFailure,
+  );
+}
+export function createBuyerChannelsRpc(
+  url: string,
+  fetcher: BuyerObservationFetch = globalThis.fetch,
+) {
+  return boundedRpc(
+    url,
+    fetcher,
+    () => performance.now(),
+    BUYER_CHANNELS_RPC_METHODS,
   );
 }
 export function createBuyerRecoveryRpc(url: string) {

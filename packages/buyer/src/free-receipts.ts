@@ -5,6 +5,7 @@ import {
   type FreeExecutionRequest,
   type FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
+import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 
 import type { FreeBuyerDependencies, FreeWinner } from './free-execution';
 
@@ -40,6 +41,10 @@ export function buyerReceiptObservation(
           await dependencies.receipt?.(
             winner,
             {
+              ...(cacheUsageEnabled(offer) &&
+                result.usage.cachedInputTokens !== undefined && {
+                  cachedInputTokens: result.usage.cachedInputTokens,
+                }),
               context: {
                 requestId: request.requestId,
                 requestDigest: await freeExecutionDigest(request),

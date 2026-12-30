@@ -1,6 +1,3 @@
-// The buyer's view of a channel transaction, from its token balances: a deposit that funded the escrow
-// to the ceiling, or a final claim that emptied it, with what payTo, the fee treasury and the payer
-// received and the charge as the escrow's outflow minus the refund. No Gyblos imports.
 import {
   signature as asSignature,
   isAddress,
@@ -13,14 +10,16 @@ import {
   type UptoCommitment,
 } from './constants';
 import { UptoError } from './errors';
+import {
+  uptoEscrowRelease,
+  type UptoEscrowRelease,
+  type UptoInnerInstructions,
+  type UptoInstruction,
+  type UptoReleaseQuery,
+  type UptoTokenBalance,
+} from './escrow-release';
 import { hasUptoTransactionStatus } from './transaction-status';
 import { isUptoU64 } from './u64';
-
-interface TokenBalance {
-  mint: string;
-  owner?: string;
-  uiTokenAmount: { amount: string };
-}
 
 export function hasUptoTokenAttribution(
   value: unknown,
@@ -62,16 +61,20 @@ function attributedBalances(balances: unknown) {
 type FoundTransaction = {
   meta: {
     err: unknown;
-    preTokenBalances?: readonly TokenBalance[] | null;
-    postTokenBalances?: readonly TokenBalance[] | null;
+    preTokenBalances?: readonly UptoTokenBalance[] | null;
+    postTokenBalances?: readonly UptoTokenBalance[] | null;
     loadedAddresses?: {
       writable: readonly string[];
       readonly: readonly string[];
     };
+    innerInstructions?: readonly UptoInnerInstructions[] | null;
   } | null;
   transaction: {
     signatures: readonly string[];
-    message: { accountKeys: readonly string[] };
+    message: {
+      accountKeys: readonly string[];
+      instructions?: readonly UptoInstruction[];
+    };
   };
 } | null;
 
@@ -87,29 +90,15 @@ export interface UptoTransactionRpc {
   ): { send(): Promise<FoundTransaction> };
 }
 
-export interface UptoReceiptQuery {
+export interface UptoReceiptQuery extends UptoReleaseQuery {
   transaction: string;
-  channelId: string;
-  mint: string;
-  maxAtomic: string;
-  payer: string;
-  payTo: string;
-  treasury: string;
   required?: boolean;
   expectedSuccess?: boolean;
 }
 
-export interface UptoSettlementShown {
-  channelId: string;
-  chargedAtomic: string;
-  refundedAtomic: string;
-  sellerAtomic: string;
-  feeAtomic: string;
-}
-
 // An owner's total balance of the mint, before or after; a missing account holds nothing.
 function held(
-  balances: readonly TokenBalance[] | null | undefined,
+  balances: readonly UptoTokenBalance[] | null | undefined,
   owner: string,
   mint: string,
 ): bigint {
@@ -118,20 +107,10 @@ function held(
     .reduce((total, entry) => total + BigInt(entry.uiTokenAmount.amount), 0n);
 }
 
-// What one transaction did to the channel: a final claim's settlement, and whether it funded the escrow.
 export interface UptoChannelTransfer {
-  settled: UptoSettlementShown | undefined;
-  deposited: boolean;
+  released?: UptoEscrowRelease;
   increased: boolean;
-  decreased: boolean;
 }
-
-const NO_TRANSFER: UptoChannelTransfer = {
-  settled: undefined,
-  deposited: false,
-  increased: false,
-  decreased: false,
-};
 
 function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
   const required = query.required || query.expectedSuccess;
@@ -174,85 +153,56 @@ function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
       !attributedBalances(meta.postTokenBalances))
   )
     throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
-  return meta;
+  return {
+    meta,
+    keys: keys.flatMap((group) => group ?? []),
+    outer: found.transaction.message.instructions,
+  };
 }
 
 export function createUptoReceiptReader(
   rpc: UptoTransactionRpc,
   commitment: UptoCommitment = UPTO_COMMITMENT,
 ) {
-  const transfer = async (
-    input: UptoReceiptQuery,
-  ): Promise<UptoChannelTransfer> => {
-    const query: UptoReceiptQuery = {
-      transaction: input.transaction,
-      channelId: input.channelId,
-      mint: input.mint,
-      maxAtomic: input.maxAtomic,
-      payer: input.payer,
-      payTo: input.payTo,
-      treasury: input.treasury,
-      required: input.required,
-      expectedSuccess: input.expectedSuccess,
-    };
-    let found: FoundTransaction;
-    try {
-      found = await rpc
-        .getTransaction(asSignature(query.transaction), {
-          commitment,
-          encoding: 'json',
-          maxSupportedTransactionVersion: 0,
-        })
-        .send();
-    } catch {
-      throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
-    }
-    const meta = channelMetadata(found, query);
-    if (!meta) return { ...NO_TRANSFER };
-    const change = (owner: string) =>
-      held(meta.postTokenBalances, owner, query.mint) -
-      held(meta.preTokenBalances, owner, query.mint);
-    const before = held(meta.preTokenBalances, query.channelId, query.mint);
-    const after = held(meta.postTokenBalances, query.channelId, query.mint);
-    const ceiling = BigInt(query.maxAtomic);
-    const deposited = before < after && after >= ceiling;
-    const increased = before < after;
-    const decreased = before > after;
-    const seller = change(query.payTo);
-    const fee = change(query.treasury);
-    const refund = change(query.payer);
-    // A final claim empties an escrow funded to at least the ceiling and only ever pays out. A top-up
-    // makes the outflow larger than the ceiling; a refund the program redirected away from the payer
-    // shows as a larger charge, never a smaller one.
-    const outflow = before - after;
-    if (
-      before < ceiling ||
-      after !== 0n ||
-      seller < 0n ||
-      fee < 0n ||
-      refund < 0n ||
-      refund > outflow
-    )
-      return { settled: undefined, deposited, increased, decreased };
-    return {
-      deposited,
-      increased,
-      decreased,
-      settled: {
-        channelId: query.channelId,
-        chargedAtomic: String(outflow - refund),
-        refundedAtomic: String(refund),
-        sellerAtomic: String(seller),
-        feeAtomic: String(fee),
-      },
-    };
-  };
   return {
-    transfer,
-    async settlement(
-      query: UptoReceiptQuery,
-    ): Promise<UptoSettlementShown | undefined> {
-      return (await transfer(query)).settled;
+    async transfer(input: UptoReceiptQuery): Promise<UptoChannelTransfer> {
+      const query: UptoReceiptQuery = {
+        transaction: input.transaction,
+        channelId: input.channelId,
+        mint: input.mint,
+        tokenProgram: input.tokenProgram,
+        payer: input.payer,
+        payTo: input.payTo,
+        treasury: input.treasury,
+        required: input.required,
+        expectedSuccess: input.expectedSuccess,
+      };
+      let found: FoundTransaction;
+      try {
+        found = await rpc
+          .getTransaction(asSignature(query.transaction), {
+            commitment,
+            encoding: 'json',
+            maxSupportedTransactionVersion: 0,
+          })
+          .send();
+      } catch {
+        throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+      }
+      const read = channelMetadata(found, query);
+      if (!read) return { increased: false };
+      const { meta, keys, outer } = read;
+      const released = await uptoEscrowRelease(query, keys, {
+        outer,
+        inner: meta.innerInstructions,
+        balances: [meta.preTokenBalances, meta.postTokenBalances],
+      });
+      return {
+        increased:
+          held(meta.preTokenBalances, query.channelId, query.mint) <
+          held(meta.postTokenBalances, query.channelId, query.mint),
+        ...(released ? { released } : {}),
+      };
     },
   };
 }

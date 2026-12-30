@@ -31,6 +31,7 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
+import { verifyPreparationRefusal } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { refundableDeposit, spendableTerms } from './buyer-session-consent';
 import {
@@ -38,7 +39,6 @@ import {
   prepareRenewal,
   replaceReturned,
   switchingPermitted,
-  verifyPreparationRefusal,
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';
@@ -88,7 +88,7 @@ interface BuyerSessionOptionsBase<Remote extends BatchDestination> {
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   channelCurrent?(quote: SignedOfferV2, signal: AbortSignal): Promise<boolean>;
   retired?(channelId: string): boolean;
-  idleSellers?(requestId: string): ReadonlySet<string> | undefined;
+  sparesIdle?(requestId: string): boolean;
   retiredTotals?(): Promise<SettledAmounts | undefined>;
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;

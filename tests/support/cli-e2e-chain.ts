@@ -16,6 +16,7 @@ import { MAINNET_GENESIS, MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
 
 import { cliE2eFinality } from './cli-e2e-finality';
 import { cliE2eLanding } from './cli-e2e-landing';
+import { cliE2eMatches, cliE2eSlice } from './cli-e2e-program-accounts';
 import {
   cliE2eRpcServer,
   option,
@@ -37,6 +38,7 @@ export async function cliE2eChain(now = Date.now) {
     { treasury: MAINNET_GYBLOS_TREASURY, usdc: true },
   );
   const errors: string[] = [];
+  let searchable = false;
   const context = (commitment?: unknown) => ({
     slot: finality.slot(commitment),
   });
@@ -95,6 +97,28 @@ export async function cliE2eChain(now = Date.now) {
       rentEpoch: 0,
     };
   };
+  const search = async (program: string, config: Map<string, unknown>) => {
+    const filters = config.get('filters');
+    assert.ok(Array.isArray(filters));
+    const rows = [];
+    for (const pubkey of landing.touched()) {
+      const found = await finality.account(pubkey, config.get('commitment'));
+      if (!found || String(found.owner) !== program) continue;
+      const data = Buffer.from(found.data[0], 'base64');
+      if (!filters.every((filter) => cliE2eMatches(data, filter))) continue;
+      const slice = cliE2eSlice(data, config.get('dataSlice'));
+      rows.push({
+        pubkey,
+        account: {
+          ...found,
+          owner: program,
+          data: [slice.toString('base64'), 'base64'],
+          rentEpoch: 0,
+        },
+      });
+    }
+    return rows;
+  };
   const methods: CliE2eRpcMethods = {
     getGenesisHash: () => MAINNET_GENESIS,
     getHealth: () => 'ok',
@@ -148,7 +172,8 @@ export async function cliE2eChain(now = Date.now) {
         ),
       };
     },
-    getProgramAccounts: () => [],
+    getProgramAccounts: async (params) =>
+      searchable ? search(text(params[0]), option(params, 1)) : [],
     getMultipleAccounts: async (params) => {
       assert.ok(Array.isArray(params[0]));
       const encoding = option(params, 1).get('encoding');
@@ -206,7 +231,11 @@ export async function cliE2eChain(now = Date.now) {
     },
     getTransaction: (params) => {
       const id: Signature = signature(text(params[0]));
-      if (!finality.visible(id, option(params, 1).get('commitment')))
+      const commitment = option(params, 1).get('commitment');
+      if (
+        !finality.visible(id, commitment) ||
+        !finality.readable(id, commitment)
+      )
         return null;
       const found = vm.history.transaction(id);
       const status = vm.history.status(id);
@@ -220,7 +249,6 @@ export async function cliE2eChain(now = Date.now) {
           fee: SIGNATURE_FEE,
           preBalances: [],
           postBalances: [],
-          innerInstructions: [],
           logMessages: [],
           rewards: [],
           loadedAddresses: { readonly: [], writable: [] },
@@ -272,11 +300,11 @@ export async function cliE2eChain(now = Date.now) {
     sendTransaction: async (params) => {
       await beforeSend();
       const wire = text(params[0]);
+      const preflight = option(params, 1).get('skipPreflight') !== true;
+      const again = preflight ? undefined : landing.landed(wire);
+      if (again) return again;
       try {
-        if (
-          landing.delayed() &&
-          option(params, 1).get('skipPreflight') !== true
-        )
+        if (landing.delayed() && preflight)
           await vm.signer.simulateTransaction(wire, vm.network, {
             sigVerify: true,
           });
@@ -292,8 +320,11 @@ export async function cliE2eChain(now = Date.now) {
     url,
     vm,
     calls: rpc.calls,
+    log: rpc.log,
     sent: landing.sent,
     failures: landing.failures,
+    landings: landing.landings,
+    traveling: landing.traveling,
     errors: () => [...errors],
     async fund(owner: string, solLamports: bigint, tokens: bigint) {
       await vm.send([
@@ -324,9 +355,12 @@ export async function cliE2eChain(now = Date.now) {
     },
     balance: (owner: string) => vm.balance(owner),
     sync,
+    searchable: () => (searchable = true),
     beforeSend: (hook: () => Promise<void>) => (beforeSend = hook),
     landAfter: landing.after,
     finalAfter: finality.after,
+    readAfter: finality.readAfter,
+    final: finality.final,
     sending: landing.sending,
     replyAfter: rpc.replyAfter,
     close: async () => {

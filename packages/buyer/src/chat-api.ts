@@ -25,10 +25,10 @@ import { contextFull } from './context-full';
 import { parseFreeChat, type FreeChatInput } from './free-chat';
 import type { RouteLimits } from './free-context';
 import {
+  chatUsage,
   executionFields,
   openAiStream,
   paymentFields,
-  reasoningUsage,
   type ChatErrorCode,
   type ChatPayment,
   type ChatResult,
@@ -96,12 +96,7 @@ const openAi: ChatApi = {
         finish_reason: result.finishReason,
       },
     ],
-    usage: {
-      prompt_tokens: result.usage.inputTokens,
-      completion_tokens: result.usage.outputTokens,
-      ...reasoningUsage(result),
-      total_tokens: result.usage.inputTokens + result.usage.outputTokens,
-    },
+    usage: chatUsage(result),
     ...paymentFields(result.payment),
     ...executionFields(result),
   }),

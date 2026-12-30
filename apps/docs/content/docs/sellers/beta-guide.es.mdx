@@ -12,7 +12,7 @@ registrarlo y publicarlo. Casi todo el tiempo se va en descargar las imágenes y
 
 - Un equipo que cumpla los [requisitos](/es/getting-started/beta), incluido el margen de memoria.
 - Una de estas opciones:
-  - **Vendedor Docker:** Linux, macOS o Windows con Docker y Compose v2.17 o posterior.
+  - **Vendedor Docker:** Linux o macOS con Docker y Compose v2.17 o posterior.
   - **Vendedor nativo:** un Mac con Apple Silicon o Linux (x64 o arm64, glibc) con tu propio
     [Ollama](https://ollama.com/download).
   - **Vendedor nativo en Windows:** Windows 10 u 11 (x64) con [Ollama para Windows](https://ollama.com/download/windows).
@@ -39,7 +39,6 @@ El instalador fija una versión firmada de la imagen del vendedor por versión y
 Ollama por digest. Si tienes [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 o
 posterior, muestra `Verified the Gyblos release signature` antes de descargarla. Sin cosign, avisa de que
 omitió la comprobación de la imagen. Instálalo con `brew install cosign` en macOS,
-`scoop install cosign` en Windows (o el binario del release guardado como `cosign.exe` en tu `PATH`),
 `sudo apt install cosign` en Debian testing o unstable (Debian 13 trae 2.5.0 y Ubuntu 24.04 ninguna), el
 `.rpm` de [los releases de cosign](https://github.com/sigstore/cosign/releases/latest) comprobado contra
 `cosign_checksums.txt` en Fedora y RHEL, o `go install github.com/sigstore/cosign/v3/cmd/cosign@latest`

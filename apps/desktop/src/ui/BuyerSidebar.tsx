@@ -1,14 +1,15 @@
 // Buyer navigation and local conversation history; never starts inference or payments.
 import { CHAT_STORAGE_STATE, type ChatArchiveState } from '../constants';
 import type { ChatController } from './chat-controller';
-import { AgentLogos } from './ConnectEntry';
-import { MAIN_NAV, SIDEBAR_ACTION, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, MAIN_NAV, SIDEBAR_ACTION, UI_VIEW } from './constants';
 import { ConversationHistory } from './ConversationHistory';
 import { ChartBar, MagnifyingGlass, PlugsConnected, Plus } from './Icons';
 import type { View } from './model-types';
 import { SidebarActionIcon } from './SidebarActionIcon';
 import { SidebarIcon } from './SidebarIcon';
-import { Button, IconButton } from './UI';
+import { Button } from './UI';
+import type { WelcomeCreditState } from './useWelcomeCredit';
+import { presentation } from './WelcomeCredit';
 
 type Props = {
   view: View;
@@ -19,65 +20,65 @@ type Props = {
   onNewChat: () => void;
   onOpenChat: (id: string) => void;
   onQuickActions: () => void;
+  onCreateKey: () => void;
+  credit: WelcomeCreditState;
   notify: (message: string) => void;
 };
+
+function NavigationIcon({ name }: { name: View }) {
+  if (name === UI_VIEW.CONNECT)
+    return <PlugsConnected size={16} aria-hidden="true" />;
+  if (name === UI_VIEW.ACTIVITY)
+    return <ChartBar size={16} aria-hidden="true" />;
+  if (name === UI_VIEW.PAYMENTS)
+    return <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} />;
+  if (name === UI_VIEW.TOOLS)
+    return <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} />;
+  if (name === UI_VIEW.SETTINGS)
+    return <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />;
+  return <SidebarIcon name={name} />;
+}
 
 function NavigationItem({
   item,
   view,
+  collapsed,
   navigate,
 }: {
-  item: (typeof MAIN_NAV)[number];
+  item: { name: View; label: string };
   view: View;
+  collapsed: boolean;
   navigate: Props['navigate'];
 }) {
   return (
-    <IconButton
-      className="preview-rail-item"
-      title={item.label}
-      label={item.label}
+    <Button
+      className="ui-nav-row ui-sidebar-motion-control"
+      aria-label={item.label}
+      title={collapsed ? item.label : undefined}
       aria-current={view === item.name ? 'page' : undefined}
       onClick={() => navigate(item.name)}
     >
-      {item.name === UI_VIEW.CONNECT ? (
-        <PlugsConnected size={18} aria-hidden="true" />
-      ) : item.name === UI_VIEW.ACTIVITY ? (
-        <ChartBar size={18} aria-hidden="true" />
-      ) : item.name === UI_VIEW.PAYMENTS ? (
-        <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} />
-      ) : item.name === UI_VIEW.TOOLS ? (
-        <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} />
-      ) : (
-        <SidebarIcon name={item.name} />
-      )}
-    </IconButton>
+      <NavigationIcon name={item.name} />
+      <span>{item.label}</span>
+    </Button>
   );
 }
 
 function ConversationList({
   chat,
-  view,
   onOpenChat,
   storageState,
   collapsed,
   onNewChat,
-  navigate,
   notify,
 }: Pick<
   Props,
-  | 'chat'
-  | 'view'
-  | 'onOpenChat'
-  | 'storageState'
-  | 'collapsed'
-  | 'onNewChat'
-  | 'navigate'
-  | 'notify'
+  'chat' | 'onOpenChat' | 'storageState' | 'collapsed' | 'onNewChat' | 'notify'
 >) {
   const loading = storageState === CHAT_STORAGE_STATE.LOADING;
   return (
     <section
-      className="preview-chat-panel"
+      className="side-chats"
       aria-label="Conversation history"
       inert={collapsed}
       aria-hidden={collapsed || undefined}
@@ -90,18 +91,9 @@ function ConversationList({
         <Plus size={16} />
         <span>New chat</span>
       </Button>
-      {view !== UI_VIEW.CONNECT && (
-        <Button
-          className="ui-nav-row preview-agents-entry"
-          onClick={() => navigate(UI_VIEW.CONNECT)}
-        >
-          <AgentLogos />
-          <span>Connect agents</span>
-        </Button>
-      )}
       <ConversationHistory
         chat={chat}
-        chatVisible={view === UI_VIEW.CHAT}
+        chatVisible
         loading={loading}
         open={onOpenChat}
         notify={notify}
@@ -110,39 +102,83 @@ function ConversationList({
   );
 }
 
-export function BuyerSidebar(props: Props) {
+function SidebarCredit({
+  credit,
+  open,
+}: {
+  credit: WelcomeCreditState;
+  open(): void;
+}) {
+  if (!credit) return null;
+  const { eligible, expiry, balance } = presentation(credit.credit);
+  if (!eligible && !expiry) return null;
   return (
-    <aside id="app-sidebar" className="sidebar buyer-sidebar">
-      <nav aria-label="Main navigation" className="preview-rail">
-        <IconButton
-          className="preview-rail-item"
-          label="Quick actions"
-          title="Quick actions"
+    <Button className="side-credit" onClick={open}>
+      <span>
+        <strong>Credit</strong>
+        <span>{eligible ? '$0.00' : balance}</span>
+      </span>
+      <small>
+        {eligible
+          ? '$5 to claim'
+          : 'Expires on ' +
+            new Date(expiry).toLocaleDateString('en-US', {
+              month: 'long',
+              day: 'numeric',
+            })}
+      </small>
+    </Button>
+  );
+}
+
+export function BuyerSidebar(props: Props) {
+  const { view, collapsed, navigate } = props;
+  return (
+    <aside
+      id="app-sidebar"
+      className="sidebar buyer-sidebar buyer-sidebar--labels"
+    >
+      <nav aria-label="Main navigation" className="side-nav">
+        <Button
+          className="ui-nav-row"
+          aria-label="Quick actions"
+          title={collapsed ? 'Quick actions' : undefined}
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+K Control+K"
           onClick={props.onQuickActions}
         >
-          <MagnifyingGlass size={18} aria-hidden="true" />
-        </IconButton>
-        {MAIN_NAV.map((item) => (
-          <NavigationItem
-            key={item.name}
-            item={item}
-            view={props.view}
-            navigate={props.navigate}
-          />
-        ))}
-        <span className="preview-rail-spacer" />
-        <IconButton
-          label="Settings"
-          className="preview-rail-item"
-          aria-current={props.view === UI_VIEW.SETTINGS ? 'page' : undefined}
-          onClick={() => props.navigate(UI_VIEW.SETTINGS)}
-        >
-          <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />
-        </IconButton>
+          <MagnifyingGlass size={16} aria-hidden="true" />
+          <span>Quick actions</span>
+        </Button>
+        {[...MAIN_NAV, { name: UI_VIEW.SETTINGS, label: 'Settings' }].map(
+          (item) => (
+            <NavigationItem
+              key={item.name}
+              item={item}
+              view={view}
+              collapsed={collapsed}
+              navigate={navigate}
+            />
+          ),
+        )}
       </nav>
-      <ConversationList {...props} />
+      {view === UI_VIEW.CHAT && <ConversationList {...props} />}
+      <div className="side-foot" inert={collapsed}>
+        {view !== UI_VIEW.KEYS && (
+          <Button
+            className="key-cta"
+            variant={BUTTON_VARIANT.PRIMARY}
+            onClick={props.onCreateKey}
+          >
+            <Plus size={16} aria-hidden="true" />
+            Create API key
+          </Button>
+        )}
+        <SidebarCredit
+          credit={props.credit}
+          open={() => navigate(UI_VIEW.PAYMENTS)}
+        />
+      </div>
     </aside>
   );
 }

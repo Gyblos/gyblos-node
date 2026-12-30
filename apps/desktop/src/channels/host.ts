@@ -1,12 +1,16 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
-import { listBuyerChannels } from '@gyblos/node/buyer-channels';
+import {
+  listBuyerChannels,
+  readWalletChannels,
+} from '@gyblos/node/buyer-channels';
 import { buyerSolBalance, localFundingRole } from '@gyblos/node/buyer-funding';
 import type {
   BuyerApiPolicy,
   ChannelCloseReply,
 } from '@gyblos/protocol/buyer-api';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { DESKTOP_CHANNELS } from '../channels-model';
@@ -23,6 +27,7 @@ import {
 } from './constants';
 import { channelCloseHandlers, channelListHandlers } from './handlers';
 import { desktopChannelList } from './list';
+import { solReads, walletScans } from './scans';
 
 async function solLamports(
   environment: HomeEnvironment,
@@ -54,18 +59,40 @@ export function registerDesktopChannels(options: {
     codes: Object.values(CHANNEL_LIST_CODES),
     sink: options.sink,
   });
+  let unread = false;
+  const scan = async () => {
+    const found = await readWalletChannels(environment).catch(() => null);
+    if (!found && !unread)
+      diagnostics(
+        CHANNEL_LIST_PHASES.ELSEWHERE,
+        CHANNEL_LIST_CODES.ELSEWHERE_UNREAD,
+        DIAGNOSTIC_LEVELS.WARN,
+      );
+    unread = !found;
+    return found;
+  };
+  const wallet = () => {
+    const policy = options.policy();
+    return policy ? policy.network + policy.payer : '';
+  };
+  const scans = walletScans({ scan, now: Date.now, wallet });
+  const sol = solReads({
+    read: () => solLamports(environment, options.policy()),
+    wallet,
+  });
   const handlers = channelListHandlers({
     accepts: (event) =>
       options.authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
-    list: () =>
+    list: (read) =>
       desktopChannelList({
         environment,
         now: Date.now,
-        solLamports: () => solLamports(environment, options.policy()),
+        solLamports: () => sol(read.scan),
         requested: () => options.requested().catch(() => new Set<string>()),
+        reading: (rows) => scans(rows, read),
       }),
     failed: (phase) =>
       diagnostics(

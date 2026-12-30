@@ -39,7 +39,7 @@ export interface InferenceInput extends InferenceBuildInput {
 }
 export type InferenceUsage = Pick<
   EngineUsage,
-  'inputTokens' | 'outputTokens' | 'reasoningTokens'
+  'inputTokens' | 'outputTokens' | 'reasoningTokens' | 'cachedInputTokens'
 >;
 export interface InferenceResult extends Pick<
   EngineResult,

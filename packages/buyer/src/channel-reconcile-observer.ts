@@ -382,4 +382,7 @@ export function credentialGateFor(state: {
   return async (sellerNodeId) =>
     (state.keysBlocked ? await state.keysBlocked(sellerNodeId) : true) === true;
 }
-export { reconciledEligibility } from './channel-reconcile-eligibility';
+export {
+  reconciledEligibility,
+  reviewedWithin,
+} from './channel-reconcile-eligibility';

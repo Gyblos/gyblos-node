@@ -17,6 +17,7 @@ import {
   controlIdentifier,
   controlInteger,
   controlObject,
+  controlRefundLost,
 } from '@gyblos/protocol/control-validation';
 
 export const DESKTOP_CHANNELS = {
@@ -24,8 +25,18 @@ export const DESKTOP_CHANNELS = {
   CLOSE_CHANNEL: 'desktop:channels-close',
   RETRY_CHANNEL: 'desktop:channels-retry',
   MAX_CHANNELS: BATCH_SESSION_DEFAULTS.maxSessions,
+  MAX_ELSEWHERE: BATCH_SESSION_DEFAULTS.maxWalletChannels,
   NODE_ID_BYTES: 32,
 } as const;
+export const CHANNEL_SCAN = {
+  JOURNAL: 'journal',
+  REUSE: 'reuse',
+  CHANGED: 'changed',
+  USUAL: 'usual',
+  FRESH: 'fresh',
+} as const;
+export type ChannelScan = (typeof CHANNEL_SCAN)[keyof typeof CHANNEL_SCAN];
+export type ChannelRead = { scan: ChannelScan; shown: string | null };
 export type DesktopChannel = {
   sellerNodeId: string;
   seller: string;
@@ -37,15 +48,22 @@ export type DesktopChannel = {
   refundSettled: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
+  refundLost?: true;
   withdrawDelaySeconds: number;
   legacy: boolean;
   withdrawRequested: boolean;
   models: string[];
   closedAt: number | null;
 };
+export type ElsewhereChannel = { channelId: string; heldAtomic: string };
 export type DesktopChannelList = {
   channels: DesktopChannel[];
+  elsewhere?: ElsewhereChannel[];
+  wallet?: { payer: string; balanceAtomic: string } | null;
   solLamports: string | null;
+  reused?: true;
+  waits?: true;
+  inferred?: true;
 };
 const KEYS = [
   'sellerNodeId',
@@ -66,7 +84,8 @@ const KEYS = [
 ] as const;
 
 function parseChannel(value: unknown): DesktopChannel {
-  const row = controlObject(value, KEYS);
+  const lost = controlRefundLost(value);
+  const row = controlObject(value, [...KEYS, ...lost.keys]);
   const state = Object.values(BUYER_CHANNEL_STATES).find(
     (item) => item === row.state,
   );
@@ -101,6 +120,7 @@ function parseChannel(value: unknown): DesktopChannel {
     refundSettled: row.refundSettled,
     expiresAt: controlInteger(row.expiresAt),
     returnsAtomic: returns,
+    ...lost.field,
     withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
     legacy: row.legacy,
     withdrawRequested: row.withdrawRequested,
@@ -108,15 +128,55 @@ function parseChannel(value: unknown): DesktopChannel {
     closedAt: row.closedAt === null ? null : controlInteger(row.closedAt, 1),
   };
 }
+function parseElsewhere({
+  elsewhere,
+  wallet,
+}: Record<string, unknown>): Pick<DesktopChannelList, 'elsewhere' | 'wallet'> {
+  try {
+    const rows = controlArray(elsewhere, DESKTOP_CHANNELS.MAX_ELSEWHERE);
+    const found = rows.map((item) => {
+      const row = controlObject(item, ['channelId', 'heldAtomic']);
+      return {
+        channelId: controlAddress(row.channelId),
+        heldAtomic: controlAtomic(row.heldAtomic),
+      };
+    });
+    if (wallet === null) return { elsewhere: found, wallet };
+    const read = controlObject(wallet, ['payer', 'balanceAtomic']);
+    return {
+      elsewhere: found,
+      wallet: {
+        payer: controlAddress(read.payer),
+        balanceAtomic: controlAtomic(read.balanceAtomic),
+      },
+    };
+  } catch {
+    return {};
+  }
+}
 export function parseDesktopChannels(
   value: unknown,
 ): DesktopChannelList | null {
   try {
-    const list = controlObject(value, ['channels', 'solLamports']);
+    const read =
+      value !== null &&
+      typeof value === 'object' &&
+      Object.hasOwn(value, 'elsewhere');
+    const reused =
+      value !== null && typeof value === 'object' && 'reused' in value;
+    const list = controlObject(value, [
+      'channels',
+      'solLamports',
+      ...(read ? ['elsewhere', 'wallet'] : []),
+      ...(reused ? ['reused'] : []),
+    ]);
+    if (reused && list.reused !== true) return null;
     return {
       channels: controlArray(list.channels, DESKTOP_CHANNELS.MAX_CHANNELS).map(
         parseChannel,
       ),
+      ...(read && parseElsewhere(list)),
+      ...(reused && { reused }),
       solLamports:
         list.solLamports === null ? null : controlAtomic(list.solLamports),
     };
@@ -131,7 +191,11 @@ export const CHANNEL_CLOSE_OUTCOME = {
   FAILED: 'failed',
 } as const;
 export type DesktopChannelClose =
-  | { outcome: typeof CHANNEL_CLOSE_OUTCOME.CLOSED; refundedAtomic: string }
+  | {
+      outcome: typeof CHANNEL_CLOSE_OUTCOME.CLOSED;
+      refundedAtomic: string | null;
+      refundLost?: true;
+    }
   | {
       outcome: typeof CHANNEL_CLOSE_OUTCOME.NO_ANSWER;
       withdrawDelaySeconds: number;
@@ -144,8 +208,18 @@ function parseClose(value: unknown): DesktopChannelClose {
       ? value.outcome
       : undefined;
   if (outcome === CHANNEL_CLOSE_OUTCOME.CLOSED) {
-    const row = controlObject(value, ['outcome', 'refundedAtomic']);
-    return { outcome, refundedAtomic: controlAtomic(row.refundedAtomic) };
+    const lost = controlRefundLost(value);
+    const row = controlObject(value, [
+      'outcome',
+      'refundedAtomic',
+      ...lost.keys,
+    ]);
+    return {
+      outcome,
+      refundedAtomic:
+        row.refundedAtomic === null ? null : controlAtomic(row.refundedAtomic),
+      ...lost.field,
+    };
   }
   if (outcome === CHANNEL_CLOSE_OUTCOME.NO_ANSWER) {
     const row = controlObject(value, ['outcome', 'withdrawDelaySeconds']);
@@ -175,7 +249,7 @@ export function parseDesktopChannelClose(
 declare global {
   interface Window {
     desktopChannels?: {
-      list(): Promise<DesktopChannelList | null>;
+      list(read?: ChannelRead): Promise<DesktopChannelList | null>;
       close(nodeId: string): Promise<DesktopChannelClose | null>;
       retry(nodeId: string): Promise<boolean>;
     };

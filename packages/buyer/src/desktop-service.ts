@@ -1,11 +1,16 @@
 // Owns a buyer sidecar lifetime. Credentials cross only its private parent port, never stdout.
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { startupErrorCode } from '@gyblos/node/errors';
 import {
   BUYER_SIDECAR,
   channelCloseFailure,
   isBuyerSessionConfigFailure,
 } from '@gyblos/protocol/buyer-api';
-import { PaymentSessionError } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  settledAmounts,
+} from '@gyblos/protocol/payment-session';
 
 interface ParentPort {
   on(event: 'message', listener: (event: { data: unknown }) => void): unknown;
@@ -55,12 +60,7 @@ async function closeChannel(
     const closed = await host.closeChannel(request.nodeId, lifetime.signal);
     send({
       channelId: closed.channelId,
-      settlement: closed.settlement
-        ? {
-            chargedAtomic: closed.settlement.chargedAtomic,
-            refundedAtomic: closed.settlement.refundedAtomic,
-          }
-        : null,
+      settlement: closed.settlement ? settledAmounts(closed.settlement) : null,
     });
   } catch (error) {
     send({
@@ -79,12 +79,21 @@ function payerKey(data: unknown) {
     ? { key: data.key }
     : null;
 }
+function refusalKind(error: unknown) {
+  const reason =
+    error instanceof Error && 'reason' in error ? error.reason : undefined;
+  if (isBuyerSessionConfigFailure(reason)) return reason;
+  return startupErrorCode(error) === NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE
+    ? BUYER_SIDECAR.HOME_IN_USE
+    : BUYER_SIDECAR.ERROR;
+}
 export async function runBuyerSidecar(
   port: ParentPort,
   start: () => Promise<Host>,
   token: () => Promise<string>,
   exit: (code: number) => void,
   payer?: (key: unknown) => Promise<void>,
+  refused?: (error: unknown) => Promise<void>,
 ) {
   let stopping = false;
   let stop = () => {};
@@ -113,8 +122,9 @@ export async function runBuyerSidecar(
       port.postMessage({
         kind: idle ? BUYER_SIDECAR.IDLE : BUYER_SIDECAR.BUSY,
       });
-      if (!idle) return;
-    } else if (event.data !== BUYER_SIDECAR.STOP) return;
+      return;
+    }
+    if (event.data !== BUYER_SIDECAR.STOP) return;
     stopping = true;
     lifetime.abort();
     stop();
@@ -134,13 +144,9 @@ export async function runBuyerSidecar(
     await stopped;
   } catch (error) {
     code = 1;
+    await refused?.(error).catch(() => {});
     try {
-      const reason =
-        error instanceof Error && 'reason' in error ? error.reason : undefined;
-      const kind = isBuyerSessionConfigFailure(reason)
-        ? reason
-        : BUYER_SIDECAR.ERROR;
-      port.postMessage({ kind });
+      port.postMessage({ kind: refusalKind(error) });
     } catch {
       /* Parent already exited. */
     }

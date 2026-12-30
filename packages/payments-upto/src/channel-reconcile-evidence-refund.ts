@@ -17,10 +17,10 @@ async function closedOnChain(
   record: BatchRecord,
   signal: AbortSignal,
 ) {
-  const observed = await batchSessionObserver(options).settlement(
-    record.channelId,
-    signal,
-  );
+  const observed = await batchSessionObserver({
+    ...options,
+    unreadRefund: true,
+  }).settlement(record.channelId, signal);
   if (observed) checkClosedSettlement(observed, record);
   return observed;
 }
@@ -56,6 +56,8 @@ export async function refundedOpeningProof(
       options.reportRefundFailure?.();
       return undefined;
     }));
+  if (observed && !record.settlement && observed.refundedAtomic === null)
+    options.reportRefundFailure?.();
   if (!observed || !returnsDeposit(observed, record.terms.depositAtomic))
     return false;
   if (record.settlement === null || record.state !== SESSION_STATES.CLOSED)

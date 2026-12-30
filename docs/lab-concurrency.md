@@ -92,6 +92,15 @@ at least the limit being measured.
   refused requests that still reached the engine, requests served twice, answers
   without their charge, charges without an answer, and channels whose charges do
   not add up one after another. All lists must be empty.
+- `services.requests` lists the outcome, elapsed time, cancellation time, input
+  and cache counts and verified amount for each distinct signed request. This
+  includes warmup and recovery. Missing measurements and unconfirmed amounts are
+  null. The collector checks signatures before counting a charge.
+- `services.summary` counts requests with measured and unknown cache reads
+  separately. `verifiedAtomic` sums amounts agreed by both peers.
+  `openDepositsAtomic` counts each open channel balance once. The report accepts
+  up to 10,000 samples across receipts, balances and optional local events. See
+  [service comparisons](network-compatibility-services.md).
 - `transactionsDuringLoad`: transactions sent to the local chain while the load
   ran.
 - `diagnostics`: warnings and errors in the seller's and the buyers' own logs,

@@ -235,8 +235,9 @@ void test(
     assert.equal((await ask(64)).status, 200);
     const original = host.finance.observeChannel;
     let reads = 0;
+    let lost = true;
     host.finance.observeChannel = async (...args) => {
-      if (++reads === 2) throw new Error('Synthetic transient observation');
+      if (++reads > 1 && lost) throw new Error('Synthetic lost observation');
       return original(...args);
     };
     await host.restartBuyer();
@@ -249,6 +250,8 @@ void test(
     );
     assert.equal(host.engine.attempts(), attempts);
     assert.deepEqual(host.finance.calls, calls);
+    assert.ok(reads > 3);
+    lost = false;
     const resumed = await ask(64);
     assert.equal(resumed.status, 200, await resumed.clone().text());
   },

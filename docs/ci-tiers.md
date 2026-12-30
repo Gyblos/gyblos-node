@@ -75,8 +75,11 @@ selector caps each suite at its full matrix size and at the number of selected
 files.
 
 Only lab shards that exercise the older buyer check out and install its pinned
-revision. The coding agent fixtures have their own selection. A skipped CLI
-end-to-end case still fails its shard.
+revision. The coding agent fixtures have their own selection. A shard with a
+desktop journey (`tests/lab/desktop-journey*.test.ts`) downloads Electron, gives
+its sandbox helper to root with the setuid bit, sets `GYBLOS_DESKTOP_JOURNEY=1`
+and runs under a virtual display. A skipped CLI end-to-end case or desktop
+journey still fails its shard.
 
 Everything runs when the change touches a lockfile, a patch, a `tsconfig`, a
 `package.json`, the CI workflow, its scripts or the selector, or a data file

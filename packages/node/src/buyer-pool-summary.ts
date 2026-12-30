@@ -6,13 +6,15 @@ import type {
 import {
   SESSION_CODES,
   sessionFail,
+  settledAmounts,
   type SettledAmounts,
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerChannelClose } from './buyer-channels';
+import { remoteBusy } from './buyer-paid-error';
 import type { PoolTouch } from './buyer-pool-admission';
-import { bounded, disposeWhenReady } from './operation';
+import { bounded, disposeWhenReady, growingPause } from './operation';
 import type { PoolState } from './session-pool-state';
 
 interface SummaryHost {
@@ -22,6 +24,7 @@ interface SummaryHost {
     byOwner?: boolean,
   ): Promise<SettledAmounts | undefined>;
   reconcile(signal: AbortSignal): Promise<SettledAmounts | undefined>;
+  awaitClose(signal: AbortSignal): Promise<SettledAmounts | undefined>;
   checkOpening(signal: AbortSignal): Promise<boolean>;
   recordLanded(): Promise<void>;
 }
@@ -35,6 +38,23 @@ interface SummaryPorts {
   retiredTotals?(): Promise<SettledAmounts | undefined>;
 }
 
+const plus = (total: string | null, next: string | null) =>
+  total === null || next === null ? null : String(BigInt(total) + BigInt(next));
+const returned = ({ refundLost, refundedAtomic }: SettledAmounts) =>
+  refundLost ? '0' : refundedAtomic;
+const added = (total: SettledAmounts, next: SettledAmounts) => {
+  const refundedAtomic = plus(returned(total), returned(next));
+  const refundLost =
+    refundedAtomic === '0' ? (total.refundLost ?? next.refundLost) : undefined;
+  return settledAmounts({
+    chargedAtomic: String(
+      BigInt(total.chargedAtomic) + BigInt(next.chargedAtomic),
+    ),
+    refundedAtomic: refundLost ? null : refundedAtomic,
+    refundLost,
+  });
+};
+
 export async function summarizePool(
   ports: SummaryPorts,
   signal: AbortSignal,
@@ -44,8 +64,7 @@ export async function summarizePool(
   const retired = await ports.retiredTotals?.();
   if ((await ports.inspect()).length === 0) return retired;
   const pool = await ports.pool();
-  let charged = BigInt(retired?.chargedAtomic ?? '0');
-  let refunded = BigInt(retired?.refundedAtomic ?? '0');
+  let total = retired ?? { chargedAtomic: '0', refundedAtomic: '0' };
   let complete = true;
   const counted: string[] = [];
   const entries = (await pool.list()).filter(
@@ -83,8 +102,7 @@ export async function summarizePool(
         return;
       }
       await pool.resolve(sellerNodeId);
-      charged += BigInt(result.chargedAtomic);
-      refunded += BigInt(result.refundedAtomic);
+      total = added(total, result);
       if (current.legacy) counted.push(sellerNodeId);
     };
     try {
@@ -106,9 +124,7 @@ export async function summarizePool(
         break;
       }
     }
-  return complete
-    ? { chargedAtomic: String(charged), refundedAtomic: String(refunded) }
-    : undefined;
+  return complete ? total : undefined;
 }
 
 async function openingChecked(
@@ -129,11 +145,53 @@ async function openingChecked(
   }
 }
 
+async function landedClose(
+  pool: BatchBuyerPool,
+  host: SummaryHost,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const backend = await pool.backend(nodeId);
+  return (await backend.settledOnChain?.(signal))
+    ? bounded(host.awaitClose(signal), signal)
+    : undefined;
+}
+
+async function settleInTurn(
+  host: SummaryHost,
+  signal: AbortSignal,
+  onTried?: (error?: unknown) => void,
+) {
+  const byOwner = onTried === undefined;
+  const patience = byOwner
+    ? signal
+    : AbortSignal.any([
+        signal,
+        AbortSignal.timeout(BATCH_SESSION_DEFAULTS.idleCloseBusyMs),
+      ]);
+  const pause = growingPause(
+    BATCH_SESSION_DEFAULTS.busyResendMs,
+    BATCH_SESSION_DEFAULTS.busyResendMaxMs,
+    patience,
+  );
+  for (;;)
+    try {
+      onTried?.();
+      return await host.settle(signal, BATCH_SESSION_DEFAULTS.closeMs, byOwner);
+    } catch (error) {
+      onTried?.(error);
+      if (!remoteBusy(error)) throw error;
+      await pause().catch(() => {
+        throw error;
+      });
+    }
+}
+
 export function closeSeller(
   ports: SummaryPorts,
   nodeId: string,
   signal: AbortSignal,
-  byOwner = true,
+  onTried?: (error?: unknown) => void,
 ): Promise<BuyerChannelClose> {
   const close = async () => {
     const pool = await ports.pool();
@@ -163,20 +221,22 @@ export function closeSeller(
     let settled: SettledAmounts | undefined;
     try {
       settled = await bounded(
-        ports.host(entry).settle(peer, BATCH_SESSION_DEFAULTS.closeMs, byOwner),
+        settleInTurn(ports.host(entry), peer, onTried),
         peer,
       );
-    } catch {
+    } catch (error) {
+      signal.throwIfAborted();
+      onTried?.(error);
+      settled = await landedClose(pool, ports.host(entry), nodeId, peer).catch(
+        () => undefined,
+      );
       signal.throwIfAborted();
     }
     if (!settled) return { channelId };
     await pool.resolve(nodeId);
     return {
       channelId,
-      settlement: {
-        chargedAtomic: settled.chargedAtomic,
-        refundedAtomic: settled.refundedAtomic,
-      },
+      settlement: settledAmounts(settled),
     };
   };
   return ports.touch(nodeId, close, signal);

@@ -45,6 +45,7 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
+  refundLost?: true;
   settlementChargeAtomic?: string;
   settling?: true;
   closedByOwner?: true;
@@ -65,6 +66,8 @@ export interface BatchStoredSession {
   empty?: true;
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
+  settledChannelIds?: string[];
+  openSlot?: number;
   recharged?: {
     depositAtomic: string;
     committedAtomic: string;
@@ -125,11 +128,14 @@ export async function inspectBatchSession(
   if (!read) return undefined;
   return storedBatchSession(read.record);
 }
+const settledAbove = ({ cumulativeAtomic, settlement }: Generation) =>
+  !!settlement && BigInt(settlement.chargedAtomic) > BigInt(cumulativeAtomic);
 function owesNoPart(record: Generation) {
+  if (settledAbove(record)) return true;
   const parts = unfinishedParts(record);
   return (
     record.state === SESSION_STATES.CLOSED &&
-    !!record.settlement?.transaction &&
+    !!record.settlement &&
     parts?.questionDigest !== undefined &&
     parts.pending !== null &&
     record.settlement.chargedAtomic ===
@@ -189,8 +195,11 @@ function settledAmounts({ state, settlement }: BatchRecord) {
     state === SESSION_STATES.CLOSED &&
     settlement !== null && {
       settled: true as const,
-      settlementRefundAtomic: settlement.refundedAtomic,
+      ...(settlement.refundedAtomic !== null && {
+        settlementRefundAtomic: settlement.refundedAtomic,
+      }),
       settlementChargeAtomic: settlement.chargedAtomic,
+      ...(settlement.refundLost && { refundLost: true as const }),
     }
   );
 }
@@ -211,19 +220,26 @@ export const entryHeld = (entry: FundedEntry) =>
 export const entryCommitted = ({ terms, stored }: FundedEntry) =>
   stored?.recharged?.committedAtomic ?? terms.depositAtomic;
 
+function earlierChannels({ history = [] }: BatchRecord) {
+  const retired = history.filter((entry) => entry.retired);
+  const retiredSellerNodeIds = [
+    ...new Set(retired.map((entry) => entry.terms.sellerNodeId)),
+  ];
+  const settledChannelIds = history.flatMap((entry) =>
+    entry.settlement ? [entry.channelId] : [],
+  );
+  return {
+    ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
+    ...(settledChannelIds.length && { settledChannelIds }),
+  };
+}
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [
     ...(record.archive?.questions ?? []),
     ...[...(record.history ?? []), record].flatMap(
       (entry) => chargedQuestion(entry) ?? [],
-    ),
-  ];
-  const retiredSellerNodeIds = [
-    ...new Set(
-      (record.history ?? []).flatMap((entry) =>
-        entry.retired ? [entry.terms.sellerNodeId] : [],
-      ),
     ),
   ];
   const pending = Object.values(record.requests).filter(
@@ -255,8 +271,9 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   // and outstanding delivery recovery in the active registry.
   const archivedProof =
     record.state === SESSION_STATES.CLOSED &&
-    !!record.settlement?.transaction &&
+    !!record.settlement &&
     (nothingOwed ||
+      record.settlement.refundedAtomic === null ||
       record.settlement.chargedAtomic === record.cumulativeAtomic) &&
     !recoverable;
   return {
@@ -265,7 +282,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...openQuestion(record),
-    ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
+    ...earlierChannels(record),
     ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
     ...settledAmounts(record),
@@ -274,6 +291,9 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
     terms: record.terms,
+    ...(record.opening && {
+      openSlot: record.opening.channelConfig.openSlot,
+    }),
     lastActivity: record.lastActivity,
     ...(record.history
       ? { priorSpentAtomic: String(priorBatchSpent(record)) }

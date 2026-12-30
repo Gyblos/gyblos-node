@@ -16,11 +16,28 @@ import {
   controlObject,
   controlPrimitive,
   controlReasoning,
+  controlText,
 } from './control-validation';
 import { parsePublicPricesV2 } from './pricing-v2';
 import { parsePublicRecord } from './public-parser';
 
+function modelProfiles(value: unknown) {
+  const profiles = controlArray(value, CONTROL_LIMITS.maxProfiles).map(
+    (item) => {
+      const name = controlText(item, CONTROL_LIMITS.maxProfileCharacters);
+      if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-v[1-9][0-9]*$/.test(name))
+        return controlFail();
+      return name;
+    },
+  );
+  if (!profiles.length || new Set(profiles).size !== profiles.length)
+    return controlFail();
+  return profiles;
+}
+
 function modelInputV2(value: unknown) {
+  const profiled =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'profiles');
   const input = controlObject(value, [
     'modelId',
     'variant',
@@ -28,6 +45,7 @@ function modelInputV2(value: unknown) {
     'contextTokens',
     'pricing',
     'reasoning',
+    ...(profiled ? ['profiles'] : []),
   ]);
   const reasoning = controlArray(
     input.reasoning,
@@ -37,8 +55,11 @@ function modelInputV2(value: unknown) {
     return controlFail();
   const pricing = parsePublicPricesV2(input.pricing);
   return {
-    reasoning,
-    pricing,
+    fields: {
+      reasoning,
+      pricing,
+      ...(profiled ? { profiles: modelProfiles(input.profiles) } : {}),
+    },
     model: {
       modelId: input.modelId,
       variant: input.variant,
@@ -103,8 +124,7 @@ export function parsePublicV2(value: unknown): PublicRecordV2 {
           schemaVersion: CONTROL_RECORD_VERSION,
           models: legacy.models.map((model, index) => ({
             ...model,
-            reasoning: models[index]!.reasoning,
-            pricing: models[index]!.pricing,
+            ...models[index]!.fields,
           })),
         }
       : { ...legacy, schemaVersion: CONTROL_RECORD_VERSION };

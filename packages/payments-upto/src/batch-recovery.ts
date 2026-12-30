@@ -34,8 +34,8 @@ import {
 import { resumeBatchControl } from './batch-recovery-resend';
 import {
   acceptRecoverySettlement,
-  closeToAccept,
   landedRecovery,
+  scannedSettlement,
 } from './batch-recovery-settled';
 import { openBuyer } from './batch-session-buyer';
 import { readBatchRecord } from './batch-session-state';
@@ -44,6 +44,7 @@ import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import { batchSessionObserver } from './channel-reconcile-evidence-observer';
+import { holdsFunds } from './channel-reconcile-evidence-reuse';
 import {
   BATCH_BUYER_CHECKPOINTS,
   WITHDRAW_PHASES,
@@ -130,13 +131,20 @@ export async function recoverBatchBuyer(
       }),
     );
     const channelId = store.read().channelId;
-    const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      closeToAccept(store, observer, input.signal),
-    );
-    if (known) return await acceptRecoverySettlement(store, known);
     const status = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       observer.bound(channelId, input.signal),
     );
+    if (!holdsFunds(status)) {
+      const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
+        scannedSettlement(input, store, observer),
+      );
+      if (known) return await acceptRecoverySettlement(store, known);
+    }
+    if (status === undefined)
+      return recoveryFail(
+        WITHDRAW_PHASES.OBSERVATION,
+        SESSION_CODES.UNVERIFIED,
+      );
     await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       retireCompletedControlIntent(
         store,
@@ -328,7 +336,12 @@ async function withdrawBatch(
   );
   const settled = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () => {
     input.signal?.throwIfAborted();
-    return closeToAccept(store, observer, input.signal);
+    if (
+      outcome.step === WITHDRAW_STEPS.CLOSE_REQUESTED ||
+      outcome.step === WITHDRAW_STEPS.WAITING
+    )
+      return undefined;
+    return observer.settlement(channelId, input.signal);
   });
   if (settled) return await acceptRecoverySettlement(store, settled);
   return unfinishedWithdrawal(outcome, channelId, status);

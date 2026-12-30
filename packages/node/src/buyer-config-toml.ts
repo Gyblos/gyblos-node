@@ -129,10 +129,13 @@ function selectionToInternal(value: unknown): Table {
   };
 }
 function pricesToInternal(value: unknown): Table {
-  const row = table(value, PRICE_KEYS);
+  const row = table(value, [...PRICE_KEYS, 'cached_input_usdc_per_mtok']);
   return {
     inputAtomicPerMtok: usdc(row.input_usdc_per_mtok),
     outputAtomicPerMtok: usdc(row.output_usdc_per_mtok),
+    ...(row.cached_input_usdc_per_mtok !== undefined && {
+      cachedInputAtomicPerMtok: usdc(row.cached_input_usdc_per_mtok),
+    }),
   };
 }
 function requestToInternal(value: unknown): Table {

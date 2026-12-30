@@ -31,6 +31,7 @@ import { CHAT_USAGE, textStream } from './buyer-chat-json';
 import { openingProgressLine, SELLER_BUSY_LINE } from './buyer-chat-progress';
 import {
   amountText,
+  chargeText,
   reportRejected,
   reportTurn,
   settleChat,
@@ -175,7 +176,7 @@ export async function runOwnedChat(
     }
     if (payment) {
       write(
-        `Configured RPC reports finalized charge ${amountText(payment.chargedAtomic, host.chat.usdc)}; refunded ${amountText(payment.refundedAtomic, host.chat.usdc)}.${host.chat.session ? ' The session is closed.' : ''}\n`,
+        `${chargeText(payment, host.chat.usdc)}${host.chat.session ? ' The session is closed.' : ''}\n`,
       );
       return exitCode;
     }

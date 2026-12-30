@@ -31,7 +31,10 @@ function replaces(next: AnnouncedModel, isNew: boolean, old: AnnouncedModel) {
   );
 }
 
-export function shownListings(now: () => number) {
+export function shownListings(
+  now: () => number,
+  allows: (model: AnnouncedModel) => boolean = () => true,
+) {
   const seen = new Map<string, Shown>();
   let readAt = 0;
   return (catalog: NetworkCatalog): NetworkCatalog => {
@@ -56,7 +59,7 @@ export function shownListings(now: () => number) {
             replaces(next, isNew, model),
           )),
     );
-    const rows = new Map(kept);
+    const rows = new Map(kept.filter(([, row]) => allows(row.model)));
     if (checkedAt !== null) {
       readAt = Math.max(readAt, checkedAt);
       for (const [key, model] of listed)

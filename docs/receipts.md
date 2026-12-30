@@ -12,6 +12,18 @@ payment channel that authorized the request. The wire formats, the receipt
 channel and the upload envelopes are owned by the
 [protocol specification](../packages/protocol/SPEC.md).
 
+When peers [negotiate cache accounting](payment-sessions.md#cache-reads), the
+signed seller record for a free or paid answer can include
+`usage.cachedInputTokens`, a subset of `usage.inputTokens`. A paid record can
+also include `pricing.prices.cachedInputAtomicPerMtok`. The buyer checks the
+read count against the result before countersigning. Omission and measured zero
+must match exactly, even at the regular input rate. An answer cut before the
+engine reported its reads, with a quoted cache rate, records its whole input as
+that count, because it is
+[charged at that rate](payment-sessions.md#block-checkpoints). A signature binds
+the reported count without proving physical reuse. Neither the cached text nor
+the seller's local seven-day summary appears in the receipt.
+
 ## Lifecycle
 
 1. **Sign.** After an execution, the seller builds a receipt from its own

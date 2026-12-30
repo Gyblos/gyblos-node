@@ -50,17 +50,18 @@ The buyer can request closure without the seller. Further invocations wait for
 the program's grace period, then seal and distribute to the original payer,
 seller and treasury accounts. No channel, recipient or split comes from a seller
 reply or a modified checkpoint. A confirmed control operation alone does not
-release the deposit reservation. Recovery independently verifies the original
-opening and final token transfers, checks the charge against the buyer's
-cumulative authorization and checks that charge plus refund cover the deposit.
-The refund can be larger when the payer raised the deposit after opening
-([ADR 0065](adr/0065-recharge-an-open-channel.md)). Only then does it persist
-`closed`, clear uncertainty and credit the verified refund in the catalog. For
-an interrupted request, the background job can start this process ten minutes
-after expiry if the request matches the journal and the seller has no live
-lease. The buyer pays network fees in SOL and the seller retains its grace
-period. For a retired generation, the
-[committed amount](payment-sessions.md#multiple-sellers) counts against the
+release the deposit reservation. Recovery reads the close and its amounts from
+the final channel account, or from the distribution once the program deleted it
+([ADR 0085](adr/0085-channel-close-from-account-state.md)), and checks the
+charge against the buyer's cumulative authorization. The refund can be larger
+when the payer raised the deposit after opening
+([ADR 0065](adr/0065-recharge-an-open-channel.md)), and unknown when nothing on
+chain shows it any more. Only then does it persist `closed`, clear uncertainty
+and credit the verified refund in the catalog. For an interrupted request, the
+background job can start this process ten minutes after expiry if the request
+matches the journal and the seller has no live lease. The buyer pays network
+fees in SOL and the seller retains its grace period. For a retired generation,
+the [committed amount](payment-sessions.md#multiple-sellers) counts against the
 continue limit and the signed watermark stays recorded until that proof; the
 proven settled charge then replaces the watermark in the catalog and the retired
 deposit stops counting. A seller close is reconciled without sending another
@@ -236,6 +237,25 @@ host name.
 Setup makes key files the same way. If an earlier version left an empty key
 file, run setup again: it replaces the file under the same two conditions, and
 never one that has any content. It holds `key-repair.lock` while it does so.
+
+## A channel journal left with two names
+
+A stop at the instant a channel journal is created can leave it with two names:
+its own and that of its temporary file. The next buyer or seller that opens the
+payment records and holds their lock removes only the temporary name and goes
+on. Nothing was sent for that channel yet. A journal with any other second name,
+or with three, is refused as `PAYMENT_SESSION_UNAVAILABLE` and nothing is
+removed. Commands that only read, such as `gyblos buyer channels`, change
+nothing and show the channel as `opening`.
+
+The file `api-token` in the buyer home can be left the same way. The next buyer
+that starts removes the temporary name while it holds `buyer-runtime.lock`, and
+keeps the same token.
+
+So can `config.toml`, and the next buyer that starts repairs it too, with every
+setting unchanged. It takes `init.lock` for that, and refuses to start as before
+while another process holds that lock. Until a buyer starts, commands that only
+read the settings report them as missing or invalid.
 
 ## Offline abrupt-exit acceptance
 

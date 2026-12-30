@@ -15,6 +15,7 @@ import {
   channelTurnAuthority,
   prepareOpening,
   recountForModel,
+  UnsentChannelRequestError,
   unsentQuestion,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
@@ -55,6 +56,7 @@ import {
   maintained,
   manager,
   previousLanded,
+  releaseUnsent,
   resolveUnsent,
   resolveUnsentQuestion,
   type Options,
@@ -82,20 +84,21 @@ async function execute<Remote extends BatchDestination>(
     state.admission.ownsRequest,
   );
   await finishPreviousClose(state, quote, signal);
-  const { terms, fresh, quoted } = await poolTerms(
-    state,
-    quote,
-    signal,
-    state.options.idleSellers?.(quote.offer.requestId)?.size !== 0,
-  );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
     quote,
     signal,
   );
+  const { terms, fresh, quoted, openingHeld } = await poolTerms(
+    state,
+    quote,
+    signal,
+    state.options.sparesIdle?.(quote.offer.requestId) !== true,
+    authority.start,
+  );
   const preparation = fresh
     ? await prepareOpening(
-        state.options,
+        { ...state.options, openingHeld },
         quote,
         terms,
         signal,
@@ -114,7 +117,7 @@ async function execute<Remote extends BatchDestination>(
     );
     const pool = await countedPool(state.options, catalog(state), terms, fresh);
     const entry = await authority.start(() => allocateFunded(pool, terms));
-    state.admission.reserved.delete(terms.sellerNodeId);
+    state.admission.spent(terms.sellerNodeId);
     signal.throwIfAborted();
     await pool
       .begin(terms.sellerNodeId, quote.offer.requestId)
@@ -207,10 +210,12 @@ async function run<Remote extends BatchDestination>(
     await waitForPreparation(first, quote, state.options, signal);
   const lease = state.admission.enter(id, quote.offer.requestId);
   const current = AbortSignal.any([signal, state.lifetime.signal]);
-  const said = async (error: unknown) =>
-    (await awaitsDeposit(state, id))
+  const said = async (error: unknown) => {
+    await releaseUnsent(state.options, lease);
+    return (await awaitsDeposit(state, id))
       ? error
       : unsentQuestion(id, error, current);
+  };
   return state.admission.track(
     Promise.resolve().then(async () => {
       try {
@@ -222,7 +227,9 @@ async function run<Remote extends BatchDestination>(
             (!lease.sent || error instanceof UnsentSellerBusyError) &&
             (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
-            const unreached = connectionLost(error) && !current.aborted;
+            const cause =
+              error instanceof UnsentChannelRequestError ? error.cause : error;
+            const unreached = connectionLost(cause) && !current.aborted;
             if (remoteBusy(error) || unreached)
               throw new UnsentSellerBusyError(id, true, unreached);
             throw await said(
@@ -234,7 +241,6 @@ async function run<Remote extends BatchDestination>(
         }
         throw await said(error);
       } finally {
-        state.admission.reserved.delete(id);
         state.admission.leave(id, lease);
         if (state.admission.isBlocked(id)) state.doubts?.add(id);
       }
@@ -254,7 +260,7 @@ async function prepare<Remote extends BatchDestination>(
       await state.options.verify(quote, signal);
       if (await previousLanded(state, quote, signal)) return false;
       await finishPreviousClose(state, quote, signal);
-      const { terms, fresh, quoted } = await poolTerms(
+      const { terms, fresh, quoted, openingHeld } = await poolTerms(
         state,
         quote,
         signal,
@@ -268,7 +274,7 @@ async function prepare<Remote extends BatchDestination>(
         return sessionFail(SESSION_CODES.REPLACEMENT_REQUIRED);
       try {
         const preparation = await prepareOpening(
-          state.options,
+          { ...state.options, openingHeld },
           quote,
           terms,
           signal,
@@ -291,7 +297,7 @@ async function prepare<Remote extends BatchDestination>(
             true,
           );
           const allocated = await allocateFunded(pool, terms);
-          state.admission.reserved.delete(id);
+          state.admission.spent(id);
           await pool.begin(id, quote.offer.requestId);
           return allocated;
         });
@@ -367,7 +373,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
         signal,
         state.admission.ownsRequest,
       ),
-    ownsRequest: state.admission.ownsRequest,
+    ...state.admission.owners,
     unresolved: (id: string) => settleDoubt(state, id),
     followDoubts: doubts.start,
     doubtful: () => doubtfulSellers(state),

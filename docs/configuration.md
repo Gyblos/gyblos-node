@@ -213,6 +213,10 @@ environment fail when the endpoint binds, not when settings load.
 | ------------ | ------- | ------------------------------------------------------- |
 | `relay_only` | boolean | The local buyer connects to sellers only through relays |
 
+The buyer stores its price ceilings, including the optional
+`cached_input_usdc_per_mtok`, under `[request.price_ceilings]` in its
+[own config.toml](running-a-node.md#optional-buyer-config-toml-and-discovery).
+
 ### `[discovery]`
 
 | Key       | Type    | Meaning                                                  |
@@ -327,8 +331,14 @@ A larger Ollama context uses more memory.
 
 #### `price`
 
-`price = { input_per_mtok, output_per_mtok, currency = "USDC" }`: USDC per
-million tokens, as decimal strings.
+Set `input_per_mtok` and `output_per_mtok` as decimal strings in USDC per
+million tokens, with `currency = "USDC"`. Each priced offer can also set
+`cached_input_per_mtok` for
+[negotiated cache reads](payment-sessions.md#cache-reads). Omit it to use the
+regular input rate, or set it to `"0"` to make measured reads free. A lower
+cache rate raises the seller's
+[unpaid exposure](payment-sessions.md#block-checkpoints). The same decimal rules
+apply to all three fields.
 
 - Trailing fractional zeros are dropped: `"0.10"`, `"1.50"` and `"2.0"` become
   `"0.1"`, `"1.5"` and `"2"`.
@@ -336,7 +346,8 @@ million tokens, as decimal strings.
   `NON_CANONICAL_DECIMAL`.
 - More than 4 integer digits, or more than 6 decimals after dropping trailing
   zeros, is `PRICE_OUT_OF_RANGE`.
-- Both sides zero is `PRICE_ZERO`.
+- A cache rate above `input_per_mtok` is `PRICE_OUT_OF_RANGE`.
+- Input and output both zero is `PRICE_ZERO`.
 
 Protocol v2 charges USDC atomic units (10^-6 USDC) per million tokens. Because a
 price has at most 6 decimals, the conversion is exact.
@@ -523,6 +534,9 @@ OpenAI-compatible APIs):
   llama.cpp honor, and `reasoning: { effort: "none" }`, which Ollama's `/v1`
   honors. LM Studio honors neither, so turn thinking off on the server there. An
   answer whose whole budget went to hidden reasoning is refused as invalid.
+- Some hosted APIs, such as Mistral's, stream a model's thinking as parts of the
+  answer's content. For `off` the seller drops those parts, and the buyer gets
+  only the answer. The provider still counts them against the answer limit.
 - A hosted model that thinks by default can be told to stop with
   `thinking = "enable_thinking"` on its `openai` engine. For `off` the seller
   then adds `enable_thinking: false` at the top level of each request; a
@@ -545,8 +559,10 @@ OpenAI-compatible APIs):
   `SELLER_OFFER_ENGINE_UNSUPPORTED`, and a dot-only model name with
   `SELLER_OFFER_MODEL_UNSUPPORTED`.
 - The key goes only in the `x-api-key` header to that URL.
-- A translating proxy that already folds cached tokens into `input_tokens` is
-  counted twice.
+- The adapter adds fresh `input_tokens`, `cache_creation_input_tokens` and
+  `cache_read_input_tokens` once. Only the last count qualifies for the cache
+  rate. A proxy that includes cached tokens in `input_tokens` and also reports
+  them separately causes double counting. An unsafe total fails validation.
 - A `billing_error`, or a 400 whose message names the credit balance, is quota
   exhaustion; a 529 is unavailable.
 - A compatible server must implement `POST /v1/messages` and
@@ -675,7 +691,7 @@ so a typo cannot let one seller exhaust its machine. A value out of range is
 
 | Key                          | Default           | Ceiling | Meaning                                                                               |
 | ---------------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------- |
-| `max_concurrent_requests`    | unset             | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_concurrent_requests`    | unset             | 16      | Shared limit on simultaneous requests across all free, credit and paid seller offers. |
 | `max_connections`            | 8                 | 64      | Open buyer connections in total                                                       |
 | `requests_per_minute`        | 120 paid, 30 free | 120     | Requests per buyer NodeId per minute; a value in the file applies to both             |
 | `global_requests_per_minute` | 330               | 1024    | Requests per minute across all buyers                                                 |
@@ -687,16 +703,24 @@ welcome-credit requests share it, and a buyer still has one request at a time. A
 request that finds the seller full is refused before anything is reserved, and
 the seller stays listed. `1` means one request in total, even with several
 offers. The engine must accept at least as many requests, for example with
-`OLLAMA_NUM_PARALLEL`. Without the key, each offer answers one request at a time
-and different offers answer at the same time, so a seller counts as many
-requests as it has offers, up to 16. Above 1 request, omitted keys are derived
-from that number:
+`OLLAMA_NUM_PARALLEL`. In each `[[offers]]` table, `max_concurrent_requests`
+sets a model limit from 1 to 16 before any nested table. The shared limit caps
+each model. A model without an override inherits the shared limit or defaults to
+one. Without a shared limit, use the sum of the model limits up to 16. The
+doctor and status commands report the configured limits. The
+[public declaration](discovery-index.md#seller-policy-declarations) describes
+ceilings, even when a seller is full. Payment channel limits stay separate.
+
+Above one simultaneous request, omitted keys are derived from that number:
 
 - `max_connections` is 4 per request, and at least 8. An explicit value below 3
   per request is `INVALID_LIMIT`: each request can use one connection to ask for
-  a price, one for the answer and one to stop it. Without
-  `max_concurrent_requests`, a lower value is accepted, and a
-  `global_requests_per_minute` in the file caps the derived connections.
+  a price, one for the answer and one for its receipt. The notice that stops an
+  answer and a recharge take no place in this limit. With no concurrency setting
+  on either the seller or its models, a lower value is accepted. Without a node
+  limit, `global_requests_per_minute` in the file caps the derived connections.
+  With explicit model limits, the resulting pool must still cover three
+  connections for each simultaneous request above one.
 - `global_requests_per_minute` covers that pool, plus one paying buyer at its
   higher limit for each request answered at once, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no
@@ -704,6 +728,16 @@ from that number:
   `max_connections` or `requests_per_minute`.
 - The transport runs two operations per request. Answers, approvals and channel
   openings share them; openings run beside the answers and use at most half.
+
+On a priced offer, `[offers.promotions]` with `accepts_gyblos_credits = true`
+requires a private `daily_budget_usd` string such as `"20.00"`. Use a positive
+amount with at most six decimals, up to `"9007199254.740991"`. Omit the budget
+when disabled. Omitting the section disables credits for that model. A seller on
+`0.1.0-beta.20` refuses a file with this section or with
+`max_concurrent_requests` inside `[[offers]]`: upgrade before adding them, and
+remove them before going back. See
+[seller execution](free-credits.md#seller-execution) for the additional campaign
+requirements and UTC accounting.
 
 The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 
@@ -793,19 +827,20 @@ reads, so a passing doctor and a starting seller never look at different files.
 It runs, read-only, the checks startup would fail on, and prints one line per
 check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 
-| Check         | What it verifies                                                                                                                                                                                                                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `config`      | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                |
-| `home`        | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
-| `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
-| `keys`        | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
-| `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
-| `tokenizer`   | Every recounted offer's pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`, or the command with `--model` for another profile); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                           |
-| `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
-| `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                  |
-| `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
-| `payments`    | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
-| `clock`       | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
+| Check         | What it verifies                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config`      | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                                                                                                                                   |
+| `home`        | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                                                                                                                                   |
+| `keys`        | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                                                                                                                                   |
+| `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                                                                                                                                               |
+| `tokenizer`   | Every recounted offer's pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`, or the command with `--model` for another profile); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                                                              |
+| `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED`. A local engine on Linux also needs cgroup v2 with its memory controller, or the line reports `CGROUP_V2_REQUIRED` |
+| `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                                                                                                                                     |
+| `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `payments`    | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                                                                                                                                     |
+| `credits`     | Only when a designated mainnet seller sets `GYBLOS_WELCOME_CREDIT=1` and none of its designated models accepts credits: warns `CREDITS_NOT_ACCEPTED`. [Seller execution](free-credits.md#seller-execution) shows the section to add                                                                                                                                                                                                                                                   |
+| `clock`       | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                                                                                                                                            |
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
 SOL on the seller's network if the token accounts are ready or missing. That

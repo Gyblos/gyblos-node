@@ -4,6 +4,7 @@ import { createSignableMessage, type MessagePartialSigner } from '@solana/kit';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import {
+  CONTROL_LIMITS,
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
   OFFER_PRICING_KINDS,
@@ -31,6 +32,11 @@ export async function batchOfferFixture(
     chat: () => 2,
     count: (text: string) => text.length,
   };
+  function lifetime() {
+    const issuedAt = now();
+    return { issuedAt, expiresAt: issuedAt + CONTROL_LIMITS.quoteLifetimeMs };
+  }
+  const initial = lifetime();
   const base: InferenceOfferV2 = {
     ...source.quote.offer,
     model: { ...source.quote.offer.model, contextTokens: 16_384 },
@@ -43,8 +49,7 @@ export async function batchOfferFixture(
     payTo: terms.payTo,
     feePayer: terms.feePayer,
     authorizer: terms.authorizer,
-    issuedAt: now(),
-    expiresAt: now() + 30000,
+    ...initial,
     prices: { inputAtomicPerMtok: '8000000', outputAtomicPerMtok: '8000000' },
     maxAtomic: '200',
     maxTokens: 10,
@@ -52,7 +57,7 @@ export async function batchOfferFixture(
     relayOnly: false,
     availability: {
       ...source.quote.offer.availability,
-      observedAt: now(),
+      observedAt: initial.issuedAt,
     },
   };
   const live: LiveSellerOffer = {
@@ -127,8 +132,7 @@ export async function batchOfferFixture(
         {
           ...base,
           requestId: index.toString(16).padStart(32, '0'),
-          issuedAt: now(),
-          expiresAt: now() + 30000,
+          ...lifetime(),
           ...patch,
         },
         async (bytes) =>

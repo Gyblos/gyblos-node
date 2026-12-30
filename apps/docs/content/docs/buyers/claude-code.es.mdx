@@ -1,0 +1,110 @@
+---
+title: Usa Claude Code con otros modelos
+description: Usa Claude Code con modelos de Gyblos mediante un servidor local compatible con Anthropic, sin cambiar tu configuración habitual.
+---
+
+Claude Code puede usar modelos de Gyblos porque Gyblos sirve la API Messages de Anthropic en tu equipo. Solo usan Gyblos las sesiones que inicias de esta forma. Tu configuración y tu inicio de sesión habituales de Claude Code quedan como están.
+
+El vendedor que responde una solicitud puede leerla, incluido el código que envía Claude Code. No envíes contraseñas,
+claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+
+## Conecta desde la app [#app]
+
+Necesitas la [app de escritorio de Gyblos](/es/buyers/desktop-app), abierta y con la sesión de GitHub iniciada, y
+Claude Code instalado.
+
+1. Abre **Connect agents** y elige **Claude Code** en **Choose your coding tool**.
+2. Si aún no tienes una key, elige **Create API key**. En **Where will you use it?** elige **Claude Code**, marca un
+   **Spending limit** y vuelve a elegir **Create API key**. **Free only** permite solo modelos gratis.
+3. Elige **Connect Claude Code**.
+4. Copia el comando que la app muestra en **Start Claude Code** y ejecútalo en tu proyecto. Si `ANTHROPIC_API_KEY` o `ANTHROPIC_AUTH_TOKEN` está definida en esa terminal, elimínala antes.
+
+Mantén la app abierta mientras usas Claude Code. La key queda en un archivo privado que solo puede leer tu cuenta de
+usuario.
+
+## Conecta desde la terminal [#terminal]
+
+Este camino no necesita la app de escritorio. Primero [instala `gyblos`, configura el comprador e inicia
+sesión](/es/buyers/command-line#install). Luego inicia el comprador y déjalo en marcha:
+
+```sh
+gyblos buyer start
+```
+
+En otra terminal, crea una key. Sin `--limit`, solo puede usar modelos gratis:
+
+```sh
+gyblos buyer keys create claude-code
+```
+
+La key se muestra una sola vez. Ponla en una variable y conecta Claude Code:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+gyblos buyer agent claude --token-env GYBLOS_API_KEY
+```
+
+Ejecuta en la misma terminal las líneas que imprime.
+
+Comprueba que responde:
+
+```sh
+claude -p "Reply with the word ready."
+```
+
+Vuelve a definir `GYBLOS_API_KEY` en cada terminal nueva donde inicies Claude Code. Estas
+líneas son para terminales de macOS y Linux; esta guía aún no tiene pasos para Claude Code en PowerShell.
+
+## Deja que lo haga tu agente [#agent]
+
+Pega esto en un agente de código que pueda ejecutar comandos. Tú inicias sesión en GitHub y arrancas el comprador:
+
+```text
+Read https://docs.gyblos.com/skill.md and connect Gyblos to Claude Code.
+```
+
+## Qué escribe Gyblos [#configuration]
+
+En la terminal, el comando imprime estas líneas y no cambia ningún archivo. Se aplican solo en la terminal donde las ejecutas:
+
+```sh
+export ANTHROPIC_BASE_URL=http://127.0.0.1:4031
+unset ANTHROPIC_API_KEY CLAUDE_CODE_DISABLE_THINKING
+export ANTHROPIC_AUTH_TOKEN="$GYBLOS_API_KEY"
+export ANTHROPIC_MODEL=qwen3.6-35b-a3b
+export ANTHROPIC_DEFAULT_OPUS_MODEL=qwen3.6-35b-a3b
+export ANTHROPIC_DEFAULT_SONNET_MODEL=qwen3.6-35b-a3b
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen3.6-35b-a3b
+export CLAUDE_CODE_MAX_CONTEXT_TOKENS=52428
+export CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096
+export CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1
+```
+
+Esta es la versión de la terminal, con un modelo. La app apunta a su archivo de key privado en vez de `GYBLOS_API_KEY`. Los nombres y tamaños vienen de los vendedores que tu comprador puede usar, así que
+conecta de nuevo cuando cambien los modelos. La app escribe los mismos valores en su propio `claude-code.json` y nunca edita tu configuración de Claude Code.
+
+## Elige un modelo y controla el costo [#cost]
+
+Usa `/model` para cambiar de modelo. Claude Code pide razonamiento `high` si no eliges otro nivel, por ejemplo con `claude --effort low`. Un nivel más bajo puede abaratar la respuesta.
+
+Claude Code envía toda la conversación en cada paso, y con un modelo pagado pagas por toda ella cada vez. El límite de
+la key es lo máximo que puede gastar en total. Para usar modelos pagados, el comprador también necesita tener
+[las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
+[un máximo por respuesta y los precios más altos que aceptas](/es/buyers/command-line#max). Los modelos pagados usan USDC real.
+
+## Errores comunes [#errors]
+
+| Qué ves                                                                        | Qué hacer                                                                                                       |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `Prompt is too long` en todas las preguntas                                    | El modelo tiene menos de 16.384 tokens de contexto. Elige uno más grande                                        |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Elige **Connect again** en la app o crea otra key en la terminal. Comprueba también que tu sesión siga iniciada |
+| Un 404 para el modelo                                                          | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Elige otro                                   |
+| Un 503                                                                         | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                               |
+
+Para los demás, consulta [Opciones y errores](/es/buyers/use-from-code#opciones-y-errores).
+
+## Desconecta [#disconnect]
+
+Inicia `claude` en una terminal nueva, sin las líneas ni el comando de arriba. Vuelve a usar tu configuración habitual.
+
+Luego revoca la key: elige **Manage** y **Revoke key** en la app, o ejecuta `gyblos buyer keys revoke <id>`.

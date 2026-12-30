@@ -136,7 +136,7 @@ void test('a native refund without readable final transfer proof stays closing u
   assert.equal((await rig.read()).state, SESSION_STATES.CLOSED);
 });
 
-void test('a distributed channel whose settlement proof is unreadable waits with a retry delay', async (t) => {
+void test('a distributed channel records its close whatever an earlier scan saved', async (t) => {
   const rig = await batchRecoveryRig(t);
   const closingSeller = await createBatchSeller(rig.financial.sellerOptions);
   let settled;
@@ -165,10 +165,10 @@ void test('a distributed channel whose settlement proof is unreadable waits with
     { mode: 0o600 },
   );
   const result = await rig.recover();
-  assert.equal(result?.step, WITHDRAW_STEPS.NOTHING);
-  assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
-  assert.equal(result?.confirmed, false);
-  assert.equal(result?.retryAfterSeconds, UPTO_WITHDRAW.recheckSeconds);
+  assert.equal(result?.step, WITHDRAW_STEPS.DISTRIBUTED);
+  assert.equal(result.failure, null);
+  assert.equal(result.confirmed, true);
+  assert.deepEqual(result.settlement, settled);
 });
 
 void test('a changed stored control wire is rejected without a replacement signature or transaction', async (t) => {

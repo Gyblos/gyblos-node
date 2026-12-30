@@ -271,18 +271,6 @@ async function absentAtBank(
   reader: EvidenceReader,
 ) {
   const { signal, history } = reader;
-  const found = await beforeAbort(signal, () =>
-    history.signatures(channelId, slot),
-  );
-  // A successful unknown transaction is not evidence of absence, even if its receipt is unreadable.
-  if (found.signatures.length) return false;
-  if (!found.complete) {
-    const { value } = await reader.account(channelId, slot);
-    return value === null ? sessionFail(SESSION_CODES.UNVERIFIED) : false;
-  }
-  const oldest = await beforeAbort(signal, () => history.oldestSlot());
-  if (typeof oldest !== 'bigint' || oldest < 0n || oldest > BigInt(openSlot))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
   const account = await reader.account(channelId, slot);
   if (
     !account.context ||
@@ -291,5 +279,14 @@ async function absentAtBank(
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (account.value !== null) return false;
+  const found = await beforeAbort(signal, () =>
+    history.signatures(channelId, slot),
+  );
+  // A successful unknown transaction is not evidence of absence, even if its receipt is unreadable.
+  if (found.signatures.length) return false;
+  if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
+  const oldest = await beforeAbort(signal, () => history.oldestSlot());
+  if (typeof oldest !== 'bigint' || oldest < 0n || oldest > BigInt(openSlot))
+    return sessionFail(SESSION_CODES.UNVERIFIED);
   return true;
 }

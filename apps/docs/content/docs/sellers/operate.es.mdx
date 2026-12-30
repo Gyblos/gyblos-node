@@ -15,8 +15,8 @@ Los vendedores actualizados requieren una sesión válida del comprador para cot
 | Estado            | `docker compose exec seller gyblos seller status` | `gyblos seller status`                       |
 | Diagnóstico       | `docker compose run --rm seller gyblos doctor`    | `gyblos doctor`                              |
 | Detener           | `docker compose stop seller`                      | `gyblos seller service uninstall`            |
-| Volver a iniciar  | `docker compose up -d`                            | `sh install.sh`                              |
-| Aplicar un cambio | `docker compose up -d --force-recreate seller`    | `sh install.sh`                              |
+| Volver a iniciar  | `docker compose up -d`                            | `gyblos seller service install`              |
+| Aplicar un cambio | `docker compose up -d --force-recreate seller`    | `gyblos seller service restart`              |
 | Actualizar        | `sh install.sh update` (en el host)               | `gyblos seller update`                       |
 | Seguir los logs   | `docker compose logs -f seller`                   | Ver [logs](#inspecciona-los-logs-en-privado) |
 
@@ -60,7 +60,8 @@ El índice retira el vendedor en dos minutos; Ollama sigue en marcha. Vuelve a i
 `docker compose up -d`.
 
 En un vendedor nativo en macOS o Linux, `gyblos seller service uninstall` detiene el vendedor y quita su servicio
-en segundo plano; tus llaves y archivos se conservan. Vuelve a ejecutar el instalador para iniciarlo.
+en segundo plano; tus llaves y archivos se conservan. Ejecuta `gyblos seller service install` para volver a iniciarlo.
+Si se detuvo solo, corrige el código que muestra el estado y ejecuta en su lugar `gyblos seller service restart`.
 
 <Callout type="error" title="Nunca añadas -v al detener">
   `docker compose down` quita los contenedores y conserva los volúmenes, pero
@@ -86,9 +87,8 @@ La validación muestra `OK` seguido de los ajustes efectivos. Si informa un prob
 recrear. Un simple `docker compose restart` no carga un `seller.env` modificado; recrea siempre.
 
 En un vendedor nativo, valida con `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
-`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`). En macOS o Linux, vuelve a ejecutar el
-instalador: conserva tus archivos y llaves, ejecuta doctor y reinicia el servicio con los nuevos ajustes. En
-Windows, detén `gyblos seller start` y vuelve a iniciarlo.
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`). En macOS o Linux, ejecuta después
+`gyblos seller service restart`. En Windows, detén `gyblos seller start` y vuelve a iniciarlo.
 
 El arranque comprueba más cosas que la validación, por ejemplo si el motor puede servir la oferta. Si el
 vendedor no llega a `RUNNING`, busca el código que indica en [solución de problemas](/es/help/troubleshooting).
@@ -98,6 +98,9 @@ vendedor no llega a `RUNNING`, busca el código que indica en [solución de prob
 Cuando hay una versión nueva, `gyblos seller status` termina con una línea `Update:` que la nombra. Los demás
 comandos `gyblos seller` muestran la misma línea en stderr, y el vendedor en ejecución la escribe en su log;
 preguntan a GitHub como mucho una vez al día.
+
+Si ofreces `qwen3.6-35b-a3b`, `qwen4-35b-a3b` o DeepSeek V4.1 Flash, o tu archivo tiene `disable_thinking`, lee
+primero [qué cambia en esas ofertas](/es/sellers/models-offers#vender-cualquier-modelo).
 
 En un vendedor nativo (macOS, Linux, Windows), actualiza con un solo comando:
 
@@ -110,9 +113,11 @@ Conserva la misma carpeta, `config.toml`, `seller.env`, las llaves y la red, y t
 
 - **Instalado con `install.sh`:** descarga el último instalador, lo comprueba como se describe
   abajo y lo ejecuta para el mismo `GYBLOS_HOME`. El instalador instala la versión nueva junto a la anterior,
-  reinstala el servicio en segundo plano y lo comprueba con `gyblos doctor`.
+  reinstala el servicio en segundo plano y lo comprueba con `gyblos doctor`. Ollama debe estar en marcha, aunque
+  tus ofertas usen otro motor.
 - **Instalado con npm en macOS o Linux:** ejecuta `npm install -g gyblos@VERSION` y reinicia el servicio en
-  segundo plano si instalaste uno.
+  segundo plano si instalaste uno. Si instalaste con `sudo`, ejecuta en su lugar
+  `sudo npm install -g gyblos@latest` y después `gyblos seller service restart`.
 - **Instalado con npm en Windows:** Windows bloquea el `gyblos` en ejecución, así que muestra los pasos en su
   lugar: detén `gyblos` (Ctrl+C en su terminal), ejecuta `npm install -g gyblos@latest` y luego vuelve a
   arrancar con `gyblos seller start`.
@@ -130,8 +135,7 @@ La actualización del instalador:
 - descarga el instalador del último release con su suma de verificación y su paquete de firma;
 - comprueba la suma y exige cosign 3 o posterior para verificar la firma del instalador: se ejecuta en tu
   máquina sin una suma fijada de antemano, así que la actualización se detiene si la firma no se puede
-  verificar. Instálalo con `brew install cosign` en macOS, `scoop install cosign` en Windows (o el binario del
-  release guardado como `cosign.exe` en tu `PATH`), `sudo apt install cosign` en Debian testing o
+  verificar. Instálalo con `brew install cosign` en macOS, `sudo apt install cosign` en Debian testing o
   unstable (Debian 13 trae 2.5.0 y Ubuntu 24.04 ninguna), el `.rpm` de
   [los releases de cosign](https://github.com/sigstore/cosign/releases/latest) comprobado contra
   `cosign_checksums.txt` en Fedora y RHEL, o
@@ -170,6 +174,19 @@ versión beta.12, los compradores pagan solo con [canales de pago](/es/sellers/g
 acepta canales nuevos, así que los compradores que pagan no pueden usarlo hasta que actualice. La versión beta.12 ya no
 liquida los pagos por solicitud de beta.11: si a tu vendedor le queda alguno sin liquidar, deja beta.11
 funcionando hasta que se liquide y después actualiza.
+
+### Vuelve a beta.20 [#go-back-to-beta-20]
+
+Beta.20 no puede leer recibos que cuentan lecturas de caché ni un `config.toml` con un precio en caché. Antes de
+instalarla de nuevo:
+
+1. Detén el vendedor.
+2. Saca `receipts-v1.json` de la carpeta `receipts` del vendedor (`~/.gyblos/seller/receipts` en un vendedor nativo)
+   y consérvalo. No muevas ni borres nada de la carpeta `payments`.
+3. Quita `cached_input_per_mtok` de todos los precios de `config.toml`.
+
+Si el archivo de recibos se queda, beta.20 sigue respondiendo y cobrando, pero informa
+`RECEIPT_STORAGE_UNAVAILABLE` y no guarda recibos.
 
 ## Lee los logs en privado [#inspecciona-los-logs-en-privado]
 

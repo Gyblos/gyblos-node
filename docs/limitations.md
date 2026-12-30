@@ -73,10 +73,6 @@ For seller fees and channel closure, see
 
 **Local state**
 
-- A close or withdrawal works whatever the length of a channel's history, but a
-  side that did not send it may never record it when the history is too long. No
-  money moves, and the channel stays in that side's journal
-  ([ADR 0066](adr/0066-long-channel-history.md)).
 - Recovery covers same-host process crashes. It doesn't cover power loss, other
   PID namespaces or a restored older backup; restoring an old journal can lose
   later checkpoints.
@@ -99,7 +95,9 @@ For seller fees and channel closure, see
 
 - A priced seller accepts authenticated buyers up to its configured capacity of
   1–16 unfinished sessions. Verified closed journals remain available after
-  leaving the active index.
+  leaving the active index. A full seller makes room by closing channels that
+  had no use for 10 minutes; otherwise a new buyer gets the busy answer
+  ([ADR 0088](adr/0088-full-seller-closes-a-quiet-channel.md)).
 - Windows validates access to payment folders, locks and journals using ACLs.
 - A buyer's catalog holds at most 16 seller rows, and at most `max_channels` (5
   by default) channels are open at once. A row whose channel is closed and
@@ -128,6 +126,27 @@ For seller fees and channel closure, see
   and recovers only current generations, so a retired generation is recovered by
   `gyblos buyer withdraw`. Proving partial settlements so the same channel can
   be reused is not supported.
+- A side that did not send a channel's close reads its amounts from the channel
+  account. The program deletes that account when it closes a channel more than
+  about ten minutes old, and the side then looks for the close in the channel's
+  history, from the newest transaction back, a bounded part per check. Later
+  transactions that name the channel delay it. When the history ends without
+  showing it, or can't be read, for about ten minutes, the channel is recorded
+  as closed with an unknown refund. The buyer then counts everything it signed
+  as spent, and the seller records no charge
+  ([ADR 0085](adr/0085-channel-close-from-account-state.md)). The money has
+  already moved on chain. While the account is still there, its charge is exact,
+  but the buyer records the refund only from the transaction that paid it. When
+  the network answers without showing it for about twenty seconds, or its reads
+  keep failing for about ten minutes, the buyer records an unknown refund for
+  good, even if the network shows the transaction later.
+- A seller that let the withdrawal grace period pass without collecting records
+  what the account settled, which is less than the signed total, and frees the
+  channel's place. When the buyer had no token account at that moment, the
+  program sends the refund to its own treasury. The buyer records it as not
+  returned when the closing transaction proves that, and as unknown otherwise.
+  The seller records it as unknown. A buyer that returns to a channel recreates
+  a missing account when it has SOL.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling. After the seller accepts the
@@ -153,7 +172,7 @@ For seller fees and channel closure, see
   the Qwen4 and DeepSeek V4.1 recounts as their reference encoders do. A server
   that renders tools in another way, or keeps the offered tools under tool
   choice `none`, can use more or fewer tokens than are billed. An answer whose
-  tool call has JSON nested deeper than 512 levels, or outside Qwen4 a control
+  tool call has JSON nested deeper than 128 levels, or outside Qwen4 a control
   marker in its arguments, fails. A paid channel is not charged for it, though
   it counts toward the buyer's unpaid budget once text was sent; welcome credit
   is charged for the text already streamed, as for any cut answer.
@@ -316,6 +335,56 @@ For seller fees and channel closure, see
   cannot report both, the buyer sends the conversation unchanged instead of
   rewriting text it cannot restore.
 
+- The buyer also replaces the keys it recognizes with `GYBLOS_SECRET_` names
+  ([ADR 0101](adr/0101-hide-recognized-keys.md)). It found 74.4% of the secrets
+  in a public test set and 58% of the passwords. It misses a random value with
+  no label or known start; most passwords in ordinary prose; a labelled password
+  shorter than 6 characters or made of common words; another labelled value
+  shorter than 12 characters or with fewer than two digits; a value shaped like
+  a variable (`$name1`) or holding spaces; the part of a value after a bracket,
+  comma, semicolon, quote or backslash, except in a quoted password without that
+  same quote or in a `PASSWORD=` line; other places where a password shorter
+  than 8 characters, or one that reads like an identifier (`test12`), appears; a
+  URL password made only of letters; a recovery phrase; split or encoded keys;
+  and anything in a tool definition. It can also hide a public value that
+  carries a secret's label, such as an address after `token:`.
+- Values listed in `hidden-values.txt` are matched exactly, with the same
+  capital letters, or in JSON-escaped, URL-encoded or Base64 form. A listed
+  value that is split, written in another encoding such as HTML entities,
+  encoded together with other text, or present in a tool definition still
+  reaches the seller. The file holds the values unencrypted, and the buyer reads
+  it only when it starts.
+- A hidden key is not put back in a file path, in a file on a network path or in
+  an address with `//` or `www.`, except a database address such as
+  `postgres://`. In an answer it is also not put back where text is joined to it
+  or after an HTML tag with attributes or code that looks like one (`cat <<EOF`,
+  `i<n;`). Code that Aider or Cline reads from an answer does get it back there,
+  but not in a web address, such as `https://user:password@host`, or after one
+  in the same quotes.
+- A shell command gets the key back only when it is `apply_patch` with a quoted
+  heredoc and does nothing else, except a `cd` before it. A tool that writes
+  files only with `cat` or `echo` cannot write a hidden key. The buyer replaces
+  any other command that holds a hidden key with one that says why and fails. It
+  finds the command in fields such as `command`, `cmd` or `script`; a tool that
+  uses another field, or that types into a running program, receives the
+  `GYBLOS_SECRET_` name.
+- The buyer remembers the last 1,024 keys it gave back to each API key so that
+  they stay hidden, and forgets them when it stops. A value that the model
+  itself wrote first is not remembered. After a restart, a key or password can
+  reach the seller when the conversation shows it only without its label or with
+  text joined to it, and the original message is gone. A returned value longer
+  than 8,192 characters is not remembered. One shorter than 8 characters, or one
+  that reads like an identifier, can reach the seller from a file or a command's
+  output.
+- A type or variable name without quotes after a password label is not hidden,
+  so an unquoted password made of capitalized words, such as `RedFoxJump`, and
+  one shaped like a test name after `PASS:` reach the seller.
+- A seller can test whether a guess is one of the hidden passwords, because a
+  right guess in its answer comes back as a name.
+- A seller can still ask a coding tool to read a key from a file and send it, or
+  to write a script that holds the key and then run it. Only the tool's own
+  permissions stop that.
+
 ## Admission limits and abuse
 
 The seller limits work per Iroh identity, and identities are free to create. The
@@ -326,6 +395,11 @@ defaults below are configurable within hard ceilings
   and one active request per NodeId, two active requests globally, eight pending
   handshakes (two per source address), and 30 requests per NodeId, or 120 when
   they are answered and paid, within a shared 330-request minute.
+- A stop connection and a recharge connection take none of those eight places.
+  The seller accepts a stop only while it answers that buyer, and a recharge
+  only from a buyer with an open channel. When the eight are taken, a new
+  connection takes the place of the one that has been quiet longest, so a quiet
+  buyer can lose its connection and has to connect again.
 - A buyer that ends abruptly while a seller is still serving its paid request
   cannot connect to that seller again until the dead connection times out, about
   30 seconds. When nothing was being served, the first request on the new paid
