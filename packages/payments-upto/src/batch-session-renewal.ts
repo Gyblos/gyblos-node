@@ -31,7 +31,6 @@ import { readBatchRecord } from './batch-session-state';
 import type {
   BatchCommonOptions,
   BatchGeneration,
-  BatchPaths,
   BatchRecord,
 } from './batch-session-types';
 import {
