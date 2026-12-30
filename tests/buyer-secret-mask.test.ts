@@ -53,6 +53,7 @@ interface Turn {
   readonly reply?: (seen: string) => readonly string[];
   readonly calls?: (seen: string) => ToolCall[];
   readonly stream?: boolean;
+  readonly hiddenValues?: readonly string[];
 }
 
 interface Reply {
@@ -60,7 +61,13 @@ interface Reply {
   readonly value: ChatResult;
 }
 
-async function asked({ messages, reply, calls, stream = false }: Turn) {
+async function asked({
+  messages,
+  reply,
+  calls,
+  stream = false,
+  hiddenValues,
+}: Turn) {
   const seen: FreeExecutionBuildInput[] = [];
   const result = (input: FreeExecutionBuildInput): Reply => {
     seen.push(input);
@@ -81,6 +88,7 @@ async function asked({ messages, reply, calls, stream = false }: Turn) {
       port: 0,
       token: OPERATOR_TOKEN,
       identity: LINUX,
+      hiddenValues,
       stream: async (input, _signal, onDelta) => {
         const { parts, value } = result(input);
         for (const part of parts) await onDelta(part);
@@ -299,4 +307,15 @@ void test('a placeholder the buyer did not make stays as the seller wrote it', a
   assert.equal(contentOf(text).content, invented);
   const echoed = await asked({ messages: [user(`API_KEY=${invented}`)] });
   assert.equal(echoed.input.messages[0]?.content, `API_KEY=${invented}`);
+});
+
+void test('the endpoint hides a declared value and shows it again in the answer', async () => {
+  const value = 'blue horse battery';
+  const { sent, text } = await asked({
+    messages: [user(`my phrase is ${value}`)],
+    reply: (seen) => [`you wrote ${only(seen)}`],
+    hiddenValues: [value],
+  });
+  assert.ok(!sent.includes(value));
+  assert.ok(text.includes(`you wrote ${value}`));
 });
