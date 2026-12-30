@@ -9,7 +9,7 @@ import {
   RUN_MODES,
   runMode,
 } from '@gyblos/config';
-import { homeLayout, type HomeEnvironment } from '@gyblos/config/home';
+import { homeLayout } from '@gyblos/config/home';
 import { nodeConfigPath } from '@gyblos/node/node-config-file';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 

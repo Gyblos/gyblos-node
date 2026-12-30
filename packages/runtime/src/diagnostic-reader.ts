@@ -10,7 +10,6 @@ import {
   DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_READ_ERROR,
-  type DiagnosticLevel,
 } from './constants';
 import { diagnosticRecord } from './diagnostic-record';
 import type { DiagnosticRecord, DiagnosticSink } from './diagnostics';

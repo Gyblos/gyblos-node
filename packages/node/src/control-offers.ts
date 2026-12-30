@@ -1,15 +1,7 @@
 // What control needs from the seller's offers: the ones its catalog lists right now, each with its own
 // quote readiness, and the readiness the catalog itself is bound to. Pure types and mappings.
 import type { QuoteModel, QuoteReadiness } from '@gyblos/core/control-quotes';
-import {
-  OFFER_PRICING_KINDS,
-  type ControlMeteringMode,
-} from '@gyblos/protocol/constants';
-import type { ModelSelection } from '@gyblos/protocol/control-types';
-import type {
-  EngineCapabilities,
-  EngineDescription,
-} from '@gyblos/protocol/engine';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import {
   listedPrices,

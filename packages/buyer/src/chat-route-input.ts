@@ -1,15 +1,12 @@
 // Parse the authenticated chat request before asking any seller for a quote.
 import { isOpeningIntent } from '@gyblos/node/desktop-opening';
 import { BUYER_API, parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
-import type { ModelSelection } from '@gyblos/protocol/control-types';
 
-import type { CatalogRoutes } from './catalog-routes';
 import type { ChatApi } from './chat-api';
 import { requestedReasoning } from './chat-reasoning';
 import { withoutStop } from './chat-stop';
 import { FREE_BUYER_CODES, OPENROUTER } from './constants';
 import { FreeBuyerError } from './free-chat';
-import type { RouteContext } from './free-context';
 import type { ModelListSettings } from './model-list';
 import {
   endpointRoutes,
@@ -18,7 +15,6 @@ import {
   unknownModelError,
   type ModelRoute,
 } from './model-routes';
-import type { RouteVisible } from './route-visibility';
 
 function routesForBody(
   settings: ChatSettings,

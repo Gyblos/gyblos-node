@@ -3,7 +3,6 @@ import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
 import { FILE_MODES, RUN_MODES, runMode } from '@gyblos/config';
-import type { HomeEnvironment } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';

@@ -18,7 +18,6 @@ import {
   readJson,
   timeoutOf,
   withDeadline,
-  type DiscoveryFetch,
   type IndexRequest,
 } from './http';
 

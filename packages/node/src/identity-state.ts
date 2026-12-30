@@ -10,7 +10,6 @@ import {
 import {
   evaluateIdentityPolicy,
   IDENTITY_POLICY_CODES,
-  type IdentityLookup,
   type IdentityPolicyDecision,
   type IdentityPolicyInput,
   type IdentityRegistryScope,

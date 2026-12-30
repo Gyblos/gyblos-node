@@ -20,7 +20,6 @@ import {
   rejectionCode,
   timeoutOf,
   withDeadline,
-  type DiscoveryFetch,
   type IndexRequest,
 } from './http';
 

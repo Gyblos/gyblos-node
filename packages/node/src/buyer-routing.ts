@@ -3,7 +3,6 @@ import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
-  type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import {
   BUYER_BUSY_POLICIES,

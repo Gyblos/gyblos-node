@@ -13,13 +13,11 @@ import {
   RECEIPT_UPLOAD_PLATFORMS,
   type ReceiptUploadClient,
 } from '@gyblos/protocol/receipt-upload';
-import type { Signer } from '@gyblos/protocol/signing';
 
 import {
   createObservationBuffer,
   type ObservationBuffer,
 } from './observation-buffer';
-import type { LocalReceiptStore } from './receipt-store';
 import {
   createReceiptUploader,
   type ReceiptUploader,
