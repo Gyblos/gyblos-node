@@ -43,6 +43,12 @@ export function fundingMatches(shown: JourneyFunding, truth: Truth) {
   );
 }
 
+export const missedScreen = (name: string, capture: () => Promise<unknown>) =>
+  capture().then(
+    () => '',
+    (error: unknown) => `no screenshot "${name}": ${String(error)}`,
+  );
+
 export function journeyReport(directory: string, network: JourneyNetwork) {
   const differences: JourneyDifference[] = [];
   const steps: {
@@ -158,7 +164,12 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
   async function capture(screen: JourneyScreen, name: string) {
     captures++;
     const number = String(captures).padStart(2, '0');
-    await screen.capture(join(directory, `${number}-${name}.png`));
+    const missed = await missedScreen(name, () =>
+      screen.capture(join(directory, `${number}-${name}.png`)),
+    );
+    if (!missed) return;
+    process.stdout.write(`# screen: ${missed}\n`);
+    steps.push({ step: `${step}: ${missed}`, ms: 0, money: '', load: load() });
   }
   return {
     differences,

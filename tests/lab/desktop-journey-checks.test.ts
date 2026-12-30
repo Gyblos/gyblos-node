@@ -11,6 +11,7 @@ import {
   rowsMatch,
 } from '../support/desktop-journey-billing';
 import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
+import { missedScreen } from '../support/desktop-journey-report';
 import {
   isBlankBar,
   parseJourneyFunding,
@@ -132,4 +133,12 @@ void test('money that is opening is read apart, alone or beside an open channel'
   assert.deepEqual(read('1.00 opening'), [0n, 1_000_000n]);
   assert.deepEqual(read('0.99 + 0.50 opening'), [990_000n, 500_000n]);
   assert.deepEqual(read('Unknown'), [null, 0n]);
+});
+
+void test('a screenshot that fails is named and never stops the step', async () => {
+  const failed = await missedScreen('funded', () =>
+    Promise.reject(new Error('UnknownVizError')),
+  );
+  assert.equal(failed, 'no screenshot "funded": Error: UnknownVizError');
+  assert.equal(await missedScreen('funded', async () => 'a size'), '');
 });
