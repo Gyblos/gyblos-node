@@ -23,6 +23,7 @@ import {
   wallet,
 } from './desktop-money-case';
 import { installHost, seen, sleep, SPEED, text } from './desktop-money-host';
+import { WATCHED_ASKS, WatchedWallet } from './desktop-money-watch';
 
 type ReactPorts = {
   createElement(
@@ -86,6 +87,7 @@ function page({ createElement }: ReactPorts) {
   return createElement(
     'main',
     null,
+    createElement(WatchedWallet, { payer: PAYER }),
     createElement(StatusBalance, {
       payer: PAYER,
       buyerBusy: busy,
@@ -188,6 +190,18 @@ function movesDeposit(index: number): Step[] {
   ]);
 }
 
+const opensFrom = (second: number): Step[] => [
+  [second, () => (wallet.channels = [channel(true)])],
+  [
+    second + 15,
+    () => {
+      wallet.atomic = '1000000';
+      wallet.onChain = onChain();
+    },
+  ],
+  [second + 25, () => (wallet.channels = [channel(false, '0')])],
+];
+
 const CASES: Record<string, { until: number; steps: Step[] }> = {
   [MONEY_CASE.ASK_IDLE]: {
     until: 160,
@@ -274,12 +288,7 @@ const CASES: Record<string, { until: number; steps: Step[] }> = {
       [20, ask],
       [22, say],
       [25, end()],
-      [
-        95,
-        () => {
-          wallet.scanFails = false;
-        },
-      ],
+      [95, () => (wallet.scanFails = false)],
     ],
   },
   [MONEY_CASE.ASK_EQUAL_TOP_UP]: {
@@ -292,14 +301,14 @@ const CASES: Record<string, { until: number; steps: Step[] }> = {
       [5, ask],
       [10, say],
       [20, refuse],
-      [
-        24,
-        () => {
-          wallet.scanFails = false;
-        },
-      ],
+      [24, () => (wallet.scanFails = false)],
       [330, end('20000')],
     ],
+  },
+  [MONEY_CASE.ASK_KEY_OPENS]: { until: 120, steps: opensFrom(5) },
+  [MONEY_CASE.ASK_AUTO_OPENS]: {
+    until: 90,
+    steps: [[5, ask], ...opensFrom(15), [50, say], [80, end()]],
   },
   [MONEY_CASE.ASK_REPLACED]: {
     until: 120,
@@ -332,7 +341,9 @@ export async function startAskPage(react: ReactPorts) {
   wallet.listMs = TICK_MS;
   const switches = name === MONEY_CASE.ASK_SWITCHES;
   if (switches) wallet.atomic = '1000000';
-  const opens = switches || name === MONEY_CASE.ASK_OPENS;
+  const opens =
+    switches ||
+    [MONEY_CASE.ASK_OPENS, ...WATCHED_ASKS].some((at) => at === name);
   wallet.onChain = opens ? [] : onChain();
   wallet.channels = opens ? [] : [channel(false, '0')];
   const fails = name === MONEY_CASE.ASK_FAILED_SCANS;

@@ -1,7 +1,7 @@
 import { MAINNET } from '@gyblos/config/network';
 import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
 import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
-import type { ChannelRead } from '@gyblos/desktop/channels-model';
+import { CHANNEL_SCAN, type ChannelRead } from '@gyblos/desktop/channels-model';
 import { solReads, walletScans } from '@gyblos/desktop/channels-scans';
 import type { BuyerFunding } from '@gyblos/desktop/funding-model';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -146,7 +146,7 @@ export function installHost() {
     },
     desktopChannels: {
       list: async (asked: ChannelRead) => {
-        seen.lists++;
+        if (asked.scan !== CHANNEL_SCAN.JOURNAL) seen.lists++;
         if (wallet.onChain) return listOnChain(asked);
         const channels = [...wallet.channels];
         const { elsewhere } = wallet;

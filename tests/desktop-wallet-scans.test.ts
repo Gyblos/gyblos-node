@@ -17,7 +17,7 @@ import {
 const SECOND_MS = 1000;
 const open = moneyChannel(false, '0');
 const BALANCE = '42';
-const { REUSE, CHANGED, USUAL, FRESH } = CHANNEL_SCAN;
+const { JOURNAL, REUSE, CHANGED, USUAL, FRESH } = CHANNEL_SCAN;
 
 async function scansOf() {
   const row = await chainChannel({ payer: PAYER, salt: 1n, deposit: 7n });
@@ -110,6 +110,14 @@ void test('a refused or mismatched scan is repeated less and less often, and lis
   assert.equal(await calls(together), 3);
 });
 
+void test('a look at the journal alone reads nothing and asks for no later scan', async () => {
+  const { list, calls } = await scansOf();
+  assert.equal(await calls(() => list([open], BALANCE, JOURNAL)), 0);
+  assert.equal(await calls(() => list([open], BALANCE)), 3);
+  assert.equal(await list([open], BALANCE, JOURNAL), null);
+  assert.equal(await calls(() => list([open], BALANCE)), 0);
+});
+
 void test('while an answer arrives each changed balance is scanned once, and one scan follows the end', async () => {
   const { list, calls, state } = await scansOf();
   await list([open], BALANCE);
@@ -169,6 +177,7 @@ void test('the SOL balance of the last list is reused while a question runs', as
   assert.equal(await sol(USUAL), '1');
   assert.equal(await sol(REUSE), '1');
   assert.equal(await sol(CHANGED), '1');
+  assert.equal(await sol(JOURNAL), '1');
   wallet = 'another wallet';
   assert.equal(await sol(REUSE), null);
   assert.equal(await sol(USUAL), '2');

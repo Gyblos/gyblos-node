@@ -11,11 +11,12 @@ async function framesOf(name: MoneyCase) {
   const { frames, listed } = await run(name);
   assert.ok(typeof listed === 'number');
   const seen = frames.map((frame) => {
-    const [second, scans, sols, , ...shown] = frame.split(' | ');
+    const [second, scans, sols, reads, ...shown] = frame.split(' | ');
     return {
       second: Number(second),
       scans: Number(scans),
       sols: Number(sols),
+      reads: Number(reads),
       text: shown.join(' '),
       total: /Total USDC ([\d.]+)/.exec(shown.join(' '))?.[1],
     };
@@ -90,6 +91,23 @@ void test('one refused scan during an answer is asked again before the answer en
   const { at, known } = await framesOf(MONEY_CASE.ASK_SCAN_FAILS);
   assert.ok(known(20, '3.70') < 45, String(known(20, '3.70')));
   assert.equal(at(329).scans, 2);
+});
+
+void test('a channel that an API key opens leaves Available without waiting for the next watched balance', async () => {
+  const { seen, at, last } = await framesOf(MONEY_CASE.ASK_KEY_OPENS);
+  assert.match(at(18).text, /Available USDC 1\.00 .*1\.00 opening/);
+  assert.match(at(45).text, /Available USDC 1\.00 .*open channels 1\.00$/);
+  assert.ok(seen.every(({ total }) => !total || total === '2.00'));
+  assert.ok(last.reads <= 4, String(last.reads));
+});
+
+void test('a channel that Auto opens during a question shows its opening and reads no balance for it', async () => {
+  const { seen, at } = await framesOf(MONEY_CASE.ASK_AUTO_OPENS);
+  assert.match(at(27).text, /Available USDC 1\.00 .*1\.00 opening/);
+  assert.match(at(45).text, /open channels 1\.00$/);
+  assert.ok(seen.every(({ total }) => !total || total === '2.00'));
+  assert.equal(at(49).scans, 0);
+  assert.equal(at(49).reads, at(8).reads);
 });
 
 void test('money the journal cannot explain is being checked until the first text, never unknown', async () => {

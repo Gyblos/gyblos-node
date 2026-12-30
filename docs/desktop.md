@@ -201,11 +201,16 @@ visible (`whenVisible`). An action you started, such as sending a question or
 closing a channel, still finishes its own checks, and a recovery in progress
 keeps being checked. Each balance read is four RPC calls, two of which count
 against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
-24 per hour with the window visible. Listing the channels, which Chat does after
-each new reading and Billing every ten seconds, reads the SOL balance with two
-calls and, when the last reading no longer serves, the wallet's channels with
-three more, one of them `getProgramAccounts`, to the configured RPC, outside the
-proxy, which refuses that search.
+24 per hour with the window visible. The window also looks at the channels of
+the local journal every five seconds, without any RPC call (`watchJournal` in
+`journal-watch.ts`, `CHANNEL_SCAN.JOURNAL`), because an API key or Auto can open
+a channel that no screen asked for. When a channel or its deposit changed, Chat
+lists the channels and the balance is read once; between sending a question and
+its first text only the list runs, with the last reading. Listing the channels,
+which Chat does after each new reading and Billing every ten seconds, reads the
+SOL balance with two calls and, when the last reading no longer serves, the
+wallet's channels with three more, one of them `getProgramAccounts`, to the
+configured RPC, outside the proxy, which refuses that search.
 
 **The Chat composer bar** shows **Total USDC**, **Available USDC** and **USDC in
 open channels** from one calculation with Billing: `composerFigures` in

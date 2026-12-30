@@ -17,6 +17,7 @@ import {
   unreadPollMs,
   walletChannelsAtomic,
 } from './channel-rows';
+import { onJournalChange } from './journal-watch';
 import { useQuestionPhase } from './question-phase';
 import { readBeside } from './read-beside';
 import { balanceReadsStarted } from './useBuyerFunding';
@@ -164,6 +165,9 @@ export function useOpenChannels(
   useEffect(() => {
     if (enabled && read.startedSince !== balanceSince) return whenVisible(poll);
   }, [enabled, read, balanceSince, poll]);
+  useEffect(() => {
+    if (enabled) return onJournalChange(poll);
+  }, [enabled, poll]);
   usePreparedWatch(enabled, preparedAt, poll);
   const money = channelMoney(read.list);
   if (!enabled && money.opening) setRead({ ...read, list: null });

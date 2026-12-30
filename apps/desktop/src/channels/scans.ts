@@ -73,7 +73,7 @@ export function solReads(options: {
   let last: { wallet: string; lamports: string | null } | undefined;
   return async (scan: ChannelScan) => {
     const wallet = options.wallet();
-    if (scan === CHANNEL_SCAN.REUSE || scan === CHANNEL_SCAN.CHANGED)
+    if (scan !== CHANNEL_SCAN.USUAL && scan !== CHANNEL_SCAN.FRESH)
       return last?.wallet === wallet ? last.lamports : null;
     const lamports = await options.read();
     last = { wallet, lamports };
@@ -113,6 +113,7 @@ export function walletScans(options: {
     rows: readonly JournalRow[],
     { scan: ask, shown }: ChannelRead,
   ): Promise<WalletReading> => {
+    if (ask === CHANNEL_SCAN.JOURNAL) return { found: null, reused: true };
     const journal = journalKey(options.wallet(), rows);
     const lastFound = () => (last?.journal === journal ? last.found : null);
     if (ask === CHANNEL_SCAN.REUSE) {

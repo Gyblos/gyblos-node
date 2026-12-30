@@ -29,6 +29,7 @@ export const DESKTOP_CHANNELS = {
   NODE_ID_BYTES: 32,
 } as const;
 export const CHANNEL_SCAN = {
+  JOURNAL: 'journal',
   REUSE: 'reuse',
   CHANGED: 'changed',
   USUAL: 'usual',

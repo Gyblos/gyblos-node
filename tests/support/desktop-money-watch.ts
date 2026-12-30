@@ -14,7 +14,12 @@ import {
 } from './desktop-money-case';
 import { seen, SETTLE_MS, sleep } from './desktop-money-host';
 
+export const WATCHED_ASKS = [
+  MONEY_CASE.ASK_KEY_OPENS,
+  MONEY_CASE.ASK_AUTO_OPENS,
+] as const;
 const WATCHED = [
+  ...WATCHED_ASKS,
   MONEY_CASE.WATCH_RETURN,
   MONEY_CASE.WATCH_SLOW_LIST,
   MONEY_CASE.WATCH_CROSSED_LIST,
