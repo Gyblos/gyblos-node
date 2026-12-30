@@ -78,7 +78,7 @@ export function journeyChat(
       async () => replyTo(await screen.text(), question).includes(partial),
       JOURNEY_TIMES.answerMs,
     );
-    report.timing(question, sent, network.arrived(model), Date.now());
+    report.timing(question, sent, network.arrived(model, sent), Date.now());
     if (!started) throw new Error(`"${question}" never began its answer.`);
     await report.capture(screen, 'half-an-answer');
     await screen.click('Stop response');
@@ -108,7 +108,7 @@ export function journeyChat(
     const shown = await reply(question, (next) => {
       if (next.startsWith(START)) first ??= Date.now();
     });
-    report.timing(question, sent, network.arrived(model), first);
+    report.timing(question, sent, network.arrived(model, sent), first);
     const generated = network.generations(model) - before;
     return { shown, generated };
   }

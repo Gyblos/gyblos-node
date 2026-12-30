@@ -76,14 +76,14 @@ async function journeySellers(
   alsoFree: readonly string[],
 ) {
   const completions = new Map<string, Completion>();
-  const arrivals = new Map<string, number>();
+  const arrivals: { model: string; at: number }[] = [];
   const seller = async (model: string, offer: CliE2eOffer) => {
     let questions = 0;
     const engine = await startFakeOpenAi((response) => {
       const asked = engineQuestions(engine.seen);
       const isQuestion = asked > questions;
       questions = asked;
-      if (isQuestion) arrivals.set(model, Date.now());
+      if (isQuestion) arrivals.push({ model, at: Date.now() });
       const chosen = isQuestion ? completions.get(model) : undefined;
       (chosen ?? contractCompletion('ok'))(response);
     });
@@ -198,7 +198,8 @@ async function journeyWorld(
     },
     api: `http://${LOCALHOST}:${port}`,
     rpc,
-    arrived: (model: string) => arrivals.get(model),
+    arrived: (model: string, since: number) =>
+      arrivals.find((entry) => entry.model === model && entry.at >= since)?.at,
     listed: async (model: string) =>
       (
         await host.index.storage.list({

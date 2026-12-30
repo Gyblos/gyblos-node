@@ -122,7 +122,7 @@ export async function apiKeyJourney(
       report.timing(
         `a question for ${model}`,
         sent,
-        network.arrived(model),
+        network.arrived(model, sent),
         answered ? shown : undefined,
       );
       report.expect(`the answer of ${model}`, answered, reply, 'an answer');
