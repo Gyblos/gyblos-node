@@ -73,6 +73,21 @@ void test('a later usage frame without details never erases reasoning evidence f
       'data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":11}}\n\n' +
         done,
     );
+    assert.equal(meter.tokens?.cachedInputTokens, 3);
+    assert.equal(clock.values(meter.tokens).cached, 3);
     assert.equal(clock.values(meter.tokens).tps, null);
+  }
+});
+
+void test('cached usage survives only omitted detail on matching stream totals and an explicit zero wins', () => {
+  for (const [output, cache, expected] of [[10, undefined, null], [11, 0, 0], [11, 9, null]] as const) {
+    const clock = new OutputClock(() => 1);
+    const meter = new StreamMeter(clock);
+    for (const [completion_tokens, cached_tokens] of [[11, 3], [output, cache]]) {
+      const usage = {prompt_tokens:8, completion_tokens, ...(cached_tokens !== undefined && { prompt_tokens_details: { cached_tokens } })};
+      meter.add('data: ' + JSON.stringify({choices: [], usage}) + '\n\n');
+    }
+    assert.equal(meter.tokens?.cachedInputTokens ?? null, expected);
+    assert.equal(clock.values(meter.tokens).cached, expected);
   }
 });
