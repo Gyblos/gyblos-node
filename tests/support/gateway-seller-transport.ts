@@ -16,6 +16,7 @@ import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MODEL } from '@gyblos/engine-ollama/model';
+import type { OpenAiThinkingSwitch } from '@gyblos/engine-openai/constants';
 import { buyerIdentity } from '@gyblos/gateway/host';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
@@ -54,6 +55,7 @@ export interface ConcurrentOffer {
 export interface LocalEngine {
   base: string;
   served: string;
+  thinking?: OpenAiThinkingSwitch;
   contextTokens: number;
   maxOutputTokens?: number;
   buyerMeter: ChatTokenizer;
@@ -76,6 +78,7 @@ function localModel(
       : [
           'upstream_model = "' + local.served + '"',
           'context_tokens = ' + local.contextTokens,
+          ...(local.thinking ? ['thinking = "' + local.thinking + '"'] : []),
         ]),
   ];
   return {

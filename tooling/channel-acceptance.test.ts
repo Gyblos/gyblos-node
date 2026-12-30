@@ -40,6 +40,24 @@ function evidence(row: string) {
 
 function scope(file: string) {
   if (
+    /^packages\/protocol\/src\/(?:receipt-v3|receipt-channel|paid-receipt-signatures)\b/.test(
+      file,
+    ) ||
+    file === 'packages/node/src/receipt-upload-window.ts' ||
+    /^tests\/receipt-v3\b/.test(file)
+  )
+    return 'F';
+  if (
+    /^tooling\/analytics-reconciliation\//.test(file) ||
+    /^tests\/(?:lab\/gateway-(?:scale|route-)|analytics-(?:cache-reconciliation|settlement|reconciliation)|gateway-analytics-)/.test(
+      file,
+    ) ||
+    /^apps\/gateway\/src\/(?:edge\/(?:settlement|performance)|reconciliation)\.ts$/.test(
+      file,
+    )
+  )
+    return 'G';
+  if (
     file === 'packages/node/src/receipt-seller.ts' ||
     /^apps\/gateway\/src\/(?:edge\/clients|host\/catalog|messages|responses|compat-sse)\b/.test(
       file,

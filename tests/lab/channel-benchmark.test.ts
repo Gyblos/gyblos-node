@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import { CONTROL_LIMITS, ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import {
+  DIAGNOSTIC_STEP_CODES,
+  REQUEST_TIMING_PHASES,
+} from '@gyblos/runtime/constants';
 
 import { batchOfferFixture } from '../support/batch-iroh-offer';
 import { sessionRig } from '../support/batch-session';
@@ -14,6 +18,7 @@ import {
   launchTimings,
   summarize,
 } from './channel-benchmark-stats';
+import { measureRoute, takeBuyerTiming } from './gateway-route-sample';
 
 void test('C03 quote timestamps stay consistent across an advancing millisecond', async (t) => {
   const f = await sessionRig();
@@ -123,4 +128,105 @@ void test('C03 direct failures preserve only engine codes and cannot masquerade 
     failureCode(Object.assign(error, { code: secret }), false),
     undefined,
   );
+});
+
+function streamReply(parts: string[]) {
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const part of parts)
+          controller.enqueue(new TextEncoder().encode(part));
+        controller.close();
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+}
+
+const output = 'data: {"choices":[{"delta":{"content":"ab"}}]}\n\n';
+const usage =
+  'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2}}\n\n';
+const done = 'data: [DONE]\n\n';
+void test('route timing starts at dispatch and counts only the first completed text frame', async () => {
+  let tick = 0;
+  const reply = streamReply([
+    'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
+    'data: {"choices":[{"delta":{"reasoning":"private"}}]}\n\n',
+    output.slice(0, -4),
+    output.slice(-4),
+    usage + done,
+  ]);
+  const measured = await measureRoute(
+    async () => reply,
+    (text) => text.length,
+    () => tick++,
+  );
+  assert.deepEqual(measured, {
+    headersMs: 1,
+    first: 5,
+    end: 7,
+    tokens: 2,
+    firstChunkTokens: 2,
+    inputTokens: 5,
+  });
+});
+
+void test('route timing rejects incomplete, unsuccessful or inconsistent streams', async () => {
+  for (const chunks of [
+    [output, usage],
+    [output, done],
+    [usage, done],
+    [output, usage, usage, done],
+    [output, output, usage, done],
+    [output, 'data: {"error":{"code":"failed"}}\n\n', usage, done],
+  ]) {
+    await assert.rejects(
+      measureRoute(
+        async () => streamReply(chunks),
+        (text) => text.length,
+      ),
+    );
+  }
+});
+
+void test('later deltas and a delayed terminal marker never replace the first visible text time', async () => {
+  const reads = [10, 14, 22, 33, 41, 99, 110];
+  const sample = await measureRoute(
+    async () =>
+      streamReply([
+        output.replace('ab', 'a'),
+        output.replace('ab', 'b'),
+        usage,
+        done,
+      ]),
+    (text) => text.length,
+    () => reads.shift() ?? Number.NaN,
+  );
+  assert.deepEqual([sample.headersMs, sample.first, sample.end], [4, 12, 100]);
+  assert.equal(sample.firstChunkTokens, 1);
+  assert.equal(sample.tokens, 2);
+});
+
+void test('route timing requires one buyer record with one opening and a measured first text inside the request', () => {
+  const open = {
+    phase: REQUEST_TIMING_PHASES.CHANNEL_OPEN,
+    code: DIAGNOSTIC_STEP_CODES.OK,
+    durationMs: 3,
+  };
+  const timing = { firstTextMs: 4, totalMs: 15, steps: [open] };
+  const queue = [timing];
+  assert.equal(takeBuyerTiming(queue), timing);
+  assert.equal(queue.length, 0);
+  for (const wrong of [
+    [],
+    [timing, timing],
+    [{ ...timing, steps: [] }],
+    [{ ...timing, steps: [open, open] }],
+    [{ ...timing, firstTextMs: undefined }],
+    [{ ...timing, firstTextMs: Number.NaN }],
+    [{ ...timing, firstTextMs: 16 }],
+    [{ ...timing, firstTextMs: 2 }],
+  ]) {
+    assert.throws(() => takeBuyerTiming(wrong));
+  }
 });

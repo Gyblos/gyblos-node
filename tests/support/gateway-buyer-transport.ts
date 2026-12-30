@@ -11,6 +11,7 @@ import {
   P2P_ROLES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
+import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 
 import { writeBuyerConfig } from './buyer-config';
 import { listing, managedGateway, merchantModel } from './gateway-managed';
@@ -29,6 +30,7 @@ export async function managedTransport(
   engine: Engine,
   local?: LocalEngine,
   concurrent?: ConcurrentOffer,
+  onRequestTiming?: (value: DiagnosticTiming) => void,
 ) {
   const {
     model,
@@ -83,6 +85,7 @@ export async function managedTransport(
   );
   const buyer = await startBuyer({
     port: 0,
+    onRequestTiming,
     bind,
     ...((engine === 'ollama' || local) && {
       meter: async () => meter,
@@ -128,6 +131,16 @@ export async function managedTransport(
   return {
     gateway,
     ask: key.ask,
+    postBuyer: (input: Record<string, unknown>) =>
+      fetch(buyer.url, {
+        signal: t.signal,
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + key.delegated,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ ...input, model: model.modelId }),
+      }),
     generationCount,
     sent,
     verifyTransport,
