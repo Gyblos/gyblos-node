@@ -92,7 +92,7 @@ export async function analyticsFor(
     receiver.lose(true);
     await receiver.cron(f.env);
     const lost = receiver.facts().filter((row) => row.name === EVENT.EXTERNAL);
-    assert.ok(lost.length > 0);
+    assert.equal(lost.length, 64);
     receiver.lose(false);
     await receiver.cron(f.env);
     await receiver.cron(f.env);
@@ -118,7 +118,13 @@ export async function analyticsFor(
     assert.equal(sources.size, 0);
     t.mock.timers.tick(day);
     const gateway = await gatewayTotals(f.db, Date.now(), 7, env);
-    for (const end of new Set(sent.map(through))) {
+    const days = [...new Set(sent.map(through))].sort((a, b) => a - b);
+    const counts = days.map(
+      (end) => sent.filter((row) => through(row) === end).length,
+    );
+    if (process.env.GYBLOS_LAB_SCALE_VALIDATOR !== '1')
+      assert.deepEqual(counts, [400, 580]);
+    for (const end of days) {
       const rows = sent.filter((row) => through(row) === end);
       const people = new Set(rows.map((row) => row.owner)).size;
       const { health } = await gatewayTotals(f.db, end, 7, env);
@@ -188,6 +194,7 @@ export async function analyticsFor(
     t.diagnostic(
       [
         facts.length + ' completed deliveries',
+        counts.join(' + ') + ' by UTC day',
         lost.length + ' deduplicated on replay',
         gateway.money?.consumed + ' micro-USD captured',
         gateway.money?.held + ' held',

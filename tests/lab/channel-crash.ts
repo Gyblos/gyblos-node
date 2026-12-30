@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { createKeyPairSignerFromPrivateKeyBytes } from '@solana/kit';
+import { isBatchPayload } from '@x402/svm';
 
 import { openBuyerApiKeys } from '@gyblos/node/buyer-api-key-storage';
 import {
@@ -13,6 +16,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 
 import { sessionRig } from '../support/batch-session';
+import { crashOpeningProof } from './channel-crash-proof';
 import { localEngine } from './channel-engines';
 import { validatorChannel } from './channel-validator';
 
@@ -53,9 +57,33 @@ void test(
                   { signers: { payer, authorizer } },
                 )
               : await sessionRig({ payer, authorizer, maxInFlight: 2 });
-          if ('calls' in f)
-            await f.seller().open(await f.buyer.open(undefined, true));
+          if ('calls' in f) {
+            t.after(() => rm(f.root, { recursive: true, force: true }));
+            sub.after(f.dispose);
+          }
+          const payload = await f.buyer.open(undefined, true);
+          if ('calls' in f) await f.seller().open(payload);
           const channel = f.buyer.snapshot().channelId;
+          const opening: unknown = JSON.parse(payload);
+          assert.ok(isBatchPayload(opening) && opening.type === 'deposit');
+          assert.equal(opening.voucher?.channelId, channel);
+          const observing = performance.now();
+          const deadline = observing + 45000;
+          while (
+            !(await f.sellerOptions.observeOpening(opening, f.terms, true))
+          ) {
+            assert.ok(
+              !('calls' in f) && performance.now() < deadline,
+              'Unconfirmed opening',
+            );
+            await delay(250, undefined, { signal: sub.signal });
+          }
+          if (!('calls' in f))
+            sub.diagnostic(
+              'Opening proof wait ms ' +
+                Math.round(performance.now() - observing),
+            );
+          const openingProof = crashOpeningProof(opening);
           await f.buyer.dispose();
           await f.seller().dispose();
           const child = spawn(
@@ -64,6 +92,8 @@ void test(
             {
               env: {
                 PATH: process.env.PATH,
+                HOME: f.root,
+                TMPDIR: f.root,
                 GYBLOS_HOME: f.root,
                 GYBLOS_LAB_HOME: process.env.GYBLOS_LAB_HOME,
               },
@@ -76,7 +106,7 @@ void test(
           child.stdout.on('data', (part: Buffer) => {
             generations += part.length;
           });
-          child.stdin.end(seeds);
+          child.stdin.end(Buffer.concat([seeds, openingProof]));
           assert.equal((await exited)[0], 73);
           assert.equal(generations, 1);
           const buyer = await createBatchBuyer(f.buyerOptions);

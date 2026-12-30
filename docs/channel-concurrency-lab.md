@@ -260,13 +260,21 @@ compaction and recover the same proof. These tests isolate journal behavior from
 transport, throughput and validator finality.
 
 **R01** uses a fresh child and independent journals for each of 16 cuts. The
-child runs one local generation, uses a fixed synthetic bill and exits without
-cleanup at the selected boundary. Require the designated exit code and a single
-generation marker. A message port separates submission from acceptance. The
-parent reopens the same buyer, seller and API key stores without clearing locks.
-It checks each peer's cumulative amount before replaying any pending signed
-voucher and verifies no second approval remains. After close, the refunded
-amount plus the accepted amount must equal the original deposit.
+parent validates the original opening with its seller observer. For the
+post-send cut, wait for positive evidence on the local validator. Record the
+extra proof wait separately from `OPEN`. This deliberately exercises the proof
+required when a seller restores its state, before any request uses that channel.
+The parent passes a digest of the proven channel, amount and deposit transaction
+over the private pipe. A fresh simulator in the child cannot establish that an
+earlier process funded a channel on its own.
+
+The child runs one local generation, uses a fixed synthetic bill and exits
+without cleanup at the selected boundary. Require the designated exit code and a
+single generation marker. A message port separates submission from acceptance.
+The parent reopens the same buyer, seller and API key stores without clearing
+locks. It checks each peer's cumulative amount before replaying any pending
+signed voucher and verifies no second approval remains. After close, the
+refunded amount plus the accepted amount must equal the original deposit.
 
 | Last durable evidence            | Expected recovery                                                    |
 | -------------------------------- | -------------------------------------------------------------------- |

@@ -18,6 +18,7 @@ import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 
 import { sessionRig } from '../support/batch-session';
 import { blockIntent } from '../support/session-block-intent';
+import { crashOpeningProof } from './channel-crash-proof';
 
 async function run() {
   const [, , root, cut] = process.argv;
@@ -25,8 +26,10 @@ async function run() {
   const stop = (point: string) => {
     if (point === cut) process.exit(73);
   };
-  const seeds = readFileSync(0);
-  assert.equal(seeds.length, 64);
+  const input = readFileSync(0);
+  assert.equal(input.length, 96);
+  const seeds = input.subarray(0, 64);
+  const proof = input.subarray(64);
   const payer = await createKeyPairSignerFromPrivateKeyBytes(
     seeds.subarray(0, 32),
   );
@@ -60,6 +63,9 @@ async function run() {
     ...f.sellerOptions,
     terms,
     paths: batchSessionPathsIn(env, 'seller'),
+    observeOpening: async (opening) =>
+      opening.voucher?.channelId === stored.snapshot.channelId &&
+      crashOpeningProof(opening).equals(proof),
   });
   const req = f.request(1);
   const peer = terms.buyerNodeId;
