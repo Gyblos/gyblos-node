@@ -259,13 +259,6 @@ export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
 export const landedChannels = (rows: readonly DesktopChannel[]) =>
   liveChannels(rows).filter((row) => !row.depositPending && !row.refundSettled);
 
-export function landedChannelsKey(rows: readonly DesktopChannel[]) {
-  return landedChannels(rows)
-    .map((row) => row.channelId)
-    .sort()
-    .join(' ');
-}
-
 export const channelReturning = (
   row: Pick<DesktopChannel, 'state' | 'depositPending' | 'refundSettled'>,
 ) =>

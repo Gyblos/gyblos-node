@@ -14,16 +14,13 @@ import {
   unreadPollMs,
   walletChannelsAtomic,
 } from '@gyblos/desktop/channel-rows';
-import { channelsAsRead } from '@gyblos/desktop/channels-as-read';
 import { desktopChannelList } from '@gyblos/desktop/channels-list';
 import {
   DESKTOP_CHANNELS,
   parseDesktopChannels,
-  type DesktopChannel,
 } from '@gyblos/desktop/channels-model';
 import { composerFigures } from '@gyblos/desktop/composer-funding';
 import { readWalletChannels } from '@gyblos/node/buyer-channels';
-import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { setupRole } from '@gyblos/node/roles';
 import { buyerWalletChannels } from '@gyblos/payments-upto/buyer-funding';
 import { P2P_ROLES } from '@gyblos/protocol/constants';

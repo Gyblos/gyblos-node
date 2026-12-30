@@ -12,7 +12,6 @@ import {
   CHANNEL_ROWS,
   channelMoneyKey,
   hasOpeningChannel,
-  landedChannelsKey,
   openingChannelsAtomic,
   unreadPollMs,
   walletChannelsAtomic,
@@ -53,7 +52,6 @@ function channelMoney(list: DesktopChannelList | null) {
     openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
     opening,
     waits: !!list?.waits,
-    channels: rows ? landedChannelsKey(rows) : '',
   };
 }
 

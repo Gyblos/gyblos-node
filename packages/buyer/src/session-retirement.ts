@@ -41,7 +41,6 @@ import {
 import { busySellers, type PayingSellers } from './turn-waiting';
 import {
   dearerAtItsTurn,
-  FREE_ONLY,
   refusalOf,
   type FallbackConfig,
 } from './usable-channel-choice';
@@ -302,7 +301,6 @@ const omittedSellers = async (
   state: RetirementState,
   excluded: () => Promise<Set<string>>,
 ) => new Set([...(await excluded()), ...undeliveredOf(state)]);
-type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
