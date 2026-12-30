@@ -19,6 +19,7 @@ import {
   SECRET_LOGIN,
   SECRET_NAMED,
   SECRET_PATCH_FIELDS,
+  SECRET_PATCH_TOOLS,
   SECRET_PEM,
   SECRET_PLACEHOLDER,
 } from './secret-constants';
@@ -35,7 +36,8 @@ const DOTTED_NAME = /^[A-Za-z_$][\w$]{0,23}(?:\??\.[A-Za-z_$][\w$]{0,23})+$/u;
 const AWS_SECRET = /^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{40}$/u;
 const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
 const CODE_AFTER = /^[<([{]/u;
-const PATCH_PATH = /^\s*(?:\*\*\* |--- |\+\+\+ |diff |rename |copy )/u;
+const PATCH_PATH =
+  /^(?:\s*(?:\*\*\* |--- |\+\+\+ |Index: )|diff |rename |copy )/u;
 const LINE_PREFIXES = [/^\s*\d+(?:\t|→|\||: ?) ?/u, /^[-+]/u] as const;
 
 function entropyBits(text: string): number {
@@ -79,16 +81,19 @@ function inStrings(json: string, rewrite: Rewrite): string {
   });
 }
 
-function inContentFields(json: string, rewrite: Rewrite): string {
+function inContentFields(call: ToolCall, rewrite: Rewrite): string {
+  const json = call.arguments;
   if (!isJson(json)) return json;
+  const patches = SECRET_PATCH_TOOLS.has(call.name.toLowerCase());
   return json.replace(
     JSON_FIELD,
     (whole, name: string, colon?: string, literal?: string) => {
       if (!colon || !literal || !SECRET_CONTENT_FIELDS.has(name.slice(1, -1)))
         return whole;
-      const inField = SECRET_PATCH_FIELDS.has(name.slice(1, -1))
-        ? (text: string) => inPatch(text, rewrite)
-        : rewrite;
+      const inField =
+        patches || SECRET_PATCH_FIELDS.has(name.slice(1, -1))
+          ? (text: string) => inPatch(text, rewrite)
+          : rewrite;
       return `${name}${colon}${inStrings(literal, inField)}`;
     },
   );
@@ -274,7 +279,7 @@ function secretMask(key: Buffer, personal: PersonalMask): PersonalMask {
         SECRET_FILE_TOOLS.has(call.name.toLowerCase())
           ? {
               ...call,
-              arguments: inContentFields(call.arguments, restored),
+              arguments: inContentFields(call, restored),
             }
           : call,
       ),

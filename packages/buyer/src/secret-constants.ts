@@ -51,6 +51,11 @@ export const SECRET_CONTENT_FIELDS: ReadonlySet<string> = new Set([
   'text',
 ]);
 
+export const SECRET_PATCH_TOOLS: ReadonlySet<string> = new Set([
+  'apply_patch',
+  'patch',
+]);
+
 export const SECRET_PATCH_FIELDS: ReadonlySet<string> = new Set([
   'diff',
   'input',
