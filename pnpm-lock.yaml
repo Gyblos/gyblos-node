@@ -6,8 +6,9 @@ settings:
 
 overrides:
   drizzle-orm>@opentelemetry/api: 1.10.0
-  miniflare>ws: 8.23.0
-  viem>ws: 8.23.0
+  miniflare>ws: 8.23.2
+  viem>ws: 8.23.2
+  '@solana/rpc-subscriptions-channel-websocket>ws': 8.23.2
   minimatch@>=11.0.0 <11.0.10: 11.0.12
   terser@<5.51.3: 5.51.4
   '@electron/asar>glob': 14.0.9
@@ -6623,8 +6624,8 @@ packages:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -9124,7 +9125,7 @@ snapshots:
       '@solana/functional': 8.7.0(typescript@6.0.3)
       '@solana/rpc-subscriptions-spec': 8.7.0(typescript@6.0.3)
       '@solana/subscribable': 8.7.0(typescript@6.0.3)
-      ws: 8.23.0
+      ws: 8.23.2
     optionalDependencies:
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -10963,9 +10964,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isows@1.0.7(ws@8.23.0):
+  isows@1.0.7(ws@8.23.2):
     dependencies:
-      ws: 8.23.0
+      ws: 8.23.2
 
   jiti@2.7.0: {}
 
@@ -11605,7 +11606,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.12)
       undici: 8.13.1
       workerd: 1.20261216.1
-      ws: 8.23.0
+      ws: 8.23.2
       youch: 4.1.0-beta.10
       zod: 4.6.6
     transitivePeerDependencies:
@@ -12735,9 +12736,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@6.0.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.23.0)
+      isows: 1.0.7(ws@8.23.2)
       ox: 0.14.67(typescript@6.0.3)(zod@4.6.7)
-      ws: 8.23.0
+      ws: 8.23.2
     optionalDependencies:
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -12828,7 +12829,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@8.23.0: {}
+  ws@8.23.2: {}
 
   xdg-app-paths@5.1.0:
     dependencies:
