@@ -68,9 +68,11 @@ seller is asked, for every request to the local endpoint and without a setting.
   answer and a whole one always show the same text.
 - **Some editors read files from the answer.** Aider and Cline can take file
   content from the text of an answer. When the system message describes one of
-  their formats, the key returns everywhere inside a code fence or a `<content>`
-  or `<diff>` block. Only the client writes the system message, so a seller
-  cannot turn this on.
+  their formats, code that looks like an HTML tag, or that joins text to a name,
+  gets the key back inside a code fence or a `<content>` or `<diff>` block. An
+  address there still keeps the name, because the buyer and a Markdown reader
+  can disagree about where a block starts. Only the client writes the system
+  message, so a seller cannot turn this on.
 - **A JSON answer stays valid.** When an answer starts as JSON, a returned key
   is written with JSON escapes.
 
@@ -83,8 +85,8 @@ development texts only. On its 4,511 test texts, with 4,996 secrets:
 | Measure                                       | First rules | Current rules |
 | --------------------------------------------- | ----------- | ------------- |
 | Secrets found                                 | 47.9%       | 74.4%         |
-| Replaced values that the data marks as secret | 70.5%       | 79.2%         |
-| Texts without a secret that were changed      | 23.8%       | 22.8%         |
+| Replaced values that the data marks as secret | 70.5%       | 79.1%         |
+| Texts without a secret that were changed      | 23.8%       | 22.9%         |
 
 Most of the replaced values that the data does not mark are AWS access key IDs,
 which the buyer hides on purpose. By kind, the current rules find every PEM
@@ -109,7 +111,8 @@ The starts of the provider keys were selected from the rules of Betterleaks
   reach the seller when the conversation shows it only without its label, or
   with text joined to it, and the original message is gone.
 - A returned value shorter than 8 characters, or one that reads like an
-  identifier, can reach the seller from a file or a command's output.
+  identifier, can reach the seller from a file or a command's output. In the
+  model's own messages it is also hidden inside longer words, such as `test123`.
 - A seller can test guesses: a guess it writes in an answer comes back as a name
   when it is right. This helps only against a password that can be guessed.
 - Hiding can make a tool call in the history longer than its limit. The buyer

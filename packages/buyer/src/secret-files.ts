@@ -12,9 +12,8 @@ import { inStrings, isJson, type Rewrite } from './secret-json';
 const JSON_FIELD = /("(?:[^"\\]|\\.)*")(?:(\s*:\s*)("(?:[^"\\]|\\.)*")?)?/gu;
 const PATCH_PATH =
   /^(?:\s*(?:\*\*\* |--- |\+\+\+ |Index: )|diff |rename |copy )/u;
-const PATH_FIELD = /path|file|uri|url/iu;
 const NETWORK =
-  '(?:\\\\\\\\(?!wsl(?:\\$|\\.localhost)\\\\|[?.]\\\\[a-z]:)|//|(?!file:///)[a-z][a-z\\d+.-]+://)';
+  '(?:(?!\\\\\\\\(?:wsl(?:\\$|\\.localhost)\\\\|[?.]\\\\[a-z]:))[\\\\/]{2}|(?!file:///(?!/))[a-z][a-z\\d+.-]+://)';
 const NETWORK_PATH = new RegExp(`^\\s*${NETWORK}`, 'iu');
 const NETWORK_PATCH = new RegExp(
   `^\\s*(?:\\*\\*\\* [a-z]+ (?:File|to): |\\+\\+\\+ )\\s*["']?${NETWORK}`,
@@ -30,7 +29,6 @@ function leavesMachine(json: string): boolean {
   return [...json.matchAll(JSON_FIELD)].some(
     ([, name = '', , literal]) =>
       literal !== undefined &&
-      PATH_FIELD.test(name) &&
       !SECRET_CONTENT_FIELDS.has(name.slice(1, -1)) &&
       NETWORK_PATH.test(String(JSON.parse(literal))),
   );

@@ -136,7 +136,8 @@ que el nombre `GYBLOS_SECRET_` se queda en:
 - un archivo en una ruta de red;
 - cualquier otra llamada a herramientas, salvo un comando de terminal.
 
-Aider y Cline pueden leer archivos desde la respuesta. En el código que leen, la llave siempre se devuelve.
+Aider y Cline pueden leer archivos desde la respuesta. En el código que leen, la llave se devuelve salvo en una
+dirección web, como `https://usuario:contraseña@host`. Revisa esas direcciones antes de usar el archivo.
 
 Cualquier otro comando de terminal que contiene una llave oculta no se ejecuta. El comprador lo reemplaza por uno que falla y
 muestra `Gyblos did not run this command because it holds a hidden key`. Lee la llave desde un archivo o una variable de entorno.

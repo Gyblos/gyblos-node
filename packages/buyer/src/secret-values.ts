@@ -10,7 +10,7 @@ const CAPITALIZED = /^[a-z]*(?:[A-Z][a-z]+)+$/u;
 const TEST_RESULT = /(?<![\w.-](?<!\\[nrt]))X?PASS ?(?:: ?|=)$/u;
 const TEST_COUNT = /^\d+[,;](?:FAIL|SKIP|ERROR|XFAIL|XPASS|WARN)/iu;
 const TEST_NAME =
-  /^(?:Test|Benchmark|Example|Fuzz|test(?=[A-Z_]))(?:_?[A-Z]+[a-z]*\d*|\d+|_[a-z]+\d*)+(?:$|[/#])/u;
+  /^(?:Test|Benchmark|Example|Fuzz|test)(?=[A-Z_])(?:[A-Za-z_]|\d(?![a-z]))+(?:$|[/#])/u;
 const TEST_FILE =
   /^[\w./-]+\.(?:c|cc|cpp|exp|go|js|jsx|php|pl|py|rb|rs|sh|t|test|ts|tsx)$/u;
 const TEST_WORDS = /^[a-z]+\d{0,2}(?:_(?:[a-z]+\d{0,2}|\d{1,4})){2,}$/u;
@@ -83,7 +83,7 @@ export function looksPassword(value: string): boolean {
 }
 
 export function isPlainText(value: string, label: string): boolean {
-  if (!/["'`]$/u.test(label) && isCodeName(value)) return true;
+  if (/^(?!.*curl\s).*[:=]\s?$/su.test(label) && isCodeName(value)) return true;
   return (
     TEST_RESULT.test(label) &&
     [TEST_COUNT, TEST_NAME, TEST_FILE, TEST_WORDS].some((rule) =>

@@ -129,7 +129,8 @@ heredoc. That is how Codex edits files. A dishonest seller could use a link or a
 - a file on a network path;
 - any other tool call, except a terminal command.
 
-Aider and Cline can read files from the answer. In the code they read, the key is always put back.
+Aider and Cline can read files from the answer. In the code they read, the key is put back except in a web address,
+such as `https://user:password@host`. Check those addresses before you use the file.
 
 Any other terminal command that holds a hidden key does not run. The buyer replaces it with one that fails and shows
 `Gyblos did not run this command because it holds a hidden key`. Read the key from a file or an environment variable instead.

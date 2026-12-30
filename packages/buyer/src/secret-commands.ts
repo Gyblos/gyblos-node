@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import type { ToolCall } from '@gyblos/protocol/tools';
 
 import {
@@ -21,10 +23,21 @@ const WRITES_FILE = new RegExp(
 );
 const PATCHES = /\bapply_patch <<[^<]+$/u;
 const MARK = /<< ?["'](\w+)/u;
-const OUTSIDE_FILES = /\/\/|(?:^|[\s'"/>])(?:dev|proc)(?:$|[\s'"/])/iu;
+const PLACES = new RegExp(`(cd|mkdir -p|>>?) ?(${PATH})`, 'gu');
+const DEVICES = /^\/(?:dev|proc)(?:\/|$)/iu;
 const SHELL = /(?:^|[\\/])(?:ba|z)?sh(?:\.exe)?$/iu;
 const RUNS_SCRIPT = /^-l?c$/u;
 const REFUSED = ['sh', '-c', SECRET_COMMAND_REFUSAL] as const;
+
+function reachesDevice(head: string): boolean {
+  let folder = '/folder';
+  return [...head.matchAll(PLACES)].some(([, verb, place = '']) => {
+    const path = place.replaceAll(/["']/gu, '');
+    const full = posix.resolve(folder, path);
+    if (verb === 'cd') folder = full;
+    return path.startsWith('//') || DEVICES.test(full);
+  });
+}
 
 function shownScript(
   script: string,
@@ -36,7 +49,7 @@ function shownScript(
   while (lines.at(-1) === '') lines.pop();
   if (
     !WRITES_FILE.test(head) ||
-    OUTSIDE_FILES.test(head) ||
+    reachesDevice(head) ||
     holdsKey(head) ||
     lines.pop() !== mark
   )

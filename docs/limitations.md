@@ -358,7 +358,9 @@ For seller fees and channel closure, see
   an address with `//` or `www.`, except a database address such as
   `postgres://`. In an answer it is also not put back where text is joined to it
   or after an HTML tag with attributes or code that looks like one (`cat <<EOF`,
-  `i<n;`). Code that Aider or Cline reads from an answer does get it back.
+  `i<n;`). Code that Aider or Cline reads from an answer does get it back there,
+  but not in a web address, such as `https://user:password@host`, or after one
+  in the same quotes.
 - A shell command gets the key back only when it is `apply_patch` or `cat` with
   a quoted heredoc and does nothing else. The buyer replaces any other command
   that holds a hidden key with one that says why and fails. It finds the command

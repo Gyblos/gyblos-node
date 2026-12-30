@@ -26,6 +26,7 @@ function heldLength(text: string): number {
 
 export function secretStream(
   restored: Rewrite,
+  remember: (secret: string) => void,
   active: () => boolean,
   editor: boolean,
 ): PersonalStream {
@@ -39,12 +40,14 @@ export function secretStream(
     last = text.at(-1) ?? last;
   };
   const returned = (name: string, next: string) => {
+    if (links.inside()) return name;
     if (links.inFile()) return restored(name);
-    if (JOINS.test(last) || JOINS.test(next) || links.inside()) return name;
+    if (JOINS.test(last) || JOINS.test(next)) return name;
     const secret = restored(name);
-    return JSON_START.test(start)
-      ? JSON.stringify(secret).slice(1, -1)
-      : secret;
+    if (!JSON_START.test(start)) return secret;
+    const escaped = JSON.stringify(secret).slice(1, -1);
+    if (escaped !== secret) remember(escaped);
+    return escaped;
   };
   const settle = (text: string, next = '') => {
     let shown = '';

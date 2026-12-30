@@ -86,7 +86,8 @@ function secretMask(
   };
   const holdsKey = (text: string) =>
     (text.match(PLACEHOLDER) ?? []).some((name) => known.has(name));
-  const stream = () => secretStream(restorer(), () => known.size > 0, editor);
+  const stream = () =>
+    secretStream(restorer(), memory.add, () => known.size > 0, editor);
   const shown = (text: string) => {
     const whole = stream();
     return whole.next(text) + whole.flush();
