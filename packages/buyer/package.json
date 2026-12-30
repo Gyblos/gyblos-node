@@ -21,6 +21,7 @@
     "./session-retirement": "./src/session-retirement.ts",
     "./session-prepare": "./src/session-prepare.ts",
     "./desktop-service": "./src/desktop-service.ts",
+    "./start-refusal": "./src/start-refusal.ts",
     "./anthropic-chat": "./src/anthropic-chat.ts",
     "./chat-cli-turn": "./src/chat-cli-turn.ts",
     "./chat-owned": "./src/chat-owned.ts",

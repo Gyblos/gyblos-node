@@ -74,6 +74,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   buyer also records successful chat and count-token completions, without
   content. Each chat record carries the request's `timing` block; see
   [request-timing.md](request-timing.md).
+- **Desktop buyer start.** Component `buyer`, operation `start`, phase `start`,
+  level `warn`: when a start of the desktop app's buyer fails with an error, the
+  record names its startup code, such as `BUYER_RUNTIME_UNAVAILABLE` when
+  another process still holds the buyer home, or `BUYER_STARTUP_FAILED` when the
+  error has none. It goes to the selected network's buyer home and holds no path
+  or error text.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.

@@ -16,6 +16,7 @@ import {
   writeMaxChannelsJson,
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
+import { recordStartRefusal } from '@gyblos/buyer/start-refusal';
 import { solanaChain } from '@gyblos/config/chain';
 import { LOGIN_WORKER, RECOVERY_ENV } from '@gyblos/config/desktop-login';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
@@ -179,5 +180,6 @@ export async function startBuyerWorker() {
     endpointToken,
     (code) => process.exit(code),
     payer.accept,
+    (error) => recordStartRefusal(process.env, error),
   );
 }
