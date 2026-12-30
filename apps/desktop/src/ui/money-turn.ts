@@ -1,3 +1,4 @@
+import { UNVERIFIED_SELLER_MESSAGE } from '@gyblos/node/buyer-channel-message';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE, RESPONSE_COST_UNIT } from '../constants';
@@ -42,6 +43,10 @@ const STOPPED: Partial<Record<NeverSentReason, MoneyTurnView>> = {
     text: MONEY_COPY.paidOff,
     actions: [BILLING, MODEL],
   },
+  [NEVER_SENT_REASON.SELLER_UNVERIFIED]: {
+    text: UNVERIFIED_SELLER_MESSAGE,
+    actions: [EDIT],
+  },
   [NEVER_SENT_REASON.RESTART_APP]: {
     text: MONEY_COPY.restartApp,
     actions: [],
@@ -79,6 +84,8 @@ export function moneyTurn({
       return { text: MONEY_COPY.notPrepared, actions: [CHANNELS, EDIT] };
     case undefined:
     case CHAT_FAILURE.INTERRUPTED:
+    case CHAT_FAILURE.FREE_DAILY_CAP:
+    case CHAT_FAILURE.FREE_BUYER_CAP:
       return text ? undefined : unansweredTurn(metrics?.cost);
     default:
       return undefined;

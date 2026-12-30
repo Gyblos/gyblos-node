@@ -19,6 +19,7 @@ import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
 import type { OfferModel } from './node-config';
+import type { OfferPolicy } from './node-config-offer-policy';
 
 // Token caps from config.toml `free = {...}`; the free execution handler enforces them.
 export interface FreeOfferCaps {
@@ -31,16 +32,16 @@ export interface FreeOfferCaps {
   promoRequired?: boolean;
 }
 
-export type SellerCatalogOffer = {
+export type SellerCatalogOffer = OfferPolicy & {
   // The catalog model id the offer's engine plugin serves.
   modelId: string;
   reasoning: readonly ReasoningLevel[];
   options?: readonly RequestOption[];
   // A paid offer's prices are the seller's own; buyers pay them plus the protocol fee (listedPrices).
 } & (
-  | { kind: typeof OFFER_PRICING_KINDS.PAID; prices: TokenPricesV2 }
-  | { kind: typeof OFFER_PRICING_KINDS.FREE; caps: FreeOfferCaps }
-);
+    | { kind: typeof OFFER_PRICING_KINDS.PAID; prices: TokenPricesV2 }
+    | { kind: typeof OFFER_PRICING_KINDS.FREE; caps: FreeOfferCaps }
+  );
 
 // The pinned Qwen3 0.6B with one reasoning level on the seller's Ollama; its public tokenizer is what
 // makes an offer recountable, which paid offers require.

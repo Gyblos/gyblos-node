@@ -53,6 +53,7 @@ export const NODE_ERROR_CODES = {
   INVALID_PRICE: 'INVALID_PRICE',
   RECEIPT_STORAGE_UNAVAILABLE: 'RECEIPT_STORAGE_UNAVAILABLE',
   RECEIPT_STORAGE_FULL: 'RECEIPT_STORAGE_FULL',
+  CREDIT_BUDGET_FAILED: 'CREDIT_BUDGET_FAILED',
   PROMO_REDEMPTIONS_UNAVAILABLE: 'PROMO_REDEMPTIONS_UNAVAILABLE',
   PROMO_BATCHES_LIMIT_REACHED: 'PROMO_BATCHES_LIMIT_REACHED',
   PROMO_BATCHES_UNAVAILABLE: 'PROMO_BATCHES_UNAVAILABLE',
@@ -102,6 +103,7 @@ export const DOCTOR_CHECKS = {
   RELAYS: 'relays',
   // Only for a seller with paid offers.
   PAYMENTS: 'payments',
+  CREDITS: 'credits',
   // Only with --online and a discovery index to compare against.
   CLOCK: 'clock',
 } as const;
@@ -127,6 +129,7 @@ export const DOCTOR_CODES = {
   // The fee payer holds less than the recommended balance for startup and channel transactions.
   FEE_PAYER_UNFUNDED: 'FEE_PAYER_UNFUNDED',
   FEE_PAYER_RENT: 'FEE_PAYER_RENT',
+  CREDITS_NOT_ACCEPTED: 'CREDITS_NOT_ACCEPTED',
   // Every offer's usage is declared by its provider, so no tokenizer is loaded.
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.
@@ -314,7 +317,7 @@ export const NODE_CONFIG_LIMITS = {
 } as const;
 
 export const SELLER_LIMIT_CEILINGS = {
-  maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxSessions,
+  maxConcurrentRequests: 16,
   maxConnections: 64,
   requestsPerMinute: 120,
   globalRequestsPerMinute: 1024,
@@ -429,6 +432,8 @@ export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
   maxFreshLookupMs: 3_600_000,
   refreshLeadMs: 60_000,
+  retryWaitsMs: [500, 1500],
+  retryMs: 3000,
 } as const;
 
 // Durable identity floors are never evicted; full stores fail closed.
@@ -624,7 +629,7 @@ export const BUYER_RECHARGE_DIAGNOSTICS = {
 export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'free-idle-deposit',
-  phases: { CLOSE: 'close' },
+  phases: { CLOSE: 'close', REFUSAL: 'refusal' },
   codes: {
     CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
     CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
@@ -634,7 +639,7 @@ export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
 export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
   component: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.component,
   operation: 'finish-previous-close',
-  phases: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases,
+  phases: { CLOSE: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases.CLOSE },
   codes: { UNFINISHED: 'PREVIOUS_CLOSE_UNFINISHED' },
 } as const;
 
@@ -793,4 +798,11 @@ export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
 );
 export const OPENING_PROGRESS_PHASES = {
   OPENING: 'opening',
+} as const;
+
+export const PROMOTION_DIAGNOSTICS = {
+  component: 'seller-credit',
+  operation: 'budget',
+  phases: ['persist', 'release'],
+  codes: [NODE_ERROR_CODES.CREDIT_BUDGET_FAILED, 'CREDIT_BUDGET_UNLOCK_FAILED'],
 } as const;

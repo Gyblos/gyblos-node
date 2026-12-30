@@ -17,6 +17,7 @@ export interface OpenOptions {
     signal?: AbortSignal,
     onDecision?: (accepted: boolean) => Promise<void>,
   ) => Promise<boolean[]>;
+  unanswered?: ReadonlySet<string>;
   openRelay?: string;
   excluded?: ReadonlySet<string>;
 }
@@ -82,6 +83,7 @@ export async function verifyOpen(
         await remember(seller, entries);
         return;
       }
+      if (options.unanswered?.has(seller.nodeId)) return;
       const refused = run.memory.refused;
       if (refused.size >= BUYER_DISCOVERY.openRefusals)
         refused.delete(refused.keys().next().value!);

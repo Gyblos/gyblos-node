@@ -143,7 +143,7 @@
       "additionalProperties": false,
       "properties": {
         "max_concurrent_requests": {
-          "description": "Requests answered at the same time, free and paid together. Omitted: one per offer. Set the engine to serve at least as many.",
+          "description": "Total simultaneous generations across all offers. Without this limit each offer defaults to one generation unless it sets its own limit.",
           "type": "integer",
           "minimum": 1,
           "maximum": 16
@@ -238,6 +238,10 @@
       "required": ["model", "engine"],
       "allOf": [
         {
+          "if": { "required": ["promotions"] },
+          "then": { "required": ["price"] }
+        },
+        {
           "oneOf": [
             {
               "required": ["price"]
@@ -281,6 +285,15 @@
         "engine": {
           "$ref": "#/definitions/engine"
         },
+        "max_concurrent_requests": {
+          "description": "Maximum simultaneous generations on this offer, bounded by the seller's total. Defaults to the global limit or one when both are omitted.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "promotions": {
+          "$ref": "#/definitions/promotions"
+        },
         "reasoning": {
           "description": "Reasoning levels served (GYB-DOC-028). A catalog model accepts only the levels it supports and defaults to its catalog level; custom or unverified models default to [\"off\"]. The per-model rule is checked by gyblos config validate.",
           "type": "array",
@@ -315,6 +328,25 @@
           "$ref": "#/definitions/free"
         }
       }
+    },
+    "promotions": {
+      "description": "Opt this priced offer into Gyblos credits with its own daily budget.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accepts_gyblos_credits": { "type": "boolean", "default": false },
+        "daily_budget_usd": {
+          "description": "Positive USD amount with up to six significant fractional digits. The validator also checks the maximum of 9007199254.740991 USD.",
+          "type": "string",
+          "pattern": "^(0\\.[0-9]{0,5}[1-9]0*|[1-9][0-9]{0,9}(\\.([0-9]{0,5}[1-9]0*|0+))?)$"
+        }
+      },
+      "if": {
+        "required": ["accepts_gyblos_credits"],
+        "properties": { "accepts_gyblos_credits": { "const": true } }
+      },
+      "then": { "required": ["daily_budget_usd"] },
+      "else": { "not": { "required": ["daily_budget_usd"] } }
     },
     "engine": {
       "type": "object",

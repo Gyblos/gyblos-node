@@ -1,4 +1,5 @@
 let listeners: Set<() => void> | undefined;
+let pressed = false;
 
 function registry() {
   listeners ??= new Set();
@@ -14,5 +15,12 @@ export function subscribeBuyerFundingRefresh(listener: () => void) {
 }
 
 export function requestBuyerFundingRefresh() {
+  pressed = true;
   for (const listener of [...registry()]) listener();
+}
+
+export function takeRefreshRequest() {
+  const taken = pressed;
+  pressed = false;
+  return taken;
 }

@@ -1,6 +1,6 @@
 // Publishes one node-signed public v2 record to an HTTP discovery index.
 // It must not sign, schedule heartbeats or retry; the seller node owns that loop.
-import { SELLER_VERSION } from '@gyblos/protocol/constants';
+import { SELLER_POLICY, SELLER_VERSION } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
@@ -28,6 +28,7 @@ export interface PublishRecordInput {
   baseUrl: string;
   record: SignedPublicV2;
   versionProof?: string;
+  policyProof?: string;
   fetch: DiscoveryFetch;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -97,6 +98,7 @@ export async function publishRecord(
       method: 'POST',
       headers: {
         accept: 'application/json',
+        ...(input.policyProof && { [SELLER_POLICY.header]: input.policyProof }),
         ...(input.versionProof && {
           [SELLER_VERSION.header]: input.versionProof,
         }),

@@ -68,6 +68,13 @@ function actionError(action: unknown, blocked: boolean, error: unknown) {
   }
   return 'The action could not complete.';
 }
+function isFreeRefusal(code: DesktopBuyerFailure['code']) {
+  return (
+    code === CHAT_FAILURE.FREE_LIMIT ||
+    code === CHAT_FAILURE.FREE_DAILY_CAP ||
+    code === CHAT_FAILURE.FREE_BUYER_CAP
+  );
+}
 function unsentReason({ reason, code }: DesktopBuyerFailure) {
   return reason ?? chatFailureReason(code) ?? CHAT_FAILURE.NOT_SENT;
 }
@@ -110,7 +117,7 @@ export function actionFailure(
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
     isUnchargedFailure(error.code) ||
-    (error.code === CHAT_FAILURE.FREE_LIMIT && !error.neverSent)
+    (!error.neverSent && isFreeRefusal(error.code))
   )
     return { ...failure, failureReason: error.code };
   if (error.neverSent)

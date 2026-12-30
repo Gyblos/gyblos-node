@@ -74,6 +74,8 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
     'remote engine; `gyblos doctor --online` lists its models (some providers list them without checking the key)',
   [DOCTOR_CODES.ENGINE_LIMIT_LOWER]:
     'the engine runs fewer requests at once than max_concurrent_requests, so the rest wait inside it; raise the limit of the engine or lower yours',
+  [DOCTOR_CODES.CREDITS_NOT_ACCEPTED]:
+    'GYBLOS_WELCOME_CREDIT is on, but no offer accepts welcome credits; add [offers.promotions] with accepts_gyblos_credits = true and daily_budget_usd to each designated model',
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_MISSING]:
     'set the variable named by api_key_env',
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_UNSAFE]:

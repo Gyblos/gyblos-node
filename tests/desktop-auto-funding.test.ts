@@ -267,7 +267,8 @@ void test('a wallet below the default deposit opens a new channel with its balan
     false,
   );
   assert.equal(openingShortfall('999171', '1000000'), '0');
-  assert.equal(openingShortfall('9999', '1000000'), '990001');
+  assert.equal(openingShortfall('9999', '1000000'), '1');
+  assert.equal(openingShortfall('0', '5000'), '5000');
 });
 
 void test('Auto can use the second seller when checks share one review slot', async () => {

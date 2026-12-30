@@ -20,9 +20,9 @@ import {
 
 import * as observer from './channel-reconcile-observer';
 import {
-  idleSellersFor,
   otherSeller,
   spareIdle,
+  sparesIdleFor,
   type Sparing,
 } from './idle-sparing';
 import { longRefusals, type MissedSeller } from './long-refusals';
@@ -41,7 +41,6 @@ import {
 import { busySellers, type PayingSellers } from './turn-waiting';
 import {
   dearerAtItsTurn,
-  FREE_ONLY,
   refusalOf,
   type FallbackConfig,
 } from './usable-channel-choice';
@@ -163,7 +162,7 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
-    idleSellers: idleSellersFor(state, () => stoppedSellers(state)),
+    sparesIdle: sparesIdleFor(state),
   };
 }
 export function check<
@@ -302,7 +301,6 @@ const omittedSellers = async (
   state: RetirementState,
   excluded: () => Promise<Set<string>>,
 ) => new Set([...(await excluded()), ...undeliveredOf(state)]);
-type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
@@ -334,8 +332,8 @@ export function refusals(
         ...busy,
         stopped: () => stoppedSellers(state),
         requote: choose,
-        async instead(...asked: [Winner, AbortSignal]) {
-          next = await another(...asked, FREE_ONLY);
+        async instead(...asked: Parameters<typeof another>) {
+          next = await another(...asked);
           return (refused = next !== undefined);
         },
       };

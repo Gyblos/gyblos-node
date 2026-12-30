@@ -146,7 +146,7 @@ void test('a buyer set to wait also waits for the seller that holds its deposit'
 void test('a buyer whose deposit is with a seller that is not busy hears that the wallet cannot pay another', async (t) => {
   const { asking, paid } = await shortOfMoney(t, BUSY_AT.NEVER);
   await assert.rejects(asking, InsufficientWalletBalanceError);
-  assert.deepEqual(paid, ['B']);
+  assert.deepEqual(paid, ['B', 'B']);
 });
 
 void test('a buyer that waits because its wallet is short pays more only for the open channel, when no cheaper seller can answer', async (t) => {

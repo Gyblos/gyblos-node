@@ -2,8 +2,10 @@ import { usdcAmount } from './desktop-journey-amount';
 import {
   JOURNEY_DEPOSIT,
   JOURNEY_FIGURES,
+  JOURNEY_TEXT,
   JOURNEY_TIMES,
 } from './desktop-journey-constants';
+import type { JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 
@@ -33,11 +35,14 @@ export const journeyLedger = (): JourneyLedger => ({
 });
 
 export function chargeLedger(
-  { open }: JourneyLedger,
+  ledger: JourneyLedger,
   model: string,
   charge: bigint,
   deposit = JOURNEY_DEPOSIT,
 ) {
+  const { open, returned } = ledger;
+  if (!open.has(model))
+    ledger.returned = returned.filter((row) => !row.startsWith(`${model} `));
   const channel = open.get(model) ?? { charged: 0n, deposit };
   open.set(model, { ...channel, charged: channel.charged + charge });
 }
@@ -91,7 +96,36 @@ export function rowsMatch(
 const value = (text: string, label: string) =>
   new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1] ?? 'absent';
 
-export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
+export function journeyBilling(
+  screen: JourneyScreen,
+  report: JourneyReport,
+  network: JourneyNetwork,
+) {
+  function pendingRows() {
+    const opened = Date.now();
+    const texts = new Map<string, number>();
+    return {
+      see(line: string) {
+        const text = JOURNEY_TEXT.pending.exec(line)?.[0];
+        const quiet = Math.max(opened, network.quietSince());
+        if (text) texts.set(text, Math.max(0, Date.now() - quiet));
+      },
+      judge() {
+        for (const [text, ms] of texts) {
+          const read = `${(ms / 1_000).toFixed(1)} s`;
+          report.note(
+            `"${text}" in Channels for ${read} after the chain ended`,
+          );
+          report.expect(
+            `"${text}" in Channels after the chain ended`,
+            ms <= JOURNEY_TIMES.pendingMs,
+            read,
+            `at most ${JOURNEY_TIMES.pendingMs / 1_000} s`,
+          );
+        }
+      },
+    };
+  }
   async function overview(truth: { available: bigint; held: bigint }) {
     await screen.open('Billing');
     const expected = [
@@ -118,6 +152,25 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     return screen.text();
   }
   return {
+    async payWithAuto() {
+      await screen.open('Billing');
+      const changed = await screen.until(async () => {
+        await screen.click('Use paid models');
+        return screen.until(
+          () => screen.has('Unsaved changes'),
+          JOURNEY_TIMES.ignoredMs,
+        );
+      }, JOURNEY_TIMES.findMs);
+      await report.capture(screen, 'paid-models');
+      if (!changed) throw new Error('Paid models could not be turned on.');
+      await screen.click('Save');
+      const saved = await screen.until(
+        async () => !(await screen.has('Unsaved changes')),
+        JOURNEY_TIMES.settleMs,
+      );
+      await report.capture(screen, 'paid-models-saved');
+      if (!saved) throw new Error('Paid models were not turned on.');
+    },
     async check(
       name: string,
       truth: { available: bigint; held: bigint },
@@ -139,12 +192,15 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
         'On',
       );
       await screen.channels();
+      const pending = pendingRows();
       let shown = '';
       const met = await screen.until(async () => {
         const rows = journeyRows(await screen.text());
         shown = rows.line;
+        pending.see(shown);
         return rowsMatch(rows, ledger);
       }, JOURNEY_TIMES.settleMs);
+      pending.judge();
       await report.capture(screen, `${name}-channels`);
       const wanted = [
         ...[...ledger.open].map(([model, channel]) => openRow(model, channel)),

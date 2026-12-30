@@ -161,19 +161,30 @@ async function landedClose(
 async function settleInTurn(
   host: SummaryHost,
   signal: AbortSignal,
-  byOwner: boolean,
+  onTried?: (error?: unknown) => void,
 ) {
+  const byOwner = onTried === undefined;
+  const patience = byOwner
+    ? signal
+    : AbortSignal.any([
+        signal,
+        AbortSignal.timeout(BATCH_SESSION_DEFAULTS.idleCloseBusyMs),
+      ]);
   const pause = growingPause(
     BATCH_SESSION_DEFAULTS.busyResendMs,
     BATCH_SESSION_DEFAULTS.busyResendMaxMs,
-    signal,
+    patience,
   );
   for (;;)
     try {
+      onTried?.();
       return await host.settle(signal, BATCH_SESSION_DEFAULTS.closeMs, byOwner);
     } catch (error) {
-      if (!byOwner || !remoteBusy(error)) throw error;
-      await pause();
+      onTried?.(error);
+      if (!remoteBusy(error)) throw error;
+      await pause().catch(() => {
+        throw error;
+      });
     }
 }
 
@@ -181,7 +192,7 @@ export function closeSeller(
   ports: SummaryPorts,
   nodeId: string,
   signal: AbortSignal,
-  byOwner = true,
+  onTried?: (error?: unknown) => void,
 ): Promise<BuyerChannelClose> {
   const close = async () => {
     const pool = await ports.pool();
@@ -211,11 +222,12 @@ export function closeSeller(
     let settled: SummaryResult | undefined;
     try {
       settled = await bounded(
-        settleInTurn(ports.host(entry), peer, byOwner),
+        settleInTurn(ports.host(entry), peer, onTried),
         peer,
       );
-    } catch {
+    } catch (error) {
       signal.throwIfAborted();
+      onTried?.(error);
       settled = await landedClose(pool, ports.host(entry), nodeId, peer).catch(
         () => undefined,
       );

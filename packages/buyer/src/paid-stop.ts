@@ -6,6 +6,7 @@ import {
 } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import type { PoolQuestion } from '@gyblos/node/idle-deposit-release';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 import type { ChannelRecharger } from '@gyblos/node/session-backend';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
@@ -21,6 +22,7 @@ export interface TurnPorts {
   dispatch?: ChatRequestDispatch;
   stopping?: BuyerStopping;
   stop?: () => boolean;
+  question?: PoolQuestion | undefined;
   raisedFrom?: TokenPricesV2;
 }
 
@@ -146,10 +148,11 @@ export const waitingPorts = ({
 }: {
   selections: ReadonlyMap<
     string,
-    Pick<SelectionEntry, 'dispatch' | 'progress' | 'raisedFrom'>
+    Pick<SelectionEntry, 'dispatch' | 'progress' | 'question' | 'raisedFrom'>
   >;
 }) => ({
   askedAt: (id: string) => selections.get(id)?.dispatch?.askedAt,
+  question: (id: string) => selections.get(id)?.question,
   recharger: rechargerExcept(
     (id) => selections.get(id)?.raisedFrom !== undefined,
   ),

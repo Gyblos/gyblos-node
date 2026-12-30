@@ -11,6 +11,12 @@ import {
   rowsMatch,
 } from '../support/desktop-journey-billing';
 import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
+import { missedScreen } from '../support/desktop-journey-report';
+import {
+  isBlankBar,
+  parseJourneyFunding,
+} from '../support/desktop-journey-screen';
+import { journeySplit } from '../support/desktop-journey-split';
 
 const table = (rows: string) =>
   `Seller\tModel\tAction\n${rows}Returned channels stay here for 24 hours.`;
@@ -63,4 +69,76 @@ void test('a refusal counts only when the text says that nothing was charged', (
     MONEY_COPY.cutUncharged,
   ])
     assert.doesNotMatch(text, refused);
+});
+
+void test('a gray place or an unknown amount in the bar is not a figure', () => {
+  const bar = (total: string, available: string, held: string) =>
+    `Total USDC\n${total}\nAvailable USDC\n${available}\nUSDC in open channels\n${held}`;
+  for (const whole of [
+    bar('0.99', '0.00', '0.99'),
+    bar('0.99', '0.00', '0.99 opening'),
+    bar('1.98', '0.00', '0.99 + 0.99 opening'),
+    '',
+  ])
+    assert.equal(isBlankBar(whole), false, whole);
+  for (const blank of [
+    bar('Unknown', '0.00', 'Unknown'),
+    bar('Checking…', '0.99', '0.00'),
+    bar('0.99', 'Checking balance…', '0.99'),
+    bar('0.99', '0.00', 'Checking…'),
+    'Available USDC\n0.00\nUSDC in open channels\n0.99',
+  ])
+    assert.equal(isBlankBar(blank), true, blank);
+});
+
+void test('a channel row that still waits for the chain is told from a settled one', () => {
+  const { pending } = JOURNEY_TEXT;
+  for (const text of [
+    '1.00 USDC in 23 h Opening Check status',
+    '0.988226 USDC Ended 1 h ago Returning 0.988221 USDC',
+  ])
+    assert.match(text, pending);
+  for (const text of [BACK, UNUSED])
+    assert.doesNotMatch(journeyRows(table(text)).line, pending);
+});
+
+void test('the time to the seller is split into the chain and the rest', () => {
+  const split = journeySplit(
+    { from: 1_000, to: 40_000 },
+    [
+      { sentAt: 4_000, landedAt: 6_000 },
+      { sentAt: 23_000, landedAt: 25_000 },
+    ],
+    [
+      { method: 'getSlot', path: '/app', from: 2_000, to: 2_500 },
+      { method: 'getSlot', path: '/app', from: 2_200, to: 2_700 },
+      { method: 'getSlot', path: '/', from: 3_000, to: 3_400 },
+      { method: 'getSlot', path: '/app', from: 8_000, to: 8_500 },
+    ],
+  );
+  assert.equal(
+    split,
+    'chain 30.0 s, ours 9.0 s: ours 3.0 s (app 2 reads in 0.7 s, sellers 1 reads in 0.4 s), chain 15.0 s, ours 4.0 s (app 0 reads in 0.0 s, sellers 0 reads in 0.0 s), chain 15.0 s, ours 2.0 s (app 0 reads in 0.0 s, sellers 0 reads in 0.0 s)',
+  );
+});
+
+void test('money that is opening is read apart, alone or beside an open channel', () => {
+  const read = (held: string) => {
+    const { held: open, opening } = parseJourneyFunding(
+      `USDC in open channels\n${held}`,
+    );
+    return [open, opening];
+  };
+  assert.deepEqual(read('1.00'), [1_000_000n, 0n]);
+  assert.deepEqual(read('1.00 opening'), [0n, 1_000_000n]);
+  assert.deepEqual(read('0.99 + 0.50 opening'), [990_000n, 500_000n]);
+  assert.deepEqual(read('Unknown'), [null, 0n]);
+});
+
+void test('a screenshot that fails is named and never stops the step', async () => {
+  const failed = await missedScreen('funded', () =>
+    Promise.reject(new Error('UnknownVizError')),
+  );
+  assert.equal(failed, 'no screenshot "funded": Error: UnknownVizError');
+  assert.equal(await missedScreen('funded', async () => 'a size'), '');
 });

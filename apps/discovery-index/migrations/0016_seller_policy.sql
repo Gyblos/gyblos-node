@@ -1,0 +1,1 @@
+ALTER TABLE `discovery_catalogs` ADD `seller_policy` text;
