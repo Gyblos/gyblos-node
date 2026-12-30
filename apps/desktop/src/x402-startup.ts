@@ -17,6 +17,7 @@ import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { paidChatSessionOpen, PaidSellerLimitError } from './x402-model';
+import { patientStart, type Asks, type StartWaits } from './x402-start-retry';
 import { X402_ACTION } from './x402/constants';
 
 export interface ChannelTerms {
@@ -117,21 +118,19 @@ function assertConfigurableBudget(
       'Finish the current chat budget in Billing before changing the maximum.',
     );
 }
-interface ManagedPorts {
+interface ManagedPorts extends Asks {
   service: Service;
-  client: X402Client;
-  budget: X402Budget;
   check: () => void;
 }
 async function connectManaged(
-  { service, client, budget, check }: ManagedPorts,
+  { service, client, budget, check, ask }: ManagedPorts,
   maxAtomic?: string,
   autoPrices?: TokenPricesV2 | null,
 ) {
   if ((await budget.summary()).blocked)
     throw new Error('Spending needs review');
   check();
-  const connection = await service.start(maxAtomic, autoPrices);
+  const connection = await ask(() => service.start(maxAtomic, autoPrices));
   try {
     check();
     const connectedPolicy = await client.connect(
@@ -275,6 +274,7 @@ export function automaticBuyer(
   service: Service,
   client: X402Client,
   budget: X402Budget,
+  waits?: StartWaits,
 ) {
   let closed = false;
   let ready: Promise<void> | null = null;
@@ -284,7 +284,9 @@ export function automaticBuyer(
   const check = () => {
     if (closed) throw new Error('Local buyer is stopping');
   };
-  const ports = { service, client, budget, check };
+  const own = { service, client, budget, check };
+  const ask = patientStart(own, () => !closed && !change, waits);
+  const ports = { ...own, ask };
   const reconnect = async (
     maxAtomic?: string,
     autoPrices?: TokenPricesV2 | null,
@@ -317,11 +319,10 @@ export function automaticBuyer(
         ready = null;
         owned = undefined;
       }
-      ready ??= reconnect().catch((error: unknown) => {
+      return (ready ??= reconnect().catch((error: unknown) => {
         ready = null;
         throw error;
-      });
-      return ready;
+      }));
     },
     changing: () => change !== null,
     channelSettings: () => (owned ? channels : undefined),

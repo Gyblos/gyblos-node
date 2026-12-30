@@ -19,7 +19,7 @@ desactivar lo que es opcional.
 | [Verificación de GitHub](#github)                           | El índice de descubrimiento, que luego lee tu gist en GitHub                                                              | Solo cuando ejecutas `gyblos seller verify github`; el índice vuelve a revisar cada 6 horas más o menos | Tú decides si verificas; `--cancel` lo quita                                                           |
 | [Nombre del vendedor](#nombre-del-vendedor)                 | El índice de descubrimiento                                                                                               | Solo cuando ejecutas `gyblos seller name`                                                               | Tú decides si pones uno; `--clear` lo quita                                                            |
 | [Inicio de sesión con GitHub](#buyer-github)                | GitHub y `auth.gyblos.com`                                                                                                | Al iniciar sesión y al renovarla                                                                        | No. Los modelos gratuitos y de pago lo necesitan                                                       |
-| [Crédito de bienvenida](#buyer-github)                      | El servicio de créditos de Gyblos y el vendedor autorizado                                                                | Al abrir Billing, reclamarlo o usarlo                                                                   | Tú decides si lo reclamas                                                                              |
+| [Crédito de bienvenida](#buyer-github)                      | El servicio de créditos de Gyblos y el vendedor autorizado                                                                | Con API keys o Billing abierto, y al reclamarlo o usarlo                                                | Tú decides si lo reclamas                                                                              |
 | [Lecturas de Solana](#proxy-rpc)                            | `rpc.gyblos.com` y su proveedor de RPC                                                                                    | Cuando el comprador muestra un saldo o paga                                                             | Consulta [Proxy RPC de Gyblos](#proxy-rpc)                                                             |
 | [Búsqueda de actualizaciones](#búsqueda-de-actualizaciones) | La API de GitHub                                                                                                          | App de escritorio: al iniciar y cada 5 minutos. Vendedor y comprador: a diario como mucho               | Sí: `GYBLOS_UPDATE_CHECK=0`                                                                            |
 | [Zona horaria del explorador](#zona-horaria-del-explorador) | Una cookie en tu navegador, que lee `explorer.gyblos.com`                                                                 | Se escribe sola en tu primera visita y dura un año                                                      | Sí: bloquea las cookies de `explorer.gyblos.com`; las horas se muestran entonces en UTC                |
@@ -361,10 +361,11 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 Durante la prueba limitada, solo las cuentas de GitHub invitadas pueden reclamar crédito o consultar su saldo.
 
 El servicio de sesión también guarda la fecha de creación de tu cuenta de
-GitHub. Durante la campaña, al abrir Billing se envía al servicio de créditos
+GitHub. Durante la campaña, al abrir **API keys**, la primera pantalla de la app, o **Billing** se envía al servicio de créditos
 una consulta firmada con tu identificador numérico, la fecha de creación de
-la cuenta y la clave pública del nodo comprador. Mientras usas el crédito, la app también lo consulta al
-iniciar y antes de cada respuesta. Solo **Claim** reserva un cupo. El servicio conserva la solicitud vinculada a tu cuenta para evitar
+la cuenta y la clave pública del nodo comprador. Si una de ellas sigue abierta, la app repite la consulta cuando se renueva tu sesión,
+cada cuatro minutos aproximadamente. Mientras usas el crédito, la app también lo consulta al
+iniciar, cuando se renueva tu sesión y antes de cada respuesta. Solo **Claim** reserva un cupo. El servicio conserva la solicitud vinculada a tu cuenta para evitar
 duplicados y registra el saldo y el vencimiento. El vendedor autorizado recibe el crédito firmado y una
 autorización de un solo uso vinculada a su cotización. El crédito incluye la
 dirección del nodo comprador, el identificador del crédito, el importe inicial

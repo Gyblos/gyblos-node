@@ -7,7 +7,7 @@ import {
   type Welcome,
 } from '@gyblos/config/desktop-login';
 
-export function useWelcomeCredit() {
+export function useWelcomeCredit(asks = true) {
   const [credit, setCredit] = useState<Welcome>();
   const [wallet, setWallet] = useState<boolean>();
   const [pending, setPending] = useState(false);
@@ -23,11 +23,11 @@ export function useWelcomeCredit() {
       }
       setWallet(state.useUsdc);
       if (state.welcome) setCredit(state.welcome);
-      else login.send(A.CREDIT_STATUS);
+      else if (asks) login.send(A.CREDIT_STATUS);
     });
-    login.send(A.CREDIT_STATUS);
+    if (asks) login.send(A.CREDIT_STATUS);
     return unsubscribe;
-  }, []);
+  }, [asks]);
   const unread = credit?.status === W.UNAVAILABLE;
   if (!credit || (unread && wallet === undefined && !claimed)) return null;
   return {

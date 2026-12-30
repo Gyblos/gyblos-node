@@ -1,4 +1,8 @@
+import { appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { CLI_E2E_WRITE_METHODS } from './cli-e2e-constants';
 
@@ -31,6 +35,17 @@ export function chainReadMethods(
   } catch {
     return undefined;
   }
+}
+
+export async function logChainRead(
+  file: string | undefined,
+  methods: string,
+  delayMs: number,
+  signal?: AbortSignal | null,
+) {
+  const kind = currentRequestTimer() ? 'timed' : 'untimed';
+  if (delayMs > 0) await delay(delayMs);
+  if (file && !signal?.aborted) appendFileSync(file, `${kind} ${methods}\n`);
 }
 
 export const readChainLog = (file: string) =>

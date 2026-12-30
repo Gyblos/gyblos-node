@@ -46,7 +46,7 @@ blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 | Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
 | Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
 | Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
-| Ways to use    | Compares the desktop app, the CLI and the web page, which is marked Coming soon                            |
+| Ways to use    | Compares the desktop app and the CLI: what you install, who holds the money, fee                           |
 | Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Plugins        | Web tools; unavailable services show as unavailable                                                        |
 | Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
@@ -770,6 +770,13 @@ a folder and without touching protected custody. Until an unlock succeeds, the
 wallet is **locked**: no address, backup-verification claim or balance is
 exposed. Passive status, opening **Billing** and quitting with an unused wallet
 never consult OS encryption.
+
+**Starting the buyer.** When another process still holds the buyer home, for
+example the buyer of an app that was just killed, or its lock cannot be taken,
+the app waits for the refused buyer to leave and asks again after 1, 2, 4 and 8
+seconds, unless spending needs review, a setting changes or the app is closing.
+Any other refusal is shown at once, and a buyer that was ready and ended is
+never started again by itself.
 
 **Automatic unlock.** When a protected wallet already exists and this app has
 finished its onboarding for it, the app unlocks it once at startup, without the
