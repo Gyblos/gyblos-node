@@ -1,5 +1,4 @@
 import { readdirSync, readFileSync } from 'node:fs';
-
 import { DatabaseSync } from 'node:sqlite';
 
 import type {
