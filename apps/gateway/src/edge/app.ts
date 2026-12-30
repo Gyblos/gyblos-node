@@ -13,6 +13,7 @@ import {
 } from '../constants';
 import { limitedText, parseJson, record, selectModel } from '../contract';
 import { auth, begin, browser, complete, identify, type Scope } from './auth';
+import { clientFailure } from './clients';
 import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
 import { chat } from './inference';
@@ -222,10 +223,14 @@ export function createGateway(ports: GatewayPorts) {
   app.get(PATHS.models, async (context) =>
     catalog(context, await identify(context), ports),
   );
-  app.post(PATHS.chat, async (context) =>
-    chat(context, await identify(context), ports),
+  app.on(
+    'POST',
+    [PATHS.chat, PATHS.messages, PATHS.responses],
+    async (context) => chat(context, await identify(context), ports),
   );
   app.notFound(() => problem(ERRORS.MISSING, STATUS.MISSING));
-  app.onError((error) => responseError(error));
+  app.onError((error, context) =>
+    clientFailure(context.req.path, responseError(error)),
+  );
   return app;
 }

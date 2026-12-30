@@ -14,6 +14,7 @@ import {
   DEVICE_URL,
   ERRORS,
   LIMITS,
+  MESSAGES_KEY,
   PATHS,
   PLAYGROUND,
   STATUS,
@@ -211,8 +212,14 @@ export async function browser(context: Scope): Promise<Principal> {
   };
 }
 export async function identify(context: Scope): Promise<Principal> {
-  const line = context.req.header('authorization') ?? '';
+  const authorization = context.req.header('authorization');
+  const alternate =
+    context.req.path === PATHS.messages
+      ? context.req.header(MESSAGES_KEY)
+      : undefined;
+  const line = authorization ?? TOKEN_PREFIX + (alternate ?? '');
   if (
+    (alternate !== undefined && line !== TOKEN_PREFIX + alternate) ||
     !line.startsWith(TOKEN_PREFIX + LIMITS.prefix) ||
     line.length > LIMITS.connectionKeyMax
   )

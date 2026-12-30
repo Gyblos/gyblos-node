@@ -58,6 +58,8 @@ export const LIMITS = {
 } as const;
 export const PATHS = {
   chat: '/v1/chat/completions',
+  messages: '/v1/messages',
+  responses: '/v1/responses',
   models: '/v1/models',
   bridge: '/internal/host',
   root: '/api/console',
@@ -203,6 +205,8 @@ export const SSE = 'text/event-stream';
 export const JSON_TYPE = 'application/json';
 export const COMPLETION_PREFIX = 'chatcmpl-';
 export const TOKEN_PREFIX = 'Bearer ';
+export const MESSAGES_KEY = 'x-api-key';
+export const RESPONSE_STOP = 'invalid_prompt';
 export const CONSOLE_HEADER = 'x-gyblos-console';
 export const UPGRADE = 'websocket';
 export const METHODS = { CARD: 'card', USDC: 'usdc' } as const;

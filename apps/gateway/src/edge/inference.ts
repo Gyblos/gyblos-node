@@ -18,14 +18,14 @@ import {
   limitedText,
   parseJson,
   record,
-  safeChat,
   selectModel,
   type Chat,
 } from '../contract';
 import { StreamMeter, usage } from '../usage';
 import type { Scope } from './auth';
+import { clientFailure, clientInput, type ClientOutput } from './clients';
 import { duplicateRequest, operationId } from './holds';
-import { payload, problem, reject } from './http';
+import { problem, reject } from './http';
 import { managedPlan, type ManagedPayment } from './managed';
 import { promotionChat } from './promotions';
 import { openSecret, providerRequest } from './providers';
@@ -165,19 +165,35 @@ function streamCancellation(
     cancel,
   };
 }
+function streamDecoder(meter: StreamMeter, payment?: ManagedPayment) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const encoder = new TextEncoder();
+  let remaining: number = payment ? BUS.approvedBytes : LIMITS.answer;
+  let visibleBytes: number = LIMITS.answer;
+  return (done: boolean, value?: Uint8Array) => {
+    remaining -= value?.byteLength ?? 0;
+    if (remaining < 0) throw Error(ERRORS.TOO_LARGE);
+    const safe = meter.add(
+      done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true }),
+      payment?.filter,
+    );
+    const bytes = safe ? encoder.encode(safe) : undefined;
+    visibleBytes -= bytes?.byteLength ?? 0;
+    if (payment && visibleBytes < 0) throw Error(ERRORS.TOO_LARGE);
+    return bytes;
+  };
+}
 function relay(
   caller: Scope,
   entry: Entry,
   body: ReadableStream<Uint8Array>,
   payment?: ManagedPayment,
+  adapter?: ClientOutput['stream'],
 ) {
   const db = caller.env.DB;
   const reader = body.getReader();
   const meter = new StreamMeter();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const encoder = new TextEncoder();
-  let remaining: number = payment ? BUS.approvedBytes : LIMITS.answer;
-  let visibleBytes: number = LIMITS.answer;
+  const decode = streamDecoder(meter, payment);
   let firstToken: number | null = null;
   let capture: Promise<void> | undefined;
   let ended = false;
@@ -202,33 +218,25 @@ function relay(
         while (!ended) {
           const { done, value } = await reader.read();
           if (ended) return;
-          remaining -= value?.byteLength ?? 0;
-          if (remaining < 0) throw Error(ERRORS.TOO_LARGE);
-          const safe = meter.add(
-            done
-              ? decoder.decode() + '\n'
-              : decoder.decode(value, { stream: true }),
-            payment?.filter,
-          );
-          const bytes = safe ? encoder.encode(safe) : undefined;
-          visibleBytes -= bytes?.byteLength ?? 0;
-          if (payment && visibleBytes < 0) throw Error(ERRORS.TOO_LARGE);
+          const bytes = decode(done, value);
           if (meter.visible)
             firstToken ??= Math.max(0, Date.now() - entry.started);
           if (meter.done) {
             capture = payment?.capture();
             await capture;
             if (ended) return;
-            await settle(RESULT.OK);
           }
-          if (bytes) out.enqueue(bytes);
+          const output = bytes && adapter ? adapter.transform(bytes) : bytes;
+          if (meter.done && !adapter?.failed) await settle(RESULT.OK);
+          if (output) out.enqueue(output);
+          if (adapter?.failed) throw Error(ERRORS.UPSTREAM);
           if (meter.done) {
             out.close();
             await reader.cancel().catch(() => {});
             return;
           }
           if (done || meter.failed) throw Error(ERRORS.UPSTREAM);
-          if (safe) return;
+          if (output) return;
         }
       } catch {
         if (ended) return;
@@ -237,7 +245,8 @@ function relay(
           settle(RESULT.INTERRUPTED),
         ]);
         if (out.desiredSize !== null) {
-          out.enqueue(streamError());
+          const error = adapter ? adapter.flush() : streamError();
+          if (error) out.enqueue(error);
           out.close();
         }
       }
@@ -254,8 +263,13 @@ function streamError() {
       '\n\n',
   );
 }
-function filtered(value: Record<string, unknown>, payment: ManagedPayment) {
-  const outgoing = JSON.stringify(payment.filter(value));
+function formatted(
+  value: Record<string, unknown>,
+  payment?: ManagedPayment,
+  client?: ClientOutput,
+) {
+  const safe = payment ? payment.filter(value) : value;
+  const outgoing = JSON.stringify(client ? client.reply(safe) : safe);
   if (new TextEncoder().encode(outgoing).byteLength > LIMITS.answer)
     throw Error(ERRORS.TOO_LARGE);
   return outgoing;
@@ -290,14 +304,7 @@ export async function chat(
   actor: Principal,
   ports: GatewayPorts,
 ) {
-  const raw = await payload(context.req.raw, LIMITS.body);
-  const input = safeChat(raw);
-  const implicitLimit =
-    raw.max_tokens === undefined && raw.max_completion_tokens === undefined;
-  const signal = AbortSignal.any([
-    context.req.raw.signal,
-    AbortSignal.timeout(LIMITS.cliTimeout),
-  ]);
+  const { input, implicitLimit, signal, client } = await clientInput(context);
   const destination = await route(
     context,
     actor,
@@ -314,7 +321,12 @@ export async function chat(
   };
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment = 'payment' in destination ? destination.payment : undefined;
-  async function fail(response: Response) {
+  async function fail(reply: Response, sent = true) {
+    const response = await clientFailure(
+      context.req.path,
+      reply,
+      sent && (!payment || reply.status === STATUS.PROVIDER),
+    );
     await finish(
       db,
       entry,
@@ -327,7 +339,10 @@ export async function chat(
     return response;
   }
   const denied = await admit(db, actor, entry, destination);
-  if (denied) return denied.status === STATUS.CONFLICT ? denied : fail(denied);
+  if (denied)
+    return denied.status === STATUS.CONFLICT
+      ? clientFailure(context.req.path, denied)
+      : fail(denied, false);
   try {
     const response = await destination.send();
     if (!response.ok)
@@ -337,7 +352,7 @@ export async function chat(
       response.body &&
       input.stream
     )
-      return relay(context, entry, response.body, payment);
+      return relay(context, entry, response.body, payment, client?.stream);
     const text = await limitedText(
       response,
       payment ? BUS.approvedBytes : LIMITS.answer,
@@ -347,7 +362,8 @@ export async function chat(
       if (payment) throw Error(ERRORS.REVIEW);
       return await fail(failure(STATUS.PROVIDER, internal));
     }
-    const outgoing = payment ? filtered(value, payment) : text;
+    const outgoing =
+      payment || client ? formatted(value, payment, client) : text;
     await payment?.capture();
     await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
     return new Response(outgoing, { headers: metadata(entry) });
