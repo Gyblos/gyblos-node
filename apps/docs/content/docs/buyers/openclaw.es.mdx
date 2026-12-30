@@ -126,4 +126,4 @@ openclaw config unset models.providers.gyblos
 openclaw models set <provider>/<model>
 ```
 
-Borra la línea `GYBLOS_API_KEY` de `~/.openclaw/.env`. Luego revoca la key: elige **Manage** y **Revoke key** en la app, o ejecuta `gyblos buyer keys revoke <id>`.
+Borra la línea `GYBLOS_API_KEY` de `~/.openclaw/.env`. Para recuperar los reintentos automáticos, quita la parte `retry` de `~/.openclaw/agents/main/agent/settings.json`. Luego revoca la key: elige **Manage** y **Revoke key** en la app, o ejecuta `gyblos buyer keys revoke <id>`.
