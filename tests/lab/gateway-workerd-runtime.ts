@@ -214,6 +214,9 @@ export async function startWorker(
   const edge = new Miniflare(
     convertV4MiniflareOptions({
       ...site,
+      ...(slots && {
+        unsafeDirectSockets: [{ host: '127.0.0.1', port: 0, proxy: true }],
+      }),
       bindings: {
         ORIGIN: consoleOrigin,
         API_ORIGIN: new URL(api).origin,

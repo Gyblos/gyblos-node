@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempDisposable } from 'node:fs/promises';
+import { request, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,7 +11,7 @@ import { record } from '@gyblos/gateway/contract';
 import { sampleChat } from '../support/gateway';
 import { sharedSlot } from '../support/gateway-open';
 import { account, connect, object } from './gateway-workerd-client';
-import { migrate, startWorker } from './gateway-workerd-runtime';
+import { api, migrate, startWorker } from './gateway-workerd-runtime';
 
 type Owner = Awaited<ReturnType<typeof account>>;
 
@@ -45,24 +46,47 @@ function stream(signal: AbortSignal, finish: (fn: () => void) => void) {
   });
 }
 
-async function begin(user: Owner) {
-  const res = await user.ask({ ...sampleChat, stream: true });
-  assert.equal(res.status, 200);
-  const id = res.headers.get('x-request-id');
-  const reader = res.body?.getReader();
-  assert.ok(id && reader);
-  const first = await reader.read();
-  assert.match(new TextDecoder().decode(first.value), /ready/);
+async function begin(
+  socket: URL,
+  user: Owner,
+  disposables: AsyncDisposableStack,
+) {
+  assert.equal(socket.hostname, '127.0.0.1');
+  const res = await new Promise<IncomingMessage>((resolve, reject) => {
+    const client = request(
+      socket,
+      {
+        path: api + 'chat/completions',
+        agent: false,
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + user.secret,
+          'content-type': 'application/json',
+        },
+      },
+      resolve,
+    );
+    disposables.defer(() => {
+      client.destroy();
+    });
+    client.on('error', reject);
+    client.end(JSON.stringify({ ...sampleChat, stream: true }));
+  });
+  assert.equal(res.statusCode, 200);
+  const id = res.headers['x-request-id'];
+  assert.ok(typeof id === 'string' && id);
+  res.setEncoding('utf8');
+  const body = res.iterator({ destroyOnReturn: false });
+  const first = await body.next();
+  assert.match(String(first.value), /ready/);
   return {
     id,
-    cancel: () => reader.cancel(),
+    cancel() {
+      res.destroy();
+    },
     async read() {
       let text = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        text += new TextDecoder().decode(value);
-      }
+      for await (const value of body) text += String(value);
       assert.match(text, /data: \[DONE\]/);
     },
   };
@@ -115,8 +139,9 @@ void test(
     }
     const a = await account(edge, github, 213, false, '213');
     const b = await account(edge, github, 318, false, '318');
-    const left = await begin(a);
-    const right = await begin(b);
+    const socket = await edge.unsafeGetDirectURL();
+    const left = await begin(socket, a, resources);
+    const right = await begin(socket, b, resources);
     assert.equal(runs.length, 2);
     const [first, second] = runs;
     assert.ok(first && second);
@@ -128,7 +153,7 @@ void test(
     assert.equal(denied.status, 429);
     await denied.body?.cancel();
     assert.equal(runs.length, 2);
-    await left.cancel();
+    left.cancel();
     await until(
       async () => first.signal.aborted,
       'the first buyer never received cancellation',
@@ -138,7 +163,7 @@ void test(
       'the cancelled Activity row did not finalize',
     );
     assert.equal(second.signal.aborted, false);
-    const next = await begin(a);
+    const next = await begin(socket, a, resources);
     const third = runs[2];
     assert.ok(third);
     assert.equal(third.slot, first.slot);
