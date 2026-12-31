@@ -43,6 +43,19 @@ void test('docs: both release checklists distinguish the invited Worker from pub
   assert.match(lab, /invited accounts/i);
 });
 
+void test('docs: a local benchmark must recover its own signed receipts within one spending limit', async () => {
+  const lab = (await read('docs/managed-channel-lab.md')).replace(/\s+/g, ' ');
+  assert.match(lab, /20,000 test units across all seven/);
+  assert.match(lab, /reopen both payment journals/i);
+  assert.match(lab, /seven matching pairs/);
+  for (const name of ['network-compatibility', 'channel-acceptance']) {
+    const checklist = await read('docs/' + name + '.md');
+    assert.ok(
+      checklist.includes('../tests/lab/multiplychain-recovery.test.ts'),
+    );
+  }
+});
+
 void test('docs: private reporting requires both complete D1 histories', async () => {
   const plan = await read('docs/gateway-analytics-plan.md');
   const rollout =

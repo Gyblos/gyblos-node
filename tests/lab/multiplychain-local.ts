@@ -13,6 +13,10 @@ import {
   sessionApproval,
 } from '@gyblos/node/session-accounting';
 import {
+  createBatchBuyer,
+  createBatchSeller,
+} from '@gyblos/payments-upto/batch-session';
+import {
   FREE_CHAT_ROLES,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
@@ -28,6 +32,12 @@ import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
 import { benchmark } from '../../lab/tools/gyblos-benchmark-29';
 import { contextTokens, tokenizer } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
+import {
+  benchmarkReceipts,
+  checkRecoveredReceipts,
+  remainingBudget,
+  type BenchmarkSample,
+} from './multiplychain-recovery';
 
 const timeoutMs = 3_600_000;
 const maxTokens = 128;
@@ -109,12 +119,24 @@ void test(
     t.diagnostic(JSON.stringify({ model: served, direct: { smoke, series } }));
     const width = profile === 'window' ? 2 : 1;
     t.diagnostic('Channel width ' + width + ', client concurrency 1');
-    const { buyer, f, meter, model, capabilities, offers, refresh } =
-      await qwenChannel(t, engine, width, {
-        timeoutMs,
-        requestsPerMinute: 60,
-        wholeResponse: profile === 'whole',
-      });
+    const proof = await benchmarkReceipts();
+    const {
+      buyer,
+      f,
+      meter,
+      model,
+      capabilities,
+      offers,
+      refresh,
+      closeTransport,
+    } = await qwenChannel(t, engine, width, {
+      identities: proof.identities,
+      receipts: proof.receipts,
+      receipt: proof.receipt,
+      timeoutMs,
+      requestsPerMinute: 60,
+      wholeResponse: profile === 'whole',
+    });
     assert.equal(f.buyer.usesBlocks(), profile !== 'whole');
     t.diagnostic('Approval profile ' + profile);
     const initial = f.buyer.snapshot();
@@ -134,19 +156,22 @@ void test(
     assert.equal(depositAtomic, '1000000');
     let index = 0;
     let total = 0n;
+    const samples: BenchmarkSample[] = [];
     for (const count of [1, 6]) {
       const base = String(total);
       const documents: Buffer[] = [];
       for (const input of await inputs(count)) {
         refresh();
+        const cap = remainingBudget(total);
         const quote = await offers.quote(++index, {
           model,
           capabilities,
           prices,
           maxTokens,
-          maxAtomic: '20000',
+          maxAtomic: cap,
           ...(width > 1 && { blockWindow: width }),
         });
+        assert.equal(quote.offer.maxAtomic, cap);
         assert.equal(
           quote.offer.blockWindow,
           profile === 'window' ? width : undefined,
@@ -174,7 +199,11 @@ void test(
         assert.equal(result.usage.outputTokens, usage.output);
         const cumulativeAtomic = f.buyer.snapshot().cumulativeAtomic;
         const approved = BigInt(cumulativeAtomic) - total;
-        assert.ok(approved > 0n);
+        const weighted =
+          BigInt(usage.input) * 62400n + BigInt(usage.output) * 624000n;
+        assert.equal(approved, (weighted + 999999n) / 1000000n);
+        assert.ok(approved > 0n && approved <= BigInt(cap));
+        samples.push({ ...usage, requestId: quote.offer.requestId, approved });
         total += approved;
         for (const side of [f.buyer, f.seller()]) {
           const snapshot = side.snapshot();
@@ -219,15 +248,42 @@ void test(
     assert.equal(offers.generations(), 7);
     await buyer.disconnect();
     await buyer.settled();
-    const close = await f.seller().close();
+    await closeTransport();
+    const stored = await proof.store(f.root, samples);
+    await f.buyer.dispose();
+    await f.seller().dispose();
+    const reopened = await createBatchBuyer(f.buyerOptions);
+    t.after(() => reopened.dispose());
+    const seller = await createBatchSeller(f.sellerOptions);
+    t.after(() => seller.dispose());
+    for (const side of [reopened, seller]) {
+      const row = side.snapshot();
+      assert.equal(row.channelId, initial.channelId);
+      assert.equal(row.cumulativeAtomic, String(total));
+      assert.equal(row.reservedAtomic, '0');
+    }
+    const recovered = await checkRecoveredReceipts(
+      stored,
+      initial.channelId,
+      samples,
+    );
+    assert.equal(recovered, 7);
+    assert.equal(await f.balance(f.terms.buyer), 1000000n);
+    const close = await seller.close();
     assert.equal(close.chargedAtomic, String(total));
     assert.equal(close.refundedAtomic, String(BigInt(depositAtomic) - total));
     assert.equal(
-      (await f.buyer.reconcile(f.observe))?.chargedAtomic,
+      (await reopened.reconcile(f.observe))?.chargedAtomic,
       String(total),
     );
+    const balance = await f.balance(f.terms.buyer);
+    assert.equal(balance, 2000000n - total);
+    assert.equal(offers.generations(), 7);
     t.diagnostic(
       JSON.stringify({
+        recovered,
+        buyerBalance: String(balance),
+        maxSpend: remainingBudget(0n),
         depositAtomic,
         chargedAtomic: close.chargedAtomic,
         refundedAtomic: close.refundedAtomic,

@@ -7,6 +7,10 @@ import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import { sellerLimits } from '@gyblos/node/node-config-limits';
+import type {
+  BuyerReceiptEvidence,
+  PaidSellerReceiptOptions,
+} from '@gyblos/node/receipts';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
 import { serveSellerTransport } from '@gyblos/node/seller-transport';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
@@ -30,6 +34,8 @@ export async function qwenChannel(
     timeoutMs?: number;
     requestsPerMinute?: number;
     observeFailures?: boolean;
+    receipts?: PaidSellerReceiptOptions;
+    receipt?: (input: BuyerReceiptEvidence) => void;
     identities?: { caller: number[]; seller: number[] };
   },
 ) {
@@ -68,7 +74,9 @@ export async function qwenChannel(
   offers.live.meter = recountedMeter(sellerMeter);
   offers.live.engine.supportsTools = engine.supportsTools;
   offers.generate((input) => engine.generate(input));
+  const receipts = settings.receipts;
   const options = {
+    ...(receipts && { receipts: () => receipts }),
     offers: () => [offers.live],
     now: Date.now,
     blockTargetTokens: settings.blockTargetTokens,
@@ -147,6 +155,7 @@ export async function qwenChannel(
     destination: seller.addr(),
     terms: f.terms,
     buyer: f.buyer,
+    receipt: settings.receipt,
     meter,
     now: Date.now,
     unresolved: async () => false,

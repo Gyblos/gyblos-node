@@ -253,10 +253,14 @@ open for packaged peers and deployed services.
       [three approval profiles](managed-channel-lab.md#cpu-profile-comparison)
       on a single local CPU buyer. Reconcile each signed increment, settlement
       and refund. Record opening separately from time to first visible text.
-- [ ] Rehearse a paid seller benchmark with a local validator, synthetic
-      balances, a real inference engine and a configured spend cap. Include
-      settlement, receipt recovery and a balance check after restart. A local
-      rehearsal cannot establish live payment readiness.
+- [ ] Rehearse the [seller benchmark](../tests/lab/multiplychain-local.ts) with
+      CPU vLLM, a local validator, synthetic balances and one spend cap across
+      all seven requests. Check
+      [negative cases](../tests/lab/multiplychain-recovery.test.ts). Reopen the
+      payment journals and receipt queue, match both signed observations per
+      request and reconcile settlement against the buyer balance. Follow the
+      [recovery checks](managed-channel-lab.md#recover-the-local-benchmark). A
+      local rehearsal cannot establish live payment readiness.
 
 ## Release matrix
 

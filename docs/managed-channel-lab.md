@@ -64,6 +64,7 @@ dedicated engine after the run.
   lab_test tests/lab/cache-policy-local.ts
   lab_test tests/lab/managed-channel-local.ts
   lab_test tests/lab/gateway-managed-workerd.ts
+  lab_test tests/lab/multiplychain-recovery.test.ts
   lab_test tests/lab/gyblos-benchmark-29.test.ts tests/lab/gyblos-benchmark-receipts.test.ts
   GYBLOS_LAB_PAID_PROFILE=whole lab_test tests/lab/multiplychain-local.ts
   GYBLOS_LAB_PAID_PROFILE=sequential lab_test tests/lab/multiplychain-local.ts
@@ -489,6 +490,31 @@ sides, zero outstanding reservations, closure on the validator and an
 independently reconciled buyer balance. Exclude stopped and incomplete responses
 from a completed comparison. Preserve financial evidence for any failed run and
 investigate before considering a retry.
+
+### Recover the local benchmark
+
+Set a ceiling of 20,000 test units across all seven paid requests. The deposit
+is a separate 1,000,000 units. Before each quote subtract all prior approvals
+from the ceiling. Stop on exhaustion. For every completed request, compare the
+independently counted tokens at the gross rates above with the signed change in
+the channel. Keep the smoke in the total and out of the timing medians.
+
+The [rehearsal](../tests/lab/multiplychain-local.ts) collects each side's
+receipt evidence during inference. After timing, use the same ephemeral
+identities as the Iroh endpoints to sign both observations. Write the pairs to
+the private buyer receipt queue. Disconnect the transport, dispose and reopen
+both payment journals and read the queue afresh. Require seven matching pairs on
+the same channel in request order. Verify both token counts, the approval
+increment, each cumulative boundary and an agreed verdict. Reject an absent
+half, a different request, a changed count and a duplicate sample. See the
+[negative cases](../tests/lab/multiplychain-recovery.test.ts).
+
+Before settlement the buyer must have 1,000,000 units outside the deposit. After
+settlement require the initial 2,000,000 less the approved total and no extra
+generation. This is an in-process restart of the stores with a local validator.
+It does not exercise public receipt delivery, a packaged client restart or a
+remote seller. Keep the larger model and seller requirements of the offline kit
+unchanged.
 
 ### CPU profile comparison
 

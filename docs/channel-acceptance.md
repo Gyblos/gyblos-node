@@ -238,6 +238,7 @@ every charge and show isolation under failures before any rollout decision.
 | H165 | 4     | Resolved | G04  | Removing the last finding could preserve a continuous sequence and pass. Compare every previous finding ID with the proposed checklist.                                                                                              |
 | H166 | 4     | Resolved | G03  | A lockfile merge removed the socket package used by the hosted buyer. Verify its direct resolution, install with the frozen lockfile in a clean checkout and exercise the local bridge.                                              |
 | H167 | 1     | Resolved | C03  | A missing second admission could leave the refusal fixture waiting after a timeout. Abort the wait when the harness cancels. Keep real reservation release tied to the signed proof.                                                 |
+| H168 | 3     | Resolved | T03  | The local seller rehearsal checked a per-call limit and closed without reloading the receipts. Bound all seven approvals together and verify the recovered pairs, journals and final balance.                                        |
 
 ## Concurrency and cancellation
 
@@ -1352,9 +1353,13 @@ separately. H88 still applies.
       complete cross-engine feature matrix remain open.
       [Paid serial rehearsal](../tests/lab/multiplychain-local.ts) compares one
       smoke and six independent prompts per path. Verify exact channel deltas
-      and a local settlement. Compare final-only approvals, sequential blocks
-      and the negotiated early prefix with one client. Record first visible text
-      separately from whole-answer time and opening. The
+      and a local settlement. Check one 20,000-unit budget for the whole run.
+      [Recover the receipts](../tests/lab/multiplychain-recovery.test.ts) after
+      reopening both journals. Require seven matching pairs, the same channel,
+      zero holds and the original buyer balance less the approved total. Compare
+      final-only approvals, sequential blocks and the negotiated early prefix
+      with one client. Record first visible text separately from whole-answer
+      time and opening. The
       [CPU comparison](managed-channel-lab.md#cpu-profile-comparison) retains
       the variable baseline and its repeat. Check that
       [split UTF-16 pairs](../tests/buyer-sse-accounting.test.ts) still fit at
