@@ -120,6 +120,8 @@ ones, so the order of updates does not matter.
   [hidden values](https://docs.gyblos.com/en/reference/data-and-privacy#hidden-values).
 - If a coding tool asks for a command that holds a hidden key, Gyblos does not run it with the key and tells the model
   what to do instead. Writing the key to a file with the tool's own file editor works.
+- It can also hide a value that is public, such as a token's address written after \`token:\`. The seller then does not
+  read it, and a link or a command that uses it does not work. Write the address without the label to avoid this.
 - There are guides for [OpenClaw](https://docs.gyblos.com/en/buyers/openclaw) and
   [Hermes](https://docs.gyblos.com/en/buyers/hermes). The guides now use an API key with its own limit for coding tools.
 - A buyer that was stopped at the exact moment it was saving its settings, its token or a payment channel starts again
