@@ -32,7 +32,7 @@ import { issue, revoke } from './manage';
 import { beginObservation, observed } from './observation';
 import { activity, claimResult, connection } from './outcomes';
 import { managedCatalog } from './pool';
-import { promotionalModels, promotionTrial } from './promotions';
+import { prepareSigner, promotionalModels, promotionTrial } from './promotions';
 import { sharedCatalog, sponsoredModel, type SponsoredModel } from './shared';
 import { summary } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
@@ -238,6 +238,11 @@ export function createGateway(ports: GatewayPorts) {
           context.req.header('origin') !== context.env.ORIGIN))
     )
       return problem(ERRORS.DENIED, STATUS.FORBIDDEN);
+    if (
+      context.req.path !== PATHS.health &&
+      context.req.path !== PATHS.apiHealth
+    )
+      context.env = await prepareSigner(context.env);
     await next();
     afterLogin(context, ports);
     context.header('cache-control', 'no-store');

@@ -92,3 +92,34 @@ void test('shared slots reject unknown, duplicate or mixed free and promotional 
     );
   }
 });
+
+void test('an unusable campaign signer disables campaign-only signup and preserves free supply', async (t) => {
+  const f = await openGateway(t);
+  const sponsored = { ...f.slot, buyerNode, promotions: [model] };
+  const wrong = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .privateKey.export({ format: 'der', type: 'pkcs8' })
+    .toString('base64');
+  let calls = 0;
+  for (const [i, key] of ['%', 'AAAA', wrong].entries()) {
+    Object.assign(f.env, {
+      SHARED_BUYERS: JSON.stringify([{ ...sponsored, models: [] }]),
+      PROMOTION_SIGNING_KEY: key,
+      PROMOTION_CREDITS: {
+        fetch: async () => {
+          calls++;
+          return new Response(null, { status: 503 });
+        },
+      },
+    });
+    const access = await asMap(await f.request('/api/console/device'));
+    assert.equal(access.open, undefined);
+    assert.equal(access.github, undefined);
+    assert.equal((await f.request('/api/console/github', {})).status, 403);
+    f.env.SHARED_BUYERS = JSON.stringify([sponsored]);
+    const user = await f.join(760 + i);
+    const summary = await asMap(await user.consoleCall('summary'));
+    assert.equal(summary.promotions, undefined);
+    assert.equal((await user.chat()).status, 200);
+    assert.equal(calls, 0);
+  }
+});

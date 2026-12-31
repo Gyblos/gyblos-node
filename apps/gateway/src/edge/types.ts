@@ -36,7 +36,7 @@ export interface GatewayEnv {
   OPEN_SIGNUP?: string;
   SHARED_BUYERS?: string;
   PROMOTION_CREDITS?: { fetch(request: Request): Promise<Response> };
-  PROMOTION_SIGNING_KEY?: string;
+  PROMOTION_SIGNING_KEY?: string | CryptoKey;
   AUTH_SECRET: string;
   BYOK_MASTER: string;
   GITHUB_CLIENT_ID?: string;

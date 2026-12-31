@@ -48,6 +48,24 @@ async function membership(bindings: GatewayEnv, id: string): Promise<Member> {
     return unavailable();
   return { id, createdAt: row.created_at, node: row.buyer_node };
 }
+export async function prepareSigner(bindings: GatewayEnv): Promise<GatewayEnv> {
+  if (!bindings.PROMOTION_CREDITS || !bindings.PROMOTION_SIGNING_KEY)
+    return bindings;
+  const { PROMOTION_SIGNING_KEY: encoded, ...disabled } = bindings;
+  if (typeof encoded !== 'string') return disabled;
+  try {
+    const key = await crypto.subtle.importKey(
+      'pkcs8',
+      Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)),
+      { name: 'Ed25519' },
+      false,
+      ['sign'],
+    );
+    return { ...disabled, PROMOTION_SIGNING_KEY: key };
+  } catch {
+    return disabled;
+  }
+}
 async function balance(
   bindings: GatewayEnv,
   member: Member,
@@ -55,17 +73,9 @@ async function balance(
   claim: boolean,
   signal: AbortSignal,
 ) {
-  if (!bindings.PROMOTION_SIGNING_KEY || !bindings.PROMOTION_CREDITS)
+  const key = bindings.PROMOTION_SIGNING_KEY;
+  if (!key || typeof key === 'string' || !bindings.PROMOTION_CREDITS)
     return unavailable();
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    Uint8Array.from(atob(bindings.PROMOTION_SIGNING_KEY), (character) =>
-      character.charCodeAt(0),
-    ),
-    { name: 'Ed25519' },
-    false,
-    ['sign'],
-  );
   const buyer = publicAddressFromHex(slot.buyerNode);
   const claimToken = await signFreeCreditClaim(
     {
