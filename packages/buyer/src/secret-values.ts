@@ -4,7 +4,7 @@ const DOTTED_NAME = /^[A-Za-z_$][\w$]{0,23}(?:\??\.[A-Za-z_$][\w$]{0,23})+$/u;
 export const AWS_SECRET = /^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{40}$/u;
 const PATH_START = /^(?:[/~@]|\.{1,2}\/|\$\{|\$\w+$)/u;
 export const WORDS = /^[a-z]{3,16}(?:[-_.][a-z]{3,16}){2,9}$/u;
-const EDGE_MARKS = /^[!?.,:]+|[!?.,:]+$/gu;
+const EDGE_MARKS = '!?.,:';
 const IDENTIFIER = /^[a-z][A-Za-z_-]*\d{0,3}$/u;
 const CAPITALIZED = /^[a-z]*(?:[A-Z][a-z]+)+$/u;
 const TEST_RESULT = /(?<![\w.-](?<!\\[nrt]))X?PASS ?(?:: ?|=)$/u;
@@ -70,14 +70,21 @@ function isCodeName(value: string): boolean {
   );
 }
 
+function withoutEdgeMarks(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && EDGE_MARKS.includes(value.charAt(start))) start += 1;
+  while (end > start && EDGE_MARKS.includes(value.charAt(end - 1))) end -= 1;
+  return value.slice(start, end);
+}
+
 export function looksPassword(value: string): boolean {
   return (
     isValue(value) &&
     !VARIABLE.test(value) &&
     !FILE_START.test(value) &&
     (!DOTTED_NAME.test(value) || /\d$/u.test(value)) &&
-    (/[\d!@#%^&*?+=~]/u.test(value.replace(EDGE_MARKS, '')) ||
-      mixesCase(value)) &&
+    (/[\d!@#%^&*?+=~]/u.test(withoutEdgeMarks(value)) || mixesCase(value)) &&
     entropyBits(value) >= SECRET_LIMITS.minPasswordEntropyBits
   );
 }
