@@ -244,7 +244,8 @@ open for packaged peers and deployed services.
       OAuth issuer, two accounts, two keys and a single native buyer over Iroh.
       Check an empty balance, two simultaneous reservations, BYOK isolation, key
       revocation and replay after a delegated buyer restart. Match three
-      captures to signed seller usage and local validator settlement. Verify
+      captures to individual approvals and reconcile the buyer-signed cumulative
+      amount on the local validator. Verify
       [separate tariffs](../tests/gateway-managed.test.ts) with simulated
       approvals. Follow the
       [lab procedure](managed-channel-lab.md#invited-worker). Public

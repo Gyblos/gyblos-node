@@ -1092,11 +1092,11 @@ separately. H88 still applies.
       from the frozen lockfile in a fresh checkout before testing the bridge.
       Check [two tariffs](../tests/gateway-managed.test.ts) against the same
       synthetic usage. Reconcile the
-      [invited Worker](../tests/lab/gateway-managed-workerd.ts) with the signed
-      native session. Require a distinct request and capture for each owner of
-      the same operation name. A replay after reopening the delegated key ledger
-      keeps the request ID. Revoking one key must allow the other to finish on
-      the original channel. Follow the
+      [invited Worker](../tests/lab/gateway-managed-workerd.ts) with the
+      buyer-signed channel total. Require a distinct request and capture for
+      each owner of the same operation name. A replay after reopening the
+      delegated key ledger keeps the request ID. Revoking one key must allow the
+      other to finish on the original channel. Follow the
       [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket

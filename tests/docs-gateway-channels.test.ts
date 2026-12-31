@@ -41,6 +41,11 @@ void test('docs: both release checklists distinguish the invited Worker from pub
   const lab = await read('docs/managed-channel-lab.md');
   assert.ok(lab.includes('lab_test tests/lab/gateway-managed-workerd.ts'));
   assert.match(lab, /invited accounts/i);
+  const network = await read('docs/network-compatibility.md');
+  const invited = network.split('[invited Worker]')[1]?.split('- [')[0];
+  assert.ok(invited);
+  assert.match(invited.replace(/\s+/g, ' '), /buyer-signed cumulative amount/);
+  assert.doesNotMatch(invited, /signed seller usage/);
 });
 
 void test('docs: a local benchmark must recover its own signed receipts within one spending limit', async () => {

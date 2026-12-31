@@ -124,11 +124,13 @@ local test double.
    private key ledger with the channel still active. Replay the second key's
    operation. Expect the original reference and no new generation. A new
    operation must succeed on that channel. Revoke the second key.
-4. Require three captures, three approvals and zero remaining holds. Verify one
-   settlement and the exact refund against the validator. In the separate
-   [tariff fixture](../tests/gateway-managed.test.ts), identical usage on two
-   sellers reserves 502,000 and 1,004,000 micro-USD and captures 200 and 400.
-   Neither exercise authorizes checkout or a production rollout.
+4. Require three captures, three approvals and zero remaining holds. Verify the
+   cumulative voucher signed by the buyer, one settlement and the exact refund
+   against the validator. This Worker exercise does not collect signed seller
+   receipts. In the separate [tariff fixture](../tests/gateway-managed.test.ts),
+   identical usage on two sellers reserves 502,000 and 1,004,000 micro-USD and
+   captures 200 and 400. Neither exercise authorizes checkout or a production
+   rollout.
 
 ## Verify a cancelled native request
 
