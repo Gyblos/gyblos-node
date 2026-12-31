@@ -105,3 +105,26 @@ void test('D1 preflight stops on malformed or non-list input without printing it
     assert.equal(result.stdout, '');
   }
 });
+
+void test('Discovery requires coordinated upgrades through open registrations for existing databases', () => {
+  const files = history('discovery-index');
+  const count = files.indexOf('0015_open-registrations.sql') + 1;
+  assert.ok(count > 2);
+  for (const end of [1, count - 2, count - 1]) {
+    const result = check(
+      'discovery-index',
+      JSON.stringify(files.slice(0, end)),
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Stop/);
+    assert.equal(result.stdout, '');
+  }
+  for (const end of [0, count, count + 1, files.length]) {
+    const result = check(
+      'discovery-index',
+      JSON.stringify(files.slice(0, end)),
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), files.slice(end).join('\n'));
+  }
+});

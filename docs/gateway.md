@@ -1254,6 +1254,11 @@ Review each applicable path before upgrading its Worker.
 | [Analytics](../apps/analytics/migrations/)                                            | Fresh database or an exact prefix starting at `0000_analytics_events.sql`              | Apply the remaining migrations in order through `0008_prepared_reports.sql`. This database has its own event and reporting tables.                                                                                                                                                                     |
 | [Discovery](discovery-index.md#seller-policy-declarations)                            | Fresh database or the matching discovery history through `0015_open-registrations.sql` | `0016_seller_policy.sql` adds an optional policy declaration. Earlier catalogs retain their signed bytes with unknown policy. `0017_seller_https_routes.sql` adds route proof and sequence fields. Reconcile private `0016_cache_input_rate.sql` histories separately.                                 |
 
+For a nonempty Discovery history before `0015`, preflight stops without
+suggesting SQL. Complete the
+[coordinated Discovery upgrades](discovery-index.md) before repeating preflight.
+A fresh database can apply the full sequence.
+
 A private Gateway history with `0005_inference_timings.sql` or a Free Credits
 history with `0003_credit_usage_totals.sql` does not match this release.
 Reconcile it before upgrading, even when the same tables or views already exist.

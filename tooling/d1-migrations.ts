@@ -67,6 +67,14 @@ function preflight(requested: string | undefined) {
     return stop(
       'Existing credits databases must already include the welcome expiry migration.',
     );
+  if (
+    app === 'apps/discovery-index' &&
+    applied.length > 0 &&
+    !applied.includes('0015_open-registrations.sql')
+  )
+    return stop(
+      'Coordinate the Discovery Worker upgrades through open registrations first.',
+    );
   for (const file of files.slice(applied.length)) console.log(file);
 }
 
