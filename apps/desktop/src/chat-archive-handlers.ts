@@ -1,27 +1,26 @@
 // Restricts private conversation IPC to the current owning main frame and exact arity.
 import { unavailableChatArchive } from './chat-archive-model';
 import type { ChatArchiveStore } from './chat-archive-store';
+import type { FrameSender, WindowOwner } from './window-owner';
 
-type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
-type Sender = { sender: unknown; senderFrame: unknown };
 export function createChatArchiveHandlers(
   store: ChatArchiveStore,
-  owner: Owner,
+  owner: WindowOwner,
 ) {
-  const accepts = (event: Sender) =>
+  const accepts = (event: FrameSender) =>
     !owner.destroyed() &&
     event.sender === owner.contents &&
     event.senderFrame === owner.mainFrame();
   return {
-    load: (event: Sender, args: readonly unknown[]) =>
+    load: (event: FrameSender, args: readonly unknown[]) =>
       accepts(event) && args.length === 0
         ? store.load()
         : Promise.resolve({ ...unavailableChatArchive(), archive: null }),
-    save: (event: Sender, args: readonly unknown[]) =>
+    save: (event: FrameSender, args: readonly unknown[]) =>
       accepts(event) && args.length === 1
         ? store.save(args[0])
         : unavailableChatArchive(),
-    status: (event: Sender, args: readonly unknown[]) =>
+    status: (event: FrameSender, args: readonly unknown[]) =>
       accepts(event) && args.length === 0
         ? store.status()
         : unavailableChatArchive(),

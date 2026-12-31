@@ -22,6 +22,11 @@ import {
 } from './x402-model';
 import { answerRecordable } from './x402-uncertain';
 
+export interface BuyerConnection {
+  url: URL;
+  token: string;
+  policy: BuyerApiPolicy;
+}
 export type RenewSellerChoice = () => Promise<DesktopSellerChoice | undefined>;
 export type DesktopSellerChoice =
   BuyerSellerChoice | typeof OFFER_PRICING_KINDS.FREE | typeof BUYER_API.AUTO;
@@ -95,7 +100,7 @@ export async function readJson(response: Response, allowError = false) {
   return value;
 }
 async function buyerPolicyAction(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy },
+  connection: BuyerConnection,
   request: typeof fetch,
   path:
     | typeof BUYER_API.RECONCILE_POOL_PATH
@@ -115,7 +120,7 @@ async function buyerPolicyAction(
   return response.status;
 }
 export async function cancelQueuedChat(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy },
+  connection: BuyerConnection,
   request: typeof fetch,
   id: string,
 ) {
@@ -135,7 +140,7 @@ export async function cancelQueuedChat(
   return response.status;
 }
 export async function reconcileBuyerPool(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy },
+  connection: BuyerConnection,
   expected: BuyerApiPolicy,
   request: typeof fetch,
 ) {
@@ -156,12 +161,7 @@ export async function reconcileBuyerPool(
 }
 // The response must come from the same buyer process that will receive the later chat.
 export async function waitForPaidBuyer(
-  connection: {
-    url: URL;
-    token: string;
-    policy: BuyerApiPolicy;
-    preparesPaidChat: boolean;
-  },
+  connection: BuyerConnection & { preparesPaidChat: boolean },
   request: typeof fetch,
   external: AbortSignal,
 ) {
@@ -236,7 +236,7 @@ export function buyerToken(token: unknown) {
 }
 
 export function assertBuyerOwner(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  connection: BuyerConnection | null,
   owner: { url: string; token: string } | undefined,
   policyId?: string,
 ) {

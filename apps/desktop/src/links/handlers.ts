@@ -1,6 +1,7 @@
 import type { SolanaNetwork } from '@gyblos/config/network';
 
 import { SELLER_NODE_ID_PATTERN } from '../constants';
+import type { FrameSender } from '../window-owner';
 import {
   DESKTOP_LINK_DIAGNOSTICS,
   LINK_URLS,
@@ -68,12 +69,8 @@ export function desktopLinkUrl(
   if (kind === DESKTOP_LINK.CHANNELS_DOCS) return LINK_URLS.CHANNELS_DOCS;
   return null;
 }
-interface Sender {
-  sender: unknown;
-  senderFrame: unknown;
-}
 export function desktopLinkHandlers(ports: {
-  accepts(event: Sender): boolean;
+  accepts(event: FrameSender): boolean;
   version(): string;
   network(): SolanaNetwork;
   open(url: string): Promise<void>;
@@ -90,7 +87,7 @@ export function desktopLinkHandlers(ports: {
     }
   };
   return {
-    open(event: Sender, args: readonly unknown[]) {
+    open(event: FrameSender, args: readonly unknown[]) {
       const [kind, value] = args;
       if (!ports.accepts(event) || args.length < 1 || args.length > 2)
         return Promise.resolve(false);
@@ -99,7 +96,7 @@ export function desktopLinkHandlers(ports: {
         DESKTOP_LINK_DIAGNOSTICS.phases.OPEN,
       );
     },
-    reportBug(event: Sender, args: readonly unknown[]) {
+    reportBug(event: FrameSender, args: readonly unknown[]) {
       if (!ports.accepts(event) || args.length) return Promise.resolve(false);
       return open(
         bugReportUrl(ports.version()),

@@ -4,7 +4,6 @@ import {
   BUYER_API,
   parseBuyerWalletBalance,
   parsePaidChannelEligibility,
-  type BuyerApiPolicy,
   type BuyerSellerChoice,
   type BuyerWalletBalance,
   type PaidChannelEligibility,
@@ -13,7 +12,11 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { desktopDiagnostics } from '../desktop-diagnostics';
-import { BuyerResponseTooLarge, readJson } from '../x402-http';
+import {
+  BuyerResponseTooLarge,
+  readJson,
+  type BuyerConnection,
+} from '../x402-http';
 import {
   BALANCE_WAIT_MS,
   CHANNEL_INSPECT_CODE_LEVELS,
@@ -67,7 +70,7 @@ function bodyFailure(
 }
 
 export async function desktopWalletBalance(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  connection: BuyerConnection | null,
   payer: string,
   request: typeof fetch,
 ): Promise<BuyerWalletBalance | null> {
@@ -91,7 +94,7 @@ export async function desktopWalletBalance(
 }
 
 export async function prepareDesktopChannel(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  connection: BuyerConnection | null,
   seller: BuyerSellerChoice,
   request: typeof fetch,
   current: () => boolean,
@@ -120,7 +123,7 @@ export async function prepareDesktopChannel(
 }
 
 export async function inspectDesktopChannel(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  connection: BuyerConnection | null,
   seller: BuyerSellerChoice,
   request: typeof fetch,
   current: () => boolean,
