@@ -417,6 +417,21 @@ improve even when completion slows. Keep the seller's configured capacity and
 existing payment defaults. Small samples, local scheduling, cache state and CPU
 inference limit comparisons.
 
+The table shows local examples in milliseconds. Each cell gives the sequential
+value followed by the window of two. The direct column uses the reference paired
+with the Gateway. The cold column includes opening a channel. The other columns
+report warm p50. The two profiles have the same final charge even when they
+release different amounts of text in the first fragment.
+
+| Engine    | Transport | Direct first | Buyer first | Gateway cold first | Gateway warm first | Gateway warm finish |
+| --------- | --------- | -----------: | ----------: | -----------------: | -----------------: | ------------------: |
+| Ollama    | Iroh      |      13 / 14 |   375 / 268 |          788 / 683 |          380 / 269 |           482 / 482 |
+| Ollama    | HTTPS     |      13 / 12 |   338 / 232 |          657 / 559 |          344 / 237 |           460 / 444 |
+| llama.cpp | Iroh      |        9 / 9 |   375 / 264 |          793 / 696 |          378 / 269 |           480 / 481 |
+| llama.cpp | HTTPS     |        8 / 8 |   337 / 230 |          704 / 577 |          336 / 232 |           444 / 441 |
+| vLLM CPU  | Iroh      |    189 / 189 | 2,706 / 993 |      3,092 / 1,822 |        2,720 / 993 |       2,816 / 2,826 |
+| vLLM CPU  | HTTPS     |    191 / 192 | 2,739 / 981 |      3,050 / 1,323 |      2,707 / 1,004 |       2,811 / 2,890 |
+
 Use the [full ledger check](../tests/lab/gateway-route-sample.ts) for Gateway
 runs. The console returns 30 recent movements. Each call has a hold and a
 capture, so a 21-call series can show only 15 recent captures. Require one

@@ -243,8 +243,8 @@ every charge and show isolation under failures before any rollout decision.
 | H170 | 4     | Resolved | G03  | The invited lab delayed reading the faster response until the other owner finished. Start each read at arrival and verify both completion orders.                                                                                    |
 | H171 | 4     | Resolved | G03  | The shared masking layer lost the history of refused commands on upgrade. Keep it with its account, key and conversation, including scope eviction.                                                                                  |
 | H172 | 4     | Resolved | G03  | The guide overstated the history comparison. Test both languages against the last user message or tool result, including assistant text before the call.                                                                             |
-| H173 | 1     | Partial  | C03  | Direct Ollama used 2,048 context tokens while the seller used 8,192. Pin the same context, alternate twenty warm pairs equally and repeat every route before comparing latency.                                                      |
-| H174 | 1     | Partial  | C03  | The route benchmark counted only the last 30 ledger entries. Match each response to a distinct capture, its resolved call and the signed amount before reporting the full series.                                                    |
+| H173 | 1     | Resolved | C03  | Direct Ollama used 2,048 context tokens while the seller used 8,192. Pin the same context, alternate twenty warm pairs equally and repeat every route before comparing latency.                                                      |
+| H174 | 1     | Resolved | C03  | The route benchmark counted only the last 30 ledger entries. Match each response to a distinct capture, its resolved call and the signed amount before reporting the full series.                                                    |
 
 ## Concurrency and cancellation
 

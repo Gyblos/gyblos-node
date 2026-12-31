@@ -84,12 +84,14 @@ load and crash targets.
       BYOK and promotions from the paid population. Match the
       [private reports](analytics-data-health.md#acceptance-matrix) by request,
       independently of the channel count.
-- [ ] **B22-3 · Latency and recovery.** Compare
+- [x] **B22-3 · Latency and recovery.** Compare
       [first text and completion](managed-channel-lab.md#first-visible-text-and-model-changes)
       through direct, Iroh, HTTPS and managed paths. Verify
       [matching contexts](../tests/lab/gateway-route-context.test.ts) and twenty
       warm pairs split evenly by order. Match all 21 Gateway captures against
-      the local ledger beyond the recent activity page. Confirm one opening per
+      the local ledger beyond the recent activity page. Across three engines,
+      two transports, two clients and two profiles require 504 comparison pairs
+      and 252 captures, totaling 25,452 micro-USD. Confirm one opening per
       series, reuse, two distinct sellers on a model change and no third deposit
       on return. Repeat concurrent cancellations, restart and receipt sweeps.
       Test [lost terminal delivery](../tests/buyer-managed-undelivered.test.ts)
