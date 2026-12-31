@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+const release = new URL('../docs/gateway-free-acceptance.md', import.meta.url);
+const software = new URL('gateway-code-acceptance.md', release);
+const cases = /^- \[([ x])\] \*\*([^*]+)\*\*([^\n]*(?:\n {6}[^\n]+)*)/gm;
+const tests = /\]\(\.\.\/((?:tests|tooling)\/[\w/-]+(?:\.test)?\.ts)\)/g;
+
+function entries(text: string) {
+  return [...text.matchAll(cases)].map(([, mark, title, body]) => ({
+    checked: mark === 'x',
+    id: title!.split(' · ')[0]!.replace(/\.$/, ''),
+    evidence: [...body!.matchAll(tests)].map((entry) => entry[1]!),
+  }));
+}
+
+async function validate(local: string, rollout: string) {
+  const reference = entries(rollout).map(({ id }) => id);
+  assert.equal(
+    new Set(reference).size,
+    reference.length,
+    'duplicate release case',
+  );
+  assert.ok(reference.length >= 42, 'missing release cases');
+  const rows = entries(local);
+  assert.deepEqual(
+    rows.map(({ id }) => id),
+    reference,
+    'match release cases in order',
+  );
+  for (const { checked, id, evidence } of rows) {
+    if (!checked) continue;
+    assert.ok(evidence.length, id + ' needs executable evidence');
+    for (const path of evidence) {
+      const file = new URL('../' + path, software);
+      const code = await readFile(file, 'utf8');
+      assert.match(code, /\btest\s*\(/, id + ' must link a test file');
+    }
+  }
+}
+
+void test('each Gateway code check has its own executable evidence, independent of rollout approval', async () => {
+  const local = await readFile(software, 'utf8');
+  const rollout = await readFile(release, 'utf8');
+  await validate(local, rollout);
+});
+
+void test('a duplicate or an unevidenced Gateway case cannot stand in for a missing proof', async () => {
+  const rollout = await readFile(release, 'utf8');
+  const ids = entries(rollout).map(({ id }) => id);
+  const local = ids.map((id) => '- [ ] **' + id + '** Pending.').join('\n');
+  await validate(local, rollout);
+  await assert.rejects(
+    validate(local.replace('[ ]', '[x]'), rollout),
+    /needs executable evidence/,
+  );
+  await assert.rejects(
+    validate(local.replace(ids[0]!, ids[1]!), rollout),
+    /match release cases/,
+  );
+});

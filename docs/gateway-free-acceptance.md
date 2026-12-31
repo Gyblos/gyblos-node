@@ -8,6 +8,11 @@ admission, model eligibility, pricing, key handling, metrics or the console
 changes. Reopen a check if its proof fails or is skipped. Keep live verification
 separate from local acceptance. Public signup does not exercise a paid channel.
 
+Track the [software checks](gateway-code-acceptance.md) separately for the same
+cases. Update both lists and run the
+[index test](../tooling/gateway-acceptance.test.ts) with the affected proofs.
+The installation decisions below require their own evidence.
+
 ## Gateway integration
 
 The following workstreams describe local readiness. The release checks below
@@ -434,10 +439,12 @@ node --import tsx --test --test-concurrency=2 \
       [shared buyer](#independent-real-engine-check) also exercises free and
       promotional offers through the Gateway.
 - [x] **MODEL07 · Local channel settlement.** The same lab uses a synthetic byte
-      meter. Two sequential approvals on one channel reached 460 then 510
-      cumulative units. Local opening took 479 ms. The validator returned
-      999,490 of the 1,000,000 deposited units. Check the finalized buyer,
-      seller and treasury balances separately. CACHE06b uses token prices.
+      meter. Multiply the UTF-8 byte count of each reply by ten. Check both
+      sequential approvals, the final sum and a refund of the original 1,000,000
+      units less that sum. Output lengths vary across engines. For example,
+      replies of 38 and 34 bytes cost 720 units together and leave 999,280.
+      Check the finalized buyer, seller and treasury balances separately.
+      CACHE06b uses token prices.
 
 ## Cache read pricing
 
@@ -572,10 +579,12 @@ measurements. They provide no public network or GPU throughput guarantee.
       credit Worker and receipt readers first. Check
       [mixed peer negotiation](network-compatibility-cache.md) and the
       [saved session profile](../tests/buyer-window-compatibility.test.ts). The
-      signed cache option is independent of the channel window. Legacy catalogs
-      keep the two public prices. Test mixed **packaged** clients, signed
-      charges, balances and Activity in the target environment before enabling a
-      seller. Keep billing and Stripe off during this check.
+      signed cache option is independent of the channel window. Verify the
+      [local restart matrix](../tests/lab/gateway-cache-rollout.ts) on one
+      synthetic deposit. Legacy catalogs keep the two public prices. Test mixed
+      **packaged** clients, signed charges, balances and Activity in the target
+      environment before enabling a seller. Keep billing and Stripe off during
+      this check.
 
 ## Hosted models and seller earnings
 
@@ -627,13 +636,14 @@ pnpm docs:test
       below its floor before consuming the code.
 - [x] **HOST05 · Earnings per generation.**
       [Channel and welcome fixtures](../tests/offer-profit.test.ts) give two
-      synthetic bills of 34 micro-USDC each and a cumulative approval of 68.
-      Each bill contributes 33 after the incremental fee. Estimated cost is
-      11.50 micro-USD, savings 0.50 and gross profit 21.50. On both hosted
-      adapters the welcome example reports two ordinary inputs, two reads, one
-      write and two output tokens. Cost is 7.75 micro-USD, savings 1.25 and cash
-      revenue zero. Check that missing usage stays missing and a failed local
-      write leaves the charge and generation intact.
+      synthetic bills of 34 micro-USDC each and a cumulative approval of 68. The
+      seller's share increases by 32 and then 33 micro-USDC. Each request costs
+      an estimated 11.50 micro-USD and saves 0.50. Estimated gross profit is
+      20.50 and then 21.50 micro-USD. On both hosted adapters the welcome
+      example reports two ordinary inputs, two reads, one write and two output
+      tokens. Cost is 7.75 micro-USD, savings 1.25 and cash revenue zero. Check
+      that missing usage stays missing and a failed local write leaves the
+      charge and generation intact.
 - [x] **HOST06 · Private report.** Check
       [bounded storage](../tests/offer-earnings.test.ts),
       [seller status](../tests/offer-earnings-status.test.ts) and
@@ -643,9 +653,15 @@ pnpm docs:test
       two seller pages and the configuration, CLI and privacy references in both
       languages at 390 and 1,280 pixels.
 
-The seller estimate accounts for fee rounding at each accepted checkpoint.
-Reconcile estimates separately from the buyer's signed charge. The provider cost
-samples above use controlled provider responses.
+The [local reconciliation](../tests/lab/gateway-hosted-reconciliation.ts) uses
+controlled Mistral-compatible and Anthropic responses, a real local validator
+and independent expected amounts. Exercise controls off and on, cold and
+repeated prefixes, a repeated miss, reads, writes and additional output. Check
+ten signed approvals totaling 564 atoms against a 1,000,000 atom deposit. Expect
+a 999,436 refund, 542 for the seller, 21 for the treasury and one atom of
+program rounding. Compare private costs against 90,500,000 pico-USD. The
+simulation verifies the accounting code. Only provider invoices can establish
+the commercial rates and actual upstream cost.
 
 - [ ] **HOST07 · Provider reconciliation.** Under separate authorization for
       commercial API usage, compare cold and repeated eligible prefixes on
@@ -657,6 +673,16 @@ samples above use controlled provider responses.
       prompts, credentials and raw provider responses private.
 
 ## Independent real-engine check
+
+Build the console first. Run the
+[two-browser lab](../tests/lab/gateway-public-browser.ts) with a temporary home,
+`CHROME_BIN` pointing at a Chromium-compatible binary and an isolated Ollama
+model store as described in the
+[software checks](gateway-code-acceptance.md#verification-procedure). Require
+two new workspaces, two scoped keys, two Playground calls, three JSON calls and
+two overlapping streams. Cancel one, reuse its slot and compare every request ID
+and key total in Activity. Expect 401 after each revocation and empty financial
+tables.
 
 Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the
 [shared vLLM setup](managed-channel-lab.md#compare-the-five-offers). Two
@@ -674,6 +700,13 @@ are examples. Use measured counts even when the first prefix is warm. Match each
 charge to its grant through the GitHub claim and the issuer's reservation.
 Recheck both balances after each call. Reject a swapped charge even when the sum
 is correct. G01 separately covers concurrent paid inference.
+
+Repeat with `GYBLOS_LAB_GATEWAY_BROWSER=1` and `CHROME_BIN` for the same mixed
+and campaign-only scenarios. Require each simulated user to open the
+model-specific review, cancel it with no grant, then confirm it. Verify the
+resulting balance through the existing API session. An independent
+[privacy test](../tests/lab/gateway-privacy.test.ts) checks that a browser
+privacy signal blocks new optional analytics and still allows withdrawal.
 
 ## Private pilot
 

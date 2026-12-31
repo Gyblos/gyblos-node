@@ -257,6 +257,9 @@ every charge and show isolation under failures before any rollout decision.
 | H184 | 4     | Resolved | G03  | Two account lookups could compete for one buyer's catalog. Share overlapping reads only within the same authenticated connection, never chat requests or claims.                                                                     |
 | H185 | 3     | Resolved | F03  | Strict hosted streams could reuse partial metering. Require the final counts before issuing a bill and discard stale cache and reasoning details.                                                                                    |
 | H186 | 3     | Resolved | F03  | Subtracting only the treasury fee assigned a rounding atom to the seller. Use the increase in the seller share for each owned interval.                                                                                              |
+| H187 | 1     | Partial  | C03  | Long comparisons can include the engine's periodic readiness call. Separate private probes from user generations, then reconcile every request and balance.                                                                          |
+| H188 | 3     | Resolved | T01  | A mixed-version lab shared a settlement observer between builds and sampled readiness after admission. Use the peer's own observer and sample readiness before each restart.                                                         |
+| H189 | 4     | Resolved | G03  | Browser consent tests assumed the device allowed collection. Exercise blocked and allowed settings separately and verify that withdrawal stays available.                                                                            |
 
 ## Concurrency and cancellation
 
@@ -352,7 +355,12 @@ every charge and show isolation under failures before any rollout decision.
       within the configured limits. The checklist guard covers queue
       cancellation, model routing, shared transport bindings and the client
       loopback harness.
-- [ ] **C03** Partial. [Rolling pressure](../tests/lab/channel-pressure.ts) with
+- [ ] **C03** Partial. For H187, compare
+      [normal user generations and private readiness calls](../tests/lab/gateway-route-context.test.ts)
+      across [long routes](../tests/lab/gateway-route-benchmark.ts). Check 21
+      routed generations per series with one opening and 2,079 approved units,
+      even if an engine check also ran.
+      [Rolling pressure](../tests/lab/channel-pressure.ts) with
       `GYBLOS_LAB_PRESSURE_WIDTH=32` uses 96 requests at lengths 8, 32, 64 and
       96 under the normal rate limit. Require 62,208 signed units and another
       1,016 for warmup. Compare 936,776 returned with validator balances.
@@ -1232,10 +1240,13 @@ separately. H88 still applies.
       identities. In the
       [built console](../tests/lab/gateway-public-browser.ts), check seven
       Activity rows across two isolated browser profiles, six completions and
-      one cancellation. Require 401 after revoking both keys. These are isolated
-      lab checks. [Listing renewal](../tests/gateway-native-listing.test.ts)
-      advances the clock past catalog expiry, verifies the seller re-signs the
-      listing and checks the presence cannot outlive it. In the
+      one cancellation. Require 401 after revoking both keys. For H189, run the
+      [browser consent probe](../tests/lab/gateway-privacy.test.ts) with both
+      values of Global Privacy Control. Verify that the blocked browser does not
+      opt in and can still opt out. These are isolated lab checks.
+      [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
+      clock past catalog expiry, verifies the seller re-signs the listing and
+      checks the presence cannot outlive it. In the
       [pool client](../tests/lab/gateway-workerd-client.ts) register cleanup for
       each issued trial key. Interrupt the
       [trial](../tests/lab/gateway-workerd-pool.ts) after the pair is issued and
@@ -1323,9 +1334,13 @@ separately. H88 still applies.
 
 - [x] **T01** Verified. Exercise old/old, new/old, old/new and new/new over
       Iroh. Keep legacy operation sequential and require positive negotiation
-      for concurrency. [Protocol advertisement](../tests/batch-endpoint.test.ts)
-      checks that both window and sequential profiles advertise top-ups and
-      stops alongside the accepted execution protocols.
+      for concurrency. For H188, run the
+      [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
+      verify three price and usage combinations per stage. Check one deposit, 30
+      approved calls and a 998,860 refund.
+      [Protocol advertisement](../tests/batch-endpoint.test.ts) checks that both
+      window and sequential profiles advertise top-ups and stops alongside the
+      accepted execution protocols.
       [A mixed native endpoint](../tests/batch-window-mixed-native.test.ts)
       serves /4, /6 and /7 on one listener. Check width and identity on restart
       in the [registry](../tests/lab/seller-session-profiles-native.test.ts) and
