@@ -72,6 +72,26 @@ credit replay and signed receipt vectors have separate tests. This does not
 certify real funds, third-party providers, a packaged binary or concurrent calls
 on one payment channel.
 
+## Exercise an upgrade and rollback locally
+
+Keep the validator prerequisites above and a local checkout with the pinned beta
+21 and beta 22 revisions. Run
+`node --import tsx --test tests/lab/gateway-cache-rollout.ts` with an isolated
+test home. The [restart matrix](../tests/lab/gateway-cache-rollout.ts) loads the
+two release sources and the candidate with the installed SDKs. Each side
+observes settlement through its own version and journal.
+
+Open once on beta 21, run all nine pairings and return to beta 21 on both sides.
+Reopen the journals between pairings. Three synthetic generations per stage
+cover the original two-rate quote without cache reporting, a measured read at
+full price and a measured read at the agreed lower price. Require charges of 40,
+40 and 34 respectively. Check all 30 signed approvals, a single channel
+identifier, zero reserved at each boundary, 1,140 charged and 998,860 refunded
+from the original 1,000,000. Each release must read both journals before the
+next step. Repeat the separate
+[packaged reader checks](network-compatibility.md) offline. Those binaries read
+isolated copies. The source builds perform the debits in the lab.
+
 ## Rollout
 
 - [ ] Apply the

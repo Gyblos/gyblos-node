@@ -29,7 +29,7 @@ import { batchNativeFinancial } from '../support/batch-native';
 import { validatorStartup } from './channel-validator-ports';
 import { localHome, startLocal } from './offer-engines-local';
 
-export async function validatorChannel(
+export async function validatorPeers(
   t: TestContext,
   buyerNodeId: string,
   sellerNodeId: string,
@@ -171,12 +171,16 @@ export async function validatorChannel(
       });
     },
   });
-  const observer = batchSessionObserver({
-    terms,
-    paths: f.sellerOptions.paths,
-    rpcUrl: url,
-    rpc: observerRpc,
-  });
+  const observerFor = (
+    factory: typeof batchSessionObserver,
+    side: 'buyer' | 'seller',
+  ) =>
+    factory({
+      terms,
+      paths: side === 'buyer' ? f.buyerOptions.paths : f.sellerOptions.paths,
+      rpcUrl: url,
+      rpc: observerRpc,
+    });
   const buyerOptions: BatchBuyerOptions = {
     ...f.buyerOptions,
     hints: async () => {
@@ -200,77 +204,100 @@ export async function validatorChannel(
       );
     },
   };
-  const buyer = await createBatchBuyer(buyerOptions);
-  t.after(() => buyer.dispose());
-  const sellerOptions: BatchSellerOptions = {
-    ...f.sellerOptions,
-    operationMs: 80000,
-    pollMs: 120000,
-    idleMs: 600000,
-    unusedIdleMs: 600000,
-    facilitator: batchFacilitatorFor(signer, terms),
-    observeOpening: observer.openingProven,
-    chainStatus: async (id) => {
-      const found = await state(id);
-      return (
-        found && {
-          status: found.status,
-          settled: BigInt(found.settledAtomic),
-          slot: await rpc.getSlot().send(),
-        }
-      );
-    },
-    chainDeposit: async (id) => (await state(id))?.depositAtomic,
-    observe: async (id) => {
-      const found = await state(id);
-      if (found?.status !== UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED)
-        return undefined;
-      const until = performance.now() + 70000;
-      const latest = (
-        await rpc
-          .getSignaturesForAddress(address(id), { commitment: 'confirmed' })
-          .send()
-      ).find((row) => row.err === null);
-      assert.ok(latest);
-      while (
-        !(
+  function sellerFor(factory: typeof batchSessionObserver): BatchSellerOptions {
+    const observer = observerFor(factory, 'seller');
+    return {
+      ...f.sellerOptions,
+      operationMs: 80000,
+      pollMs: 120000,
+      idleMs: 600000,
+      unusedIdleMs: 600000,
+      facilitator: batchFacilitatorFor(signer, terms),
+      observeOpening: observer.openingProven,
+      chainStatus: async (id) => {
+        const found = await state(id);
+        return (
+          found && {
+            status: found.status,
+            settled: BigInt(found.settledAtomic),
+            slot: await rpc.getSlot().send(),
+          }
+        );
+      },
+      chainDeposit: async (id) => (await state(id))?.depositAtomic,
+      observe: async (id) => {
+        const found = await state(id);
+        if (found?.status !== UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED)
+          return undefined;
+        const until = performance.now() + 70000;
+        const latest = (
           await rpc
-            .getSignaturesForAddress(address(id), { commitment: 'finalized' })
+            .getSignaturesForAddress(address(id), { commitment: 'confirmed' })
             .send()
-        ).some((row) => row.err === null && row.signature === latest.signature)
-      ) {
-        assert.ok(performance.now() < until);
-        await delay(250);
-      }
-      const shares = settlementShares(
-        found.settledAtomic,
-        terms.protocolFeeBps,
-      );
-      assert.equal(
-        await balance(terms.buyer),
-        2000000n - BigInt(found.settledAtomic),
-      );
-      assert.equal(await balance(terms.payTo), BigInt(shares.sellerAtomic));
-      assert.equal(await balance(terms.treasury), BigInt(shares.feeAtomic));
-      return observer.settlement(id);
+        ).find((row) => row.err === null);
+        assert.ok(latest);
+        while (
+          !(
+            await rpc
+              .getSignaturesForAddress(address(id), { commitment: 'finalized' })
+              .send()
+          ).some(
+            (row) => row.err === null && row.signature === latest.signature,
+          )
+        ) {
+          assert.ok(performance.now() < until);
+          await delay(250);
+        }
+        const shares = settlementShares(
+          found.settledAtomic,
+          terms.protocolFeeBps,
+        );
+        assert.equal(
+          await balance(terms.buyer),
+          2000000n - BigInt(found.settledAtomic),
+        );
+        assert.equal(await balance(terms.payTo), BigInt(shares.sellerAtomic));
+        assert.equal(await balance(terms.treasury), BigInt(shares.feeAtomic));
+        return observer.settlement(id);
+      },
+    };
+  }
+  assert.equal(await rpc.getGenesisHash().send(), genesis);
+  return {
+    buyerOptions,
+    sellerFor,
+    observerFor,
+    sellerPaths: f.sellerOptions.paths,
+    terms,
+    owner: f.owner,
+    async checkDeposit() {
+      assert.equal(await balance(terms.buyer), 1000000n);
     },
   };
+}
+
+export async function validatorChannel(
+  t: TestContext,
+  buyerNodeId: string,
+  sellerNodeId: string,
+) {
+  const fixture = await validatorPeers(t, buyerNodeId, sellerNodeId);
+  const buyer = await createBatchBuyer(fixture.buyerOptions);
+  t.after(() => buyer.dispose());
+  const sellerOptions = fixture.sellerFor(batchSessionObserver);
   const seller = await createBatchSeller(sellerOptions);
   t.after(() => seller.dispose());
-  assert.equal(await rpc.getGenesisHash().send(), genesis);
-  {
-    const start = performance.now();
-    await seller.open(await buyer.open());
-    assert.equal(await balance(terms.buyer), 1000000n);
-    t.diagnostic(
-      'Local validator OPEN ms ' + Math.round(performance.now() - start),
-    );
-  }
+  const start = performance.now();
+  await seller.open(await buyer.open());
+  await fixture.checkDeposit();
+  t.diagnostic(
+    'Local validator OPEN ms ' + Math.round(performance.now() - start),
+  );
   return {
     buyer,
     seller,
-    terms,
-    owner: f.owner,
+    terms: fixture.terms,
+    owner: fixture.owner,
     observe: sellerOptions.observe,
   };
 }
