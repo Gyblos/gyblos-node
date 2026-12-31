@@ -1,7 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { pricedUsage, scaleTotals } from './gateway-scale-usage';
+import { checkCharges, pricedUsage, scaleTotals } from './gateway-scale-usage';
+
+void test('promotional verification rejects matching totals posted to the other grant', () => {
+  const charges = [
+    { account: 1, cost: 117 },
+    { account: 2, cost: 125 },
+  ];
+  const claims = [
+    { github_user_id: 2, grant_id: 'second' },
+    { github_user_id: 1, grant_id: 'first' },
+  ];
+  const rows = [
+    { grant_id: 'first', actual_usd_micros: 117 },
+    { grant_id: 'second', actual_usd_micros: 125 },
+  ];
+  checkCharges(charges, claims, rows);
+  assert.throws(() => checkCharges([charges[0]!, charges[0]!], claims, rows));
+  assert.throws(() =>
+    checkCharges(charges, claims, [
+      { grant_id: 'first', actual_usd_micros: 125 },
+      { grant_id: 'second', actual_usd_micros: 117 },
+    ]),
+  );
+});
 
 void test('the independent scale ledger rounds each stream, retaining measurements across signed cancellations', () => {
   const first = pricedUsage({ input: 31, output: 8, cached: 13 }, false);

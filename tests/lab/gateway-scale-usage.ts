@@ -5,6 +5,37 @@ import { record } from '@gyblos/gateway/contract';
 
 import { within } from '../support/test-deadline';
 
+type Row = Record<string, unknown>;
+export interface CampaignCharge {
+  account: number;
+  cost: number;
+}
+
+export function checkCharges(
+  charges: CampaignCharge[],
+  claims: Row[],
+  reservations: Row[],
+) {
+  assert.equal(claims.length, charges.length);
+  assert.equal(reservations.length, charges.length);
+  assert.equal(
+    new Set(reservations.map((r) => r.grant_id)).size,
+    charges.length,
+  );
+  const matched = new Set<string>();
+  for (const { account, cost } of charges) {
+    const grant = claims.find(
+      (row) => row.github_user_id === account,
+    )?.grant_id;
+    assert.ok(typeof grant === 'string' && grant.length > 0);
+    const reservation = reservations.find((row) => row.grant_id === grant);
+    assert.ok(reservation);
+    assert.equal(reservation.actual_usd_micros, cost);
+    matched.add(grant);
+  }
+  assert.equal(matched.size, charges.length);
+}
+
 interface Observation {
   input: number;
   output: number;

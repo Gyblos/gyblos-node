@@ -34,6 +34,7 @@ import {
   type NativeSeller,
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
+import { checkCharges, type CampaignCharge } from './gateway-scale-usage';
 import {
   account,
   connect,
@@ -285,60 +286,6 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
     progress,
   };
 }
-
-type Row = Record<string, unknown>;
-interface CampaignCharge {
-  account: number;
-  cost: number;
-}
-
-function checkCharges(
-  charges: CampaignCharge[],
-  claims: Row[],
-  reservations: Row[],
-) {
-  assert.equal(claims.length, charges.length);
-  assert.equal(reservations.length, charges.length);
-  assert.equal(
-    new Set(reservations.map((r) => r.grant_id)).size,
-    charges.length,
-  );
-  const matched = new Set<string>();
-  for (const { account, cost } of charges) {
-    const grant = claims.find(
-      (row) => row.github_user_id === account,
-    )?.grant_id;
-    assert.ok(typeof grant === 'string' && grant.length > 0);
-    const reservation = reservations.find((row) => row.grant_id === grant);
-    assert.ok(reservation);
-    assert.equal(reservation.actual_usd_micros, cost);
-    matched.add(grant);
-  }
-  assert.equal(matched.size, charges.length);
-}
-
-void test('promotional verification rejects matching totals posted to the other grant', () => {
-  const charges = [
-    { account: 1, cost: 117 },
-    { account: 2, cost: 125 },
-  ];
-  const claims = [
-    { github_user_id: 2, grant_id: 'second' },
-    { github_user_id: 1, grant_id: 'first' },
-  ];
-  const rows = [
-    { grant_id: 'first', actual_usd_micros: 117 },
-    { grant_id: 'second', actual_usd_micros: 125 },
-  ];
-  checkCharges(charges, claims, rows);
-  assert.throws(() => checkCharges([charges[0]!, charges[0]!], claims, rows));
-  assert.throws(() =>
-    checkCharges(charges, claims, [
-      { grant_id: 'first', actual_usd_micros: 125 },
-      { grant_id: 'second', actual_usd_micros: 117 },
-    ]),
-  );
-});
 
 void test(
   'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
