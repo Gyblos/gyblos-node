@@ -108,10 +108,11 @@ async function topology(
   }
   const direct = native && (await endpoint([...buyerKey], protocols));
   if (direct) cleanup.defer(() => direct.close());
+  const directAddresses = native?.addr().directAddresses() ?? [];
   const address: PeerAddress = {
     id: () => seller.nodeId,
     relayUrl: () => null,
-    directAddresses: () => native?.addr().directAddresses() ?? [],
+    directAddresses: () => [...directAddresses],
     irohAvailable: !!native,
     httpsOrigin: secure?.destination.httpsOrigin,
   };

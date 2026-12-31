@@ -29,6 +29,8 @@ load and recovery targets.
       disconnects and engine exit, and reuse the first channel after a model
       change. Performance targets remain separate.
       [`gateway-route-benchmark`](../tests/lab/gateway-route-benchmark.ts),
+      [`https-channel-switch`](../tests/https-channel-switch.test.ts),
+      [`transport-auto-recovery`](../tests/transport-auto-recovery.test.ts),
       [`channel-crash`](../tests/lab/channel-crash.ts),
       [`channel-pressure`](../tests/lab/channel-pressure.ts),
       [`channel-execution-failures`](../tests/lab/channel-execution-failures.ts),

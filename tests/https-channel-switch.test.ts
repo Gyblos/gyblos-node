@@ -31,6 +31,8 @@ for (const from of [IROH, HTTPS] as const)
         f.observed.loseAck();
         await assert.rejects(f.ask(2));
         const before = await f.row();
+        assert.equal(f.observed.counts().executions, 2);
+        assert.equal(before.stored?.pending, true);
         assert.equal(await f.recover(), true);
         const split = f.wire.attempts.length;
         await f.restart();
@@ -44,7 +46,6 @@ for (const from of [IROH, HTTPS] as const)
         assert.equal(after.stored?.snapshot.reservedAtomic, '0');
         assert.equal(f.rig.offers[0]!.generations(), 2);
         assert.deepEqual([...new Set(f.wire.attempts.slice(split))], [to]);
-        assert.equal(before.stored?.pending, true);
         assert.equal(first.approval.approvedAtomic, '80');
         receipts(f, 1, 80);
         assert.equal(after.stored?.pending, false);
@@ -290,6 +291,13 @@ void test('T02 a live window refuses a changed resolved route before opening ano
   );
   await assert.rejects(
     active.endpoint.connect({ ...n.address, id: () => n.buyerNodeId }, alpn),
+    { code: SESSION_CODES.BINDING },
+  );
+  await assert.rejects(
+    active.endpoint.connect(
+      { ...n.address, directAddresses: () => ['127.0.0.1:65535'] },
+      alpn,
+    ),
     { code: SESSION_CODES.BINDING },
   );
   const second = await active.endpoint.connect({ ...n.address }, alpn);

@@ -263,6 +263,7 @@ every charge and show isolation under failures before any rollout decision.
 | H190 | 4     | Resolved | G03  | A text value in place of a campaign service could enable signup. Require a callable service and keep valid free supply.                                                                                                              |
 | H191 | 4     | Resolved | G03  | The isolated campaign command dropped the browser flag. Forward the access and browser modes and run both confirmation paths.                                                                                                        |
 | H192 | 4     | Resolved | G03  | A campaign test assumed a missing read was a measured zero. Verify read and input totals and coverage per key.                                                                                                                       |
+| H193 | 3     | Resolved | T02  | An Iroh listener could announce another address between fixture calls. Use a single resolved address set for the test and retain rejection of a changed route.                                                                       |
 
 ## Concurrency and cancellation
 
@@ -1401,9 +1402,13 @@ separately. H88 still applies.
       receipts and terms. Never execute twice or take an unauthorized route.
       [Both protocol directions](../tests/https-channel-switch.test.ts) cover
       interrupted output, lost acknowledgements and checkpoints, session/7
-      negotiation and H45. Check three charges of 80 across both transports. The
-      split request owns the ranges from 80 to 112 and 192 to 240. Its sibling
-      owns 112 to 192. Require one channel closing at 240.
+      negotiation and H45. For H193, resolve the test endpoint once per
+      topology. Prove that the second execution reached the seller and left a
+      pending checkpoint before recovery. Reject a changed address list, peer or
+      HTTPS origin on an active window before another dial. Check three charges
+      of 80 across both transports. The split request owns the ranges from 80 to
+      112 and 192 to 240. Its sibling owns 112 to 192. Require one channel
+      closing at 240.
       [Automatic recovery](../tests/transport-auto-recovery.test.ts) uses the
       signed index and the buyer destination resolver. A sole unavailable route
       cannot authorize the alternate. After an authorized route change keep two
