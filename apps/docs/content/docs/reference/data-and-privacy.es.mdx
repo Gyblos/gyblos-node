@@ -227,15 +227,19 @@ espacios, una llave partida o codificada y una llave en la definición de una he
 contiene paréntesis, comas o punto y coma, y una que contiene una comilla o una barra invertida, puede llegar en parte al
 vendedor.
 
+**También puede ocultar un valor que es público**, como la dirección de un token escrita después de `token:`. En ese caso el
+vendedor no lee la dirección, un enlace de la respuesta puede mostrar el nombre `GYBLOS_SECRET_` y un comando que la usa no se
+ejecuta. Escribe la dirección sin la etiqueta para evitarlo.
+
 El comprador devuelve la llave real en la respuesta que lees y en el contenido que una herramienta llamada `write`, `edit`,
 `apply_patch` o similar escribe en un archivo. También lo hace en un comando de terminal que solo ejecuta `apply_patch`, que es
 como edita archivos Codex. Un vendedor deshonesto podría usar un enlace o un comando para obtener la llave, así
 que el nombre `GYBLOS_SECRET_` se queda en:
 
-- una dirección con `//` o `www.`, un enlace o una imagen de una respuesta, y el texto que sigue a algunos enlaces, etiquetas
+- una dirección con `//`, `http:`, `https:` o `www.`, un enlace o una imagen de una respuesta, y el texto que sigue a algunos enlaces, etiquetas
   HTML y código con `<`, como `cat <<EOF`. Una dirección de base de datos como `postgres://` sí recibe la llave;
 - un lugar de la respuesta donde el nombre tiene pegada una letra, un dígito o `_`;
-- un archivo en una ruta de red;
+- un archivo cuya ruta empieza con `//`, `\\` o una dirección web;
 - cualquier otra llamada a herramientas, salvo un comando de terminal.
 
 Aider y Cline pueden leer archivos desde la respuesta. En el código que leen, la llave se devuelve salvo en una

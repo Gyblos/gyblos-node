@@ -351,21 +351,27 @@ For seller fees and channel closure, see
   same quote or in a `PASSWORD=` line; other places where a password shorter
   than 8 characters, or one that reads like an identifier (`test12`), appears; a
   URL password made only of letters; a recovery phrase; split or encoded keys;
-  and anything in a tool definition. It can also hide a public value that
-  carries a secret's label, such as an address after `token:`.
+  and anything in a tool definition.
+- The buyer can also hide a public value that carries a secret's label, such as
+  a token's address after `token:`. The seller then does not read it, a link in
+  the answer that holds it shows the `GYBLOS_SECRET_` name, and a command that
+  uses it does not run.
+- Key hiding was not tested on Windows with a real coding tool.
 - Values listed in `hidden-values.txt` are matched exactly, with the same
   capital letters, or in JSON-escaped, URL-encoded or Base64 form. A listed
   value that is split, written in another encoding such as HTML entities,
   encoded together with other text, or present in a tool definition still
   reaches the seller. The file holds the values unencrypted, and the buyer reads
   it only when it starts.
-- A hidden key is not put back in a file path, in a file on a network path or in
-  an address with `//` or `www.`, except a database address such as
-  `postgres://`. In an answer it is also not put back where text is joined to it
-  or after an HTML tag with attributes or code that looks like one (`cat <<EOF`,
-  `i<n;`). Code that Aider or Cline reads from an answer does get it back there,
-  but not in a web address, such as `https://user:password@host`, or after one
-  in the same quotes.
+- A hidden key is not put back in a file path, in a file whose path field starts
+  with `//`, `\\` or a web address, or in an address with `//`, `http:`,
+  `https:` or `www.`, except a database address such as `postgres://`. Other
+  ways to name a file on another machine are not recognized. In an answer it is
+  also not put back where text is joined to it or after an HTML tag with
+  attributes or code that looks like one (`cat <<EOF`, `i<n;`). Code that Aider
+  or Cline reads from an answer does get it back there, but not in a web
+  address, such as `https://user:password@host`, or after one in the same
+  quotes.
 - A shell command gets the key back only when it is `apply_patch` with a quoted
   heredoc and does nothing else, except a `cd` before it. A tool that writes
   files only with `cat` or `echo` cannot write a hidden key. The buyer replaces

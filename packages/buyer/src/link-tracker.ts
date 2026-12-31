@@ -7,8 +7,7 @@ const WORD_END = /[ \t\n\r\f]/u;
 const TAG_START = /<[a-z!/?]$/iu;
 const RAW_TAG_START = /<(?:scr|sty)$/iu;
 const TAG_WITH_VALUES = /[=:&"'\\]/u;
-const LINK_START = /(?:\/\/|www\.|&#[\dx]|&(?:colon|sol|period);)$/iu;
-const FILE_LINK_START = /https?:$/iu;
+const LINK_START = /(?:\/\/|https?:|www\.|&#[\dx]|&(?:colon|sol|period);)$/iu;
 const DATABASE_START =
   /(?<![\w+.-])(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?):\/\/$/iu;
 const TAGS = { CLOSED: 0, OPEN: 1, WITH_VALUES: 2 } as const;
@@ -36,23 +35,19 @@ export function linkTracker(editor: boolean): LinkTracker {
     )
       tag = TAGS.WITH_VALUES;
   };
-  const passWord = (character: string, inFile: boolean) => {
+  const passWord = (character: string) => {
     if (WORD_END.test(character)) {
       wordLinks = false;
       word = '';
     } else if (character !== '\\')
       word = (word + character).slice(-RECENT_CHARACTERS);
-    if (
-      (LINK_START.test(word) && !DATABASE_START.test(word)) ||
-      (inFile && FILE_LINK_START.test(word))
-    )
-      wordLinks = true;
+    if (LINK_START.test(word) && !DATABASE_START.test(word)) wordLinks = true;
   };
   const passCharacter = (character: string) => {
     const inFile = editor && file.inside();
     if (editor) file.pass(character);
     recent = (recent + character).slice(-TAG_CHARACTERS);
-    passWord(character, inFile);
+    passWord(character);
     if (editor) quoted.pass(character, wordLinks);
     if (!inFile && (recent.endsWith('](') || recent.endsWith(']:')))
       destinationLines = DESTINATION_LINES;
