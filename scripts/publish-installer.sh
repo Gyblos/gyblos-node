@@ -115,8 +115,9 @@ ones, so the order of updates does not matter.
   name such as \`GYBLOS_SECRET_3f9a1c07be52\`, and you still see the real value in the answer. It works in the app, in
   \`gyblos buyer\` and in coding tools connected with an API key.
 - It does not recognize every key: in our test with made-up data it found about 3 of every 4. Do not rely on it for a
-  secret that no seller may ever read. To always hide a value, add it to \`hidden-values.txt\`. See
-  [what a seller can read](https://docs.gyblos.com/en/reference/data-and-privacy).
+  secret that no seller may ever read. To hide a value it misses, list it in \`hidden-values.txt\` and restart the
+  buyer or the app. A listed value can still reach the seller if it is split or written another way. See
+  [hidden values](https://docs.gyblos.com/en/reference/data-and-privacy#hidden-values).
 - If a coding tool asks for a command that holds a hidden key, Gyblos does not run it with the key and tells the model
   what to do instead. Writing the key to a file with the tool's own file editor works.
 - There are guides for [OpenClaw](https://docs.gyblos.com/en/buyers/openclaw) and
@@ -132,7 +133,7 @@ ones, so the order of updates does not matter.
   removing the service or its limits. A stopped seller also starts again the next time you log in, or at boot on Linux
   with lingering on, and after \`gyblos seller update\`; \`uninstall\` keeps it off.
 - A seller that was stopped at the exact moment it was saving a payment channel starts again by itself and can collect
-  that channel. Before, it refused to start.
+  its channels. Before, it refused to start.
 
 ## Coming from beta.20 or earlier
 
