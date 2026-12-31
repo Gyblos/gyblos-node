@@ -17,6 +17,7 @@ import {
   offersFrom,
   sharedPromotions,
 } from '@gyblos/gateway/host';
+import type { Counts } from '@gyblos/gateway/usage';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
@@ -31,6 +32,7 @@ import { endpoint } from '../support/native-fixture';
 import { reviewWelcome } from './gateway-browser-fixture';
 import {
   campaignSeller,
+  checkCampaignUsage,
   checkMetered,
   checkUnclaimed,
   localEngine,
@@ -305,6 +307,11 @@ for (const only of invited ? [false] : [false, true])
           only ? ['welcome'] : ['free', 'welcome'],
         );
       }
+      t.diagnostic(
+        web
+          ? 'Both grants confirmed in the browser'
+          : 'Both grants confirmed through the API',
+      );
       const calls = [
         { index: 0, trial: false },
         { index: 0, trial: true },
@@ -316,7 +323,7 @@ for (const only of invited ? [false] : [false, true])
         })),
       ].filter((row) => !only || row.trial);
       const charges: CampaignCharge[] = [];
-      const cached = [0, 0];
+      const usage = users.map((): Counts[] => []);
       for (const [turn, { index, trial }] of calls.entries()) {
         const format =
           turn === 7 ? 'messages' : turn === 8 ? 'responses' : undefined;
@@ -338,20 +345,20 @@ for (const only of invited ? [false] : [false, true])
         );
         const actual = measured.shift();
         assert.ok(actual);
-        const { input, output, cachedInputTokens = 0 } = counts;
+        const { input, output, cachedInputTokens } = counts;
         assert.ok(input > 128 && output > 0 && output <= 8);
         assert.equal(input, actual.input);
         assert.equal(output, actual.output);
         assert.equal(counts.cachedInputTokens, actual.cachedInputTokens);
         if (trial && turn > 0)
           assert.ok(
-            cachedInputTokens >= 128,
+            cachedInputTokens !== undefined && cachedInputTokens >= 128,
             'Expected a warm prefix and usage details from vLLM',
           );
-        const cost = trial ? input - cachedInputTokens + 2 * output : 0;
+        const cost = trial ? input - (cachedInputTokens ?? 0) + 2 * output : 0;
         if (trial) charges.push({ account: identities[index]!, cost });
         balances[index] = balances[index]! - cost;
-        cached[index] = cached[index]! + cachedInputTokens;
+        usage[index]!.push(actual);
         for (const [i, user] of users.entries())
           assert.equal(
             (await object(await user.call('trial'))).remaining,
@@ -364,7 +371,7 @@ for (const only of invited ? [false] : [false, true])
             trial,
             input,
             output,
-            cachedInputTokens,
+            cachedInputTokens: cachedInputTokens ?? null,
             costMicros: cost,
             balances,
           }),
@@ -379,14 +386,8 @@ for (const only of invited ? [false] : [false, true])
         assert.equal(row.state, 'reported');
         assert.equal(row.cached_input_usd_micros_per_million, 0);
       }
-      for (const [i, user] of users.entries()) {
-        const { byKey } = await object(await user.call('summary'));
-        assert.ok(Array.isArray(byKey) && byKey.length === 1);
-        const successes = calls.filter((c) => c.index === i).length;
-        assert.equal(byKey[0].total, successes + 1);
-        assert.equal(byKey[0].success, successes);
-        assert.equal(byKey[0].cachedInputTokens, cached[i]);
-      }
+      for (const [i, user] of users.entries())
+        await checkCampaignUsage(user, usage[i]!);
       const db = await edge.getD1Database('DB');
       assert.equal(
         await db.prepare('SELECT count(*) AS n FROM managed_calls').first('n'),

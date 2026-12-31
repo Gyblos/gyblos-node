@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkCharges, pricedUsage, scaleTotals } from './gateway-scale-usage';
+import {
+  campaignCache,
+  checkCharges,
+  pricedUsage,
+  scaleTotals,
+} from './gateway-scale-usage';
 
 void test('promotional verification rejects matching totals posted to the other grant', () => {
   const charges = [
@@ -53,4 +58,25 @@ void test('a real zero read counts as coverage and an omitted subset stays unkno
   assert.equal(scaleTotals([known, missing]).cached, 0);
   assert.throws(() => pricedUsage({ input: 7, output: 2, cached: 8 }, false));
   assert.throws(() => pricedUsage({ input: 7, output: 0, cached: null }, true));
+});
+
+void test('campaign key totals preserve absent readings and count explicit zeros in coverage', () => {
+  const missing = { input: 115, output: 3 };
+  const zero = { input: 31, output: 1, cachedInputTokens: 0 };
+  const hit = { input: 43, output: 3, cachedInputTokens: 23 };
+  assert.deepEqual(campaignCache([missing]), {
+    cachedInputTokens: null,
+    cacheReportedRequests: 0,
+    cacheReportedInputTokens: null,
+  });
+  assert.deepEqual(campaignCache([missing, zero]), {
+    cachedInputTokens: 0,
+    cacheReportedRequests: 1,
+    cacheReportedInputTokens: 31,
+  });
+  assert.deepEqual(campaignCache([missing, zero, hit]), {
+    cachedInputTokens: 23,
+    cacheReportedRequests: 2,
+    cacheReportedInputTokens: 74,
+  });
 });

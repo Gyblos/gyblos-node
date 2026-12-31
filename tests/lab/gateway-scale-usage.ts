@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
+import type { Counts } from '@gyblos/gateway/usage';
 
 import { within } from '../support/test-deadline';
 
@@ -34,6 +35,23 @@ export function checkCharges(
     matched.add(grant);
   }
   assert.equal(matched.size, charges.length);
+}
+
+export function campaignCache(entries: Counts[]) {
+  let reads = 0;
+  let requests = 0;
+  let input = 0;
+  for (const row of entries) {
+    if (row.cachedInputTokens === undefined) continue;
+    requests++;
+    reads += row.cachedInputTokens;
+    input += row.input;
+  }
+  return {
+    cachedInputTokens: requests ? reads : null,
+    cacheReportedRequests: requests,
+    cacheReportedInputTokens: requests ? input : null,
+  };
 }
 
 interface Observation {

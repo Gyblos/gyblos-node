@@ -13,6 +13,7 @@ import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { promotionIssuer } from '../support/gateway-promotion-issuer';
 import { nativeSeller } from '../support/gateway-seller';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { campaignCache } from './gateway-scale-usage';
 import { object, type account } from './gateway-workerd-client';
 
 export function localEngine() {
@@ -149,4 +150,17 @@ export async function checkMetered(
   assert.equal(row?.cachedInputTokens, counts.cachedInputTokens ?? null);
   assert.equal(row?.heldMicros, 0);
   assert.equal(row?.costMicros, null);
+}
+
+export async function checkCampaignUsage(user: User, usage: Counts[]) {
+  const { byKey } = await object(await user.call('summary'));
+  assert.ok(Array.isArray(byKey) && byKey.length === 1);
+  const [row] = byKey.filter(record);
+  assert.ok(row);
+  assert.equal(row.keyId, user.keyId);
+  assert.equal(row.total, usage.length + 1);
+  assert.equal(row.success, usage.length);
+  assert.equal(row.metered, usage.length);
+  for (const [field, value] of Object.entries(campaignCache(usage)))
+    assert.equal(row[field], value, field);
 }
