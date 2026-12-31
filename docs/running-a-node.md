@@ -502,12 +502,14 @@ that generation. Reads and writes replace regular input in the calculation.
 Cache savings compare that cost with charging all input at the ordinary cost.
 Expensive writes can produce negative savings.
 
-For a completed channel bill the estimated revenue is the terminal charge less
-the corresponding fee increment. Buyer approval may still be pending. An
-unapproved bill can overstate revenue. Free and welcome requests generate zero
-channel revenue. The profit is revenue less cost. Missing measurements or a
-missing terminal bill leave gaps. Check coverage before comparing with invoices.
-No external billing account is queried.
+For a completed channel bill the estimate sums the increase in the seller's
+share at each checkpoint for the request. The payment program rounds the fee and
+the seller's share down separately. The seller estimate excludes the rounding
+remainder. Buyer approval may still be pending. An unapproved bill can overstate
+revenue. Free and welcome requests generate zero channel revenue. The profit is
+revenue less cost. Missing measurements or a missing terminal bill leave gaps.
+Check coverage before comparing with invoices. No external billing account is
+queried.
 
 With `--json`, `estimatedEarnings` reports each model's `reported` and `missing`
 counts, `totals` and `latest`. A missing latest sample gives `null`. The field

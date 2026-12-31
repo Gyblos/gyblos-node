@@ -252,6 +252,11 @@ every charge and show isolation under failures before any rollout decision.
 | H179 | 4     | Resolved | G03  | The private checklist required a device code for web invitations and assumed funding was always recorded. Test both sign-in paths and keep dedicated native usage unclassified.                                                      |
 | H180 | 4     | Resolved | G03  | An idle shared free stream could retain a disconnected client’s slot. Enable the incoming request signal, write idle SSE comments when there is room and verify buyer cancellation and independent Activity.                         |
 | H181 | 4     | Resolved | G03  | A pinned free seller at capacity appeared offline. Preserve a confirmed busy signal as 429 before or during admission and keep unmatched or unreachable sellers unavailable.                                                         |
+| H182 | 4     | Resolved | G03  | A legacy index could pass the upgrade preflight. Require an exact migration prefix before enabling the operator.                                                                                                                     |
+| H183 | 4     | Resolved | G03  | An unusable campaign signing key could admit a new account with no usable offers. Validate the key before campaign admission and preserve an independent free path.                                                                  |
+| H184 | 4     | Resolved | G03  | Two account lookups could compete for one buyer's catalog. Share overlapping reads only within the same authenticated connection, never chat requests or claims.                                                                     |
+| H185 | 3     | Resolved | F03  | Strict hosted streams could reuse partial metering. Require the final counts before issuing a bill and discard stale cache and reasoning details.                                                                                    |
+| H186 | 3     | Resolved | F03  | Subtracting only the treasury fee assigned a rounding atom to the seller. Use the increase in the seller share for each owned interval.                                                                                              |
 
 ## Concurrency and cancellation
 
@@ -760,12 +765,18 @@ every charge and show isolation under failures before any rollout decision.
       [split receipt intervals](../tests/receipt-v3-intervals.test.ts) exclude a
       sibling's positions and reconcile separate fee deltas. Keep the same
       request identity across retry. Check that the
-      [private estimate](../tests/offer-earnings.test.ts) sums accepted fee
-      deltas independently of the buyer voucher when checkpoints interleave.
-      Repeat block, receipt, reservation, START and ACK. Legitimate retries must
-      return the same result and charge once. Reject an ID reused with changed
-      terms. [Voucher replay](../tests/batch-block-resume.test.ts) checks
-      repeated recovery without execution.
+      [private estimate](../tests/offer-earnings.test.ts) sums changes to the
+      seller share when checkpoints interleave. For H185, require complete
+      [hosted stream usage](../tests/engine-prompt-cache.test.ts). For H186,
+      [two consecutive bills](../tests/offer-profit.test.ts) for 34 atoms each
+      contribute 32 and 33 to the seller. In the
+      [local validator reconciliation](../tests/lab/gateway-hosted-reconciliation.ts),
+      check 564 approved, 542 for the seller, 21 for the treasury and one
+      rounding atom. Repeat block, receipt, reservation, START and ACK.
+      Legitimate retries must return the same result and charge once. Reject an
+      ID reused with changed terms.
+      [Voucher replay](../tests/batch-block-resume.test.ts) checks repeated
+      recovery without execution.
       [Block retries](../tests/batch-block-window.test.ts) cover duplicate
       signatures, checkpoints and ACKs including altered proof.
       [Live START](../tests/batch-window-start.test.ts) shares one result across
@@ -1212,10 +1223,19 @@ separately. H88 still applies.
       cached input. The
       [pinned seller tests](../tests/gateway-native-capacity.test.ts) check
       confirmed refusals at selection and execution. An unreachable peer or
-      unrelated seller still yields 503. These are isolated lab checks.
-      [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
-      clock past catalog expiry, verifies the seller re-signs the listing and
-      checks the presence cannot outlive it. In the
+      unrelated seller still yields 503. For H182 and H183, reject an
+      [unsupported migration prefix](../tooling/d1-preflight.test.ts) and
+      [unusable campaign signer](../tests/gateway-promotion-access.test.ts). For
+      H184, verify [catalog readers](../tests/gateway-catalog-read.test.ts)
+      detach independently and repeat
+      [both campaign modes](../tests/lab/gateway-credits-local.ts) with separate
+      identities. In the
+      [built console](../tests/lab/gateway-public-browser.ts), check seven
+      Activity rows across two isolated browser profiles, six completions and
+      one cancellation. Require 401 after revoking both keys. These are isolated
+      lab checks. [Listing renewal](../tests/gateway-native-listing.test.ts)
+      advances the clock past catalog expiry, verifies the seller re-signs the
+      listing and checks the presence cannot outlive it. In the
       [pool client](../tests/lab/gateway-workerd-client.ts) register cleanup for
       each issued trial key. Interrupt the
       [trial](../tests/lab/gateway-workerd-pool.ts) after the pair is issued and

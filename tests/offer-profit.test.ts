@@ -90,7 +90,7 @@ void test('model pricing floors stay private and cache keys isolate peers and li
   assert.notEqual(key, b.upstream?.cacheKey?.(peer));
 });
 
-void test('paid earnings use actual engine usage and fee delta while keeping provider writes out of the buyer response', async (t) => {
+void test('paid earnings use actual engine usage and the change in the seller share while keeping provider writes out of the buyer response', async (t) => {
   const rig = await batchPrepareFixture();
   t.after(rig.close);
   const samples: (EarningsSample | undefined)[] = [];
@@ -139,10 +139,10 @@ void test('paid earnings use actual engine usage and fee delta while keeping pro
   assert.equal(rig.session.snapshot().cumulativeAtomic, '68');
   assert.deepEqual(
     samples,
-    Array.from({ length: 2 }, () => ({
+    ['32000000', '33000000'].map((revenuePicoUsd) => ({
       costPicoUsd: '11500000',
       savingsPicoUsd: '500000',
-      revenuePicoUsd: '33000000',
+      revenuePicoUsd,
     })),
   );
   assert.match(keys[0] ?? '', /^[0-9a-f]{64}$/);

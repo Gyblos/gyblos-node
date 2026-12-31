@@ -25,10 +25,15 @@ import type { ReceiptIntervals } from './batch-receipt-intervals';
 import type { PaidBuyerReceiptEvidence } from './receipt-buyer';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 
-function feeIncrement(bill: SessionBill, base: string, protocolFeeBps: number) {
+function shareIncrement(
+  bill: SessionBill,
+  base: string,
+  protocolFeeBps: number,
+  share: keyof ReturnType<typeof settlementShares>,
+) {
   const before = settlementShares(base, protocolFeeBps);
   const after = settlementShares(bill.cumulativeAtomic, protocolFeeBps);
-  return BigInt(after.feeAtomic) - BigInt(before.feeAtomic);
+  return BigInt(after[share]) - BigInt(before[share]);
 }
 export function billRevenue(
   bill: SessionBill,
@@ -38,7 +43,7 @@ export function billRevenue(
   const amount =
     BigInt(bill.chargedAtomic) - BigInt(previous?.chargedAtomic ?? '0');
   const base = String(BigInt(bill.cumulativeAtomic) - amount);
-  return amount - feeIncrement(bill, base, protocolFeeBps);
+  return shareIncrement(bill, base, protocolFeeBps, 'sellerAtomic');
 }
 export function sessionReceiptPayment(
   request: BatchExecutionRequest,
@@ -65,7 +70,9 @@ export function sessionReceiptPayment(
         amountAtomic: String(
           BigInt(bill.cumulativeAtomic) - BigInt(baseAtomic),
         ),
-        feeAtomic: String(feeIncrement(bill, baseAtomic, terms.protocolFeeBps)),
+        feeAtomic: String(
+          shareIncrement(bill, baseAtomic, terms.protocolFeeBps, 'feeAtomic'),
+        ),
       };
   if (amounts.amountAtomic !== bill.chargedAtomic)
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);

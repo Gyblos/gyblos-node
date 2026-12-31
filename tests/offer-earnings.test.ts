@@ -19,7 +19,7 @@ import { blockProduct } from './support/batch-block-product';
 import { batchDeferred } from './support/batch-deferred';
 
 void test(
-  'private earnings attribute each accepted fee increment to its own interleaved request',
+  'private earnings attribute each increment in the seller share to its own interleaved request',
   { timeout: 20000 },
   async (t) => {
     const f = await blockProduct({ maxInFlight: 2 });
@@ -54,7 +54,7 @@ void test(
     }
     await f.wire.settled();
     assert.equal(f.f.seller().snapshot().cumulativeAtomic, '270');
-    assert.deepEqual(net, [87n, 86n, 87n]);
+    assert.deepEqual(net, [86n, 86n, 87n]);
   },
 );
 

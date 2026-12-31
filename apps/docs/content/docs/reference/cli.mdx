@@ -167,8 +167,9 @@ release build, status also reports when a newer release exists (see
 
 With [costs configured](/en/reference/configuration#model-costs), `estimated earnings` shows
 each model's estimated costs, net revenue, profit, margin and cache savings over seven UTC days,
-including today. The latest sample is shown separately. Revenue uses the completed channel bill
-less its share of the protocol fee. A bill may still be awaiting buyer approval. If approval
+including today. The latest sample is shown separately. For each completed request the estimate
+adds up the increases in your share of the channel at its payment checkpoints. This excludes
+the fee and any rounding remainder. A bill may still be awaiting buyer approval. If approval
 never arrives, the estimate can exceed the payout. Free and welcome requests count as zero
 revenue. Cache savings can be negative when writes cost more than reads save.
 
