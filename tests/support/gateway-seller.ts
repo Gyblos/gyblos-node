@@ -265,6 +265,7 @@ export async function nativeSeller(
   const config = staticPolicy(source, seller.addr().directAddresses());
   return {
     config,
+    service,
     server,
     fixture,
     address: seller.addr(),

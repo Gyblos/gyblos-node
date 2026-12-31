@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 
 import { ownedChat } from '@gyblos/buyer/chat-owned';
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import { FreeBuyerError } from '@gyblos/buyer/free-chat';
 import {
   executeSelectedBuyerFree,
   type FreeWinner,
@@ -12,6 +14,7 @@ import { questionNeeds } from '@gyblos/buyer/option-needs';
 import { executeWelcome } from '@gyblos/buyer/welcome-execution';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { withinPriceCeilingsV2 } from '@gyblos/core/pricing-v2';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import { nodeKeySigner } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
@@ -25,6 +28,23 @@ type Promotions = ReturnType<typeof sharedPromotions>;
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Run = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
+function busy(): never {
+  throw new FreeBuyerError(FREE_BUYER_CODES.BUSY);
+}
+function executionError(
+  error: unknown,
+  node: string,
+  signal: AbortSignal,
+): never {
+  if (
+    error instanceof UnsentSellerBusyError &&
+    error.nodeId === node &&
+    !error.unreached &&
+    !signal.aborted
+  )
+    return busy();
+  throw error;
+}
 function stop(): never {
   throw Error(ERRORS.UNAVAILABLE);
 }
@@ -94,9 +114,10 @@ function run(
     async function select(available: number) {
       if (!route) return stop();
       const cap = Math.min(available, HOST.grantCap);
+      const options = { endpoint, relayOnly, buyer };
       const winner = await selectWinner(
         prepared,
-        { endpoint, relayOnly, buyer },
+        row.trial ? options : { ...options, onPinnedBusy: busy },
         new Set(),
         signal,
         {
@@ -123,7 +144,8 @@ function run(
           signal,
           onDelta,
           beforeExecute,
-        )) ?? stop()
+        ).catch((error: unknown) => executionError(error, row.node, signal))) ??
+        stop()
       );
     }
     const available = promotions

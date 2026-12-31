@@ -5,7 +5,7 @@ import type { Response as EdgeResponse, Miniflare } from 'miniflare';
 
 import { record } from '@gyblos/gateway/contract';
 import { receiver } from '@gyblos/gateway/host';
-import { usage } from '@gyblos/gateway/usage';
+import { usage, type Counts } from '@gyblos/gateway/usage';
 
 import { batchDeferred } from '../support/batch-deferred';
 import {
@@ -258,4 +258,54 @@ export function openChat(
   client.on('error', () => incoming.resolve(undefined));
   client.end(JSON.stringify({ ...chat, stream: true }));
   return { client, response: incoming.promise };
+}
+
+export async function beginText(
+  socket: URL,
+  owner: Awaited<ReturnType<typeof account>>,
+  resources: AsyncDisposableStack,
+  chat: object,
+) {
+  const { response } = openChat(socket, owner, resources, chat);
+  const res = await response;
+  assert.ok(res);
+  assert.equal(res.statusCode, 200);
+  const id = res.headers['x-request-id'];
+  assert.ok(typeof id === 'string');
+  res.setEncoding('utf8');
+  const reader = res.iterator({ destroyOnReturn: false });
+  let text = '';
+  while (!/"content":"[^"]/.test(text)) {
+    const chunk = await reader.next();
+    assert.equal(chunk.done, false, 'no first token');
+    text += String(chunk.value);
+  }
+  return {
+    id,
+    cancel: () => {
+      res.destroy();
+    },
+    finish: async () => {
+      for await (const chunk of reader) text += String(chunk);
+      assert.equal(
+        text.match(/^data: \[DONE\]$/gm)?.length,
+        1,
+        JSON.stringify({
+          frames: text.match(/^data:/gm)?.length,
+          error: text.includes('"error"'),
+          usage: text.includes('"usage"'),
+          end: text.includes('[DONE]'),
+        }),
+      );
+      let tokens: Counts | null = null;
+      for (const line of text.split('\n')) {
+        if (!line.startsWith('data: {')) continue;
+        const event: unknown = JSON.parse(line.slice(6));
+        assert.ok(record(event));
+        tokens = usage(event) ?? tokens;
+      }
+      assert.ok(tokens);
+      return tokens;
+    },
+  };
 }

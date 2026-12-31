@@ -2,9 +2,32 @@ import assert from 'node:assert/strict';
 import type test from 'node:test';
 
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import { buyer } from '@gyblos/gateway/host';
 
 import { fixture, sessionCount } from './buyer-auth-worker';
+import { writeBuyerConfig } from './buyer-config';
+import { nativeSeller } from './gateway-seller';
+
+export async function pinnedSeller(t: test.TestContext) {
+  const { config, server, fixture, proofs, service } = await nativeSeller();
+  t.after(() => server.close());
+  await writeBuyerConfig(
+    rolePathIn(process.env, 'buyer', ROLE_FILES.buyerConfig),
+    config,
+  );
+  const { selection } = config.request;
+  const target = {
+    id: selection.modelId,
+    node: config.sellers[0]!.nodeId,
+    variant: selection.variant,
+    quantization: selection.quantization,
+  };
+  const list = async () => [
+    { ...target, trial: false, priceCeilings: config.request.priceCeilings },
+  ];
+  return { target, fixture, proofs, service, list };
+}
 
 export async function authorizeConnector(t: test.TestContext) {
   const issuer = fixture(t);

@@ -251,6 +251,7 @@ every charge and show isolation under failures before any rollout decision.
 | H178 | 4     | Resolved | G03  | Enabling a wallet-free pool required public signup. The invited mode serves web invitees only, preserves their workspaces and rechecks access for sessions and keys.                                                                 |
 | H179 | 4     | Resolved | G03  | The private checklist required a device code for web invitations and assumed funding was always recorded. Test both sign-in paths and keep dedicated native usage unclassified.                                                      |
 | H180 | 4     | Resolved | G03  | An idle shared free stream could retain a disconnected client’s slot. Enable the incoming request signal, write idle SSE comments when there is room and verify buyer cancellation and independent Activity.                         |
+| H181 | 4     | Resolved | G03  | A pinned free seller at capacity appeared offline. Preserve a confirmed busy signal as 429 before or during admission and keep unmatched or unreachable sellers unavailable.                                                         |
 
 ## Concurrency and cancellation
 
@@ -1203,7 +1204,12 @@ separately. H88 still applies.
       [Qwen on Ollama](../tests/lab/gateway-ollama-pool.ts) require two
       overlapping local engine calls through Iroh, one observed engine
       cancellation and matching successful usage for the other call and its
-      replacement. This evidence covers the isolated lab.
+      replacement. For H181, repeat with one seller and engine slot. Require
+      HTTP 429 with a matching error row for the second buyer, no duplicate
+      execution and a successful request after cancellation. The
+      [pinned seller tests](../tests/gateway-native-capacity.test.ts) check
+      confirmed refusals at selection and execution. An unreachable peer or
+      unrelated seller still yields 503. These are isolated lab checks.
       [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
       clock past catalog expiry, verifies the seller re-signs the listing and
       checks the presence cannot outlive it. The

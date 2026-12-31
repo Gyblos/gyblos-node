@@ -4,7 +4,6 @@ import test from 'node:test';
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
-import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { IDENTITY_TRUST_SOURCES } from '@gyblos/core/identity-policy';
 import { record } from '@gyblos/gateway/contract';
@@ -17,9 +16,8 @@ import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-sess
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_AUTH_ROUTES } from '@gyblos/protocol/buyer-auth';
 
-import { writeBuyerConfig } from './support/buyer-config';
 import { asMap, setupConsole } from './support/gateway';
-import { authorizeConnector } from './support/gateway-login';
+import { authorizeConnector, pinnedSeller } from './support/gateway-login';
 import { openGateway } from './support/gateway-open';
 import {
   checkTrialCharge,
@@ -33,25 +31,6 @@ import {
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 
-async function pinnedSeller(t: test.TestContext) {
-  const { config, server, fixture, proofs } = await nativeSeller();
-  t.after(() => server.close());
-  await writeBuyerConfig(
-    rolePathIn(process.env, 'buyer', ROLE_FILES.buyerConfig),
-    config,
-  );
-  const { selection } = config.request;
-  const target = {
-    id: selection.modelId,
-    node: config.sellers[0]!.nodeId,
-    variant: selection.variant,
-    quantization: selection.quantization,
-  };
-  const list = async () => [
-    { ...target, trial: false, priceCeilings: config.request.priceCeilings },
-  ];
-  return { target, fixture, proofs, list };
-}
 void test(
   'hosted chat reaches the pinned Iroh seller with a verified free quote through the wallet-free buyer',
   { skip: NATIVE_CAPABILITY.transportSkip },

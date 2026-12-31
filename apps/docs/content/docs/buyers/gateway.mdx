@@ -306,7 +306,7 @@ If you see `401`, check the key or sign in again. If an external model returns `
 
 If even `/v1/health` returns `403` with [Cloudflare error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), the request stopped before the gateway checked your key. This can happen with Python’s default `urllib` client. Check the public health URL in your browser before changing keys.
 
-Shared buyers can handle a limited number of requests at once. A free chat can return `429` even when you have daily requests left, or `503` when no buyer is connected. Wait and refresh the catalog before trying again.
+Shared buyers and sellers each set a concurrency limit. A free model can return `429 limit_reached` when the seller is busy even if you have daily requests left and another buyer is available. If no buyer is connected or the seller is unreachable, you may see `503`. Wait and refresh the catalog before trying again.
 
 For `429`, read `error.code`.
 

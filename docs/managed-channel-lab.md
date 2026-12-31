@@ -108,8 +108,11 @@ pnpm gateway:build
   stream leaves the first output unset. Distinguish the account's 429 without an
   ID or row from the pool's 429 with a matching error row. Exercise a TCP reset
   before headers and a client that closes before the first write.
-- Use [Ollama over Iroh](../tests/lab/gateway-ollama-pool.ts) to check two
-  overlapping generations on the same free seller. Confirm that exactly one
+- Use [Ollama over Iroh](../tests/lab/gateway-ollama-pool.ts) with the seller
+  and engine set to one slot and then two. At one, the second buyer must get
+  HTTP 429 with `limit_reached` and its own Activity error. Require a single
+  active generation until cancellation and a successful replacement on the
+  second key. At two, check overlapping generations. Confirm that exactly one
   engine signal aborts, that the peer finishes and that a new call succeeds.
   Compare measured input, cache reads and output against each terminal SSE
   result and Activity row. Check per-key totals, empty financial tables and HTTP

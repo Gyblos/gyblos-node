@@ -14,7 +14,7 @@ const checks = [
   [
     'G',
     'packages/node/src/receipt-seller.ts',
-    /^apps\/gateway\/src\/(?:edge\/clients|host\/catalog|messages|responses|compat-sse)\b/,
+    /^apps\/gateway\/src\/(?:edge\/clients|host\/(?:catalog|execute)|messages|responses|compat-sse)\b/,
     /^tests\/(?:lab\/gateway-(?:coding-clients|agent-engine|engine-transports)|support\/gateway-(?:coding-clients|client-loopback)|(?:support\/)?gateway-(?:clients|responses|messages|(?:buyer|free|seller|https)-transport|https-host))\b/,
   ],
   [

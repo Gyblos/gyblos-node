@@ -310,7 +310,7 @@ Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Si un modelo exter
 
 Si incluso `/v1/health` devuelve `403` con el [error 1010 de Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), la solicitud se detuvo antes de que el gateway comprobara tu clave. Esto puede pasar con la configuración predeterminada de `urllib` en Python. Abre la URL pública de salud en el navegador antes de cambiar de clave.
 
-Los compradores compartidos tienen un límite de solicitudes simultáneas. Un chat gratuito puede devolver `429` aunque te quede cuota diaria, o `503` si no hay compradores conectados. Espera y actualiza el catálogo antes de volver a intentarlo.
+Los compradores compartidos y los vendedores tienen límites de concurrencia independientes. Un modelo gratuito puede devolver `429 limit_reached` si el vendedor está ocupado, aunque te quede cuota diaria y haya otro comprador disponible. Si no hay compradores conectados o el vendedor no responde, puedes recibir `503`. Espera y actualiza el catálogo antes de volver a intentarlo.
 
 Con `429`, consulta `error.code`.
 

@@ -13,7 +13,7 @@ import { IDENTITY_TRUST_SOURCES } from '@gyblos/core/identity-policy';
 import { record } from '@gyblos/gateway/contract';
 import { execution, offersFrom } from '@gyblos/gateway/host';
 import { loginOperator } from '@gyblos/gateway/host-main';
-import { usage, type Counts } from '@gyblos/gateway/usage';
+import type { Counts } from '@gyblos/gateway/usage';
 import { loadRole } from '@gyblos/node/roles';
 import {
   P2P_ROLES,
@@ -31,7 +31,7 @@ import {
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
 import { launch, modelId } from './channel-qwen-engine';
-import { account, connect, object, openChat } from './gateway-workerd-client';
+import { account, beginText, connect, object } from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
 
 function observe(engine: Engine) {
@@ -221,63 +221,68 @@ async function members(
   assert.equal(sessionCount(issuer.database), 2);
 }
 
-async function begin(
-  socket: URL,
-  owner: Awaited<ReturnType<typeof account>>,
+async function localPool(
+  t: TestContext,
   resources: AsyncDisposableStack,
+  capacity: 1 | 2,
 ) {
-  const { response } = openChat(socket, owner, resources, {
-    model: modelId,
-    messages: [
-      {
-        role: 'user',
-        content:
-          'List integers 1 through 500 in ascending order. Put a comma and a space between each pair. Include no explanation.',
-      },
-    ],
-    max_tokens: 256,
+  t.after(() => resources.disposeAsync());
+  const dir = resources.use(
+    await mkdtempDisposable(join(tmpdir(), 'gateway-ollama-pool-')),
+  );
+  const engine = await launch(t, true, { slots: capacity, timeoutMs: 220000 });
+  const { progress, measured } = observe(engine);
+  const seller = await nativeSeller(true, false, false, {
+    engine,
+    capacity,
   });
-  const res = await response;
-  assert.ok(res);
-  assert.equal(res.statusCode, 200);
-  const id = res.headers['x-request-id'];
-  assert.ok(typeof id === 'string');
-  res.setEncoding('utf8');
-  const reader = res.iterator({ destroyOnReturn: false });
-  let text = '';
-  while (!/"content":"[^"]/.test(text)) {
-    const chunk = await reader.next();
-    assert.equal(chunk.done, false, 'no first token');
-    text += String(chunk.value);
+  resources.defer(() => seller.server.close());
+  const slots = [sharedSlot(), sharedSlot('free-b')];
+  const { edge, github } = await startWorker(dir.path, {
+    invitees: [213],
+    slots,
+  });
+  resources.defer(() => edge.dispose());
+  await migrate(edge, 'gateway', 'DB');
+  await members(t, dir.path, slots, edge, seller, resources);
+  const a = await account(edge, github, 213, false, '213');
+  const b = await account(edge, github, 213, false, '213');
+  assert.notEqual(a.keyId, b.keyId);
+  const socket = await edge.unsafeGetDirectURL();
+  const begin = (owner: typeof a) =>
+    beginText(socket, owner, resources, {
+      model: modelId,
+      messages: [
+        {
+          role: 'user',
+          content:
+            'List integers 1 through 500 in ascending order. Put a comma and a space between each pair. Include no explanation.',
+        },
+      ],
+      max_tokens: 256,
+    });
+  async function released() {
+    const end = Date.now() + 10000;
+    while (progress().active && Date.now() < end) await delay(25);
+    assert.deepEqual(progress(), { active: 0, peak: capacity, cancelled: 1 });
   }
-  return {
-    id,
-    cancel: () => {
-      res.destroy();
-    },
-    finish: async () => {
-      for await (const chunk of reader) text += String(chunk);
+  async function finish() {
+    const db = await edge.getD1Database('DB');
+    for (const table of ['credit_ledger', 'credit_orders', 'managed_calls'])
       assert.equal(
-        text.match(/^data: \[DONE\]$/gm)?.length,
-        1,
-        JSON.stringify({
-          frames: text.match(/^data:/gm)?.length,
-          error: text.includes('"error"'),
-          usage: text.includes('"usage"'),
-          end: text.includes('[DONE]'),
-        }),
+        await db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'),
+        0,
       );
-      let tokens: Counts | null = null;
-      for (const line of text.split('\n')) {
-        if (!line.startsWith('data: {')) continue;
-        const event: unknown = JSON.parse(line.slice(6));
-        assert.ok(record(event));
-        tokens = usage(event) ?? tokens;
-      }
-      assert.ok(tokens);
-      return tokens;
-    },
-  };
+    for (const user of [a, b]) {
+      await object(await user.call('keys/revoke', { id: user.keyId }));
+      assert.equal((await user.models()).status, 401);
+    }
+    github.check();
+    t.diagnostic(
+      JSON.stringify({ ...progress(), complete: measured.length, measured }),
+    );
+  }
+  return { a, b, begin, released, finish, progress, measured };
 }
 
 void test(
@@ -285,47 +290,21 @@ void test(
   { timeout: 120000 },
   async (t) => {
     await using resources = new AsyncDisposableStack();
-    t.after(() => resources.disposeAsync());
-    const dir = resources.use(
-      await mkdtempDisposable(join(tmpdir(), 'gateway-ollama-pool-')),
-    );
-    const engine = await launch(t, true);
-    const { progress, measured } = observe(engine);
-    const seller = await nativeSeller(true, false, false, {
-      engine,
-      capacity: 2,
-    });
-    resources.defer(() => seller.server.close());
-    const slots = [sharedSlot(), sharedSlot('free-b')];
-    const { edge, github } = await startWorker(dir.path, {
-      invitees: [213],
-      slots,
-    });
-    resources.defer(() => edge.dispose());
-    await migrate(edge, 'gateway', 'DB');
-    await members(t, dir.path, slots, edge, seller, resources);
-    const a = await account(edge, github, 213, false, '213');
-    const b = await account(edge, github, 213, false, '213');
-    assert.notEqual(a.keyId, b.keyId);
-    const socket = await edge.unsafeGetDirectURL();
-    const [first, second] = await Promise.all([
-      begin(socket, a, resources),
-      begin(socket, b, resources),
-    ]);
+    const { a, b, begin, released, finish, progress, measured } =
+      await localPool(t, resources, 2);
+    const [first, second] = await Promise.all([begin(a), begin(b)]);
     assert.notEqual(first.id, second.id);
     assert.equal(progress().active, 2);
     const survivor = second.finish();
     first.cancel();
     const tokens = await survivor;
-    const end = Date.now() + 10000;
-    while (progress().active && Date.now() < end) await delay(25);
-    assert.deepEqual(progress(), { active: 0, peak: 2, cancelled: 1 });
+    await released();
     assert.equal(measured.length, 1);
     assert.ok(tokens.output > 100);
     assert.equal(tokens.input, measured[0]?.input);
     assert.equal(tokens.output, measured[0]?.output);
     assert.equal(tokens.cachedInputTokens, measured[0]?.cachedInputTokens);
-    const next = await begin(socket, a, resources);
+    const next = await begin(a);
     const replacement = await next.finish();
     assert.equal(replacement.input, measured[1]?.input);
     assert.equal(replacement.output, measured[1]?.output);
@@ -362,19 +341,57 @@ void test(
       assert.equal(stat?.input, counts?.input);
       assert.equal(stat?.output, counts?.output);
     }
-    const db = await edge.getD1Database('DB');
-    for (const table of ['credit_ledger', 'credit_orders', 'managed_calls'])
-      assert.equal(
-        await db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'),
-        0,
-      );
-    for (const user of [a, b]) {
-      await object(await user.call('keys/revoke', { id: user.keyId }));
-      assert.equal((await user.models()).status, 401);
+    await finish();
+  },
+);
+
+void test(
+  'one busy Iroh seller returns 429 to the second shared buyer and accepts it after cancellation',
+  { timeout: 120000 },
+  async (t) => {
+    await using resources = new AsyncDisposableStack();
+    const { a, b, begin, released, finish, progress, measured } =
+      await localPool(t, resources, 1);
+    const first = await begin(a);
+    const denied = await b.ask({
+      model: modelId,
+      messages: [{ role: 'user', content: 'Count from 1 to 25.' }],
+      max_tokens: 60,
+    });
+    const refusal = await object(denied, 429);
+    assert.deepEqual(refusal.error, {
+      type: 'gateway_error',
+      code: 'limit_reached',
+      message: 'limit_reached',
+    });
+    assert.equal(denied.headers.get('x-should-retry'), 'false');
+    const id = denied.headers.get('x-request-id');
+    assert.ok(id && id !== first.id);
+    assert.deepEqual(progress(), { active: 1, peak: 1, cancelled: 0 });
+    first.cancel();
+    await released();
+    const next = await begin(b);
+    const tokens = await next.finish();
+    assert.equal(measured.length, 1);
+    assert.equal(tokens.output, measured[0]?.output);
+    const summary = await object(await a.call('summary'));
+    assert.ok(Array.isArray(summary.recent));
+    const rows = summary.recent.filter(record);
+    assert.equal(rows.length, 3);
+    for (const [request, key, status, code] of [
+      [first.id, a, 'cancelled', 200],
+      [id, b, 'error', 429],
+      [next.id, b, 'ok', 200],
+    ] as const) {
+      const row = rows.find((r) => r.id === request);
+      assert.equal(row?.keyId, key.keyId);
+      assert.equal(row?.status, status);
+      assert.equal(row?.code, code);
+      assert.equal(row?.funding, 'free');
+      assert.equal(row?.heldMicros, 0);
+      assert.equal(row?.input, status === 'ok' ? tokens.input : null);
+      assert.equal(row?.output, status === 'ok' ? tokens.output : null);
     }
-    github.check();
-    t.diagnostic(
-      JSON.stringify({ ...progress(), complete: measured.length, measured }),
-    );
+    await finish();
   },
 );
