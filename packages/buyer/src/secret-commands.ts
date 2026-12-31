@@ -21,17 +21,20 @@ const PATCHES = new RegExp(
 const CONTROL = /[^\P{Cc}\n\t]/u;
 const SHELL = /(?:^|[\\/])(?:ba|z)?sh(?:\.exe)?$/iu;
 const RUNS_SCRIPT = /^-l?c$/u;
+const ENVIRONMENT_FIELDS = ['env', 'environment'] as const;
 const REFUSED = ['sh', '-c', SECRET_COMMAND_REFUSAL] as const;
 
 const isShell = (program: unknown) =>
   typeof program === 'string' && SHELL.test(program) && !isNetworkPath(program);
 
 function runsElsewhere(json: string, input: object): boolean {
-  const { shell, env: environment }: { shell?: unknown; env?: unknown } = input;
+  const { shell }: { shell?: unknown } = input;
   return (
     leavesMachine(json) ||
     (shell !== undefined && shell !== null && !isShell(shell)) ||
-    Object.keys(environment ?? {}).length > 0
+    ENVIRONMENT_FIELDS.some(
+      (name) => Object.keys(Reflect.get(input, name) ?? {}).length > 0,
+    )
   );
 }
 
