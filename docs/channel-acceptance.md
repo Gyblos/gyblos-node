@@ -264,6 +264,7 @@ every charge and show isolation under failures before any rollout decision.
 | H191 | 4     | Resolved | G03  | The isolated campaign command dropped the browser flag. Forward the access and browser modes and run both confirmation paths.                                                                                                        |
 | H192 | 4     | Resolved | G03  | A campaign test assumed a missing read was a measured zero. Verify read and input totals and coverage per key.                                                                                                                       |
 | H193 | 3     | Resolved | T02  | An Iroh listener could announce another address between fixture calls. Use a single resolved address set for the test and retain rejection of a changed route.                                                                       |
+| H194 | 1     | Resolved | C02  | When a sent request became uncertain during a second key's authorization, the unsent request kept its hold. Release that authorization before execution and keep the first hold for review.                                          |
 
 ## Concurrency and cancellation
 
@@ -293,7 +294,10 @@ every charge and show isolation under failures before any rollout decision.
 - [x] **C02** Verified. Check [handoff](../tests/session-pool-handoff.test.ts)
       when the first answer completes during the authorization of three other
       requests. Repeat with two late arrivals. All four share the negotiated
-      width and the same deposit. [Cold burst](../tests/channel-cold.test.ts)
+      width and the same deposit. For H194, interrupt the first request while a
+      second key reserves its allowance. Verify only the first reached the
+      seller and remains on hold. Release the second allowance immediately and
+      keep this seller under review. [Cold burst](../tests/channel-cold.test.ts)
       starts 100 distinct calls before awaiting the opener. Check exactly one
       durable intent, cancel its caller after deposit but before confirmation
       and cancel one waiter. The other 98 reserve in FIFO order and sign 7,840

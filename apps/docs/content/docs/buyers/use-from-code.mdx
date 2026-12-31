@@ -532,6 +532,8 @@ Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 
 If the buyer confirms a cancellation before payment preparation and dispatch, the reserved allowance becomes available again.
 
+If two keys share a channel and the first payment needs review, the buyer releases the second key's reservation when it knows that request never reached the seller. The first reservation stays on hold while the buyer checks the payment.
+
 When your tool closes the connection during a paid answer, the answer stops there. You pay for your question and the text your buyer had already received, and the key is charged that amount instead of the maximum. If no text had arrived, nothing is charged. This needs a seller on a current version.
 
 Errors use each API's own shape, so SDKs raise their usual exceptions. For other problems, see

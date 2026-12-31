@@ -306,6 +306,11 @@ Before preparing a payment, the buyer:
 4. On a known completion, records the verified amount and releases only the
    unused reservation, before it delivers the response.
 
+If one payment becomes uncertain while the buyer is authorizing another request
+on the same channel, the buyer releases the second key's reservation when it can
+prove that request never entered execution. The first reservation stays in
+review and the seller remains paused until reconciliation.
+
 What counts against a key:
 
 | Execution                | Consumes                                                                                                                                                        |

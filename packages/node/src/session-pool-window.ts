@@ -4,8 +4,8 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
-  channelTurnAuthority,
   verifyUnsentPoolQuote,
+  withChannelAuthorization,
 } from './buyer-channel-prepare';
 import type { PoolLease } from './buyer-pool-admission';
 import { waitForPreparation } from './opening-preparation';
@@ -77,17 +77,23 @@ export async function joinWindow<R extends BatchDestination>(
     state.options.endpoint.id().toString(),
     state.options.now(),
   );
-  return channelTurnAuthority(
+  return withChannelAuthorization(
     state.options.authorizeRequest,
     quote,
     signal,
-  ).start(() => {
-    state.admission.check(id);
-    if (!root.finished && !host.sharing())
-      return sessionFail(SESSION_CODES.BUSY);
-    lease.registered = true;
-    return host.execute(quote, input, signal, onDelta);
-  });
+    async (release) => {
+      try {
+        state.admission.check(id);
+        if (!root.finished && !host.sharing())
+          return sessionFail(SESSION_CODES.BUSY);
+      } catch (error) {
+        await release?.().catch(() => undefined);
+        throw error;
+      }
+      lease.registered = true;
+      return host.execute(quote, input, signal, onDelta);
+    },
+  );
 }
 
 export async function finishWindow<R extends BatchDestination>(

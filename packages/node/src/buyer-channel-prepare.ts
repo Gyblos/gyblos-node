@@ -209,21 +209,20 @@ export function rejectUnfinishedClose(
   throw switching ? failure : new UnsentChannelRequestError(nodeId, failure);
 }
 
-async function withChannelAuthorization<T>(
+export async function withChannelAuthorization<T>(
   authorize: BuyerSessionOptions<BatchDestination>['authorizeRequest'],
   quote: SignedOfferV2,
   signal: AbortSignal,
-  start: () => Promise<T>,
+  start: (release?: () => Promise<void>) => Promise<T>,
 ): Promise<T> {
   signal.throwIfAborted();
-  if (authorize) {
-    const release = await authorize(quote, signal);
-    if (signal.aborted) {
-      await release?.().catch(() => undefined);
-      signal.throwIfAborted();
-    }
+  if (!authorize) return start();
+  const release = await authorize(quote, signal);
+  if (signal.aborted) {
+    await release?.().catch(() => undefined);
+    signal.throwIfAborted();
   }
-  return start();
+  return start(release);
 }
 
 export type StartChannelWork = <T>(work: () => Promise<T>) => Promise<T>;
