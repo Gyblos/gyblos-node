@@ -53,8 +53,9 @@ The job fails on:
 - a malformed report, an analysis error or a skipped rule;
 - a mismatch between the paths Git lists and the paths Semgrep scanned;
 - tracked symlinks or hard links, unsupported file types or an empty inventory;
-- files beyond the limits: 4 MiB per file, 64 MiB in total and 5,000 code files.
-  The repository has about 2,100 tracked code files.
+- more than 6,000 tracked code files, any file larger than 4 MiB or a combined
+  source size above 64 MiB. A larger inventory requires reviewing the limits
+  before the entire scan can run.
 
 Inline `nosemgrep` suppressions, Git ignore filtering and the scanner's default
 size filter are disabled, and an explicit empty ignore file replaces the default
