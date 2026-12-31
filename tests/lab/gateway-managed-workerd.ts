@@ -4,6 +4,7 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { Response as EdgeResponse } from 'miniflare';
 
@@ -18,6 +19,7 @@ import {
 } from '@gyblos/gateway/managed-pricing';
 import { usage } from '@gyblos/gateway/usage';
 
+import { batchDeferred } from '../support/batch-deferred';
 import { asMap } from '../support/gateway';
 import { freshSecret } from '../support/gateway-open';
 import { within } from '../support/test-deadline';
@@ -29,13 +31,67 @@ import { readApproval } from './managed-channel-worker';
 type Owner = Awaited<ReturnType<typeof account>>;
 type Reply = Awaited<ReturnType<Owner['ask']>>;
 
-async function charge(owner: Owner, reply: Reply, price: ManagedPrice) {
+async function usageReply(reply: Reply) {
   const id = reply.headers.get('x-request-id');
   assert.ok(id);
   const body = await object(reply);
   assert.ok(!('gyblos_payment' in body));
   const counts = usage(body);
   assert.ok(counts && counts.input > 0 && counts.output > 0);
+  return { id, counts };
+}
+
+async function paired(
+  requests: [Promise<Reply>, Promise<Reply>],
+  barrier: { paused: Promise<void>; release(): void },
+  inspect: () => Promise<void>,
+) {
+  try {
+    const early = await within(
+      Promise.race([barrier.paused, ...requests]),
+      90000,
+    );
+    if (early) assert.fail('Premature HTTP result ' + early.status);
+    await inspect();
+  } finally {
+    barrier.release();
+    await Promise.allSettled(requests);
+  }
+  const [one, two] = await Promise.all(requests);
+  return Promise.all([usageReply(one), usageReply(two)]);
+}
+
+void test('each invited reply is consumed before a slower sibling finishes', async () => {
+  const send = (id: string) =>
+    EdgeResponse.json(
+      { usage: { prompt_tokens: 15, completion_tokens: 3 } },
+      { headers: { 'x-request-id': id } },
+    );
+  for (const first of [0, 1]) {
+    const released = batchDeferred<void>();
+    const quick = send('fast');
+    let read = false;
+    const early = released.promise.then(() => quick);
+    const late = released.promise.then(async () => {
+      await setImmediate();
+      read = quick.bodyUsed;
+      return send('slow');
+    });
+    const values = await paired(
+      first === 0 ? [early, late] : [late, early],
+      { paused: Promise.resolve(), release: () => released.resolve() },
+      async () => {},
+    );
+    assert.equal(values[first]?.id, 'fast');
+    assert.equal(read, true);
+  }
+});
+
+async function charge(
+  owner: Owner,
+  { id, counts }: Awaited<ReturnType<typeof usageReply>>,
+  price: ManagedPrice,
+) {
   const cost = priceFor(price, counts);
   const { recent } = await object(await owner.call('summary'));
   assert.ok(Array.isArray(recent));
@@ -172,22 +228,16 @@ void test(
       assert.equal(seed.meta.changes, 1);
     }
     const barrier = peer.pauseNext(2);
-    const requests = [ask(a, 'same'), ask(b, 'same')] as const;
-    try {
-      const early = await within(
-        Promise.race([barrier.paused, ...requests]),
-        90000,
-      );
-      if (early) assert.fail('Premature HTTP result ' + early.status);
-      for (const owner of [a, b]) {
-        const balance = await object(await owner.call('credits'));
-        assert.equal(balance.heldMicros, ceiling);
-      }
-    } finally {
-      barrier.release();
-      await Promise.allSettled(requests);
-    }
-    const [one, two] = await Promise.all(requests);
+    const [one, two] = await paired(
+      [ask(a, 'same'), ask(b, 'same')],
+      barrier,
+      async () => {
+        for (const owner of [a, b]) {
+          const balance = await object(await owner.call('credits'));
+          assert.equal(balance.heldMicros, ceiling);
+        }
+      },
+    );
     const first = await charge(a, one, price);
     const second = await charge(b, two, price);
     assert.notEqual(first.id, second.id);
@@ -219,7 +269,11 @@ void test(
     assert.equal(replay.status, 409);
     assert.equal(replay.headers.get('x-request-id'), second.id);
     assert.equal(peer.snapshot().generations, 2);
-    const last = await charge(b, await ask(b, 'after-restart'), price);
+    const last = await charge(
+      b,
+      await usageReply(await ask(b, 'after-restart')),
+      price,
+    );
     await reconcile(a, ceiling, [first]);
     await reconcile(b, 2 * ceiling, [second, last]);
     const state = peer.snapshot();
