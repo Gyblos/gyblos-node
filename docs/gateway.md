@@ -3,9 +3,10 @@
 One Cloudflare Worker serves the console, an OpenAI-compatible Chat Completions
 API and Better Auth sessions. The smallest installation uses GitHub web sign-in
 and the customer's own provider key (BYOK). It needs no buyer process. Managed
-models add a shared operator buyer. [Open registration](#open-registration) lets
-GitHub users share wallet-free buyers for zero-price offers. An approved
-operator can also enable [shared welcome credit](#shared-welcome-credit). See
+models add a shared operator buyer. Both [invited users](#private-shared-buyers)
+and [public signups](#open-registration) can share wallet-free buyers for
+zero-price offers. An approved operator can also enable
+[shared welcome credit](#shared-welcome-credit). See
 [ADR 0098](adr/0098-hosted-gateway.md) for the original dedicated setup and the
 [app layout](../apps/gateway/README.md).
 
@@ -27,8 +28,8 @@ GitHub ID exactly one invitation.
 
 | Invitation          | Sign-in            | Available routes                                                        | Buyer infrastructure                            |
 | ------------------- | ------------------ | ----------------------------------------------------------------------- | ----------------------------------------------- |
-| `managedOnly: true` | GitHub web OAuth   | BYOK and configured `managed/` models                                   | No per-user buyer or bridge secret              |
-| Default             | GitHub device code | The same routes, plus available free offers and eligible welcome credit | Dedicated buyer and bridge secret per GitHub ID |
+| `managedOnly: true` | GitHub web OAuth   | BYOK, shared free and welcome offers or configured `managed/` models    | No per-user buyer or bridge secret              |
+| Default             | GitHub device code | BYOK, managed models, dedicated free offers and eligible welcome credit | Dedicated buyer and bridge secret per GitHub ID |
 
 A web invitation leaves credit spending off. The operator must separately enable
 [managed inference](#managed-inference) and the customer must authorize
@@ -38,6 +39,38 @@ capacity does not add free models to web invitations.
 The invitation list is a Worker secret. The installer checks the serialized
 `ACCOUNTS` value against an 8,192-byte limit. Public accounts live in D1 and do
 not add Worker bindings, buyer processes, volumes or secrets.
+
+### Private shared buyers
+
+To offer a wallet-free pool to invited GitHub web accounts, set `sharedAccess`
+to `"invited"` in the private installer plan. Include at least one web
+invitation, one operator slot and the signed seller pins described
+[below](#open-registration). Use verified numeric IDs for the account and the
+operator. The following fragment belongs in the first-install plan.
+
+```json
+{
+  "accounts": [{ "id": "123", "login": "octocat", "managedOnly": true }],
+  "sharedBuyers": [{ "id": "free-a", "operatorId": "456" }],
+  "sharedAccess": "invited",
+  "welcome": false
+}
+```
+
+**Omitting `sharedAccess` when specifying `sharedBuyers` enables public
+registration.** On an existing Worker, keep the account list, secrets and
+database. Set `OPEN_SIGNUP=invited` explicitly. This requires the same pool,
+operator login, GitHub OAuth bindings and disabled billing switches as open
+registration. The web invitation keeps its workspace and keys. The Worker checks
+membership on every authenticated request. Removing an invitation in this mode
+blocks its sessions and keys. Existing public workspaces also lose access. Set
+`OPEN_SIGNUP=0` to disable shared access entirely.
+
+A device invitation keeps its dedicated buyer, even with this setting. If there
+is no web OAuth app, retain the device flow. Never repurpose a personal buyer
+volume as a pool slot. Starting and cancelling a device login checks the bridge.
+Confirming it in GitHub and completing a keyed request checks the invited user's
+path.
 
 ### Open registration
 
@@ -232,16 +265,17 @@ skips this host.
 3. Edit the local copy `gateway.private.json` created in step 2. Keep it
    private.
 
-   | Field                            | Meaning                                                                                                                                                                                            |
-   | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `name`, `databaseId`             | The new Worker and D1 name and the UUID from the create command                                                                                                                                    |
-   | `consoleHost`, `apiHost`         | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                                                                                       |
-   | `accounts`                       | Unique GitHub handles and verified numeric IDs as decimal strings. Set `managedOnly: true` for web invitations. Use `[]` for open signup alone.                                                    |
-   | `sharedBuyers`                   | Optional slots for [open registration](#open-registration). Each needs a unique ID and an operator ID. When there are no free sellers, set [campaign fields](#shared-welcome-credit) on each slot. |
-   | `sellers`                        | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only or a campaign-only pool.                                                              |
-   | `welcome`                        | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                                                                                       |
-   | `analyticsService`               | Optional private Worker name for [consented analytics](#optional-product-analytics). Omit for a standalone Gateway.                                                                                |
-   | `analyticsQueue`, `grantService` | Optional queue and Free Credits Worker names for [private reporting](#private-reporting-options). Each requires `analyticsService`.                                                                |
+   | Field                            | Meaning                                                                                                                                                                                   |
+   | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `name`, `databaseId`             | The new Worker and D1 name and the UUID from the create command                                                                                                                           |
+   | `consoleHost`, `apiHost`         | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                                                                              |
+   | `accounts`                       | Unique GitHub handles and verified numeric IDs as decimal strings. Set `managedOnly: true` for web invitations. Use `[]` for open signup alone.                                           |
+   | `sharedAccess`                   | Set to `"invited"` for [private shared buyers](#private-shared-buyers). Omission with a pool enables public registration.                                                                 |
+   | `sharedBuyers`                   | Slots for private or [open registration](#open-registration). Give each a unique ID and an operator ID. Without free sellers, set [campaign fields](#shared-welcome-credit) on each slot. |
+   | `sellers`                        | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only or a campaign-only pool.                                                     |
+   | `welcome`                        | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                                                                              |
+   | `analyticsService`               | Optional private Worker name for [consented analytics](#optional-product-analytics). Omit for a standalone Gateway.                                                                       |
+   | `analyticsQueue`, `grantService` | Optional queue and Free Credits Worker names for [private reporting](#private-reporting-options). Each requires `analyticsService`.                                                       |
 
    For web invitations without shared buyers, you can omit `sellers` and
    `welcome`. For example, the following `accounts` array generates the same
@@ -332,7 +366,7 @@ skips this host.
 
 ## Verify the installation
 
-For open signup, run the [free gateway checklist](gateway-free-acceptance.md).
+Run the [free gateway checklist](gateway-free-acceptance.md) for shared buyers.
 Check the deployed supply and user journey for each enabled funding mode before
 announcing signup.
 
@@ -353,7 +387,9 @@ announcing signup.
   Verify the callback returns to the console and **Gateway online** appears.
   Create a key with both optional permissions off and list models with it.
   Expect HTTP 200, `"buyer": false` and an empty catalog on a fresh BYOK-only
-  installation.
+  installation. With a private pool, verify `shared: true`, `connected: true`,
+  `loginRequired: false` and the expected funding source. Check a second
+  authorized workspace separately. Keep public registration disabled.
 - For device access, choose **Use a device code for free models** when both
   options appear. Otherwise **Continue with GitHub** starts the device flow.
   Return to the same tab after confirming the code. The connector checks the
@@ -377,25 +413,24 @@ announcing signup.
 
 - `GET /v1/models` and `POST /v1/chat/completions` accept a Gyblos bearer key.
   Each catalog entry identifies its `funding` as `free`, `welcome`, `credits` or
-  `byok`. For private web accounts the response includes `"buyer": false`.
-  Shared accounts receive `"shared": true`, `"loginRequired": false` and
-  `connected` when at least one slot returned a valid catalog. An empty catalog
-  can indicate no eligible offers. For dedicated buyers the `loginRequired` flag
-  refers to the device sign-in for that buyer. Neither field measures managed or
-  BYOK availability. The browser scopes its actions to the workspace ID it
-  loaded and discards local workspace state when that identity changes in
-  another tab. The small Chat Completions subset accepts text conversations and
-  forwards supported tool fields to the chosen model. Streaming uses SSE. The
-  dedicated free connector has one execution slot. Each shared free buyer admits
-  one chat and one independent catalog query. A free chat can try another
-  eligible slot only before sending the prompt. Welcome chats stay on their
-  assigned buyer. If all slots are busy, expect HTTP 429. If none is connected,
-  expect HTTP 503. Two admitted chats may be active per account. Each request
-  has a 225-second deadline. Input is bounded at 512 KiB and responses at 4 MiB.
-  Request at most 4,096 output tokens. The default is 512. Send a positive
-  integer for at most one of `max_tokens` and `max_completion_tokens`. Explicit
-  `null` values are invalid. Model, seller and credit constraints may lower the
-  limit.
+  `byok`. Web accounts without a buyer receive `"buyer": false`. Shared accounts
+  receive `"shared": true`, `"loginRequired": false` and `connected` when at
+  least one slot returned a valid catalog. An empty catalog can indicate no
+  eligible offers. For dedicated buyers the `loginRequired` flag refers to the
+  device sign-in for that buyer. Neither field measures managed or BYOK
+  availability. The browser scopes its actions to the workspace ID it loaded and
+  discards local workspace state when that identity changes in another tab. The
+  small Chat Completions subset accepts text conversations and forwards
+  supported tool fields to the chosen model. Streaming uses SSE. The dedicated
+  free connector has one execution slot. Each shared free buyer admits one chat
+  and one independent catalog query. A free chat can try another eligible slot
+  only before sending the prompt. Welcome chats stay on their assigned buyer. If
+  all slots are busy, expect HTTP 429. If none is connected, expect HTTP 503.
+  Two admitted chats may be active per account. Each request has a 225-second
+  deadline. Input is bounded at 512 KiB and responses at 4 MiB. Request at most
+  4,096 output tokens. The default is 512. Send a positive integer for at most
+  one of `max_tokens` and `max_completion_tokens`. Explicit `null` values are
+  invalid. Model, seller and credit constraints may lower the limit.
 - There are 16 active keys per account, 100 daily requests by default per key
   and 250 per account including Playground. An atomic D1 reservation checks
   ownership, revocation and limits before dispatch. An admitted failed or

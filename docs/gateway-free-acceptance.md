@@ -178,7 +178,8 @@ leaves OPEN07 open.
       Require public health, authenticated model listings, independent usage,
       rejection of cross-account revocation and HTTP 401 after revocation. The
       OAuth exchange and chat response are simulated. Check actual GitHub and
-      the seller path separately before opening registration.
+      the seller path separately before opening registration. Repeat in
+      [invitation-only mode](#private-pilot) before a private pilot.
 - [x] **OPEN03 · Key and quota isolation.**
       [Two accounts](../tests/gateway-open.test.ts) issue different keys, share
       the same slot, hit one key's daily limit, reject cross-account revocation
@@ -648,6 +649,57 @@ are examples. Use measured counts even when the first prefix is warm. Match each
 charge to its grant through the GitHub claim and the issuer's reservation.
 Recheck both balances after each call. Reject a swapped charge even when the sum
 is correct. G01 separately covers concurrent paid inference.
+
+## Private pilot
+
+Phase 4 separates a private deployment from approval for public signup. Keep the
+existing invitations. Follow the
+[access settings](gateway.md#private-shared-buyers) and keep managed spending,
+Stripe and provider permissions off for the trial. The following checks extend
+OPEN01–OPEN07 and G03. They do not change the
+[rollout requirements](#checks-before-promotion).
+
+**Verified locally**
+
+- **Access.** The [installer](../tests/gateway-init.test.ts) rejects invited
+  sharing without a pool or web invitation.
+  [Membership checks](../tests/gateway-open.test.ts) reject public identities,
+  stale sessions and keys when an invitation is removed. Device invitations
+  still require the dedicated buyer.
+- **Shared accounts.** [workerd](../tests/lab/gateway-workerd.ts) accepts two
+  simulated web invitees on one socket and rejects a third identity. Repeat the
+  [real-engine exercise](../tests/lab/gateway-credits-local.ts) with
+  `GYBLOS_LAB_GATEWAY_ACCESS=invited` following the
+  [lab procedure](managed-channel-lab.md). Seven free calls preserve both
+  balances. Two promotional calls reduce only their respective synthetic grants.
+  Compare the two per-key totals and cache reads. Expect 401 for each revoked
+  key.
+
+**Evidence required from each installation**
+
+- **Existing installation.** Check the ordered
+  [Gateway migrations](gateway.md#d1-upgrade-checks) through
+  `0009_gateway_analytics.sql`, a recovery point and unchanged permissions,
+  outstanding reservations and historical usage. Compare the version receiving
+  traffic with the approved Worker and connector. Keep the original buyer
+  volume.
+- **Private sign-in.** Verify the private badge, public health and HTTP 401 for
+  unkeyed models and anonymous usage. Request and cancel a device code in a
+  clean browser. This confirms the bridge only. The invited owner must confirm a
+  fresh code in GitHub for the signed-in test.
+- **Deployed inference.** For a free offer, verify the seller pin, signed
+  catalog and presence, exact model, variant, quantization and zero prices. For
+  Iroh, call `getCatalog` and `getPresence` on the
+  [buyer control client](../packages/buyer/src/control.ts) to verify both
+  records without requesting a quote. Require a keyed catalog and a generation
+  through the deployed Gateway. Match each request ID to Activity, check the
+  funding source, revoke the test key and verify 401. Record the transport
+  separately from the API connection.
+
+A private deployment with a dedicated buyer can demonstrate one invited account.
+Keep Live supply and Live customer journey open until the shared pool and
+independent public identities satisfy their respective conditions below. An
+operator must authorize any change to the credits service separately.
 
 ## Checks before promotion
 

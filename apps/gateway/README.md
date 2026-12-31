@@ -8,12 +8,13 @@ per-key metrics. An optional
 [managed setup](../../docs/gateway.md#managed-inference) lets accounts buy
 inference credits and share an operator-funded buyer.
 
-For a free service, enable
-[open GitHub registration](../../docs/gateway.md#open-registration) and run
-shared, wallet-free buyers. Each user can try an available model in the
-Playground or issue a key without installing a client. Authorized operators can
-offer [optional welcome credit](../../docs/gateway.md#shared-welcome-credit)
-with one balance per eligible GitHub account across its API keys. Check the
+For a free service, choose
+[private shared buyers](../../docs/gateway.md#private-shared-buyers) or
+[open GitHub registration](../../docs/gateway.md#open-registration). Both use
+wallet-free buyers. Each user can try an available model in the Playground or
+issue a key without installing a client. Authorized operators can offer
+[optional welcome credit](../../docs/gateway.md#shared-welcome-credit) with one
+balance per eligible GitHub account across its API keys. Check the
 [acceptance checklist](../../docs/gateway-free-acceptance.md) before launch.
 
 [Installation and operations](../../docs/gateway.md) ·
@@ -71,15 +72,16 @@ desktop widths.
 Use a Cloudflare account with D1, Durable Objects, Workers and custom domains.
 Choose [how accounts sign in](../../docs/gateway.md#choose-how-people-sign-in).
 Web invitations use a GitHub OAuth App with separate Worker secrets. They
-support BYOK and configured managed models. Device invitations use a dedicated
-buyer on a Linux Docker host with persistent storage and the Gyblos GitHub buyer
-issuer. They also support free models and eligible welcome credit. Both
-invitation types can share a single deployment.
+support BYOK, shared free offers or configured managed models. Device
+invitations use a dedicated buyer on a Linux Docker host with persistent storage
+and the Gyblos GitHub buyer issuer. They also support free models and eligible
+welcome credit. Both invitation types can share a single deployment.
 
 Copy [the example](gateway.example.json) to `gateway.private.json` inside this
 directory and supply your new database ID, hosts and any invited GitHub IDs. For
-open signup use `accounts: []` and configure `sharedBuyers`. Pin actual free
-sellers or use `sellers: []` with
+private sharing, include a web invitation and set `sharedAccess: "invited"` with
+`sharedBuyers`. Omitting `sharedAccess` with a pool enables open signup, even if
+you set `accounts`. Pin actual free sellers or use `sellers: []` with
 [explicit promotions](../../docs/gateway.md#shared-welcome-credit) on every slot
 and a separately authorized issuer. A credit-backed model consumes the user's
 grant even when registration is free. Set `managedOnly: true` on each web

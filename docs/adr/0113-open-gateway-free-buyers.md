@@ -16,7 +16,11 @@ deposit nor access to another person's grant.
 ## Decision
 
 Allow GitHub web registration when an operator explicitly enables an isolated
-pool of wallet-free buyers and leaves billing disabled.
+pool of wallet-free buyers and leaves billing disabled. A private pool can serve
+only invited web accounts. Keep admission separate from buyer capacity. The
+installer preserves the original public behavior when a pool is specified
+without an access mode. Private operators select `sharedAccess: "invited"`.
+Device invitations retain their own buyer and login in either mode.
 
 Better Auth verifies the GitHub callback and issues each user their own session
 and revocable keys. The numeric GitHub ID selects a workspace. D1 accounts for

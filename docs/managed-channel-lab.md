@@ -48,6 +48,7 @@ dedicated engine after the run.
       GYBLOS_LAB_TOKEN="$GYBLOS_LAB_TOKEN" CHROME_BIN="$CHROME_BIN" \
       GYBLOS_LAB_QWEN3_TOKENIZER="$GYBLOS_LAB_QWEN3_TOKENIZER" \
       GYBLOS_LAB_VLLM_PORT="$GYBLOS_LAB_VLLM_PORT" \
+      GYBLOS_LAB_GATEWAY_ACCESS="${GYBLOS_LAB_GATEWAY_ACCESS:-open}" \
       GYBLOS_LAB_PAID_PROFILE="${GYBLOS_LAB_PAID_PROFILE:-whole}" \
       node --import tsx --test --test-concurrency=1 "$@"
   }
@@ -60,6 +61,7 @@ dedicated engine after the run.
   lab_test tests/lab/gateway-cache-view.ts
   lab_test tests/lab/gateway-workerd.ts
   lab_test tests/lab/gateway-credits-local.ts
+  GYBLOS_LAB_GATEWAY_ACCESS=invited lab_test tests/lab/gateway-credits-local.ts
   lab_test tests/lab/gateway-engine-transports.ts
   lab_test tests/lab/cache-policy-local.ts
   lab_test tests/lab/managed-channel-local.ts
@@ -210,11 +212,13 @@ stop and await the dedicated engines before removing their data.
 
 The [shared credit exercise](../tests/lab/gateway-credits-local.ts) uses the
 same vLLM alias with two test identities, synthetic grants and a real Iroh
-buyer. Build the console first. The local bundle runs in workerd with disposable
-D1 and a Durable Object WebSocket. The OAuth exchange and credit issuer are
-local fixtures. No funded channel is required. Check that all free generations
-leave both balances unchanged and that each signed promotional charge changes
-the correct account by exactly its measured cost. Require seven Chat Completions
+buyer. Run the same workload with open access and again with invited web
+accounts. The private run selects each invitee’s workspace by numeric ID. Build
+the console first. The local bundle runs in workerd with disposable D1 and a
+Durable Object WebSocket. The OAuth exchange and credit issuer are local
+fixtures. No funded channel is required. Check that all free generations leave
+both balances unchanged and that each signed promotional charge changes the
+correct account by exactly its measured cost. Require seven Chat Completions
 calls, one Messages call and one Responses call. The last two use a zero-price
 model. Compare each terminal token count with the engine and each key's
 aggregate after all nine calls. Require exactly two reported reservations under

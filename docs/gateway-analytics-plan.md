@@ -1749,6 +1749,22 @@ or deploy for these checks.
 | 2     | Gateway stream, managed-stream, view and console tests, [collector first text](../tests/metrics-collector-first-text.test.ts) and [buyer telemetry](../tests/buyer-telemetry.test.ts) | Timing vectors, coverage, histogram bounds, load comparison and failure isolation               |
 | 3     | Gateway credits, billing UI, managed recheck and USDC tests, [Free Credits atomicity](../tests/free-credits-usage-atomicity.test.ts)                                                  | Independent ledger reconciliation, access matrix, cohort fixtures and UI evidence               |
 
+### Private pilot evidence
+
+For the [private Gateway checks](gateway-free-acceptance.md#private-pilot), keep
+product analytics off. With inference metrics enabled, match each authenticated
+request ID to the terminal Activity row, key total and timing record. Keep
+historical unknown cache counts unchanged. Separate model lists, anonymous
+refusals and device login checks from completed inference.
+
+The [invited account exercise](../tests/lab/gateway-credits-local.ts) with
+`GYBLOS_LAB_GATEWAY_ACCESS=invited` reconciles two key totals and reported cache
+reads after nine local vLLM requests. It uses simulated GitHub accounts and
+grants. The [Worker check](../tests/lab/gateway-workerd.ts) denies an uninvited
+third account. Neither exercise establishes live seller coverage, external
+provider costs or a production cohort. Keep the independent reporting and
+reconciliation checks open until their own sources are available.
+
 ### Reproduce the integrated checks
 
 The following acceptance evidence uses isolated synthetic fixtures. The two
