@@ -140,6 +140,7 @@ void test(
       account(edge, github, 213, true),
       account(edge, github, 318, true),
     ]);
+    const context = 'Context for the second example. '.repeat(12);
     const ask = (owner: Owner, operation: string) =>
       owner.ask(
         {
@@ -147,7 +148,9 @@ void test(
           messages: [
             {
               role: 'user',
-              content: 'Repeat blue 200 times with spaces. No introduction.',
+              content:
+                (owner === b ? context : '') +
+                'Repeat blue 200 times with spaces. No introduction.',
             },
           ],
           max_tokens: peer.maxTokens,

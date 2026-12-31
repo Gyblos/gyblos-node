@@ -115,15 +115,20 @@ checkout, Stripe and external network providers disabled. The BYOK service is a
 local test double.
 
 1. Require an empty balance to refuse the first call before generation. Two
-   separate keys then submit the same operation name. Pause both generations,
-   inspect each hold and require two distinct request IDs.
+   separate keys then submit the same operation name with different input
+   counts. Pause both generations, inspect each hold and require two distinct
+   request IDs and different channel charges.
 2. Compare token usage, cache coverage, the Activity charge and the approved
    channel amount by request. Only the owner can use the BYOK connection.
    Confirm the single BYOK call leaves both credit balances intact.
 3. Revoke the first key. Restart the delegated HTTP endpoint and reopen its
    private key ledger with the channel still active. Replay the second key's
    operation. Expect the original reference and no new generation. A new
-   operation must succeed on that channel. Revoke the second key.
+   operation must succeed on that channel. Read all three approvals from the
+   reopened buyer by request ID. Compare input, output, cached input, the credit
+   charge and channel amount to each original response and the D1 entries. The
+   lookups must leave the channel and generation counts unchanged. Revoke the
+   second key.
 4. Require three captures, three approvals and zero remaining holds. Verify the
    cumulative voucher signed by the buyer, one settlement and the exact refund
    against the validator. This Worker exercise does not collect signed seller

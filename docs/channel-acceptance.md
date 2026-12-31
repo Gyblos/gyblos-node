@@ -1094,9 +1094,11 @@ separately. H88 still applies.
       synthetic usage. Reconcile the
       [invited Worker](../tests/lab/gateway-managed-workerd.ts) with the
       buyer-signed channel total. Require a distinct request and capture for
-      each owner of the same operation name. A replay after reopening the
-      delegated key ledger keeps the request ID. Revoking one key must allow the
-      other to finish on the original channel. Follow the
+      each owner of the same operation name. Vary the input counts to require
+      different charges. After reopening the delegated key ledger, compare all
+      three approvals to each owner's usage and D1 amounts by request ID. A
+      replay keeps the original ID. Revoking one key must allow the other to
+      finish on the original channel. Follow the
       [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket
