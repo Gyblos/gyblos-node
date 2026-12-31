@@ -63,15 +63,40 @@ void test('docs: both release checklists distinguish the invited Worker from pub
 });
 
 void test('docs: private buyer history explains command refusals and conversation boundaries in both languages', async () => {
-  for (const [suffix, refusal, history] of [
-    ['', 'refused command', 'system prompt'],
-    ['.es', 'comando rechazado', 'mensaje del sistema'],
+  for (const [suffix, refusal, history, boundary, reply] of [
+    [
+      '',
+      'refused command',
+      'system prompt',
+      'last user message or tool result',
+      'assistant text',
+    ],
+    [
+      '.es',
+      'comando rechazado',
+      'mensaje del sistema',
+      'último mensaje del usuario o resultado de una herramienta',
+      'texto del asistente',
+    ],
   ] as const) {
     const privacy = await page('reference/data-and-privacy', suffix);
     const gateway = privacy.split('[#gateway]')[1]?.split('\n## ')[0];
     assert.ok(gateway);
     assert.ok(gateway.includes(refusal));
     assert.ok(gateway.includes(history));
+    assert.ok(gateway.includes(boundary));
+    assert.ok(gateway.includes(reply));
+  }
+  for (const doc of [
+    'docs/adr/0101-hide-recognized-keys.md',
+    'docs/gateway.md',
+  ]) {
+    const text = (await read(doc)).replace(/\s+/g, ' ');
+    assert.match(text, /last user message or tool result/);
+    assert.doesNotMatch(
+      text,
+      /every message before it except the system prompt/,
+    );
   }
 });
 
