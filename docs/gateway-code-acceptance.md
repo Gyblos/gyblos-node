@@ -25,7 +25,7 @@ load and recovery targets.
       one settled channel. Compare unique request IDs, ledger entries, daily
       aggregates and captures. [`gateway-scale`](../tests/lab/gateway-scale.ts),
       [`gateway-managed`](../tests/gateway-managed.test.ts).
-- [ ] **B22-3** Alternate direct and routed measurements, recover from
+- [x] **B22-3** Alternate direct and routed measurements, recover from
       disconnects and engine exit, and reuse the first channel after a model
       change. Performance targets remain separate.
       [`gateway-route-benchmark`](../tests/lab/gateway-route-benchmark.ts),
