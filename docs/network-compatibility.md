@@ -181,11 +181,22 @@ open for packaged peers and deployed services.
       consumption is collectible. Check
       [approval and recovery](../tests/lab/managed-channel-local.ts) and
       [sequential compatibility](../tests/lab/channel-beta21.ts).
-- [ ] Run bursts of 1, 2, 8, 16 and 32 real requests where the seller permits.
+- [x] Run bursts of 1, 2, 8, 16 and 32 real requests where the seller permits.
       Measure higher limits separately with controlled workloads. Compare direct
       and network throughput, first token and completion latency. Cancel one
       request, stop an engine and restart each side. Verify other users continue
       and uncertain amounts stay recoverable.
+      [Paired local bursts](managed-channel-lab.md#first-visible-text-and-model-changes)
+      compare both engines on one channel per profile. Check
+      [configured limits](../tests/lab/channel-capacity.ts) separately through
+      500 controlled admissions, including refusal at the next slot. Combine
+      [three streams and cancellation](../tests/lab/channel-local-blocks.ts),
+      [two streams interrupted by a process exit](../tests/lab/channel-engine-restart.ts)
+      and [both peers restarting](../tests/lab/channel-approval-recovery.ts).
+      Require zero new deposits on reuse of an open channel. Withhold uncertain
+      releases until verified. The
+      [performance targets](channel-acceptance.md#concurrency-and-cancellation)
+      and the release matrix remain separate.
 
 ### Transports
 
@@ -334,7 +345,10 @@ GYBLOS_LAB_BETA21_CLI="$BETA21" GYBLOS_LAB_CANDIDATE_CLI="$CANDIDATE" \
 ```
 
 The reference is the public `gyblos@0.1.0-beta.21` npm CLI. Verify package
-integrity, platform and version. Build a local candidate from the worktree with
+integrity, platform and version. In a temporary installation include the
+matching `@gyblos/seller-darwin-arm64` package and its exact Iroh dependency and
+platform binding. Check that the reference reports its version inside the
+isolated test environment. Build a local candidate from the worktree with
 `tooling/native-build-cli.ts`, the host Node binary and an isolated output
 directory. Leaving out the second path tests the source candidate only. Require
 matching `buyer channels --json` results from both executables on both writers.
