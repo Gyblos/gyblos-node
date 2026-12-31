@@ -43,17 +43,25 @@ load and crash targets.
       an older connector still receives its original frame. Check the
       [upgrade order](gateway.md#shared-buyer-masking). Follow the
       [split receipt rollout](receipts.md#rolling-out-split-receipts) before any
-      writer upgrade.
+      writer upgrade. In the separate
+      [invited Worker](../tests/lab/gateway-managed-workerd.ts), require two
+      OAuth sign-ins from the local issuer and two API keys issued by the
+      console. Disable public signup and checkout. Require a hold per key, one
+      native channel and three approvals across revocation and the delegated
+      buyer restart. A repeated operation must keep its reference without new
+      inference. The BYOK connection is private to its owner.
 - [x] **B22-2 · Counting and settlement.** Run the
       [shared workload](managed-channel-lab.md#shared-workload-and-signed-settlement)
       with llama.cpp and the local validator. Require 100 separate accounts and
       keys, 1,000 unique operations, one buyer, one seller, one channel, 980
-      full deliveries, 20 cancellations and no duplicate charges. Recover 20
-      complete approvals without another generation. Reconcile all 1,000 usage
-      rows with the ledger. With 31 input and eight output tokens per request
-      require 8,000 micro-USD captured, 7,000 seller-channel units approved,
-      993,000 test units returned and no pending balance. Include the 20
-      verified charges on cancelled deliveries in spending. Exclude these
+      full deliveries, 20 cancellations and no duplicate charges. With
+      [two simulated tariffs](../tests/gateway-managed.test.ts), the same usage
+      must capture 200 and 400 micro-USD, with neither hold remaining. Recover
+      20 complete approvals without another generation. Reconcile all 1,000
+      usage rows with the ledger. With 31 input and eight output tokens per
+      request require 8,000 micro-USD captured, 7,000 seller-channel units
+      approved, 993,000 test units returned and no pending balance. Include the
+      20 verified charges on cancelled deliveries in spending. Exclude these
       deliveries from the 980 successes. The
       [controlled replay](../tests/lab/gateway-scale.ts) partitions those
       successes into 400 and 580 on consecutive UTC days. Deduplicate 64

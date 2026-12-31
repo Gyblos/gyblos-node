@@ -124,6 +124,49 @@ void test('managed accounts use a pinned operator bridge and capture usage inste
     assert.ok(!f.db.dump().includes(value));
 });
 
+void test('identical usage on two managed routes follows the tariff and reservation of each seller', async (t) => {
+  const secondary = listing('second', 'b'.repeat(64));
+  const f = await managedGateway(t, async (account) => {
+    const result = paidReply();
+    if (account.id === 'managed-' + secondary.seller) {
+      const approval = result.gyblos_payment;
+      approval.maxAtomic = '986732';
+      approval.expectedAtomic = '394';
+      approval.session.approvedAtomic = '394';
+      approval.session.cumulativeAtomic = '394';
+    }
+    return Response.json(result);
+  });
+  const model = secondary.models[0]!;
+  model.inputAtomicPerMtok = '18900000';
+  model.outputAtomicPerMtok = '37800000';
+  f.configure([f.seller, secondary]);
+  await f.fund();
+  const key = await f.spend();
+  const replies = await Promise.all([
+    f.post(key),
+    f.post(key, { ...paidInput, model: 'managed/second' }),
+  ]);
+  const entries = await f.entries();
+  for (const [i, response] of replies.entries()) {
+    assert.equal(response.status, 200);
+    const id = response.headers.get('x-request-id');
+    assert.ok(id);
+    assert.deepEqual(
+      entries
+        .filter((row) => row.ref === id)
+        .map((row) => [row.kind, row.amountMicros]),
+      [
+        ['capture', i === 0 ? 200 : 400],
+        ['hold', i === 0 ? 502000 : 1004000],
+      ],
+    );
+  }
+  const balance = await f.balance();
+  assert.equal(balance.availableMicros, 4999400);
+  assert.equal(balance.heldMicros, 0);
+});
+
 void test('two keys competing for the same budget cannot spend the same credits', async (t) => {
   let done: () => void = () => {};
   const hold = new Promise<void>((resolve) => {

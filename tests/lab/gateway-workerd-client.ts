@@ -92,6 +92,7 @@ export async function account(
   edge: Miniflare,
   github: Runtime['github'],
   id: number,
+  managed = false,
 ) {
   const start = await consoleRequest(edge, 'github', '', '', {});
   const url = new URL(String((await object(start)).url));
@@ -114,14 +115,20 @@ export async function account(
     ?.split(';')[0];
   assert.ok(session);
   const data = await object(await consoleRequest(edge, 'summary', session));
-  const workspace = 'public-' + id;
-  assert.equal(data.shared, true);
-  assert.equal(data.creditsEnabled, false);
+  const workspace = managed ? String(id) : 'public-' + id;
+  assert.equal(data.shared, managed ? undefined : true);
+  if (managed) assert.equal(data.buyer, false);
+  assert.equal(data.creditsEnabled, managed);
   assert.equal(data.workspace, workspace);
   const call = (path: string, body?: unknown) =>
     consoleRequest(edge, path, session, workspace, body);
   const key = await object(
-    await call('keys', { name: 'fixture', limit: 10, external: false }),
+    await call('keys', {
+      name: 'fixture',
+      limit: 10,
+      external: managed,
+      ...(managed && { managed }),
+    }),
     201,
   );
   const { secret, id: keyId } = key;
@@ -131,9 +138,11 @@ export async function account(
     'content-type': 'application/json',
   };
   const models = () => edge.dispatchFetch(api + 'models', { headers });
-  const ask = (input: unknown) =>
+  const ask = (input: unknown, operation?: string) =>
     edge.dispatchFetch(api + 'chat/completions', {
-      headers,
+      headers: operation
+        ? { ...headers, 'Idempotency-Key': operation }
+        : headers,
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -155,7 +164,7 @@ export async function account(
 
 export async function connect(
   edge: Miniflare,
-  slot: Runtime['slot'],
+  slot: Pick<Runtime['slot'], 'id' | 'secret'> & { nativeCapacity?: number },
   run: Parameters<typeof receiver>[1],
 ) {
   const response = await edge.dispatchFetch(consoleOrigin + '/internal/host', {
@@ -163,6 +172,9 @@ export async function connect(
       upgrade: 'websocket',
       'x-gyblos-account': slot.id,
       'x-gyblos-mask-scopes': '1',
+      ...(slot.nativeCapacity && {
+        'x-gyblos-capacity': 'native:' + slot.nativeCapacity,
+      }),
       authorization: 'Bearer ' + slot.secret,
     },
   });
@@ -178,7 +190,7 @@ export async function connect(
       terminate: () => socket.close(),
     },
     run,
-    { account: slot.id },
+    { account: slot.id, nativeCapacity: slot.nativeCapacity },
   );
   socket.addEventListener('message', ({ data }) => {
     assert.ok(typeof data === 'string');

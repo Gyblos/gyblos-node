@@ -32,6 +32,17 @@ void test('docs: G02 rejects a different expiry without claiming a clock expiry 
   assert.doesNotMatch(recovery, /expired or mismatched proof/i);
 });
 
+void test('docs: both release checklists distinguish the invited Worker from public signup and the two-tariff fixture', async () => {
+  for (const name of ['gateway-free-acceptance', 'network-compatibility']) {
+    const page = await read('docs/' + name + '.md');
+    assert.ok(page.includes('../tests/lab/gateway-managed-workerd.ts'));
+    assert.ok(page.includes('../tests/gateway-managed.test.ts'));
+  }
+  const lab = await read('docs/managed-channel-lab.md');
+  assert.ok(lab.includes('lab_test tests/lab/gateway-managed-workerd.ts'));
+  assert.match(lab, /invited accounts/i);
+});
+
 void test('docs: private reporting requires both complete D1 histories', async () => {
   const plan = await read('docs/gateway-analytics-plan.md');
   const rollout =

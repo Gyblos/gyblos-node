@@ -187,8 +187,12 @@ interface InvitedPool {
   upstream?: (request: EdgeRequest) => EdgeResponse;
 }
 
-export async function startWorker(root: string, profile?: Campaign | InvitedPool) {
+export async function startWorker(
+  root: string,
+  profile?: Campaign | InvitedPool,
+) {
   const campaign = profile && 'signingKey' in profile ? profile : undefined;
+  const pool = profile && 'invitees' in profile ? profile : undefined;
   const github = issuer();
   const slot = campaign
     ? {
@@ -205,22 +209,33 @@ export async function startWorker(root: string, profile?: Campaign | InvitedPool
       bindings: {
         ORIGIN: consoleOrigin,
         API_ORIGIN: new URL(api).origin,
-        ACCOUNTS: '[]',
+        ACCOUNTS: JSON.stringify(
+          pool?.invitees.map((id) => ({
+            id: String(id),
+            login: 'fixture-' + id,
+            managedOnly: true,
+          })) ?? [],
+        ),
         AUTH_SECRET: freshSecret(),
         BYOK_MASTER: randomBytes(32).toString('base64'),
-        OPEN_SIGNUP: '1',
+        OPEN_SIGNUP: pool ? '0' : '1',
         STRIPE_ENABLED: '0',
-        CREDITS_ENABLED: '0',
+        CREDITS_ENABLED: pool ? '1' : '0',
         GITHUB_CLIENT_ID: 'fixture',
         GITHUB_CLIENT_SECRET: freshSecret(),
-        SHARED_BUYERS: JSON.stringify([slot]),
+        SHARED_BUYERS: JSON.stringify(pool ? [] : [slot]),
+        ...(pool && { MANAGED_BUYERS: JSON.stringify(pool.buyers) }),
         ...(campaign && { PROMOTION_SIGNING_KEY: campaign.signingKey }),
       },
       durableObjects: {
         HOSTS: { className: 'BuyerBridge', useSQLite: true },
       },
       d1Databases: ['DB', 'Promos', 'Listings'],
-      outboundService: github.exchange,
+      outboundService: (request) =>
+        pool?.upstream &&
+        request.url === 'https://api.openai.com/v1/chat/completions'
+          ? pool.upstream(request)
+          : github.exchange(request),
       serviceBindings: {
         ...(campaign && { PROMOTION_CREDITS: creditService(campaign) }),
         ASSETS: async () =>

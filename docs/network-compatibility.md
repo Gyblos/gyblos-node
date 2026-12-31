@@ -239,10 +239,16 @@ open for packaged peers and deployed services.
       [two-account credit path](gateway-free-acceptance.md#independent-real-engine-check)
       over Iroh with a local issuer and CPU vLLM. Verify signed promotional
       amounts, true zero-price calls, per-key metrics and revocation.
-- [ ] Use the same network contracts as direct buyers. Test sign-in, key
-      creation, revocation, shared buyer isolation and per-request credits.
-      Simulate separately priced routes and upstream credentials owned by the
-      caller. Reconcile the buyer ledger with signed seller usage.
+- [x] Use the same network contracts as direct buyers. The
+      [invited Worker](../tests/lab/gateway-managed-workerd.ts) uses a local
+      OAuth issuer, two accounts, two keys and a single native buyer over Iroh.
+      Check an empty balance, two simultaneous reservations, BYOK isolation, key
+      revocation and replay after a delegated buyer restart. Match three
+      captures to signed seller usage and local validator settlement. Verify
+      [separate tariffs](../tests/gateway-managed.test.ts) with simulated
+      approvals. Follow the
+      [lab procedure](managed-channel-lab.md#invited-worker). Public
+      registration keeps its separate funding policy.
 - [x] Compare
       [three approval profiles](managed-channel-lab.md#cpu-profile-comparison)
       on a single local CPU buyer. Reconcile each signed increment, settlement

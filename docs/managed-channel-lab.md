@@ -63,6 +63,7 @@ dedicated engine after the run.
   lab_test tests/lab/gateway-engine-transports.ts
   lab_test tests/lab/cache-policy-local.ts
   lab_test tests/lab/managed-channel-local.ts
+  lab_test tests/lab/gateway-managed-workerd.ts
   lab_test tests/lab/gyblos-benchmark-29.test.ts tests/lab/gyblos-benchmark-receipts.test.ts
   GYBLOS_LAB_PAID_PROFILE=whole lab_test tests/lab/multiplychain-local.ts
   GYBLOS_LAB_PAID_PROFILE=sequential lab_test tests/lab/multiplychain-local.ts
@@ -100,6 +101,33 @@ count to show a dash, zero to show zero and six reads out of ten inputs to show
 60%. Across those three requests only twenty measured inputs belong in the
 denominator. Do not infer a Cloudflare deployment, remote GitHub login or
 support for a production load from these checks.
+
+### Invited Worker
+
+Build the Gateway with `pnpm gateway:build` and run the
+[invited Worker](../tests/lab/gateway-managed-workerd.ts) with the isolated
+environment above. This complements the handler test. The bundle runs under
+workerd with a local Durable Object WebSocket, D1 migrations, a local GitHub
+issuer, a pinned native buyer, Iroh, CPU vLLM and a disposable Solana validator.
+The two invited accounts use synthetic ledger entries. Keep public signup,
+checkout, Stripe and external network providers disabled. The BYOK service is a
+local test double.
+
+1. Require an empty balance to refuse the first call before generation. Two
+   separate keys then submit the same operation name. Pause both generations,
+   inspect each hold and require two distinct request IDs.
+2. Compare token usage, cache coverage, the Activity charge and the approved
+   channel amount by request. Only the owner can use the BYOK connection.
+   Confirm the single BYOK call leaves both credit balances intact.
+3. Revoke the first key. Restart the delegated HTTP endpoint and reopen its
+   private key ledger with the channel still active. Replay the second key's
+   operation. Expect the original reference and no new generation. A new
+   operation must succeed on that channel. Revoke the second key.
+4. Require three captures, three approvals and zero remaining holds. Verify one
+   settlement and the exact refund against the validator. In the separate
+   [tariff fixture](../tests/gateway-managed.test.ts), identical usage on two
+   sellers reserves 502,000 and 1,004,000 micro-USD and captures 200 and 400.
+   Neither exercise authorizes checkout or a production rollout.
 
 ## Verify a cancelled native request
 
