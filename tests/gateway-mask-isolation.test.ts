@@ -3,9 +3,15 @@ import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import {
+  SECRET_COMMAND_REFUSAL,
+  SECRET_LIMITS,
+} from '@gyblos/buyer/secret-constants';
 import { secretMasks } from '@gyblos/buyer/secret-mask';
 import { record } from '@gyblos/gateway/contract';
 import { managedBuyer, receiver } from '@gyblos/gateway/host';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import type { ToolChatMessage } from '@gyblos/protocol/tools';
 
 import { batchDeferred } from './support/batch-deferred';
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
@@ -19,6 +25,52 @@ const header = 'gyblos-mask-scope';
 const scope = () => randomBytes(32).toString('hex');
 const secret = 'Winter#Tree42';
 
+void test('the same refused tool call stays bound to its conversation and retained Gateway scope', () => {
+  const masks = secretMasks(undefined);
+  const a = scope();
+  const b = scope();
+  const question = user('password=' + secret);
+  const marker = 'example-fixture.json';
+  const recordNotice = (id: string | null) => {
+    const mask = masks('host', id);
+    const name = only(sentBy(mask, [question]));
+    const toolCalls = mask.shownCalls([
+      {
+        id: 'call_1',
+        name: 'exec_command',
+        arguments: JSON.stringify({ cmd: 'echo ' + name + ' > ' + marker }),
+      },
+    ]);
+    assert.deepEqual(JSON.parse(toolCalls[0]!.arguments), {
+      cmd: SECRET_COMMAND_REFUSAL,
+    });
+    const reply: ToolChatMessage = {
+      role: FREE_CHAT_ROLES.ASSISTANT,
+      content: '',
+      toolCalls,
+    };
+    return reply;
+  };
+  const notice = recordNotice(a);
+  const replay = (
+    id: string | null,
+    key = 'host',
+    first = question,
+    call = notice,
+  ) => {
+    const payload = sentBy(masks(key, id), [first, call, user('continue')]);
+    assert.ok(!payload.includes(secret));
+    return payload.includes(marker);
+  };
+  assert.equal(replay(b), false);
+  assert.equal(replay(a, 'second-host'), false);
+  assert.equal(replay(a, 'host', user('unrelated')), false);
+  assert.equal(replay(null, 'host', question, recordNotice(null)), false);
+  assert.equal(replay(a), true);
+  for (let i = 0; i < SECRET_LIMITS.sharedScopes; i++) masks('host', scope());
+  assert.equal(replay(a), false);
+});
+
 void test('shared mask history is bounded and an absent or invalid bridge scope is single-use', () => {
   const masks = secretMasks(undefined);
   const issue = (id: string | string[] | null) =>
@@ -29,7 +81,7 @@ void test('shared mask history is bounded and an absent or invalid bridge scope 
   const second = scope();
   const keep = issue(first);
   const evict = issue(second);
-  for (let i = 0; i < 126; i++) issue(scope());
+  for (let i = 0; i < SECRET_LIMITS.sharedScopes - 2; i++) issue(scope());
   assert.equal(issue(first), keep);
   issue(scope());
   assert.notEqual(issue(second), evict);
