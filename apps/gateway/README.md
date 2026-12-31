@@ -14,8 +14,10 @@ For a free service, choose
 wallet-free buyers. Each user can try an available model in the Playground or
 issue a key without installing a client. Authorized operators can offer
 [optional welcome credit](../../docs/gateway.md#shared-welcome-credit) with one
-balance per eligible GitHub account across its API keys. Check the
-[acceptance checklist](../../docs/gateway-free-acceptance.md) before launch.
+balance per eligible GitHub account across its API keys. Run the
+[local software checks](../../docs/gateway-code-acceptance.md) on your build.
+Use the [release checklist](../../docs/gateway-free-acceptance.md) to verify the
+installation before launch.
 
 [Installation and operations](../../docs/gateway.md) ·
 [Free buyers](../../docs/adr/0098-hosted-gateway.md) ·

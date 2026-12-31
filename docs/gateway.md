@@ -410,9 +410,11 @@ skips this host.
 
 ## Verify the installation
 
-Run the [free gateway checklist](gateway-free-acceptance.md) for shared buyers.
-Check the deployed supply and user journey for each enabled funding mode before
-announcing signup.
+Run the [software checks](gateway-code-acceptance.md) with isolated identities,
+local engines and disposable test tokens. The matching
+[release checklist](gateway-free-acceptance.md) identifies the checks that
+require deployment or provider evidence. Confirm the available models and user
+journey for each enabled funding mode before announcing signup.
 
 - Request `GET /v1/health` on the API origin or `GET /health` on the console
   origin without credentials. Both return HTTP 200 with `{"ok":true}` when the
