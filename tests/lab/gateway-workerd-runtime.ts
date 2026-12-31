@@ -181,7 +181,14 @@ function creditService(campaign: Campaign) {
   };
 }
 
-export async function startWorker(root: string, campaign?: Campaign) {
+interface InvitedPool {
+  invitees: number[];
+  buyers: unknown[];
+  upstream?: (request: EdgeRequest) => EdgeResponse;
+}
+
+export async function startWorker(root: string, profile?: Campaign | InvitedPool) {
+  const campaign = profile && 'signingKey' in profile ? profile : undefined;
   const github = issuer();
   const slot = campaign
     ? {

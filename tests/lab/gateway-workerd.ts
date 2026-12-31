@@ -52,6 +52,35 @@ async function exercise(
 }
 
 void test(
+  'invited workerd accounts use a private test ledger without public signup or checkout',
+  { timeout: 120000 },
+  async () => {
+    await using dir = await mkdtempDisposable(
+      join(tmpdir(), 'gateway-invited-'),
+    );
+    const { edge, github } = await startWorker(dir.path, {
+      invitees: [213],
+      buyers: [],
+    });
+    try {
+      await migrate(edge, 'gateway', 'DB');
+      const access = await object(await consoleRequest(edge, 'device'));
+      assert.ok(access.github && !access.open && !access.device);
+      const owner = await account(edge, github, 213, true);
+      const balance = await object(await owner.call('credits'));
+      assert.equal(balance.availableMicros, 0);
+      assert.equal(balance.heldMicros, 0);
+      assert.deepEqual(balance.methods, []);
+      await object(await owner.call('keys/revoke', { id: owner.keyId }));
+      assert.equal((await owner.models()).status, 401);
+      github.check();
+    } finally {
+      await edge.dispose();
+    }
+  },
+);
+
+void test(
   'the bundled Gateway on workerd shares one Durable Object socket across two isolated GitHub accounts',
   { timeout: 180000 },
   async (t) => {
