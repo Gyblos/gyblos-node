@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { TRANSPORT_LIMITS } from '@gyblos/config';
 
 import {
+  arrivalSummary,
   lengths,
   pressureProfile,
   terminalSummary,
@@ -33,6 +34,46 @@ void test('H62 still runs 500 workers with its distinct lab rate and settlement'
   assert.equal(profile.charged, 648000);
   assert.equal(profile.refund, '350984');
   assert.equal(profile.balance, 1350984n);
+});
+
+void test('paced H87 schedules three minutes at 96 requests per minute on one deposit', () => {
+  const profile = pressureProfile('32', '1');
+  assert.equal(profile.intervalMs, 625);
+  assert.equal(profile.width, 32);
+  assert.equal(profile.count, 288);
+  assert.equal(
+    profile.requestsPerMinute,
+    TRANSPORT_LIMITS.paidRequestsPerWindow,
+  );
+  assert.equal(profile.charged, 186624);
+  assert.equal(profile.refund, '812360');
+  assert.equal(profile.balance, 1812360n);
+  assert.equal(pressureProfile('32').intervalMs, 0);
+  assert.equal(pressureProfile('500').intervalMs, 0);
+});
+
+void test('a paced profile never changes the ordinary rate or silently enables H62', () => {
+  for (const raw of ['', '0', 'yes', ' 1', '2'])
+    assert.throws(() => pressureProfile('32', raw));
+  assert.throws(() => pressureProfile('500', '1'));
+  assert.throws(() => pressureProfile(undefined, '1'));
+});
+
+void test('paced evidence rejects missed starts, early arrivals and fabricated request peaks', () => {
+  const paced = pressureProfile('32', '1');
+  const times = Array.from({ length: 288 }, (_, i) => 625 * i + (i % 2));
+  assert.deepEqual(arrivalSummary(paced, 3, times), {
+    intervalMs: 625,
+    delayMs: [0, 1, 1, 1],
+  });
+  assert.throws(() => arrivalSummary(paced, 0, times));
+  assert.throws(() => arrivalSummary(paced, 33, times));
+  assert.throws(() => arrivalSummary(paced, 1, times.slice(0, -1)));
+  for (const bad of [-1, 625, Number.NaN, Infinity])
+    assert.throws(() => arrivalSummary(paced, 1, [bad, ...times.slice(1)]));
+  const burst = pressureProfile('32');
+  assert.throws(() => arrivalSummary(burst, 31, []));
+  assert.equal(arrivalSummary(burst, 32, []), undefined);
 });
 
 void test('an unsupported pressure window cannot default to the heavier load', () => {

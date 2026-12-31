@@ -339,10 +339,13 @@ every charge and show isolation under failures before any rollout decision.
 - [ ] **C03** Partial. [Rolling pressure](../tests/lab/channel-pressure.ts) with
       `GYBLOS_LAB_PRESSURE_WIDTH=32` uses 96 requests at lengths 8, 32, 64 and
       96 under the normal rate limit. Require 62,208 signed units and another
-      1,016 on reuse. Compare 936,776 returned with validator balances.
+      1,016 for warmup. Compare 936,776 returned with validator balances.
       [Profile checks](../tests/lab/channel-pressure-profile.test.ts) keep the
-      500-call profile separate. Report the peak backlog and terminal wait even
-      when the financial assertions pass. Check
+      500-call profile separate. Repeat with
+      [paced arrivals](channel-concurrency-lab.md#h87-with-arrivals-spread-over-three-minutes)
+      at 96 per minute. Check all 288 starts, measured concurrency, 187,640
+      units including warmup and 812,360 returned. Report the peak backlog and
+      terminal wait even when the financial assertions pass. Check
       [startup and teardown](../tests/lab/channel-engine-cleanup.test.ts) for
       interrupted launches, unavailable binaries and occupied ports.
       [First visible text](../tests/lab/gateway-route-benchmark.ts) compares

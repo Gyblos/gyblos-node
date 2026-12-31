@@ -105,7 +105,9 @@ load and crash targets.
       from the additional wait to prove ownership on restart. Measure
       [rolling pressure](../tests/lab/channel-pressure.ts) separately with 32
       requests in flight and the normal request budget. Reconcile all 96
-      requests and the reuse probe. Report the terminal wait even when all
+      requests and the warmup. Contrast the
+      [three-minute profile](channel-concurrency-lab.md#h87-with-arrivals-spread-over-three-minutes)
+      at 96 arrivals per minute. Report the terminal wait even when all
       responses and balances match. Keep C03 open until its full load and
       latency conditions are met.
 

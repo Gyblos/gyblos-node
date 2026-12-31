@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_METHODS, batchRequestMs } from '@gyblos/protocol/batch-channel';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
@@ -9,6 +10,7 @@ import type { Engine } from '@gyblos/protocol/engine';
 import { failureCode, issueBurst } from './channel-benchmark-stats';
 import { traceLaunch } from './channel-burst-proof';
 import {
+  arrivalSummary,
   lengths,
   percentiles,
   pressureProfile,
@@ -17,8 +19,11 @@ import {
 import { launch, benchmarkMessages as messages } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
 
-const profile = pressureProfile(process.env.GYBLOS_LAB_PRESSURE_WIDTH);
-const { width, count } = profile;
+const profile = pressureProfile(
+  process.env.GYBLOS_LAB_PRESSURE_WIDTH,
+  process.env.GYBLOS_LAB_PRESSURE_PACED,
+);
+const { width, count, intervalMs } = profile;
 const timeoutMs = 900000;
 type Channel = Awaited<ReturnType<typeof qwenChannel>>;
 
@@ -138,12 +143,14 @@ async function measure(
   const first: number[] = [];
   const total: number[] = [];
   const charges: number[] = [];
+  const starts: number[] = [];
   let firstRefill = Infinity;
   let lastLaunch = 0;
   async function run(i: number) {
     const maxTokens = lengths[i % lengths.length]!;
     const input = { messages, maxTokens };
     const begin = performance.now();
+    if (intervalMs) starts[i] = begin - start;
     if (i === width) firstRefill = begin - start;
     lastLaunch = begin - start;
     let streamed = '';
@@ -175,6 +182,14 @@ async function measure(
   let active = 0;
   let requestPeak = 0;
   const results = await issueBurst(count, width, async (index) => {
+    if (intervalMs) {
+      const due = start + index * intervalMs;
+      let wait = due - performance.now();
+      while (wait > 0) {
+        await delay(Math.ceil(wait), undefined, { signal: t.signal });
+        wait = due - performance.now();
+      }
+    }
     requestPeak = Math.max(requestPeak, ++active);
     try {
       await run(index);
@@ -218,7 +233,7 @@ async function measure(
     assert.fail('Incomplete rolling load');
   }
   assert.equal(results.length, count);
-  assert.equal(requestPeak, width);
+  const arrivals = arrivalSummary(profile, requestPeak, starts);
   assert.equal(active, 0);
   assert.equal(first.length, count);
   assert.equal(total.length, count);
@@ -233,6 +248,7 @@ async function measure(
     peer,
     elapsed,
     requestPeak,
+    arrivals,
     budgetMarginMs: phases && Math.floor(phases.budget - max),
     firstRefill: Math.round(firstRefill),
     lastLaunch: Math.round(lastLaunch),
@@ -243,12 +259,11 @@ async function measure(
   };
 }
 
+const rolling = width === 32 ? 'H87 rolling 32' : 'H62 rolling 500';
 for (const ollama of [true, false]) {
   const name = ollama ? 'Ollama' : 'llama.cpp';
   void test(
-    (width === 32 ? 'H87 rolling 32' : 'H62 rolling 500') +
-      ' with variable lengths on ' +
-      name,
+    (intervalMs ? 'H87 paced' : rolling) + ' with variable lengths on ' + name,
     { timeout: timeoutMs },
     async (t) => {
       const engine = await launch(t, ollama, { slots: 32, timeoutMs });

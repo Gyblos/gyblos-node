@@ -847,6 +847,30 @@ milliseconds, the smallest offer margin and the smallest execution margin. These
 are finite direct and Iroh trials on one host. They do not establish a sustained
 request rate for the Gateway.
 
+#### H87 with arrivals spread over three minutes
+
+Keep the same width and ordinary rate. Use a separate process for this
+comparison. Allow about fifteen minutes for both engines. Each direct and Iroh
+series offers 288 requests, one every 625 ms. The timer starts after warmup.
+Keep the original schedule when a request takes longer. Measure the actual start
+against its scheduled time and reject any launch outside its interval. Waiting
+for the scheduled arrival consumes no engine slot. Record the observed peak
+separately from the cap of 32. Report delay, first text, completion and terminal
+acceptance distributions for each path where applicable. First text and
+completion start at the actual launch.
+
+```sh
+GYBLOS_LAB_PRESSURE_WIDTH=32 GYBLOS_LAB_PRESSURE_PACED=1 \
+  node --import tsx --test --test-concurrency=1 --test-reporter=tap tests/lab/channel-pressure.ts
+```
+
+Require 72 requests per length, 186,624 units plus the warmup of 1,016, zero
+outstanding holds and a single channel. Verify the 812,360 returned units and a
+final buyer balance of 1,812,360 on the local validator. Compare the terminal
+backlog and wait to the unpaced 96 requests above. This samples one arrival rate
+and one peer pair. Higher rates, independent hardware and the Gateway path need
+separate measurements.
+
 #### Fixed 500-request comparison
 
 The original 64-token control completed 500 calls per engine. Iroh completion
