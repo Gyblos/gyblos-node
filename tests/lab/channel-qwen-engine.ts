@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -91,7 +92,12 @@ export function qwenBase(ollama: boolean) {
 export async function launch(
   t: TestContext,
   ollama: boolean,
-  benchmark?: { slots: number; timeoutMs: number; context?: number },
+  benchmark?: {
+    slots: number;
+    timeoutMs: number;
+    context?: number;
+    onReady?: (child: ChildProcess) => void;
+  },
 ) {
   const slots = benchmark?.slots ?? 2;
   const context = benchmark?.context ?? contextTokens;
@@ -144,6 +150,7 @@ export async function launch(
       assert.equal(child.signalCode, null);
       assert.equal(description.contextTokens, context);
       if (ollama) assert.equal(description.digest, MODEL.digest);
+      benchmark?.onReady?.(child);
       return engine;
     }
     await delay(200);

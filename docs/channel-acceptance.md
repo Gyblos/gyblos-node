@@ -245,6 +245,7 @@ every charge and show isolation under failures before any rollout decision.
 | H172 | 4     | Resolved | G03  | The guide overstated the history comparison. Test both languages against the last user message or tool result, including assistant text before the call.                                                                             |
 | H173 | 1     | Resolved | C03  | Direct Ollama used 2,048 context tokens while the seller used 8,192. Pin the same context, alternate twenty warm pairs equally and repeat every route before comparing latency.                                                      |
 | H174 | 1     | Resolved | C03  | The route benchmark counted only the last 30 ledger entries. Match each response to a distinct capture, its resolved call and the signed amount before reporting the full series.                                                    |
+| H175 | 1     | Open     | C03  | Injected failures leave the engine running. Stop the owned llama.cpp process during two paid streams and verify the signed charges, restart and refund.                                                                              |
 
 ## Concurrency and cancellation
 
@@ -349,7 +350,10 @@ every charge and show isolation under failures before any rollout decision.
       units including warmup and 812,360 returned. Report the peak backlog and
       terminal wait even when the financial assertions pass. Check
       [startup and teardown](../tests/lab/channel-engine-cleanup.test.ts) for
-      interrupted launches, unavailable binaries and occupied ports.
+      interrupted launches, unavailable binaries and occupied ports. For H175,
+      verify a [real engine exit](../tests/lab/channel-engine-restart.ts) while
+      two calls are streaming. Compare both signed prefixes and all remaining
+      reservations before reusing the channel after engine restart.
       [First visible text](../tests/lab/gateway-route-benchmark.ts) compares
       direct, buyer and managed streams over Iroh and HTTPS. Separate initial
       opening from twenty warm pairs. Check the
