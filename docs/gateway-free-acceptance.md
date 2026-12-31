@@ -674,6 +674,12 @@ OPEN01–OPEN07 and G03. They do not change the
   balances. Two promotional calls reduce only their respective synthetic grants.
   Compare the two per-key totals and cache reads. Expect 401 for each revoked
   key.
+- **Dedicated account.** The [device exercise](../tests/lab/gateway-workerd.ts)
+  starts without a shared buyer or web OAuth credentials. It cancels a pending
+  code and rejects reuse, confirms a second simulated login and uses one
+  free-only key. The signed-in catalog labels the model free. Verify the request
+  ID, terminal usage, unknown funding segment, empty managed calls table and
+  HTTP 401 after revocation. The device issuer and chat response are fixtures.
 
 **Evidence required from each installation**
 
@@ -684,17 +690,21 @@ OPEN01–OPEN07 and G03. They do not change the
   traffic with the approved Worker and connector. Keep the original buyer
   volume.
 - **Private sign-in.** Verify the private badge, public health and HTTP 401 for
-  unkeyed models and anonymous usage. Request and cancel a device code in a
-  clean browser. This confirms the bridge only. The invited owner must confirm a
-  fresh code in GitHub for the signed-in test.
+  unkeyed models and anonymous usage. Use a clean browser for each enabled
+  method. For a web invitation, confirm GitHub OAuth returns to the invited
+  workspace and a nonmember cannot register. For a device invitation, request
+  and cancel a code to check the bridge. The invited owner must confirm a fresh
+  code in GitHub for the signed-in test.
 - **Deployed inference.** For a free offer, verify the seller pin, signed
   catalog and presence, exact model, variant, quantization and zero prices. For
   Iroh, call `getCatalog` and `getPresence` on the
   [buyer control client](../packages/buyer/src/control.ts) to verify both
   records without requesting a quote. Require a keyed catalog and a generation
-  through the deployed Gateway. Match each request ID to Activity, check the
-  funding source, revoke the test key and verify 401. Record the transport
-  separately from the API connection.
+  through the deployed Gateway. Match each admitted request ID to its Activity
+  row, terminal status and per-key totals. Check the catalog's funding label and
+  any grant changes independently. For a dedicated native buyer the Activity
+  funding field stays null. Keep that row unclassified. Revoke the test key and
+  verify 401. Record the seller transport separately from the API connection.
 
 A private deployment with a dedicated buyer can demonstrate one invited account.
 Keep Live supply and Live customer journey open until the shared pool and

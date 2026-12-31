@@ -338,6 +338,19 @@ void test(
       true,
     );
     assert.equal(summary.workspace, device.id);
+    const performance = summary.performance;
+    assert.ok(record(performance) && Array.isArray(performance.groups));
+    const network: unknown[] = performance.groups.filter(
+      (group: unknown) =>
+        record(group) &&
+        typeof group.label === 'string' &&
+        group.label.startsWith('Network · '),
+    );
+    assert.equal(network.length, 1);
+    const segment = network[0];
+    assert.ok(record(segment) && record(segment.metrics));
+    assert.equal(segment.label, 'Network · unknown');
+    assert.equal(segment.metrics.total, 1);
     assert.equal(summary.creditsEnabled, false);
     assert.ok(Array.isArray(summary.keys) && summary.keys.length === 1);
     const policy: unknown = summary.keys[0];

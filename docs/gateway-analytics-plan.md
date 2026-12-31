@@ -1459,12 +1459,14 @@ counters incrementally and retain numeric samples for exact ranks. Memory still
 grows with measured samples. A failed page hides the report. It returns the 25
 largest segments and flags truncation. Segment totals overlap. Key and seller
 numbers are local to one report. Seller and transport require an owned managed
-call. Record free, welcome, managed credit and BYOK funding at admission. Leave
-older rows without authoritative funding unclassified. Do not infer a funding
-source from the price, token count or buyer node. Provider and model identify
-the route selected by the gateway. They cannot establish hardware performance.
-Access counts require verified identity and carry an HTTP status. Refusals
-without a managed call cannot inflate admitted inference totals.
+call. At admission the Worker distinguishes free and welcome routes for shared
+buyers, managed credits and BYOK. A dedicated native buyer selects the source
+after admission. Keep these requests and older rows without authoritative
+funding unclassified. Do not infer a funding source from the price, token count
+or buyer node. Provider and model identify the route selected by the gateway.
+They cannot establish hardware performance. Access counts require verified
+identity and carry an HTTP status. Refusals without a managed call cannot
+inflate admitted inference totals.
 
 Version 1 ends total duration after terminal bookkeeping. The first output clock
 accepts text, reasoning or a meaningful tool delta. Missing writes, ongoing
@@ -1752,18 +1754,22 @@ or deploy for these checks.
 ### Private pilot evidence
 
 For the [private Gateway checks](gateway-free-acceptance.md#private-pilot), keep
-product analytics off. With inference metrics enabled, match each authenticated
-request ID to the terminal Activity row, key total and timing record. Keep
-historical unknown cache counts unchanged. Separate model lists, anonymous
-refusals and device login checks from completed inference.
+product analytics off. For admitted inference, match each request ID to its
+terminal Activity row and key total. With inference metrics enabled, compare
+timing rows separately and report missing observations. Preserve unknown cache
+counts and keep dedicated native requests in `Network · unknown`. Count
+authenticated model lists and pre-admission refusals separately. Exclude
+anonymous refusals and device login checks from inference totals.
 
 The [invited account exercise](../tests/lab/gateway-credits-local.ts) with
 `GYBLOS_LAB_GATEWAY_ACCESS=invited` reconciles two key totals and reported cache
 reads after nine local vLLM requests. It uses simulated GitHub accounts and
 grants. The [Worker check](../tests/lab/gateway-workerd.ts) denies an uninvited
-third account. Neither exercise establishes live seller coverage, external
-provider costs or a production cohort. Keep the independent reporting and
-reconciliation checks open until their own sources are available.
+third account. Its dedicated device case matches the request ID and counters
+while retaining a single unclassified network sample. Neither exercise
+establishes live seller coverage, external provider costs or a production
+cohort. Keep the independent reporting and reconciliation checks open until
+their own sources are available.
 
 ### Reproduce the integrated checks
 

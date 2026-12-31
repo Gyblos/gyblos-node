@@ -227,6 +227,7 @@ export async function startWorker(
         AUTH_SECRET: freshSecret(),
         BYOK_MASTER: randomBytes(32).toString('base64'),
         OPEN_SIGNUP: pool ? '0' : invitees || device ? 'invited' : '1',
+        ...(device && { INFERENCE_METRICS: '1' }),
         STRIPE_ENABLED: '0',
         CREDITS_ENABLED: pool ? '1' : '0',
         ...(!device && {

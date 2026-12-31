@@ -249,6 +249,7 @@ every charge and show isolation under failures before any rollout decision.
 | H176 | 1     | Resolved | C02  | The cold validator fixture omitted the signed window. Match all 100 quotes and the stored channel to the two-slot seller. One deposit serves all three surviving calls.                                                              |
 | H177 | 3     | Resolved | T01  | The release matrix omitted beta 22. Pin both release sources, cross all nine buyer and seller pairs and check the public macOS readers separately from the locally packaged candidate.                                               |
 | H178 | 4     | Resolved | G03  | Enabling a wallet-free pool required public signup. The invited mode serves web invitees only, preserves their workspaces and rechecks access for sessions and keys.                                                                 |
+| H179 | 4     | Resolved | G03  | The private checklist required a device code for web invitations and assumed funding was always recorded. Test both sign-in paths and keep dedicated native usage unclassified.                                                      |
 
 ## Concurrency and cancellation
 
@@ -1183,9 +1184,13 @@ separately. H88 still applies.
       separate, denies stale public sessions and keys, and rejects a removed
       invitee while another can still chat. The
       [Worker exercise](../tests/lab/gateway-workerd.ts) admits two simulated
-      invitees over one socket and rejects a third identity. Device access
-      retains a dedicated buyer. Verify deployed supply and sign-in separately
-      using the [private checklist](gateway-free-acceptance.md#private-pilot).
+      invitees over one socket and rejects a third identity. For H179, use the
+      same Worker test with one dedicated buyer and no web credentials. Cancel a
+      pending code, verify that it cannot create a session, then approve a fresh
+      simulated login. Match the free listing to a completed request, check the
+      Activity ID, key limit and `Network · unknown` segment, and require 401
+      after revocation. Verify deployed supply and sign-in separately using the
+      [private checklist](gateway-free-acceptance.md#private-pilot).
       [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
       clock past catalog expiry, verifies the seller re-signs the listing and
       checks the presence cannot outlive it. The

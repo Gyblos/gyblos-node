@@ -46,7 +46,10 @@ To offer a wallet-free pool to invited GitHub web accounts, set `sharedAccess`
 to `"invited"` in the private installer plan. Include at least one web
 invitation, one operator slot and the signed seller pins described
 [below](#open-registration). Use verified numeric IDs for the account and the
-operator. The following fragment belongs in the first-install plan.
+operator. Add the following fields to the first-install plan. Also replace the
+example’s empty `sellers` array with at least one
+[signed free offer](#open-registration). Keeping it empty requires a separately
+configured [campaign-only pool](#shared-welcome-credit).
 
 ```json
 {
@@ -650,10 +653,13 @@ terminal outcome even after HTTP 200. An interrupted stream can have a verified
 charge without a successful completion. Use the ledger for the charge.
 
 Keep zero-price network requests, welcome grants, managed credits and BYOK
-separate. An older network request with no recorded source stays unclassified.
-The timing record and [Activity](#buyer-cache-metrics) can describe the same
-cache reads. Compare their counts by request ID. Never add them together or add
-the cache count to the input total.
+separate. The Worker records free or welcome funding at admission for shared
+buyers. A dedicated native buyer selects its offer after admission, so Activity
+leaves `funding` null for these calls. Check the catalog and any grant changes
+separately. Keep older rows without a recorded source unclassified. The timing
+record and [Activity](#buyer-cache-metrics) can describe the same cache reads.
+Compare their counts by request ID. Never add them together or add the cache
+count to the input total.
 
 ### Optional product analytics
 
