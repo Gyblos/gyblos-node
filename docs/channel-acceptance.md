@@ -1363,7 +1363,9 @@ separately. H88 still applies.
       and a local settlement. Check one 20,000-unit budget for the whole run.
       [Recover the receipts](../tests/lab/multiplychain-recovery.test.ts) after
       reopening both journals. Require seven matching pairs, the same channel,
-      zero holds and the original buyer balance less the approved total. Compare
+      zero holds and the original buyer balance less the approved total. At 33
+      input and 128 output tokens per request, reconcile 574 approved, 999,426
+      returned and 1,999,426 in the buyer wallet. Require that outcome for
       final-only approvals, sequential blocks and the negotiated early prefix
       with one client. Record first visible text separately from whole-answer
       time and opening. The

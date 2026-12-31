@@ -255,12 +255,15 @@ open for packaged peers and deployed services.
       [three approval profiles](managed-channel-lab.md#cpu-profile-comparison)
       on a single local CPU buyer. Reconcile each signed increment, settlement
       and refund. Record opening separately from time to first visible text.
-- [ ] Rehearse the [seller benchmark](../tests/lab/multiplychain-local.ts) with
+- [x] Rehearse the [seller benchmark](../tests/lab/multiplychain-local.ts) with
       CPU vLLM, a local validator, synthetic balances and one spend cap across
       all seven requests. Check
       [negative cases](../tests/lab/multiplychain-recovery.test.ts). Reopen the
       payment journals and receipt queue, match both signed observations per
-      request and reconcile settlement against the buyer balance. Follow the
+      request and reconcile settlement against the buyer balance. In each of the
+      three local profiles require seven pairs, 574 approved units, 999,426
+      returned and 1,999,426 remaining for the buyer at the fixture rates and
+      token counts. Follow the
       [recovery checks](managed-channel-lab.md#recover-the-local-benchmark). A
       local rehearsal cannot establish live payment readiness.
 

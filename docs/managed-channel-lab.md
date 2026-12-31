@@ -520,8 +520,12 @@ Before settlement the buyer must have 1,000,000 units outside the deposit. After
 settlement require the initial 2,000,000 less the approved total and no extra
 generation. This is an in-process restart of the stores with a local validator.
 It does not exercise public receipt delivery, a packaged client restart or a
-remote seller. Keep the larger model and seller requirements of the offline kit
-unchanged.
+remote seller. The buyer's
+[execution check](../packages/node/src/batch-buyer-execution.ts) verifies the
+seller-signed quote against the channel terms. The peers are fixed for this
+exercise. Test live discovery, seller selection and the deployment's identity
+policy separately. Keep the larger model and seller requirements of the offline
+kit unchanged.
 
 ### CPU profile comparison
 
