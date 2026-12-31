@@ -75,6 +75,39 @@ volume as a pool slot. Starting and cancelling a device login checks the bridge.
 Confirming it in GitHub and completing a keyed request checks the invited user's
 path.
 
+#### Move a private console and its buyers
+
+1. Verify HTTPS on the new console host and keep the existing API host. Set
+   `ORIGIN` to the new origin and keep `API_ORIGIN` unchanged. If the previous
+   console has its own host, retain that route and set `PREVIOUS_CONSOLE_ORIGIN`
+   to its exact HTTPS origin. Only plain GET or HEAD requests for its root,
+   without a query, authorization or upgrade, receive a temporary redirect.
+   Start a new sign-in at the new host. Callbacks, API requests and buyer
+   connections cannot follow this redirect.
+2. Keep the same D1 database, `AUTH_SECRET` and `BYOK_MASTER`. Use a separate
+   version for a domain-only move if web credentials are pending. Keep device
+   invitations and `OPEN_SIGNUP=0` in that version. Drain each dedicated
+   connector before restarting it with the new `GATEWAY_ORIGIN`. Keep its
+   original volume and never run two writers against it.
+3. Configure [web sign-in](#github-web-sign-in) for the new origin. In a staged
+   version, replace each moving device invitation with a web invitation using
+   the **same numeric ID** and `managedOnly: true`. Preserve all other
+   invitations. Keep registration private with `OPEN_SIGNUP=invited`. Set
+   `CREDITS_ENABLED=0` and `STRIPE_ENABLED=0`. Supply only the required Worker
+   secrets. Never ship the OAuth credentials to a buyer host.
+4. Give each shared buyer its own secret, new volume and operator login. Use the
+   new console origin. Confirm the operator on each device flow before starting
+   that buyer. Verify both connections separately. Two buyers can send two
+   requests, but the seller, model and engine must each allow that many
+   concurrent generations. A signed capacity of one still limits the offer to
+   one.
+5. Check the existing account's history, quotas and key permissions after web
+   sign-in. Match
+   [local and deployed checks](gateway-free-acceptance.md#private-pilot) to the
+   correct environment. On failure restore the previous Worker version and its
+   matching connector origins and stop the replacement connectors. Preserve the
+   database, buyer volumes and revocations across rollback.
+
 ### Open registration
 
 Use a GitHub OAuth App and a pool of one to eight operator buyers. A first
@@ -457,6 +490,12 @@ announcing signup.
   `openrouter/<model>` or `anthropic/<model>` and the configured model must
   match exactly. One model is configured per provider. A request never falls
   back across providers or funding methods.
+- Keep `enable_request_signal` in an existing Worker configuration when
+  upgrading. During a quiet shared free SSE stream, the Worker sends a comment
+  on an idle timer tick when the client can receive data. Comments carry no
+  generated text, token counts or usage. A half-closed HTTP/1.1 connection can
+  still receive data. Detection may wait for the next write, especially before
+  response headers. The timer does not limit engine latency.
 - When the Worker observes a disconnected stream, it cancels the reader and
   records the delivery outcome even if the client never reads the next chunk. A
   managed charge already being recorded can still complete once. Without a

@@ -1033,6 +1033,16 @@ dashboard has no access to signing keys, raw grant claims, customer operations
 or payment tools. The gateway owns exceptions to admission, captures and seller
 assignments. Free Credits owns reported promotional spend.
 
+For a
+[two-buyer rehearsal](managed-channel-lab.md#test-two-private-free-buyers),
+group Activity by request ID and key. A cancelled admitted stream uses quota
+once. Leave missing usage unknown. Count a replacement as a new request and
+exclude idle SSE comments from the timing of the first token. Check each
+admitted timing against its request. An account-level rejection before admission
+has no request row. A slot refusal after admission has an error row. Two keys
+owned by one invitee still represent one account. Keep optional product
+collection disabled in the private trial.
+
 #### Comparing developers
 
 - The [ordered path](../apps/analytics/src/onboarding.ts) starts with each

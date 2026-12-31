@@ -1,0 +1,350 @@
+import assert from 'node:assert/strict';
+import { mkdtempDisposable } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { startFreeBuyer } from '@gyblos/buyer/free-startup';
+import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
+import { solanaChain } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { IDENTITY_TRUST_SOURCES } from '@gyblos/core/identity-policy';
+import { record } from '@gyblos/gateway/contract';
+import { buyerIdentity, execution, offersFrom } from '@gyblos/gateway/host';
+import { usage, type Counts } from '@gyblos/gateway/usage';
+import {
+  acceptanceIssuer,
+  trustAcceptanceIssuer,
+} from '@gyblos/lab-harness/acceptance/buyer-session';
+import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
+import type { Engine } from '@gyblos/protocol/engine';
+
+import { sharedSlot } from '../support/gateway-open';
+import {
+  nativeListing,
+  nativeSeller,
+  type NativeSeller,
+} from '../support/gateway-seller';
+import { endpoint } from '../support/native-fixture';
+import { launch, modelId } from './channel-qwen-engine';
+import { account, connect, object, openChat } from './gateway-workerd-client';
+import { migrate, startWorker } from './gateway-workerd-runtime';
+
+function observe(engine: Engine) {
+  let active = 0;
+  let peak = 0;
+  let cancelled = 0;
+  const measured: Counts[] = [];
+  const generate = engine.generate.bind(engine);
+  engine.generate = async (input) => {
+    active++;
+    peak = Math.max(peak, active);
+    try {
+      const result = await generate(input);
+      const { inputTokens, outputTokens, cachedInputTokens } = result.usage;
+      measured.push({
+        input: inputTokens,
+        output: outputTokens,
+        cachedInputTokens,
+      });
+      return result;
+    } finally {
+      if (input.signal?.aborted) cancelled++;
+      active--;
+    }
+  };
+  return { measured, progress: () => ({ active, peak, cancelled }) };
+}
+
+async function localDiscovery(t: TestContext, seller: NativeSeller) {
+  const requests = new Set<string>();
+  const discovery = new URL(solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl);
+  const get = globalThis.fetch;
+  const models = [{ id: modelId, sellers: 1 }];
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (requests.has(url.origin))
+        return get(input, { ...init, redirect: 'error' });
+      assert.equal(url.origin, discovery.origin);
+      if (url.pathname.endsWith('/models')) {
+        return Response.json({
+          transport: url.searchParams.get(SELLER_HTTPS.transport),
+          models,
+          generatedAt: Date.now(),
+        });
+      }
+      assert.equal(url.searchParams.get('model'), modelId);
+      const listing = await nativeListing(seller);
+      const policy = url.searchParams.has(SELLER_POLICY.query)
+        ? await seller.policy()
+        : undefined;
+      return Response.json({
+        sellers: [{ ...listing, policy }],
+        next: null,
+        generatedAt: Date.now(),
+      });
+    },
+  );
+  const { selection } = seller.config.request;
+  const node = seller.address.id().toString();
+  const offers = offersFrom(
+    [
+      {
+        id: modelId,
+        node,
+        variant: selection.variant,
+        quantization: selection.quantization,
+      },
+    ],
+    [seller.fixture.source.catalog],
+    false,
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0]?.trial, false);
+  return { requests, policy: execution(offers, async () => offers) };
+}
+
+type Runtime = Awaited<ReturnType<typeof startWorker>>;
+type Slot = ReturnType<typeof sharedSlot>;
+type Pool = Awaited<ReturnType<typeof localDiscovery>>;
+
+async function joinPool(
+  slot: Slot,
+  seller: NativeSeller,
+  pool: Pool,
+  edge: Runtime['edge'],
+  resources: AsyncDisposableStack,
+) {
+  const buyer = await startFreeBuyer({
+    port: 0,
+    bind: async (bytes) => {
+      const client = await endpoint(bytes);
+      const dial = client.connect.bind(client);
+      client.connect = async (remote, alpn) => {
+        assert.equal(remote.id().toString(), seller.address.id().toString());
+        return dial(seller.address, alpn);
+      };
+      return client;
+    },
+    execution: async (ctx) => {
+      ctx.prepared.identity = {
+        verify: async (subject) => {
+          assert.equal(subject.nodeId, seller.address.id().toString());
+          assert.equal(subject.owner, seller.fixture.source.catalog.owner);
+          return { ok: true, source: IDENTITY_TRUST_SOURCES.REGISTRY };
+        },
+      };
+      return pool.policy(ctx);
+    },
+  });
+  resources.defer(() => buyer.close());
+  pool.requests.add(new URL(buyer.url).origin);
+  const host = await connect(edge, slot, async (command, body, signal) => {
+    if (command === 'models')
+      return Response.json({ models: [{ id: modelId, trial: false }] });
+    assert.equal(command, 'chat');
+    assert.ok(record(body) && !('promotion' in body));
+    return buyer.chat.request(buyer.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+  });
+  resources.defer(() => host.close());
+}
+
+async function members(
+  t: TestContext,
+  root: string,
+  slots: Slot[],
+  edge: Runtime['edge'],
+  seller: NativeSeller,
+  resources: AsyncDisposableStack,
+) {
+  const original = Object.getOwnPropertyDescriptor(BUYER_AUTH_KEYS, 0);
+  assert.ok(original);
+  resources.defer(() => {
+    Object.defineProperty(BUYER_AUTH_KEYS, 0, original);
+  });
+  const issuer = acceptanceIssuer();
+  trustAcceptanceIssuer(issuer.publicKey);
+  const pool = await localDiscovery(t, seller);
+  const buyers = new Set<string>();
+  for (const name of ['GYBLOS_HOME', 'GYBLOS_LAB_HOME'] as const) {
+    const initial = process.env[name];
+    resources.defer(() => {
+      if (initial === undefined) delete process.env[name];
+      else process.env[name] = initial;
+    });
+  }
+  for (const slot of slots) {
+    process.env.GYBLOS_HOME = join(root, slot.id);
+    process.env.GYBLOS_LAB_HOME = join(root, slot.id + '-lab');
+    buyers.add(await buyerIdentity('42', SOLANA_NETWORKS.MAINNET));
+    await issuer.login(process.env);
+    await joinPool(slot, seller, pool, edge, resources);
+  }
+  assert.equal(buyers.size, 2);
+}
+
+async function begin(
+  socket: URL,
+  owner: Awaited<ReturnType<typeof account>>,
+  resources: AsyncDisposableStack,
+) {
+  const { response } = openChat(socket, owner, resources, {
+    model: modelId,
+    messages: [
+      {
+        role: 'user',
+        content:
+          'List integers 1 through 500 in ascending order. Put a comma and a space between each pair. Include no explanation.',
+      },
+    ],
+    max_tokens: 256,
+  });
+  const res = await response;
+  assert.ok(res);
+  assert.equal(res.statusCode, 200);
+  const id = res.headers['x-request-id'];
+  assert.ok(typeof id === 'string');
+  res.setEncoding('utf8');
+  const reader = res.iterator({ destroyOnReturn: false });
+  let text = '';
+  while (!/"content":"[^"]/.test(text)) {
+    const chunk = await reader.next();
+    assert.equal(chunk.done, false, 'no first token');
+    text += String(chunk.value);
+  }
+  return {
+    id,
+    cancel: () => {
+      res.destroy();
+    },
+    finish: async () => {
+      for await (const chunk of reader) text += String(chunk);
+      assert.equal(
+        text.match(/^data: \[DONE\]$/gm)?.length,
+        1,
+        JSON.stringify({
+          frames: text.match(/^data:/gm)?.length,
+          error: text.includes('"error"'),
+          usage: text.includes('"usage"'),
+          end: text.includes('[DONE]'),
+        }),
+      );
+      let tokens: Counts | null = null;
+      for (const line of text.split('\n')) {
+        if (!line.startsWith('data: {')) continue;
+        const event: unknown = JSON.parse(line.slice(6));
+        assert.ok(record(event));
+        tokens = usage(event) ?? tokens;
+      }
+      assert.ok(tokens);
+      return tokens;
+    },
+  };
+}
+
+void test(
+  'two keys in one invited workspace share one Iroh seller with two local Qwen generations and one disconnect',
+  { timeout: 120000 },
+  async (t) => {
+    await using resources = new AsyncDisposableStack();
+    const dir = resources.use(
+      await mkdtempDisposable(join(tmpdir(), 'gateway-ollama-pool-')),
+    );
+    const engine = await launch(t, true);
+    const { progress, measured } = observe(engine);
+    const seller = await nativeSeller(true, false, false, {
+      engine,
+      capacity: 2,
+    });
+    resources.defer(() => seller.server.close());
+    const slots = [sharedSlot(), sharedSlot('free-b')];
+    const { edge, github } = await startWorker(dir.path, {
+      invitees: [213],
+      slots,
+    });
+    resources.defer(() => edge.dispose());
+    await migrate(edge, 'gateway', 'DB');
+    await members(t, dir.path, slots, edge, seller, resources);
+    const a = await account(edge, github, 213, false, '213');
+    const b = await account(edge, github, 213, false, '213');
+    assert.notEqual(a.keyId, b.keyId);
+    const socket = await edge.unsafeGetDirectURL();
+    const [first, second] = await Promise.all([
+      begin(socket, a, resources),
+      begin(socket, b, resources),
+    ]);
+    assert.notEqual(first.id, second.id);
+    assert.equal(progress().active, 2);
+    const survivor = second.finish();
+    first.cancel();
+    const tokens = await survivor;
+    const end = Date.now() + 10000;
+    while (progress().active && Date.now() < end) await delay(25);
+    assert.deepEqual(progress(), { active: 0, peak: 2, cancelled: 1 });
+    assert.equal(measured.length, 1);
+    assert.ok(tokens.output > 100);
+    assert.equal(tokens.input, measured[0]?.input);
+    assert.equal(tokens.output, measured[0]?.output);
+    assert.equal(tokens.cachedInputTokens, measured[0]?.cachedInputTokens);
+    const next = await begin(socket, a, resources);
+    const replacement = await next.finish();
+    assert.equal(replacement.input, measured[1]?.input);
+    assert.equal(replacement.output, measured[1]?.output);
+    assert.equal(replacement.cachedInputTokens, measured[1]?.cachedInputTokens);
+    assert.equal(measured.length, 2);
+    const summary = await object(await a.call('summary'));
+    assert.ok(Array.isArray(summary.recent));
+    const rows = summary.recent.filter(record);
+    assert.equal(rows.length, 3);
+    for (const [req, key, status, counts] of [
+      [first, a, 'cancelled', null],
+      [second, b, 'ok', measured[0]],
+      [next, a, 'ok', measured[1]],
+    ] as const) {
+      const row = rows.find((r) => r.id === req.id);
+      assert.equal(row?.status, status);
+      assert.equal(row?.keyId, key.keyId);
+      assert.equal(row?.funding, 'free');
+      assert.equal(row?.heldMicros, 0);
+      assert.equal(row?.input, counts?.input ?? null);
+      assert.equal(row?.output, counts?.output ?? null);
+      assert.equal(row?.cachedInputTokens, counts?.cachedInputTokens ?? null);
+    }
+    assert.ok(Array.isArray(summary.byKey));
+    const byKey = summary.byKey.filter(record);
+    for (const [key, total, counts] of [
+      [a, 2, measured[1]],
+      [b, 1, measured[0]],
+    ] as const) {
+      const stat = byKey.find((item) => item.keyId === key.keyId);
+      assert.equal(stat?.total, total);
+      assert.equal(stat?.success, 1);
+      assert.equal(stat?.metered, 1);
+      assert.equal(stat?.input, counts?.input);
+      assert.equal(stat?.output, counts?.output);
+    }
+    const db = await edge.getD1Database('DB');
+    for (const table of ['credit_ledger', 'credit_orders', 'managed_calls'])
+      assert.equal(
+        await db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'),
+        0,
+      );
+    for (const user of [a, b]) {
+      await object(await user.call('keys/revoke', { id: user.keyId }));
+      assert.equal((await user.models()).status, 401);
+    }
+    github.check();
+    t.diagnostic(
+      JSON.stringify({ ...progress(), complete: measured.length, measured }),
+    );
+  },
+);

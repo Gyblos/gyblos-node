@@ -250,6 +250,7 @@ every charge and show isolation under failures before any rollout decision.
 | H177 | 3     | Resolved | T01  | The release matrix omitted beta 22. Pin both release sources, cross all nine buyer and seller pairs and check the public macOS readers separately from the locally packaged candidate.                                               |
 | H178 | 4     | Resolved | G03  | Enabling a wallet-free pool required public signup. The invited mode serves web invitees only, preserves their workspaces and rechecks access for sessions and keys.                                                                 |
 | H179 | 4     | Resolved | G03  | The private checklist required a device code for web invitations and assumed funding was always recorded. Test both sign-in paths and keep dedicated native usage unclassified.                                                      |
+| H180 | 4     | Resolved | G03  | An idle shared free stream could retain a disconnected client’s slot. Enable the incoming request signal, write idle SSE comments when there is room and verify buyer cancellation and independent Activity.                         |
 
 ## Concurrency and cancellation
 
@@ -1190,7 +1191,18 @@ separately. H88 still applies.
       simulated login. Match the free listing to a completed request, check the
       Activity ID, key limit and `Network · unknown` segment, and require 401
       after revocation. Verify deployed supply and sign-in separately using the
-      [private checklist](gateway-free-acceptance.md#private-pilot).
+      [private checklist](gateway-free-acceptance.md#private-pilot). For H180,
+      use the
+      [two-buyer lab](managed-channel-lab.md#test-two-private-free-buyers). With
+      [controlled streams](../tests/lab/gateway-workerd-pool.ts) check one
+      workspace with two keys and two separate workspaces. Keep one stream
+      running across overflow, cancellation of an idle peer and reuse of the
+      released slot. Match timings, usage and revocations. Before headers
+      distinguish a TCP reset from a half-close that becomes visible on the next
+      write. With [Qwen on Ollama](../tests/lab/gateway-ollama-pool.ts) require
+      two overlapping local engine calls through Iroh, one observed engine
+      cancellation and matching successful usage for the other call and its
+      replacement. This evidence covers the isolated lab.
       [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
       clock past catalog expiry, verifies the seller re-signs the listing and
       checks the presence cannot outlive it. The

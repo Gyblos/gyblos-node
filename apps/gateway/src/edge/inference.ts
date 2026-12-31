@@ -179,6 +179,7 @@ function relay(
   caller: Scope,
   body: ReadableStream<Uint8Array>,
   { entry, payment, observation, client, complete }: Delivery,
+  keepAlive: boolean,
 ) {
   const adapter = client?.stream;
   const reader = body.getReader();
@@ -187,7 +188,7 @@ function relay(
   let firstToken: number | null = null;
   let capture: Promise<void> | undefined;
   let ended = false;
-  const cancellation = streamCancellation(reader, settle, caller);
+  const cancellation = streamCancellation(reader, settle, caller, keepAlive);
   async function settle(status: Outcome) {
     if (ended) return;
     ended = true;
@@ -216,7 +217,10 @@ function relay(
           }
           const output = bytes && adapter ? adapter.transform(bytes) : bytes;
           if (meter.done && !adapter?.failed) await settle(RESULT.OK);
-          if (output) out.enqueue(output);
+          if (output) {
+            cancellation.sent();
+            out.enqueue(output);
+          }
           if (adapter?.failed) throw Error(ERRORS.UPSTREAM);
           if (meter.done) {
             out.close();
@@ -357,6 +361,7 @@ export async function chat(
       ? clientFailure(context.req.path, denied)
       : fail(denied, false);
   if (observation) observation.admitted = true;
+  const free = 'funding' in destination && destination.funding === FUNDING.FREE;
   const delivery = { entry, payment, observation, client, complete };
   try {
     const response = await destination.send();
@@ -367,7 +372,7 @@ export async function chat(
       response.body &&
       input.stream
     )
-      return relay(context, response.body, delivery);
+      return relay(context, response.body, delivery, free);
     const { body, tokens } = await buffered(response, delivery);
     if (signal.aborted)
       return fail(problem(ERRORS.UPSTREAM, STATUS.PROVIDER), true, tokens);

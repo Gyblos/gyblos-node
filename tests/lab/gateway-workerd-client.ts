@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { request, type IncomingMessage } from 'node:http';
 
 import type { Response as EdgeResponse, Miniflare } from 'miniflare';
 
@@ -6,6 +7,7 @@ import { record } from '@gyblos/gateway/contract';
 import { receiver } from '@gyblos/gateway/host';
 import { usage } from '@gyblos/gateway/usage';
 
+import { batchDeferred } from '../support/batch-deferred';
 import {
   api,
   consoleOrigin,
@@ -226,4 +228,33 @@ export async function connect(
       socket.close();
     },
   };
+}
+
+export function openChat(
+  socket: URL,
+  user: Awaited<ReturnType<typeof account>>,
+  disposables: AsyncDisposableStack,
+  chat: object,
+) {
+  assert.equal(socket.hostname, '127.0.0.1');
+  const incoming = batchDeferred<IncomingMessage | undefined>();
+  const client = request(
+    socket,
+    {
+      path: api + 'chat/completions',
+      agent: false,
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + user.secret,
+        'content-type': 'application/json',
+      },
+    },
+    incoming.resolve,
+  );
+  disposables.defer(() => {
+    client.destroy();
+  });
+  client.on('error', () => incoming.resolve(undefined));
+  client.end(JSON.stringify({ ...chat, stream: true }));
+  return { client, response: incoming.promise };
 }

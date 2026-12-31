@@ -3,11 +3,13 @@ title: Gateway alojado
 description: Entra con GitHub, prueba un modelo gratuito, crea una clave de API y revisa el consumo en Gyblos.
 ---
 
-En la [consola de Gyblos](https://app.gyblos.com) puedes probar un modelo desde el navegador o [conectar tu aplicación](#connect). Para usar los modelos gratuitos no necesitas instalar nada, tener una billetera, recargar saldo ni conectar un proveedor externo.
+En la [consola de Gyblos](https://app.gyblos.tech) puedes probar un modelo desde el navegador o [conectar tu aplicación](#connect). Para usar los modelos gratuitos no necesitas instalar nada, tener una billetera, recargar saldo ni conectar un proveedor externo.
 
 **El gateway alojado procesa tus mensajes.** Revisa [qué puede ver el gateway](/es/reference/data-and-privacy#gateway) antes de enviar datos o conectar un proveedor. Si prefieres tener el comprador en tu equipo, usa la [app de escritorio](/es/buyers/desktop-app).
 
 ## Entra con GitHub [#sign-in]
+
+Si usabas la consola anterior, vuelve a entrar en **app.gyblos.tech** con la misma cuenta de GitHub que recibió la invitación. Conservarás tus claves, límites e historial de **Activity**. Mantén la URL base de la API en `https://api.gyblos.com/v1`.
 
 Si el operador habilita el registro abierto, elige **Continue with GitHub**, autoriza la aplicación en GitHub y vuelve a la consola. Puedes registrarte sin invitación ni código de dispositivo. El gateway usa tu identificador numérico de GitHub para separar tus claves de API, límites y actividad de los de otras cuentas.
 
@@ -100,6 +102,8 @@ curl https://api.gyblos.com/v1/chat/completions \
 Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**.
 
 Para limitar la salida, envía un entero positivo de hasta 4096 en `max_tokens` o `max_completion_tokens`. Si omites ambos, se aplican 512 tokens por defecto. El modelo puede tener un límite menor. Si envías `null`, recibes `400`.
+
+En un modelo gratuito compartido, ignora las líneas de comentario SSE que empiezan con `:` cuando el motor está en silencio. No contienen tokens. Si detienes una respuesta, las demás solicitudes siguen en curso. Revisa **Activity** antes de reintentar. El gateway puede detectar la desconexión en el siguiente envío y el vendedor podría seguir ocupado.
 
 ## Conecta un agente de programación [#agent-clients]
 

@@ -24,6 +24,7 @@ import { day, expire } from './store';
 export { BuyerBridge } from './durable';
 
 interface Bindings extends GatewayEnv {
+  PREVIOUS_CONSOLE_ORIGIN?: string;
   HOSTS: Channels;
   LOGIN_LIMITER: {
     limit: (input: { key: string }) => Promise<{ success: boolean }>;
@@ -44,13 +45,40 @@ async function assets(incoming: Request, bindings: Bindings) {
   headers.set('cache-control', html ? 'no-cache, no-transform' : 'no-cache');
   return new Response(response.body, { status: response.status, headers });
 }
+function movedConsole(request: Request, url: URL, bindings: Bindings) {
+  const { ORIGIN: target, API_ORIGIN, PREVIOUS_CONSOLE_ORIGIN } = bindings;
+  if (
+    url.origin !== PREVIOUS_CONSOLE_ORIGIN ||
+    url.origin === target ||
+    url.origin === API_ORIGIN ||
+    url.pathname !== '/' ||
+    url.search ||
+    !['GET', 'HEAD'].includes(request.method) ||
+    request.headers.has('authorization') ||
+    request.headers.has('upgrade') ||
+    !target.startsWith('https://') ||
+    new URL(target).origin !== target
+  )
+    return;
+  return new Response(null, {
+    status: STATUS.FOUND,
+    headers: {
+      location: target + '/',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    },
+  });
+}
 async function serve(
   request: Request,
   bindings: Bindings,
   context?: ExecutionContext,
 ) {
+  const url = new URL(request.url);
+  const moved = movedConsole(request, url, bindings);
+  if (moved) return moved;
   const metrics = hooks(bindings, context);
-  const { origin, pathname } = new URL(request.url);
+  const { origin, pathname } = url;
   if (pathname === PATHS.bridge && origin === bindings.ORIGIN) {
     const capacity = request.headers.get(BUS.CAPACITY);
     const line = request.headers.get('authorization') ?? undefined;

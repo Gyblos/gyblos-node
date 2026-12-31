@@ -138,6 +138,7 @@ pnpm gateway:build
 pnpm --filter @gyblos/gateway db:check
 node --import tsx --test --test-concurrency=1 tests/gateway*.test.ts
 node --import tsx --test tests/lab/gateway-workerd.ts
+node --import tsx --test tests/lab/gateway-workerd-pool.ts
 node --import tsx --test --test-concurrency=1 tests/lab/gateway-scale.ts tests/lab/gateway-cache-view.ts
 pnpm channels:check
 pnpm typecheck
@@ -674,6 +675,22 @@ OPEN01–OPEN07 and G03. They do not change the
   balances. Two promotional calls reduce only their respective synthetic grants.
   Compare the two per-key totals and cache reads. Expect 401 for each revoked
   key.
+- **Two shared buyers.** Run the
+  [isolated pair](managed-channel-lab.md#test-two-private-free-buyers). The
+  [Worker cases](../tests/lab/gateway-workerd-pool.ts) exercise two keys in one
+  workspace and two separate invitees. Check the overflow response, catalogue
+  access, an interrupted client before headers and during an idle stream, early
+  slot reuse and one finalized timing per admitted request. The
+  [Iroh and Ollama case](../tests/lab/gateway-ollama-pool.ts) requires two
+  overlapping Qwen generations, one engine abort, a complete peer response and a
+  replacement. Match input, output and cache usage. Verify the key totals,
+  revocations and empty billing tables.
+- **Domain and invitation change.** The
+  [old host](../tests/gateway-assets.test.ts) redirects only plain root
+  navigation. The [membership test](../tests/gateway-open.test.ts) converts one
+  device invitation to web access using the same GitHub ID. Require the original
+  history, key and quota, a new free row, denial for an uninvited identity and
+  401 on the revoked original key.
 - **Dedicated account.** The [device exercise](../tests/lab/gateway-workerd.ts)
   starts without a shared buyer or web OAuth credentials. It cancels a pending
   code and rejects reuse, confirms a second simulated login and uses one
@@ -689,6 +706,10 @@ OPEN01–OPEN07 and G03. They do not change the
   outstanding reservations and historical usage. Compare the version receiving
   traffic with the approved Worker and connector. Keep the original buyer
   volume.
+- **Domain change.** Verify the new console certificate from a browser and the
+  buyer host. Check the old root redirect and rejection of old callbacks and
+  bridge requests. Confirm the original API base still serves public health and
+  protects the catalogue. Use a new session at the new origin.
 - **Private sign-in.** Verify the private badge, public health and HTTP 401 for
   unkeyed models and anonymous usage. Use a clean browser for each enabled
   method. For a web invitation, confirm GitHub OAuth returns to the invited
@@ -705,6 +726,14 @@ OPEN01–OPEN07 and G03. They do not change the
   any grant changes independently. For a dedicated native buyer the Activity
   funding field stays null. Keep that row unclassified. Revoke the test key and
   verify 401. Record the seller transport separately from the API connection.
+
+- **Shared concurrency.** Confirm each operator login and connection. Verify
+  that the signed offer, seller and engine permit two generations. With two
+  free-only keys, require two distinct streams, cancel one while the other runs,
+  check its terminal event and issue a replacement. Match request IDs, key
+  totals and revocations. Check existing balances and financial tables for
+  changes. If the seller admits only one request, report saturation separately
+  and leave the simultaneous generation check open.
 
 A private deployment with a dedicated buyer can demonstrate one invited account.
 Keep Live supply and Live customer journey open until the shared pool and

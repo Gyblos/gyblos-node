@@ -189,7 +189,7 @@ export async function nativeSeller(
   open = false,
   trial = false,
   discount = false,
-  local?: { engine: Engine; credit?: CreditsFixture },
+  local?: { engine: Engine; credit?: CreditsFixture; capacity?: number },
 ) {
   const cachedInputAtomicPerMtok = discount ? '0' : undefined;
   const fixture = local
@@ -231,6 +231,8 @@ export async function nativeSeller(
     nodeSigner: signer,
     records,
   });
+  const maxConcurrentRequests = local?.capacity ?? 1;
+  const limits = sellerLimits({ maxConcurrentRequests: local?.capacity });
   const server = serveSellerTransport(
     seller,
     {
@@ -251,10 +253,14 @@ export async function nativeSeller(
         nodeId: seller.id().toString(),
         catalog: records.current(),
         now: Date.now,
-        ledger: new FreeSellerLedger(now - 1, sellerLimits().maxFreeBuyers),
+        ledger: new FreeSellerLedger(
+          now - 1,
+          limits.maxFreeBuyers,
+          maxConcurrentRequests,
+        ),
       }),
     },
-    { relayOnly: false, limits: sellerLimits() },
+    { relayOnly: false, limits },
   );
   const config = staticPolicy(source, seller.addr().directAddresses());
   return {
@@ -267,8 +273,8 @@ export async function nativeSeller(
       sellerPolicyProof(
         records.current(),
         {
-          maxConcurrentRequests: 1,
-          offers: [{ maxConcurrentRequests: 1, acceptsGyblosCredits: trial }],
+          maxConcurrentRequests,
+          offers: [{ maxConcurrentRequests, acceptsGyblosCredits: trial }],
         },
         signer,
       ),

@@ -156,6 +156,7 @@ export const STATUS = {
   CREATED: 201,
   ACCEPTED: 202,
   EMPTY: 204,
+  FOUND: 302,
   BAD: 400,
   AUTH: 401,
   FUNDS: 402,
@@ -208,6 +209,7 @@ export const GITHUB_WEB = {
 } as const;
 export const DEVICE_URL = BUYER_AUTH_LIMITS.verificationUri;
 export const SSE = 'text/event-stream';
+export const SSE_KEEPALIVE = ': keep-alive\n\n';
 export const JSON_TYPE = 'application/json';
 export const COMPLETION_PREFIX = 'chatcmpl-';
 export const TOKEN_PREFIX = 'Bearer ';

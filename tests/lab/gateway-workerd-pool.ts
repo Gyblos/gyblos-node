@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { mkdtempDisposable } from 'node:fs/promises';
-import { request, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,9 +7,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { record } from '@gyblos/gateway/contract';
 
+import { batchDeferred } from '../support/batch-deferred';
 import { sampleChat } from '../support/gateway';
 import { sharedSlot } from '../support/gateway-open';
-import { account, connect, object } from './gateway-workerd-client';
+import {
+  account,
+  connect,
+  githubSession,
+  keyedAccount,
+  object,
+  openChat,
+} from './gateway-workerd-client';
 import { api, migrate, startWorker } from './gateway-workerd-runtime';
 
 type Owner = Awaited<ReturnType<typeof account>>;
@@ -51,27 +58,8 @@ async function begin(
   user: Owner,
   disposables: AsyncDisposableStack,
 ) {
-  assert.equal(socket.hostname, '127.0.0.1');
-  const res = await new Promise<IncomingMessage>((resolve, reject) => {
-    const client = request(
-      socket,
-      {
-        path: api + 'chat/completions',
-        agent: false,
-        method: 'POST',
-        headers: {
-          authorization: 'Bearer ' + user.secret,
-          'content-type': 'application/json',
-        },
-      },
-      resolve,
-    );
-    disposables.defer(() => {
-      client.destroy();
-    });
-    client.on('error', reject);
-    client.end(JSON.stringify({ ...sampleChat, stream: true }));
-  });
+  const res = await openChat(socket, user, disposables, sampleChat).response;
+  assert.ok(res);
   assert.equal(res.statusCode, 200);
   const id = res.headers['x-request-id'];
   assert.ok(typeof id === 'string' && id);
@@ -84,10 +72,15 @@ async function begin(
     cancel() {
       res.destroy();
     },
+    async expectKeepAlive() {
+      const comment = await body.next();
+      assert.match(String(comment.value), /^: keep-alive\n\n/);
+    },
     async read() {
       let text = '';
       for await (const value of body) text += String(value);
-      assert.match(text, /data: \[DONE\]/);
+      assert.equal(text.match(/data: \[DONE\]/g)?.length, 1);
+      assert.equal(text.match(/^data:/gm)?.length, 2);
     },
   };
 }
@@ -103,95 +96,212 @@ async function confirmed(user: Owner, id: string, status: 'cancelled' | 'ok') {
   if (status === 'ok') {
     assert.equal(row.input, 7);
     assert.equal(row.output, 3);
+  } else {
+    assert.equal(row.input, null);
+    assert.equal(row.output, null);
   }
   return true;
 }
 
-void test(
-  'two private workerd buyers isolate a client disconnect and reuse the cancelled slot first',
-  { timeout: 120000 },
-  async () => {
-    await using resources = new AsyncDisposableStack();
-    const root = resources.use(
-      await mkdtempDisposable(join(tmpdir(), 'gateway-two-buyers-')),
-    );
-    const slots = [sharedSlot(), sharedSlot('free-b')];
-    const { edge, github } = await startWorker(root.path, {
-      invitees: [213, 318],
-      slots,
-    });
-    resources.defer(() => edge.dispose());
-    await migrate(edge, 'gateway', 'DB');
-    const runs: { slot: string; signal: AbortSignal; finish: () => void }[] =
-      [];
-    for (const slot of slots) {
-      const host = await connect(edge, slot, async (command, _body, signal) => {
-        if (command === 'models')
-          return Response.json({
-            models: [{ id: sampleChat.model, trial: false }],
-          });
-        assert.equal(command, 'chat');
-        return stream(signal, (finish) =>
-          runs.push({ slot: slot.id, signal, finish }),
+async function owners(
+  edge: Parameters<typeof account>[0],
+  github: Parameters<typeof account>[1],
+  single: boolean,
+) {
+  if (!single)
+    return [
+      await account(edge, github, 213, false, '213'),
+      await account(edge, github, 318, false, '318'),
+    ] as const;
+  const session = await githubSession(edge, github, 213);
+  assert.ok(session);
+  return [
+    await keyedAccount(edge, session, '213', false),
+    await keyedAccount(edge, session, '213', false),
+  ] as const;
+}
+
+for (const single of [false, true])
+  void test(
+    'two private workerd buyers isolate a disconnect and reuse the cancelled slot first with ' +
+      (single ? 'two keys in one workspace' : 'two workspaces'),
+    { timeout: 120000 },
+    async () => {
+      await using resources = new AsyncDisposableStack();
+      const root = resources.use(
+        await mkdtempDisposable(join(tmpdir(), 'gateway-two-buyers-')),
+      );
+      const slots = [sharedSlot(), sharedSlot('free-b')];
+      const { edge, github } = await startWorker(root.path, {
+        invitees: single ? [213] : [213, 318],
+        slots,
+      });
+      resources.defer(() => edge.dispose());
+      await migrate(edge, 'gateway', 'DB');
+      const runs: { slot: string; signal: AbortSignal; finish: () => void }[] =
+        [];
+      for (const slot of slots) {
+        const host = await connect(
+          edge,
+          slot,
+          async (command, _body, signal) => {
+            if (command === 'models')
+              return Response.json({
+                models: [{ id: sampleChat.model, trial: false }],
+              });
+            assert.equal(command, 'chat');
+            return stream(signal, (finish) =>
+              runs.push({ slot: slot.id, signal, finish }),
+            );
+          },
         );
+        resources.defer(() => host.close());
+      }
+      const [a, b] = await owners(edge, github, single);
+      assert.notEqual(a.keyId, b.keyId);
+      const socket = await edge.unsafeGetDirectURL();
+      const left = await begin(socket, a, resources);
+      const right = await begin(socket, b, resources);
+      assert.equal(runs.length, 2);
+      const [first, second] = runs;
+      assert.ok(first && second);
+      assert.notEqual(first.slot, second.slot);
+      assert.notEqual(left.id, right.id);
+      const list = await object(await a.models());
+      assert.ok(list.shared && list.connected && list.loginRequired === false);
+      const denied = await a.ask(sampleChat);
+      assert.equal(denied.status, 429);
+      await denied.body?.cancel();
+      assert.equal(runs.length, 2);
+      left.cancel();
+      await until(
+        async () => first.signal.aborted,
+        'the first buyer never received cancellation',
+      );
+      await until(
+        () => confirmed(a, left.id, 'cancelled'),
+        'the cancelled Activity row did not finalize',
+      );
+      assert.equal(second.signal.aborted, false);
+      const next = await begin(socket, a, resources);
+      const third = runs[2];
+      assert.ok(third);
+      assert.equal(third.slot, first.slot);
+      assert.equal(new Set([left.id, right.id, next.id]).size, 3);
+      third.finish();
+      await next.read();
+      assert.equal(second.signal.aborted, false);
+      await right.expectKeepAlive();
+      second.finish();
+      await right.read();
+      await until(
+        () => confirmed(b, right.id, 'ok'),
+        'the second request did not finish',
+      );
+      await until(
+        () => confirmed(a, next.id, 'ok'),
+        'the replacement did not finish',
+      );
+      const db = await edge.getD1Database('DB');
+      const expected = single ? 3 : 4;
+      await until(
+        async () =>
+          (await db
+            .prepare(
+              'SELECT COUNT(*) AS n FROM inference_timings t JOIN requests r ON t.id=r.id WHERE t.finalized=1 AND t.outcome=r.status',
+            )
+            .first('n')) === expected,
+        'each admitted request must have one finalized timing',
+      );
+      for (const owner of [a, b]) {
+        const { byKey } = await object(await owner.call('summary'));
+        assert.ok(Array.isArray(byKey));
+        assert.equal(byKey.length, single ? 2 : 1);
+        const row = byKey
+          .filter(record)
+          .find((item) => item.keyId === owner.keyId);
+        assert.equal(row?.total, owner === b ? 1 : expected - 1);
+        assert.equal(row.success, 1);
+        assert.equal(row.metered, 1);
+        assert.equal(row.input, 7);
+        assert.equal(row.output, 3);
+      }
+      for (const table of ['credit_ledger', 'credit_orders', 'managed_calls'])
+        assert.equal(
+          await db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'),
+          0,
+        );
+      assert.equal(runs.length, 3);
+      for (const user of [a, b]) {
+        await object(await user.call('keys/revoke', { id: user.keyId }));
+        assert.equal((await user.models()).status, 401);
+      }
+      github.check();
+    },
+  );
+
+for (const reset of [true, false])
+  void test(
+    'early client disconnect finalizes unmetered Activity on ' +
+      (reset
+        ? 'TCP reset before headers'
+        : 'the first write after a TCP half-close'),
+    { timeout: 60000 },
+    async () => {
+      await using resources = new AsyncDisposableStack();
+      const root = resources.use(
+        await mkdtempDisposable(join(tmpdir(), 'gateway-slow-headers-')),
+      );
+      const slot = sharedSlot();
+      const { edge, github } = await startWorker(root.path, {
+        invitees: [213],
+        slots: [slot],
+      });
+      resources.defer(() => edge.dispose());
+      await migrate(edge, 'gateway', 'DB');
+      const started: AbortSignal[] = [];
+      const headers = batchDeferred<void>();
+      const host = await connect(edge, slot, async (command, _body, signal) => {
+        assert.equal(command, 'chat');
+        started.push(signal);
+        signal.addEventListener('abort', () => headers.resolve(), {
+          once: true,
+        });
+        await headers.promise;
+        if (signal.aborted) return new Response(null, { status: 503 });
+        return stream(signal, () => {});
       });
       resources.defer(() => host.close());
-    }
-    const a = await account(edge, github, 213, false, '213');
-    const b = await account(edge, github, 318, false, '318');
-    const socket = await edge.unsafeGetDirectURL();
-    const left = await begin(socket, a, resources);
-    const right = await begin(socket, b, resources);
-    assert.equal(runs.length, 2);
-    const [first, second] = runs;
-    assert.ok(first && second);
-    assert.notEqual(first.slot, second.slot);
-    assert.notEqual(left.id, right.id);
-    const list = await object(await a.models());
-    assert.ok(list.shared && list.connected && list.loginRequired === false);
-    const denied = await a.ask(sampleChat);
-    assert.equal(denied.status, 429);
-    await denied.body?.cancel();
-    assert.equal(runs.length, 2);
-    left.cancel();
-    await until(
-      async () => first.signal.aborted,
-      'the first buyer never received cancellation',
-    );
-    await until(
-      () => confirmed(a, left.id, 'cancelled'),
-      'the cancelled Activity row did not finalize',
-    );
-    assert.equal(second.signal.aborted, false);
-    const next = await begin(socket, a, resources);
-    const third = runs[2];
-    assert.ok(third);
-    assert.equal(third.slot, first.slot);
-    assert.equal(new Set([left.id, right.id, next.id]).size, 3);
-    third.finish();
-    await next.read();
-    assert.equal(second.signal.aborted, false);
-    second.finish();
-    await right.read();
-    await until(
-      () => confirmed(b, right.id, 'ok'),
-      'the second request did not finish',
-    );
-    await until(
-      () => confirmed(a, next.id, 'ok'),
-      'the replacement did not finish',
-    );
-    const db = await edge.getD1Database('DB');
-    for (const table of ['credit_ledger', 'credit_orders', 'managed_calls'])
-      assert.equal(
-        await db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'),
-        0,
+      const owner = await account(edge, github, 213, false, '213');
+      const { client, response } = openChat(
+        await edge.unsafeGetDirectURL(),
+        owner,
+        resources,
+        sampleChat,
       );
-    assert.equal(runs.length, 3);
-    for (const user of [a, b]) {
-      await object(await user.call('keys/revoke', { id: user.keyId }));
-      assert.equal((await user.models()).status, 401);
-    }
-    github.check();
-  },
-);
+      await until(async () => started.length === 1, 'dispatch did not start');
+      const db = await edge.getD1Database('DB');
+      const id = await db
+        .prepare('SELECT id FROM requests WHERE key_id=?')
+        .bind(owner.keyId)
+        .first('id');
+      assert.ok(typeof id === 'string');
+      assert.ok(client.socket);
+      if (reset) client.socket.resetAndDestroy();
+      else client.destroy();
+      assert.equal(await response, undefined);
+      if (!reset) headers.resolve();
+      await until(
+        async () => started[0]?.aborted === true,
+        'a disconnected client left the buyer running after disconnection became observable',
+      );
+      await until(
+        () => confirmed(owner, id, 'cancelled'),
+        'pre-header cancellation left Activity running',
+      );
+      assert.equal(started.length, 1);
+      await object(await owner.call('keys/revoke', { id: owner.keyId }));
+      assert.equal((await owner.models()).status, 401);
+      github.check();
+    },
+  );

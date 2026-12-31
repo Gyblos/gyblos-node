@@ -7,6 +7,7 @@ import {
   PATHS,
   RESPONSE_STOP,
   RESULT,
+  SSE_KEEPALIVE,
   STATUS,
   type Outcome,
 } from '../constants';
@@ -142,8 +143,11 @@ export function streamCancellation(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   settle: (status: Outcome) => Promise<void>,
   caller: Scope,
+  keepAlive: boolean,
 ) {
   const signal = caller.req.raw.signal;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let idle = true;
   let output: ReadableStreamDefaultController<Uint8Array>;
   async function cancel() {
     await Promise.all([
@@ -163,10 +167,22 @@ export function streamCancellation(
   return {
     start(out: ReadableStreamDefaultController<Uint8Array>) {
       output = out;
-      if (signal.aborted) void disconnect();
-      else signal.addEventListener('abort', disconnect, { once: true });
+      if (signal.aborted) return void disconnect();
+      signal.addEventListener('abort', disconnect, { once: true });
+      if (keepAlive)
+        timer = setInterval(() => {
+          if (idle && (out.desiredSize ?? 0) > 0)
+            out.enqueue(new TextEncoder().encode(SSE_KEEPALIVE));
+          idle = true;
+        }, LIMITS.second);
     },
-    detach: () => signal.removeEventListener('abort', disconnect),
+    sent() {
+      idle = false;
+    },
+    detach() {
+      clearInterval(timer);
+      signal.removeEventListener('abort', disconnect);
+    },
     cancel,
   };
 }

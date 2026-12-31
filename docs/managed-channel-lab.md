@@ -74,6 +74,44 @@ dedicated engine after the run.
 )
 ```
 
+## Test two private free buyers
+
+Use this smaller exercise independently of the funded lab. Build the console and
+have the pinned `qwen3:0.6b` weights in the local Ollama cache. Set
+`OLLAMA_MODELS` to its absolute models directory. Leave loopback port 18570
+free. The test checks the manifest and layers and starts its own offline Ollama
+process with two slots. It needs native Iroh and uses temporary operator
+profiles, a simulated GitHub issuer and disposable D1. No RPC, wallet or
+provider key is required.
+
+```sh
+pnpm gateway:build
+(
+  set -eu
+  root=$(mktemp -d)
+  trap 'node -e "require(\"node:fs\").rmSync(process.argv[1],{recursive:true,force:true})" "$root"' EXIT
+  env -i PATH="$PATH" HOME="$root" TMPDIR="$root" \
+    GYBLOS_HOME="$root/user" GYBLOS_LAB_HOME="$root/lab" \
+    OLLAMA_MODELS="${OLLAMA_MODELS:?Set the absolute Ollama models directory}" \
+    node --import tsx --test --test-concurrency=1 \
+      tests/lab/gateway-workerd-pool.ts tests/lab/gateway-ollama-pool.ts
+)
+```
+
+- Use the [controlled streams](../tests/lab/gateway-workerd-pool.ts) to hold the
+  second response open. Verify separate host sockets, two keys under one
+  invitation and two distinct invitees. Reject overflow, keep the catalog
+  available and replace the cancelled request before the survivor finishes.
+  Require one finalized timing per admitted request. Exercise a TCP reset before
+  headers and a client that closes before the first write.
+- Use [Ollama over Iroh](../tests/lab/gateway-ollama-pool.ts) to check two
+  overlapping generations on the same free seller. Confirm that exactly one
+  engine signal aborts, that the peer finishes and that a new call succeeds.
+  Compare measured input, cache reads and output against each terminal SSE
+  result and Activity row. Check per-key totals, empty financial tables and HTTP
+  401 after revocation. Vary the generated text. An engine can stop a
+  repeated-token workload before it emits a terminal usage frame.
+
 ## What proves a shared purchase
 
 The local D1 interface uses SQLite with the application migrations. Two

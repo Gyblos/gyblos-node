@@ -3,11 +3,13 @@ title: Hosted gateway
 description: Sign in with GitHub, try a free model, create an API key and track usage in Gyblos.
 ---
 
-Use the [Gyblos console](https://app.gyblos.com) to try a model in your browser or [connect your app](#connect). Free models require no installation, wallet, top-up or external provider key.
+Use the [Gyblos console](https://app.gyblos.tech) to try a model in your browser or [connect your app](#connect). Free models require no installation, wallet, top-up or external provider key.
 
 **The hosted gateway processes your messages.** Read [what the gateway can see](/en/reference/data-and-privacy#gateway) before sending data or connecting a provider. If you prefer to keep the buyer on your computer, use the [desktop app](/en/buyers/desktop-app).
 
 ## Sign in with GitHub [#sign-in]
+
+If you used the previous console, sign in again at **app.gyblos.tech** with the same invited GitHub account. Your existing keys, limits and Activity stay with that account. Keep your API base URL at `https://api.gyblos.com/v1`.
 
 If the operator enables open signup, select **Continue with GitHub**, authorize the app on GitHub and return to the console. You can sign up without an invitation or device code. The gateway uses your numeric GitHub ID to keep your API keys, limits and activity separate from other accounts.
 
@@ -99,6 +101,8 @@ curl https://api.gyblos.com/v1/chat/completions \
 For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**.
 
 To cap output, set either `max_tokens` or `max_completion_tokens` to a positive integer up to 4,096. Omit both for the default of 512 tokens. The model may have a lower limit. Sending `null` returns `400`.
+
+On a shared free model, ignore SSE comment lines that start with `:` while the engine is quiet. They contain no tokens. Stopping one stream leaves other requests running. Check **Activity** before trying again. The gateway may detect a disconnect on the next write, and the seller can still be busy.
 
 ## Connect a coding agent [#agent-clients]
 

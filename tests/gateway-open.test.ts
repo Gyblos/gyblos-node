@@ -314,3 +314,57 @@ void test('an invited bridge requires an invited web user and disabled payment s
   env.OPEN_SIGNUP = 'invalid';
   assert.equal(await bridge(), undefined);
 });
+
+void test('switching an invited device owner to web OAuth keeps keys and history in one workspace', async (t) => {
+  const f = await openGateway(t);
+  const account = { login: 'pilot', id: '7' };
+  f.env.ACCOUNTS = JSON.stringify([{ ...account, secret: freshSecret() }]);
+  f.env.OPEN_SIGNUP = '0';
+  const device = await f.session();
+  const key = await asMap(
+    await f.request(
+      '/api/console/keys',
+      {
+        name: 'device key',
+        limit: 2,
+        external: false,
+      },
+      device,
+    ),
+  );
+  assert.ok(typeof key.secret === 'string' && typeof key.id === 'string');
+  const ask = () =>
+    f.request('/v1/chat/completions', sampleChat, '', String(key.secret));
+  const before = await ask();
+  assert.equal(before.status, 200);
+  const id = before.headers.get('x-request-id');
+  assert.ok(id);
+  f.env.ACCOUNTS = JSON.stringify([{ ...account, managedOnly: true }]);
+  f.env.OPEN_SIGNUP = 'invited';
+  assert.equal(await f.signIn(8), undefined);
+  const web = await f.join(7);
+  const summary = await asMap(await web.consoleCall('summary'));
+  assert.equal(summary.shared, true);
+  assert.equal(summary.workspace, account.id);
+  assert.ok(Array.isArray(summary.recent));
+  const [historical] = summary.recent.filter(record);
+  assert.equal(historical?.id, id);
+  assert.equal(historical?.keyId, key.id);
+  assert.equal(historical?.funding, null);
+  assert.equal((await ask()).status, 200);
+  assert.equal((await ask()).status, 429);
+  const updated = await asMap(await web.consoleCall('summary'));
+  assert.ok(Array.isArray(updated.recent));
+  const rows = updated.recent.filter(record);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((row) => row.id !== id)?.funding, 'free');
+  assert.equal(
+    (await web.consoleCall('keys/revoke', { id: key.id })).status,
+    200,
+  );
+  assert.equal(
+    (await f.request('/v1/models', undefined, '', key.secret)).status,
+    401,
+  );
+  assert.equal((await web.chat()).status, 200);
+});
