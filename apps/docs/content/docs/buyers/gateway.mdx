@@ -85,7 +85,7 @@ Before sending a message, check `funding` for the listed model ID.
 | `credits` | A `managed/` model spends [inference credits](#credits) from your account. |
 | `byok`    | Your [connected provider](#byok) bills you under its own terms.            |
 
-With shared access, the catalog response includes `"shared": true` and `"loginRequired": false`. It omits the `buyer` field. The gateway can return `200` with an empty catalog for a valid key when all buyers are busy or no eligible model is online.
+With shared access, the catalog response includes `"shared": true` and `"loginRequired": false`. It omits the `buyer` field. Simultaneous refreshes can share a buyer's model list. The gateway applies your permissions and credit balance separately. A valid key can still receive `200` with an empty list when no buyer can answer or no eligible model is online.
 
 If your invitation includes a dedicated buyer and `loginRequired` is true, sign out and repeat the device sign-in.
 

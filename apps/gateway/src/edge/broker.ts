@@ -140,6 +140,11 @@ export function bridgePort(
         TOKEN_PREFIX + (route?.account.secret ?? account.secret),
       );
       const stub = channels.getByName(account.id);
+      if (shared && command === COMMANDS.MODELS)
+        return await stub.fetch(internal + BUS.CATALOG, {
+          headers: { [BUS.BINDING]: binding },
+          signal,
+        });
       const response = await stub.fetch(internal + BUS.CALL + id, {
         headers: {
           ...upgrade.headers,

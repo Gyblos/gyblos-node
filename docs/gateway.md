@@ -467,16 +467,19 @@ announcing signup.
   small Chat Completions subset accepts text conversations and forwards
   supported tool fields to the chosen model. Streaming uses SSE. The dedicated
   free connector has one execution slot. Each shared free buyer admits one chat
-  and one independent catalog query. A free chat can try another eligible slot
-  only before sending the prompt. Welcome chats stay on their assigned buyer. If
-  all slots are busy, expect HTTP 429. A pinned free seller that confirms
-  saturation can also return 429 even with an idle buyer. An unreachable seller
-  or a pool with no connected buyer can return 503. Two admitted chats may be
-  active per account. Each request has a 225-second deadline. Input is bounded
-  at 512 KiB and responses at 4 MiB. Request at most 4,096 output tokens. The
-  default is 512. Send a positive integer for at most one of `max_tokens` and
-  `max_completion_tokens`. Explicit `null` values are invalid. Model, seller and
-  credit constraints may lower the limit.
+  and one independent catalog query. Overlapping model lists and campaign
+  previews on the same buyer share [one read](adr/0115-shared-catalog-reads.md).
+  Each account still gets its own eligibility checks. A later refresh queries
+  the buyer again. A free chat can try another eligible slot only before sending
+  the prompt. Welcome chats stay on their assigned buyer. If all slots are busy,
+  expect HTTP 429. A pinned free seller that confirms saturation can also return
+  429 even with an idle buyer. An unreachable seller or a pool with no connected
+  buyer can return 503. Two admitted chats may be active per account. Each
+  request has a 225-second deadline. Input is bounded at 512 KiB and responses
+  at 4 MiB. Request at most 4,096 output tokens. The default is 512. Send a
+  positive integer for at most one of `max_tokens` and `max_completion_tokens`.
+  Explicit `null` values are invalid. Model, seller and credit constraints may
+  lower the limit.
 - There are 16 active keys per account, 100 daily requests by default per key
   and 250 per account including Playground. An atomic D1 reservation checks
   ownership, revocation and limits before dispatch. An admitted failed or

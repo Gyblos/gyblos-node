@@ -116,6 +116,8 @@ export const BUS = {
   BUYER: 'buyer',
   CONNECT: '/connect',
   CALL: '/call/',
+  CATALOG: '/catalog',
+  catalogReaders: 256,
   PING: 'ping',
   PONG: 'pong',
   ACCOUNT: 'x-gyblos-account',

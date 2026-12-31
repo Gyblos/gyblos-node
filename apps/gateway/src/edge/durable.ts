@@ -23,6 +23,15 @@ export class BuyerBridge {
     const path = new URL(request.url).pathname;
     const id = path.slice(BUS.CALL.length);
     if (
+      path === BUS.CATALOG &&
+      request.method === 'GET' &&
+      !request.headers.has('upgrade')
+    )
+      return this.connections.catalog(
+        request.headers.get(BUS.BINDING),
+        request.signal,
+      );
+    if (
       request.headers.get('upgrade') !== UPGRADE ||
       (path !== BUS.CONNECT && (!path.startsWith(BUS.CALL) || !uuid(id)))
     )

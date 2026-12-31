@@ -1,6 +1,7 @@
 import { BUS, COMMANDS, WIRE } from '../constants';
 import { record } from '../contract';
 import { allowedRequest, frame, pairedPolicy, uuid } from '../wire';
+import { CatalogRead, unavailableCatalog } from './catalog-read';
 
 interface Peer {
   readyState: number;
@@ -31,6 +32,7 @@ function current(socket: Peer, generation: string) {
     : undefined;
 }
 export class Connections<P extends Peer> {
+  private listing?: CatalogRead;
   constructor(private readonly state: Sockets<P>) {}
   private live(tag: string) {
     return this.state
@@ -77,6 +79,7 @@ export class Connections<P extends Peer> {
       !pairedPolicy(account, capacity)
     )
       return;
+    this.listing?.stop(false);
     for (const socket of this.state.getWebSockets()) drop(socket);
     return {
       tag: BUS.BUYER,
@@ -88,6 +91,31 @@ export class Connections<P extends Peer> {
         generation: crypto.randomUUID(),
       },
     };
+  }
+  async catalog(binding: string | null, signal: AbortSignal) {
+    const buyer = this.buyer();
+    if (signal.aborted || !buyer?.limits.shared || buyer.binding !== binding)
+      return unavailableCatalog();
+    if (this.listing?.generation === buyer.generation)
+      return this.listing.read(signal);
+    this.listing?.stop(false);
+    if (
+      this.state
+        .getWebSockets()
+        .some(
+          (socket) =>
+            socket.readyState === BUS.OPEN &&
+            current(socket, buyer.generation)?.catalog === true,
+        )
+    )
+      return unavailableCatalog();
+    const read = new CatalogRead(buyer.generation, buyer.socket, () => {
+      this.listing = undefined;
+    });
+    this.listing = read;
+    const result = read.read(signal);
+    read.start();
+    return result;
   }
   call(
     id: string,
@@ -107,7 +135,7 @@ export class Connections<P extends Peer> {
           (!buyer.limits.shared ||
             (current(peer, buyer.generation)?.catalog === true) === catalog),
       );
-    if (occupied.length >= buyer.limits.limit) {
+    if (occupied.length >= buyer.limits.limit || (catalog && this.listing)) {
       if (buyer.limits.shared) options?.busy();
       return;
     }
@@ -140,6 +168,11 @@ export class Connections<P extends Peer> {
         msg.type === WIRE.CANCEL
       )
         return drop(socket);
+      if (
+        this.listing?.generation === buyer.generation &&
+        this.listing.id === msg.id
+      )
+        return this.listing.receive(msg);
       const target = this.live(msg.id);
       if (target && current(target, buyer.generation)?.sent === true) {
         try {
@@ -177,6 +210,8 @@ export class Connections<P extends Peer> {
     if (tag === BUS.BUYER) {
       const data = socket.deserializeAttachment();
       if (record(data) && uuid(data.generation)) {
+        if (this.listing?.generation === data.generation)
+          this.listing.stop(false);
         for (const caller of this.state.getWebSockets())
           if (current(caller, data.generation)) drop(caller);
       }

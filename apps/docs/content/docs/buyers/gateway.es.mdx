@@ -86,7 +86,7 @@ Antes de enviar un mensaje, revisa el campo `funding` del modelo que aparece en 
 | `credits` | Un modelo `managed/` consume [créditos de inferencia](#credits) de tu cuenta. |
 | `byok`    | Tu [proveedor conectado](#byok) te cobra según sus condiciones.               |
 
-Con acceso compartido, la respuesta del catálogo incluye `"shared": true` y `"loginRequired": false`. Omite el campo `buyer`. Aunque tu clave sea válida, el gateway puede devolver `200` con un catálogo vacío cuando todos los compradores están ocupados o no hay modelos disponibles para tu cuenta.
+Con acceso compartido, la respuesta del catálogo incluye `"shared": true` y `"loginRequired": false`. Omite el campo `buyer`. Si varias personas actualizan el catálogo a la vez, el gateway puede consultar una sola vez al comprador. Aplica tus permisos y tu saldo por separado. Aunque tu clave sea válida, puedes recibir `200` con una lista vacía si ningún comprador puede responder o no hay modelos disponibles para tu cuenta.
 
 Si tu invitación incluye un comprador exclusivo y `loginRequired` es verdadero, cierra la sesión y repite el acceso con código de dispositivo.
 
