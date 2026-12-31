@@ -257,7 +257,7 @@ every charge and show isolation under failures before any rollout decision.
 | H184 | 4     | Resolved | G03  | Two account lookups could compete for one buyer's catalog. Share overlapping reads only within the same authenticated connection, never chat requests or claims.                                                                     |
 | H185 | 3     | Resolved | F03  | Strict hosted streams could reuse partial metering. Require the final counts before issuing a bill and discard stale cache and reasoning details.                                                                                    |
 | H186 | 3     | Resolved | F03  | Subtracting only the treasury fee assigned a rounding atom to the seller. Use the increase in the seller share for each owned interval.                                                                                              |
-| H187 | 1     | Partial  | C03  | Long comparisons can include the engine's periodic readiness call. Separate private probes from user generations, then reconcile every request and balance.                                                                          |
+| H187 | 1     | Resolved | C03  | Long comparisons can include the engine's periodic readiness call. Separate private probes from user generations, then reconcile every request and balance.                                                                          |
 | H188 | 3     | Resolved | T01  | A mixed-version lab shared a settlement observer between builds and sampled readiness after admission. Use the peer's own observer and sample readiness before each restart.                                                         |
 | H189 | 4     | Resolved | G03  | Browser consent tests assumed the device allowed collection. Exercise blocked and allowed settings separately and verify that withdrawal stays available.                                                                            |
 | H190 | 4     | Resolved | G03  | A text value in place of a campaign service could enable signup. Require a callable service and keep valid free supply.                                                                                                              |
@@ -363,7 +363,9 @@ every charge and show isolation under failures before any rollout decision.
       [normal user generations and private readiness calls](../tests/lab/gateway-route-context.test.ts)
       across [long routes](../tests/lab/gateway-route-benchmark.ts). Check 21
       routed generations per series with one opening and 2,079 approved units,
-      even if an engine check also ran.
+      while the seller renews. Require a positive private probe count in a
+      [separate renewal series](managed-channel-lab.md#first-visible-text-and-model-changes)
+      and confirm the same 2,121 micro-USD of Gateway captures.
       [Rolling pressure](../tests/lab/channel-pressure.ts) with
       `GYBLOS_LAB_PRESSURE_WIDTH=32` uses 96 requests at lengths 8, 32, 64 and
       96 under the normal rate limit. Require 62,208 signed units and another

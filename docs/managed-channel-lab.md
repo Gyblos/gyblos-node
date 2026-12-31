@@ -483,6 +483,19 @@ metered request with the same text still counts as work. Require one seller
 generation and one approval per successful inference. Check the actual
 cumulative balance and every Gateway capture even if a probe ran.
 
+If the measured series finish before a renewal, repeat a single Gateway series
+on a slower local CPU profile. Keep the original deadlines and separate its
+times from the comparison above. A run with zero probes cannot demonstrate
+renewal. Require a positive probe count, one channel opening, exactly 21 user
+generations, 2,079 approved units and 2,121 micro-USD captured.
+
+```sh
+GYBLOS_LAB_ROUTE_WINDOW=2 GYBLOS_LAB_VLLM_PORT=18497 \
+  node --import tsx --test --test-concurrency=1 \
+  --test-name-pattern='direct vs Gateway over iroh with vllm .*2' \
+  tests/lab/gateway-route-benchmark.ts
+```
+
 Measure dispatch to the first nonempty text seen by the client and to stream
 completion. [Route samples](../tests/lab/gateway-route-sample.ts) also track
 headers and the buyer's request phases. Keep the opening pair separate. Use
