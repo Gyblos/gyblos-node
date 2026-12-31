@@ -171,7 +171,9 @@ leaves OPEN07 open.
       [Public access](../tests/gateway-open.test.ts) and
       [OAuth checks](../tests/gateway-web-auth.test.ts) exercise empty
       invitations, concurrent first sign-ins, stable account identity, state,
-      PKCE, replay and invalid scopes. Invalid pools and billing switches
+      PKCE, replay and invalid scopes. Exercise both callback formats, with and
+      without GitHub's exact `iss`. Reject other issuers, duplicates and unknown
+      parameters before exchanging the code. Invalid pools and billing switches
       disable public access. With no invitations, disabled access offers no
       device sign-in. A changed workspace rejects stale tabs and credentials. In
       [workerd](../tests/lab/gateway-workerd.ts), two simultaneous local

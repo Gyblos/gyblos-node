@@ -13,6 +13,19 @@ const consent = '/api/console/analytics/consent';
 const device = '/api/console/device';
 const login = '/api/auth/device';
 const settings = { enabled: true };
+export const githubIssuer = '&iss=' + encodeURIComponent('https://github.com');
+export const invalidCallbacks = [
+  '&state=other',
+  '&iss=',
+  '&iss=https%3A%2F%2Fgithub.com%2F',
+  '&iss=https%3A%2F%2Fgithub.com.example.invalid',
+  '&iss=https%3A%2F%2Fexample.invalid',
+  githubIssuer + githubIssuer,
+  githubIssuer + '&code=other',
+  githubIssuer + '&state=other',
+  githubIssuer + '&extra=other',
+  '&extra=other',
+];
 const cookie = (response: Response, match: string) => {
   const value = response.headers
     .getSetCookie()

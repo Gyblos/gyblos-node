@@ -15,6 +15,8 @@ import { asMap, sampleChat, setupConsole } from './support/gateway';
 import {
   arrivingCookies,
   browserChoices,
+  githubIssuer,
+  invalidCallbacks,
   webMeasurement,
 } from './support/gateway-journey';
 import { listing, summaryPath } from './support/gateway-managed';
@@ -264,16 +266,17 @@ void test('GitHub callback consumes the browser state, rejects replay, unrelated
     assert.ok(!(await response.text()).includes(f.code));
   }
   const first = await f.start();
-  await failed(await f.finish({ ...first, cookie: '' }));
-  await failed(await f.finish(first, '&state=other'));
+  await failed(await f.finish({ ...first, cookie: '' }, githubIssuer));
+  for (const extra of invalidCallbacks)
+    await failed(await f.finish(first, extra));
   assert.deepEqual(f.sent, []);
   const current = await f.start();
   assert.ok(
-    (await f.finish(current)).headers
+    (await f.finish(current, githubIssuer)).headers
       .getSetCookie()
       .some((v) => v.includes('session_token=')),
   );
-  await failed(await f.finish(current));
+  await failed(await f.finish(current, githubIssuer));
   assert.equal(f.sent.length, 2);
   f.flow.account = 33;
   await failed(await f.finish(await f.start()));

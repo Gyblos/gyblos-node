@@ -104,7 +104,11 @@ export async function githubSession(
     .getSetCookie()
     .map((row) => row.split(';')[0])
     .join('; ');
-  const params = new URLSearchParams({ state, code: github.code(id) });
+  const params = new URLSearchParams({
+    state,
+    iss: 'https://github.com',
+    code: github.code(id),
+  });
   const end = await edge.dispatchFetch(
     consoleOrigin + '/api/auth/github/callback?' + params,
     { headers: { cookie: proof }, redirect: 'manual' },

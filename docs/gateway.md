@@ -258,7 +258,10 @@ sign-in requires both OAuth bindings and either open access or a web invitation.
 To start it, the console sends an empty JSON object (`{}`) to
 `POST /api/console/github` and navigates to the returned authorization URL.
 Better Auth handles OAuth state and PKCE. Keep these calls on the console
-origin.
+origin. GitHub returns a single `code` and `state`. If the response includes
+`iss`, it must appear once and match `https://github.com` exactly. The Gateway
+rejects duplicate or unexpected parameters before exchanging the code. Register
+the callback without a query string.
 
 The callback checks the numeric ID from GitHub's `/user` response against the
 configured access mode. A matching handle alone cannot grant access. The Worker

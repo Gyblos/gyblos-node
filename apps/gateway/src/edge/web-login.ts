@@ -48,7 +48,16 @@ export async function finishWeb(context: Scope, ports: GatewayPorts) {
     const state = params.get('state');
     if (state && state.length <= LIMITS.connectionKeyMax)
       bindAttempt(context, state);
-    if (!state || !code || params.size !== 2) return failure();
+    const issuers = params.getAll('iss');
+    if (
+      !state ||
+      !code ||
+      issuers.length > 1 ||
+      (issuers.length === 1 &&
+        issuers[0] !== new URL(GITHUB_WEB.authorize).origin) ||
+      params.size !== 2 + issuers.length
+    )
+      return failure();
     const proof = await auth(bindings, undefined, ports).api.finishWeb({
       headers: new Headers({ cookie: context.req.header('cookie') ?? '' }),
       query: { state, code },
