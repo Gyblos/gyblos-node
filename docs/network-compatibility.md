@@ -157,15 +157,17 @@ open for packaged peers and deployed services.
       test the candidate with a synthetic future peer. In later CI use immutable
       released artifacts. A historical build compiled against current
       dependencies is supplementary evidence.
-- [x] Run all four combinations of beta 21 and the candidate using
-      [pinned sources](#beta-21-source-rehearsal). A sequential channel survives
-      a restart without replacing its terms. Keep the signed window disabled
-      unless both participants agree.
+- [x] Run all nine combinations of beta 21, beta 22 and the candidate using
+      [pinned sources](#released-source-rehearsal). A sequential channel
+      survives a restart without replacing its terms. Keep the signed window
+      disabled unless both participants agree.
 - [x] Check the [macOS CLI journal readers](#packaged-cli-readers) on fresh
-      copies written by both versions. Distinguish an available refund estimate
-      from an uncertain amount. Verify byte-for-byte preservation.
-- [x] Check the [packaged macOS Desktop buyer](#packaged-desktop-buyers) in both
-      upgrade directions with empty, active and uncertain pools. Verify that an
+      copies written by beta 21 and candidate sources. Run both the public beta
+      22 CLI and the local CLI against beta 21. Distinguish an available refund
+      estimate from an uncertain amount. Verify byte-for-byte preservation.
+- [x] Check the [packaged macOS Desktop buyer](#packaged-desktop-buyers) against
+      beta 21 in both directions. Test the published beta 22 app and the local
+      build separately. Use empty, active and uncertain pools. Verify that an
       outstanding channel still protects its deposit after restart.
 - [ ] Run the [release matrix](#release-matrix) before onboarding external
       sellers. Verify packaged CLI and Desktop on supported systems, including
@@ -301,12 +303,17 @@ buyer and lab homes, use the pinned toolchain from [AGENTS.md](../AGENTS.md).
 node --import tsx --test tests/discovery-index-client.test.ts tests/control-model-profiles.test.ts tests/control-vectors.test.ts tests/control-public-v2.test.ts tests/buyer-sellers-cli.test.ts tests/desktop-network-catalog-profiles.test.ts tests/desktop-catalog-shown.test.ts tests/model-verifier-quotes.test.ts tests/seller-probe.test.ts
 ```
 
-### Beta 21 source rehearsal
+### Released source rehearsal
 
-Run the [four buyer and seller combinations](../tests/lab/channel-beta21.ts) in
+Run the [nine buyer and seller combinations](../tests/lab/channel-beta21.ts) in
 an isolated checkout with temporary buyer and lab homes, native Iroh loopback
-and the local Git object for `v0.1.0-beta.21`
-(`18d19e05e4e56319cb775ca4d3bf9fa6c7f0031a`).
+and the local Git objects for both public releases. Each side uses one of the
+two pinned sources or the candidate in the checkout.
+
+| Tag              | Commit                                     |
+| ---------------- | ------------------------------------------ |
+| `v0.1.0-beta.21` | `18d19e05e4e56319cb775ca4d3bf9fa6c7f0031a` |
+| `v0.1.0-beta.22` | `c5cd00ca09ced5c73b1ce54f357cb0ee588f6d39` |
 
 ```sh
 node --import tsx --test tests/lab/channel-beta21.ts
@@ -314,7 +321,8 @@ node --import tsx --test tests/lab/channel-beta21.ts
 
 - A local discovery index carries a signed catalog with a future profile and a
   future-only sibling. Check selection, cache price, signature and digest
-  binding. Only two candidate peers may negotiate a signed window.
+  binding. Only two candidate peers may negotiate a signed window. Both public
+  releases must reject a quote with that window.
 - Direct free and promotional calls exercise the original framed responses and
   streaming events with a synthetic engine. Use the local credit Worker with
   SQLite to check an empty balance, one reservation, one report and the actual
@@ -348,23 +356,26 @@ The reference is the public `gyblos@0.1.0-beta.21` npm CLI. Verify package
 integrity, platform and version. In a temporary installation include the
 matching `@gyblos/seller-darwin-arm64` package and its exact Iroh dependency and
 platform binding. Check that the reference reports its version inside the
-isolated test environment. Build a local candidate from the worktree with
-`tooling/native-build-cli.ts`, the host Node binary and an isolated output
-directory. Leaving out the second path tests the source candidate only. Require
-matching `buyer channels --json` results from both executables on both writers.
-Each writer creates one active sequential channel and one separate case with a
-pending request. Require 80 approved on a 10,000 deposit, a refund estimate of
-9,920 only for the settled requests, and no estimate while a third request
-remains unresolved. Compare names and hashes before and after every read. This
-covers read compatibility. Distribution still requires the actual binaries to
-own, reopen, use and settle their channel after restart on each supported
-platform.
+isolated test environment. First set the candidate path to the verified public
+`gyblos@0.1.0-beta.22` CLI with its own matching packages. Then repeat with a
+local candidate built from the worktree with `tooling/native-build-cli.ts`, the
+host Node binary and an isolated output directory. Leaving out the second path
+tests the source candidate only. Require matching `buyer channels --json`
+results from both executables on both writers. Each writer creates one active
+sequential channel and one separate case with a pending request. Require 80
+approved on a 10,000 deposit, a refund estimate of 9,920 only for the settled
+requests, and no estimate while a third request remains unresolved. Compare
+names and hashes before and after every read. This covers read compatibility.
+Distribution still requires the actual binaries to own, reopen, use and settle
+their channel after restart on each supported platform.
 
 ### Packaged Desktop buyers
 
-Verify the macOS arm64 download checksums against the published beta 21 release.
-Use the original signed app and a separate locally packaged beta 22 candidate
-with an ad hoc signature. Put each extracted `Gyblos.app` in its own private
+Verify the macOS arm64 checksums against the published beta 21 and beta 22
+releases. Keep the signed beta 21 app as the reference. Set the candidate path
+to the published beta 22 app, then repeat with the separate local build using an
+ad hoc signature. Both candidates carry the beta 22 manifest version. Record
+their provenance separately. Put each extracted `Gyblos.app` in its own private
 directory under the canonical system temporary directory. Set the variables
 below to absolute paths. Install the project's pinned Electron. The
 [utility process test](../tests/lab/channel-desktop-reader.ts) checks both app

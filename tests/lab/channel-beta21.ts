@@ -15,7 +15,7 @@ import {
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 
 import { cached, fixtureWithPrice } from '../support/cached-price';
-import { beta21, candidate, exchange } from '../support/channel-release';
+import { candidate, exchange, releasedPeer } from '../support/channel-release';
 import { restartChannel } from '../support/channel-restart';
 import { indexHarness } from '../support/discovery-index-fixture';
 import { buyer } from '../support/free-credits-fixture';
@@ -24,9 +24,14 @@ import { freeStreamSellerFixture } from '../support/free-stream-seller';
 import { welcomeFixture } from '../support/welcome-spending';
 
 type Peer = typeof candidate;
-let released: Peer;
+const versions = ['beta21', 'beta22', 'candidate'] as const;
+let participants: Record<(typeof versions)[number], Peer>;
 before(async () => {
-  released = await beta21();
+  participants = {
+    beta21: await releasedPeer('beta21'),
+    beta22: await releasedPeer('beta22'),
+    candidate,
+  };
 });
 
 async function negotiate(client: Peer, server: Peer) {
@@ -110,10 +115,12 @@ async function negotiate(client: Peer, server: Peer) {
   const offer = await client.acceptControlQuote(quote, query, f.trust());
   assert.deepEqual(offer.prices, cached);
   assert.equal(offer.profile, EXECUTION_PROFILES.BASE);
-  if (offer.blockWindow !== undefined)
-    await assert.rejects(released.verifyOfferV2(quote, f.trust()), {
-      code: CONTROL_CODES.INVALID,
-    });
+  if (offer.blockWindow !== undefined) {
+    for (const peer of [participants.beta21, participants.beta22])
+      await assert.rejects(peer.verifyOfferV2(quote, f.trust()), {
+        code: CONTROL_CODES.INVALID,
+      });
+  }
   assert.equal(offer.requestDigest, await client.controlRequestDigest(query));
   assert.equal(offer.catalogDigest, digest);
   assert.equal(
@@ -284,14 +291,10 @@ async function promotion(
   assert.equal(remaining(credit), BUDGET - cost);
 }
 
-for (const client of ['beta21', 'candidate'] as const) {
-  for (const server of ['beta21', 'candidate'] as const) {
+for (const client of versions) {
+  for (const server of versions) {
     const name = client + ' buyer and ' + server + ' seller';
-    const peers = () =>
-      [
-        client === 'candidate' ? candidate : released,
-        server === 'candidate' ? candidate : released,
-      ] as const;
+    const peers = () => [participants[client], participants[server]] as const;
     void test(name + ' negotiate a cached base offer via the local index', () =>
       negotiate(...peers()),
     );

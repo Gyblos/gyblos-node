@@ -45,6 +45,7 @@ function checkExports<T extends object>(
 }
 
 const revisions = {
+  beta22: 'c5cd00ca09ced5c73b1ce54f357cb0ee588f6d39',
   beta21: '18d19e05e4e56319cb775ca4d3bf9fa6c7f0031a',
   beta19: '8a18126d55b12387f359217a7f4db89cd750b5f1',
   window32: 'c9ce6f7440d7c6adb96fe537ac313694bd3ba066',

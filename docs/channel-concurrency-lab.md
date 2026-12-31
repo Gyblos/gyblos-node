@@ -434,13 +434,13 @@ most 16 per key and 32 overall. Exercise signed expansion separately with
 
 ## Financial and version checks
 
-For the previous release, follow the
-[beta 21 source rehearsal](network-compatibility.md#beta-21-source-rehearsal)
-and run the
-[packaged CLI readers](network-compatibility.md#packaged-cli-readers) and
+For the released peers, follow the
+[source rehearsal](network-compatibility.md#released-source-rehearsal) and run
+the [packaged CLI readers](network-compatibility.md#packaged-cli-readers) and
 [packaged Desktop buyers](network-compatibility.md#packaged-desktop-buyers). The
-offline reader must preserve every journal byte. Reading a channel is only one
-part of the restart and settlement matrix.
+offline reader must preserve every journal byte. Use separate runs for the
+public beta 22 artifacts and the locally packaged candidate. Reading a channel
+is only one part of the restart and settlement matrix.
 
 Run the following groups separately. Use a full local history for the version
 matrix. Its helper archives the pinned beta 19 and intermediate width-32 source

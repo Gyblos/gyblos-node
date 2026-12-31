@@ -247,6 +247,7 @@ every charge and show isolation under failures before any rollout decision.
 | H174 | 1     | Resolved | C03  | The route benchmark counted only the last 30 ledger entries. Match each response to a distinct capture, its resolved call and the signed amount before reporting the full series.                                                    |
 | H175 | 1     | Resolved | C03  | Fault injection left the engine alive. An owned llama.cpp exit during two streams kept both signed prefixes. Reuse and settle the same channel after restart.                                                                        |
 | H176 | 1     | Resolved | C02  | The cold validator fixture omitted the signed window. Match all 100 quotes and the stored channel to the two-slot seller. One deposit serves all three surviving calls.                                                              |
+| H177 | 3     | Resolved | T01  | The release matrix omitted beta 22. Pin both release sources, cross all nine buyer and seller pairs and check the public macOS readers separately from the locally packaged candidate.                                               |
 
 ## Concurrency and cancellation
 
@@ -1289,10 +1290,13 @@ separately. H88 still applies.
       [Desktop CommonJS](../tests/desktop-iroh-bundle.test.ts) constructs an
       Iroh address using the native binding next to a temporary bundle.
       [HTTPS without Iroh](../tests/https-native-independence.test.ts) checks
-      the buyer, seller and shared buyer load without reading that binding.
-      [Beta 21](../tests/lab/channel-beta21.ts) checks the four buyer and seller
-      source combinations with signed profiles, cache pricing and restart on the
-      original sequential channel. The
+      the buyer, seller and shared buyer load without reading that binding. The
+      [released peer matrix](../tests/lab/channel-beta21.ts) checks all nine
+      pairs across beta 21, beta 22 and the candidate with signed profiles,
+      cache pricing and restart on the original sequential channel. Only two
+      candidate peers negotiate a window. Both released readers must reject a
+      windowed quote. Repeat the packaged reader checks against beta 21 with the
+      public beta 22 artifacts and separately with the local builds. The
       [macOS CLI readers](../tests/lab/channel-cli-reader.ts) agree on one
       deposit of 10,000 and approvals of 80 with either journal writer. Report
       9,920 available to refund when open and no estimate when a third request

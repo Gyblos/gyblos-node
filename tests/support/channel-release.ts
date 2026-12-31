@@ -67,9 +67,9 @@ export const candidate = {
   verifyPublicV2,
 };
 
-export function beta21() {
+export function releasedPeer(version: 'beta21' | 'beta22') {
   return sourcePeer(
-    'beta21',
+    version,
     candidate,
     `
     export { executeWelcome } from '@gyblos/buyer/welcome-execution';
