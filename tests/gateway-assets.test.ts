@@ -45,6 +45,51 @@ void test('the console keeps its own HTML scripts and allows compression for bun
   assert.equal(script.headers.get('cache-control'), 'no-cache');
 });
 
+void test('moving the console redirects only its old landing page and preserves the API boundary', async (t) => {
+  const { db, env } = await setupConsole();
+  t.after(() => db.raw.close());
+  const old = 'https://former.example.com';
+  const bindings = {
+    ...env,
+    PREVIOUS_CONSOLE_ORIGIN: old,
+    ASSETS: { fetch: () => assert.fail('unexpected asset request') },
+    HOSTS: { getByName: () => assert.fail('unexpected buyer call') },
+    LOGIN_LIMITER: { limit: () => assert.fail('unexpected sign-in') },
+  };
+  for (const method of ['GET', 'HEAD']) {
+    const response = await worker.fetch(new Request(old, { method }), bindings);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), env.ORIGIN + '/');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.has('set-cookie'), false);
+  }
+  for (const request of [
+    new Request(old + '/?code=synthetic'),
+    new Request(old + '/api/auth/github/callback?code=synthetic'),
+    new Request(old + '/api/console/summary'),
+    new Request(old + '/internal/host', { headers: { upgrade: 'websocket' } }),
+    new Request(old + '/v1/models'),
+    new Request(old, { method: 'POST' }),
+    new Request(old, { headers: { authorization: 'Bearer example' } }),
+    new Request('https://other.example.com'),
+  ]) {
+    const response = await worker.fetch(request, bindings);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.has('location'), false);
+  }
+  const health = await worker.fetch(
+    new Request(env.API_ORIGIN + '/v1/health'),
+    bindings,
+  );
+  assert.equal(health.status, 200);
+  const api = await worker.fetch(new Request(env.API_ORIGIN), {
+    ...bindings,
+    PREVIOUS_CONSOLE_ORIGIN: env.API_ORIGIN,
+  });
+  assert.equal(api.status, 404);
+});
+
 void test('gateway builds scoped styles and loads the dashboard separately from sign-in', (t) => {
   const app = fileURLToPath(new URL('../apps/gateway/', import.meta.url));
   const cwd = mkdtempSync(join(tmpdir(), 'gyblos-gateway-assets-'));
