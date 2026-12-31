@@ -99,6 +99,9 @@ load and crash targets.
       Replay [overlapping failures](../tests/lab/channel-execution-failures.ts)
       with llama.cpp, Ollama and the local validator. Require separate prefix
       charges, no stranded verified releases and the same channel on reuse.
+      Repeat with a [real engine exit](../tests/lab/channel-engine-restart.ts)
+      after both clients see text. Restart the engine on the same endpoint and
+      require the next call to reuse the channel with both earlier bills intact.
       Reject stale grouped proofs after the
       [buyer begins closing](../tests/batch-window-decline-native.test.ts).
       Verify that a [proven zero charge](../tests/buyer-managed-timeout.test.ts)

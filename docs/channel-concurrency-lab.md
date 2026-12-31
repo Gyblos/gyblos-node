@@ -1081,6 +1081,34 @@ approved 376 and returned 999,624 on close. The buyer ended with 1,999,624. This
 exercises an injected failure at a controlled boundary. It does not estimate
 production error frequency.
 
+#### H175 exit during two live streams
+
+Run the [engine restart check](../tests/lab/channel-engine-restart.ts) alone
+using the pinned Qwen3-0.6B setup from H63, fresh temporary homes, local
+llama.cpp, native Iroh and `solana-test-validator`.
+
+```sh
+node --import tsx --test --test-concurrency=1 tests/lab/channel-engine-restart.ts
+```
+
+Open one channel with two slots and set a target of eight tokens per block.
+Start two streams with a limit of 192 tokens each. Pause the two readers as soon
+as each sees text. Interrupt only the ready server launched by this test and
+wait for its process to exit before resuming the readers. Keep the buyer, seller
+and validator alive. Both calls must fail with an engine error. Require each
+signed prefix to match seller acceptance and buyer acknowledgement, with no
+terminal bill or outstanding reservation. An error before any text belongs to
+the separate unbilled path in H150.
+
+Start a fresh engine on the same local endpoint. Keep the original adapter.
+Require a third generation on the original channel, 16 output tokens and 376
+additional units. The two previous charges must remain unchanged. Reconcile the
+close on the validator and check the buyer balance against its initial 2,000,000
+units less the three approved amounts. The interrupted streams can have
+different signed prefix lengths. Never substitute their output limits for the
+measured charges. [H66](../tests/lab/channel-approval-recovery.ts) separately
+stops the payment peers at an approval boundary.
+
 ### Where channel time goes
 
 Use the same local setup and one process at a time. The

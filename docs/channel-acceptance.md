@@ -245,7 +245,7 @@ every charge and show isolation under failures before any rollout decision.
 | H172 | 4     | Resolved | G03  | The guide overstated the history comparison. Test both languages against the last user message or tool result, including assistant text before the call.                                                                             |
 | H173 | 1     | Resolved | C03  | Direct Ollama used 2,048 context tokens while the seller used 8,192. Pin the same context, alternate twenty warm pairs equally and repeat every route before comparing latency.                                                      |
 | H174 | 1     | Resolved | C03  | The route benchmark counted only the last 30 ledger entries. Match each response to a distinct capture, its resolved call and the signed amount before reporting the full series.                                                    |
-| H175 | 1     | Open     | C03  | Injected failures leave the engine running. Stop the owned llama.cpp process during two paid streams and verify the signed charges, restart and refund.                                                                              |
+| H175 | 1     | Resolved | C03  | Fault injection left the engine alive. An owned llama.cpp exit during two streams kept both signed prefixes. Reuse and settle the same channel after restart.                                                                        |
 
 ## Concurrency and cancellation
 
@@ -353,7 +353,9 @@ every charge and show isolation under failures before any rollout decision.
       interrupted launches, unavailable binaries and occupied ports. For H175,
       verify a [real engine exit](../tests/lab/channel-engine-restart.ts) while
       two calls are streaming. Compare both signed prefixes and all remaining
-      reservations before reusing the channel after engine restart.
+      reservations before reusing the channel after engine restart. One sample
+      accepted 312 units per prefix and 376 after restart. The local validator
+      returned 999,000 with no channel reservation left.
       [First visible text](../tests/lab/gateway-route-benchmark.ts) compares
       direct, buyer and managed streams over Iroh and HTTPS. Separate initial
       opening from twenty warm pairs. Check the
@@ -742,8 +744,10 @@ every charge and show isolation under failures before any rollout decision.
       rejects unbalanced partial evidence.
       [Native settlement schedules](../tests/lab/channel-local-blocks.ts)
       recalculate each charge from metered units and require successive
-      per-request indices and cumulative totals. Compare the final balance and
-      both payees for each schedule after reopening the buyer.
+      per-request indices and cumulative totals. Require four distinct accepted
+      requests in each schedule. Compare the final balance and both payees after
+      reopening the buyer. Run the same charge check on exactly two
+      [interrupted requests](../tests/lab/channel-engine-restart.ts) in H175.
 - [x] **F03** Verified. Check that the
       [split receipt intervals](../tests/receipt-v3-intervals.test.ts) exclude a
       sibling's positions and reconcile separate fee deltas. Keep the same

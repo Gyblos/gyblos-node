@@ -373,6 +373,7 @@ for (const incremental of [false, true]) {
         reopened,
         checkpoints,
         unitPrice,
+        dispatched,
       );
       await checkPayout(cumulative);
       await recovered.disconnect();

@@ -447,8 +447,11 @@ reconciled close on each channel. A local example measured opening or reuse at
 395 / 653 / 7 ms and first text at 773 / 1,701 / 204 ms. Reusing the channel
 still requires a request, inference and a verified response. The two channels
 approved 86 and 61 atomic units. The final buyer, seller, fee and program
-balances were 1,999,853 / 140 / 5 / 2. This tests switching sellers and reusing
-a buyer pool. See the
+balances were 1,999,853 / 140 / 5 / 2. Another sample measured opening or reuse
+at 401 / 639 / 4 ms and first text at 788 / 1,656 / 212 ms. The middle response
+had five output tokens instead of twelve. That channel approved 46 and the buyer
+ended with 1,999,868. Recount the response on each run. This tests switching
+sellers and reusing a buyer pool. See the
 [same-seller transport tests](../tests/https-channel-switch.test.ts) for the
 independent transport contract.
 

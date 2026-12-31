@@ -85,6 +85,7 @@ export function verifyStreamCharges(
   buyer: SessionBlockBuyer,
   checkpoints: SessionBlockIntent[],
   unitPrice: bigint,
+  requestCount: number,
 ) {
   const sequences = new Map<string, number>();
   let cumulative = 0n;
@@ -99,7 +100,7 @@ export function verifyStreamCharges(
     charges.set(id, charge);
     assert.equal(BigInt(bill.cumulativeAtomic), cumulative);
   }
-  assert.equal(charges.size, 4);
+  assert.equal(charges.size, requestCount);
   assert.equal(cumulative, BigInt(buyer.snapshot().cumulativeAtomic));
   for (const [id, charge] of charges)
     assert.equal(buyer.acceptedBill?.(id)?.chargedAtomic, String(charge));

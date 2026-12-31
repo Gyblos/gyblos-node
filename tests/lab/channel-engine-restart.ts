@@ -5,12 +5,14 @@ import { test } from 'node:test';
 
 import { TRANSPORT_LIMITS } from '@gyblos/config';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import type { SessionBlockIntent } from '@gyblos/protocol/session-blocks';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { within } from '../support/test-deadline';
 import { traceLaunch } from './channel-burst-proof';
 import { benchmarkMessages, launch } from './channel-qwen-engine';
 import { qwenChannel } from './channel-qwen-session';
+import { verifyStreamCharges } from './channel-settlement';
 
 const timeoutMs = 180000;
 const settings = { slots: 2, timeoutMs };
@@ -43,6 +45,16 @@ void test(
     const quotes = await Promise.all(
       [1, 2].map((i) => quote(i, input.maxTokens)),
     );
+    const checkpoints: SessionBlockIntent[] = [];
+    const accept = seller.acceptBlock.bind(seller);
+    const observer = t.mock.method(
+      seller,
+      'acceptBlock',
+      async (...args: Parameters<typeof accept>) => {
+        await accept(...args);
+        checkpoints.push(args[0]);
+      },
+    );
     const trace = traceLaunch(f, quotes);
     const first = quotes.map(() => batchDeferred<void>());
     const resume = batchDeferred<void>();
@@ -69,6 +81,7 @@ void test(
       resume.resolve();
       await calls;
       trace.restore();
+      observer.mock.restore();
     }
     const results = await calls;
     const proof = trace.report(
@@ -86,18 +99,28 @@ void test(
       assert.equal(row.signed, row.accepted);
       assert.equal(row.signed, row.acknowledged);
     }
+    const price = 8n;
+    const verified = verifyStreamCharges(
+      t,
+      f.buyer,
+      checkpoints,
+      price,
+      quotes.length,
+    );
+    const promptTokens = meter.chat(input.messages);
+    for (const { usage, terminal } of checkpoints) {
+      assert.equal(terminal, false);
+      assert.equal(usage.inputTokens, promptTokens);
+      assert.ok(usage.outputTokens > 0 && usage.outputTokens < input.maxTokens);
+    }
     const prefixes = quotes.map((q) => {
       const bill = f.buyer.acceptedBill?.(q.offer.requestId);
       assert.ok(bill);
       assert.equal(bill.requestId, q.offer.requestId);
-      const charge = Number(bill.chargedAtomic);
-      assert.ok(
-        charge > 0 &&
-          charge < (meter.chat(input.messages) + input.maxTokens) * 8,
-      );
-      return charge;
+      return Number(bill.chargedAtomic);
     });
     const partial = prefixes.reduce((a, b) => a + b);
+    assert.equal(BigInt(partial), verified);
     const check = (total: number) => {
       for (const peer of [f.buyer, seller]) {
         const state = peer.snapshot();
