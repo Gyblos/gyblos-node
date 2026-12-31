@@ -41,11 +41,13 @@ load and crash targets.
       [masking history](../tests/gateway-mask-isolation.test.ts) stays separate
       for each key and Playground, the opaque tag never appears in Activity and
       an older connector still receives its original frame. A refused tool call
-      keeps its masked command only for the same key and preceding conversation.
-      A different account, key, history, missing tag or eviction keeps the
-      notice. Check the [upgrade order](gateway.md#shared-buyer-masking). Follow
-      the [split receipt rollout](receipts.md#rolling-out-split-receipts) before
-      any writer upgrade. In the separate
+      keeps its masked command only for the same scope, call ID and conversation
+      through the last user message or tool result. Ignore system messages and
+      assistant text added after that boundary. A different account, key,
+      history, missing tag or eviction keeps the notice. Check the
+      [upgrade order](gateway.md#shared-buyer-masking). Follow the
+      [split receipt rollout](receipts.md#rolling-out-split-receipts) before any
+      writer upgrade. In the separate
       [invited Worker](../tests/lab/gateway-managed-workerd.ts), require two
       OAuth sign-ins from the local issuer and two API keys issued by the
       console. Disable public signup and checkout. Require a hold per key, one

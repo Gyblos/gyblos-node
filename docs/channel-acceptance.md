@@ -242,6 +242,7 @@ every charge and show isolation under failures before any rollout decision.
 | H169 | 4     | Resolved | G03  | Two promotional charges could be swapped in the lab comparison. Match each measured amount to its own claim and reservation.                                                                                                         |
 | H170 | 4     | Resolved | G03  | The invited lab delayed reading the faster response until the other owner finished. Start each read at arrival and verify both completion orders.                                                                                    |
 | H171 | 4     | Resolved | G03  | The shared masking layer lost the history of refused commands on upgrade. Keep it with its account, key and conversation, including scope eviction.                                                                                  |
+| H172 | 4     | Resolved | G03  | The guide overstated the history comparison. Test both languages against the last user message or tool result, including assistant text before the call.                                                                             |
 
 ## Concurrency and cancellation
 
@@ -1110,9 +1111,10 @@ separately. H88 still applies.
       must keep separate private histories for two accounts, including the two
       agent formats. Keep the original masked tool call visible in its own
       history after a refusal. Reuse the same call ID across keys and
-      conversations and require the notice outside the original scope. Check
-      eviction, a missing tag and the
-      [local buyer rules](../tests/buyer-secret-refused-history.test.ts).
+      conversations and require the notice outside the original scope. Preserve
+      the match after changing a system message or adding assistant text after
+      the last user message or tool result. Check eviction, a missing tag and
+      the [local buyer rules](../tests/buyer-secret-refused-history.test.ts).
       [Campaign-only catalogs](../tests/gateway-promotions-ui.test.ts) must
       identify welcome credit offers and avoid offering a free trial. Follow the
       [connector build](gateway.md#configure-a-shared-buyer) instructions.

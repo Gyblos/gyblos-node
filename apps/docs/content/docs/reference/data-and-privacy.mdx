@@ -37,7 +37,7 @@ An updated native buyer can hide keys it recognizes before sending the conversat
 
 The buyer keeps a limited history in memory to recognize secrets repeated in later messages. Changing buyers, restarting or reaching the memory limit can reset the history. This protection does not cover connected providers (BYOK) or managed HTTP merchants. Never send secrets to a model.
 
-If the buyer blocks a tool call because it contains a hidden key, it can keep the refused command in memory so the model can see what it tried. Only the same account and API key, or the same Playground history, can reuse it. The call ID and earlier conversation must match. Changing only the system prompt keeps the same history. After a reset the model sees the refusal notice.
+If the buyer blocks a tool call because it contains a hidden key, it can keep the refused command in memory so the model can see what it tried. Only the same account and API key, or the same Playground history, can reuse it. The call ID and conversation through the last user message or tool result must match. The buyer ignores the system prompt and any assistant text added after that point. After a reset the model sees the refusal notice.
 
 The [sign-in method](/en/buyers/gateway#sign-in) determines what else the gateway needs.
 
