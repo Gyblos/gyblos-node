@@ -309,3 +309,47 @@ export async function beginText(
     },
   };
 }
+
+type PoolKey = Awaited<ReturnType<typeof account>>;
+export type PoolRow = [
+  id: string,
+  key: PoolKey,
+  status: 'ok' | 'cancelled' | 'error',
+  counts?: Counts,
+];
+export async function verifyPoolUsage(
+  a: PoolKey,
+  b: PoolKey,
+  requests: PoolRow[],
+) {
+  const summary = await object(await a.call('summary'));
+  assert.ok(Array.isArray(summary.recent) && Array.isArray(summary.byKey));
+  const rows = summary.recent.filter(record);
+  const byKey = summary.byKey.filter(record);
+  assert.equal(rows.length, requests.length);
+  assert.equal(new Set(requests.map(([id]) => id)).size, requests.length);
+  for (const [id, key, status, counts] of requests) {
+    const row = rows.find((r) => r.id === id);
+    assert.equal(row?.keyId, key.keyId);
+    assert.equal(row?.status, status);
+    assert.equal(row?.code, status === 'error' ? 429 : 200);
+    assert.equal(row?.funding, 'free');
+    assert.equal(row?.heldMicros, 0);
+    assert.equal(row?.input, counts?.input ?? null);
+    assert.equal(row?.output, counts?.output ?? null);
+    assert.equal(row?.cachedInputTokens, counts?.cachedInputTokens ?? null);
+  }
+  for (const key of [a, b]) {
+    const matched = requests.filter(([, k]) => k === key);
+    const completed = matched.filter(([, , status]) => status === 'ok');
+    assert.ok(completed.length <= 1);
+    const counts = completed[0]?.[3];
+    const stat = byKey.find((item) => item.keyId === key.keyId);
+    assert.equal(stat?.total, matched.length);
+    assert.equal(stat?.success, Number(!!counts));
+    assert.equal(stat?.metered, Number(!!counts));
+    assert.equal(stat?.input, counts?.input ?? null);
+    assert.equal(stat?.output, counts?.output ?? null);
+    assert.equal(stat?.cachedInputTokens, counts?.cachedInputTokens ?? null);
+  }
+}

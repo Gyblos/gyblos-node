@@ -203,8 +203,9 @@ leaves OPEN07 open.
       operator login never asks a customer to renew it.
       [Pinned seller admission](../tests/gateway-native-capacity.test.ts)
       distinguishes a confirmed busy response during selection or execution from
-      an unreachable peer or a different seller. Verify that no prompt is sent
-      again and the response discourages automatic retries.
+      an unreachable peer, another seller, a local failure or a reported partial
+      delivery. Verify that no prompt is sent again and the response discourages
+      automatic retries.
       [Unread streams](../tests/gateway-stream-disconnect.test.ts) extend
       disconnect coverage to BYOK, dedicated and managed buyers. Verify that
       Activity ends without another read. A managed reservation stays in review
@@ -689,12 +690,13 @@ OPEN01–OPEN07 and G03. They do not change the
   admission has an ID and a matching error. Check that keep-alive comments leave
   first output and first token unset. The
   [Iroh and Ollama cases](../tests/lab/gateway-ollama-pool.ts) cover seller and
-  engine limits of one and two. At one, keep the first stream active and require
-  an admitted 429 with `limit_reached` on the second key. Cancel the first
-  stream and verify a new call from the second key completes. At two, require
-  overlapping Qwen generations, one engine abort, a complete peer response and a
-  replacement. Match input, output and cache usage. Verify the key totals,
-  revocations and empty billing tables.
+  engine limits of one and two. At one, keep the first stream active. Check that
+  the second buyer itself reports saturation with `safe` and `never` failover.
+  Expect an admitted 429 with `limit_reached` on the second key. Cancel the
+  first stream and verify a new call from the second key completes. At two,
+  require overlapping Qwen generations, one engine abort, a complete peer
+  response and a replacement. Match input, output and cache usage. Verify the
+  key totals, revocations and empty billing tables.
 - **Domain and invitation change.** The
   [old host](../tests/gateway-assets.test.ts) redirects only plain root
   navigation. The [membership test](../tests/gateway-open.test.ts) converts one

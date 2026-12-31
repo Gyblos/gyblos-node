@@ -80,11 +80,11 @@ Use this smaller exercise independently of the funded lab. Build the console and
 have the pinned `qwen3:0.6b` weights in the local Ollama cache. Set
 `OLLAMA_MODELS` to its absolute models directory. Leave loopback port 18570
 free. The test checks the manifest and layers and starts its own offline Ollama
-process with two slots. It needs native Iroh. Two operator logins bind distinct
-profiles using a local authentication Worker and a simulated GitHub issuer. The
-bridge uses a test adapter to connect the two loopback buyers to the seller.
-Discovery, identity lookup and D1 data stay local. No RPC, wallet or provider
-key is required.
+process per case with one or two slots. It needs native Iroh. Two operator
+logins bind distinct profiles using a local authentication Worker and a
+simulated GitHub issuer. The bridge uses a test adapter to connect the two
+loopback buyers to the seller. Discovery, identity lookup and D1 data stay
+local. No RPC, wallet or provider key is required.
 
 ```sh
 pnpm gateway:build
@@ -109,17 +109,19 @@ pnpm gateway:build
   ID or row from the pool's 429 with a matching error row. Exercise a TCP reset
   before headers and a client that closes before the first write.
 - Use [Ollama over Iroh](../tests/lab/gateway-ollama-pool.ts) with the seller
-  and engine set to one slot and then two. At one, the second buyer must get
-  HTTP 429 with `limit_reached` and its own Activity error. Require a single
-  active generation until cancellation and a successful replacement on the
-  second key. At two, check overlapping generations. Confirm that exactly one
-  engine signal aborts, that the peer finishes and that a new call succeeds.
-  Compare measured input, cache reads and output against each terminal SSE
-  result and Activity row. Check per-key totals, empty financial tables and HTTP
-  401 after revocation. A cancelled call may still count against the seller's
-  daily free token budget. The check covers customer spending and does not
-  measure the operator's cost. Vary the generated text. An engine can stop a
-  repeated-token workload before it emits a terminal usage frame.
+  and engine set to matching limits. For one slot, repeat with `failover` set to
+  `safe` and `never`. Check that separate buyers handle the two calls and that
+  the second buyer itself returns 429. Expect `limit_reached` at the Gateway
+  with an Activity error for the second key. Require a single active generation
+  until cancellation and a successful replacement on the second key. For two
+  slots, check overlapping generations. Confirm that exactly one engine signal
+  aborts, that the peer finishes and that a new call succeeds. Compare measured
+  input, cache reads and output against each terminal SSE result and Activity
+  row. Check per-key totals, empty financial tables and HTTP 401 after
+  revocation. A cancelled call may still count against the seller's daily free
+  token budget. The check covers customer spending and does not measure the
+  operator's cost. Vary the generated text. An engine can stop a repeated-token
+  workload before it emits a terminal usage frame.
 
 ## What proves a shared purchase
 

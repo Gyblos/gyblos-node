@@ -6,8 +6,13 @@ import test, { type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
+import {
+  BUYER_FAILOVER,
+  type BuyerFailover,
+} from '@gyblos/buyer/selection-config';
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { IDENTITY_TRUST_SOURCES } from '@gyblos/core/identity-policy';
 import { record } from '@gyblos/gateway/contract';
@@ -23,6 +28,7 @@ import {
 import type { Engine } from '@gyblos/protocol/engine';
 
 import { fixture, sessionCount } from '../support/buyer-auth-worker';
+import { readBuyerConfig, writeBuyerConfig } from '../support/buyer-config';
 import { sharedSlot } from '../support/gateway-open';
 import {
   nativeListing,
@@ -31,7 +37,14 @@ import {
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
 import { launch, modelId } from './channel-qwen-engine';
-import { account, beginText, connect, object } from './gateway-workerd-client';
+import {
+  account,
+  beginText,
+  connect,
+  object,
+  verifyPoolUsage,
+  type PoolRow,
+} from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
 
 function observe(engine: Engine) {
@@ -114,7 +127,8 @@ async function localDiscovery(
   );
   assert.equal(offers.length, 1);
   assert.equal(offers[0]?.trial, false);
-  return { requests, policy: execution(offers, async () => offers) };
+  const calls: { slot: string; status: number }[] = [];
+  return { requests, calls, policy: execution(offers, async () => offers) };
 }
 
 type Runtime = Awaited<ReturnType<typeof startWorker>>;
@@ -157,12 +171,14 @@ async function joinPool(
       return Response.json({ models: [{ id: modelId, trial: false }] });
     assert.equal(command, 'chat');
     assert.ok(record(body) && !('promotion' in body));
-    return buyer.chat.request(buyer.url, {
+    const reply = await buyer.chat.request(buyer.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     });
+    pool.calls.push({ slot: slot.id, status: reply.status });
+    return reply;
   });
   resources.defer(() => host.close());
 }
@@ -174,6 +190,7 @@ async function members(
   edge: Runtime['edge'],
   seller: NativeSeller,
   resources: AsyncDisposableStack,
+  failover: BuyerFailover,
 ) {
   const original = Object.getOwnPropertyDescriptor(BUYER_AUTH_KEYS, 0);
   assert.ok(original);
@@ -215,16 +232,27 @@ async function members(
       },
     });
     buyers.add((await loadRole(P2P_ROLES.BUYER, process.env)).nodeId);
+    const path = rolePathIn(
+      process.env,
+      P2P_ROLES.BUYER,
+      ROLE_FILES.buyerConfig,
+    );
+    await writeBuyerConfig(path, {
+      ...(await readBuyerConfig(path)),
+      failover,
+    });
     await joinPool(slot, seller, pool, edge, resources);
   }
   assert.equal(buyers.size, 2);
   assert.equal(sessionCount(issuer.database), 2);
+  return pool.calls;
 }
 
 async function localPool(
   t: TestContext,
   resources: AsyncDisposableStack,
   capacity: 1 | 2,
+  failover: BuyerFailover = BUYER_FAILOVER.SAFE,
 ) {
   t.after(() => resources.disposeAsync());
   const dir = resources.use(
@@ -244,7 +272,15 @@ async function localPool(
   });
   resources.defer(() => edge.dispose());
   await migrate(edge, 'gateway', 'DB');
-  await members(t, dir.path, slots, edge, seller, resources);
+  const calls = await members(
+    t,
+    dir.path,
+    slots,
+    edge,
+    seller,
+    resources,
+    failover,
+  );
   const a = await account(edge, github, 213, false, '213');
   const b = await account(edge, github, 213, false, '213');
   assert.notEqual(a.keyId, b.keyId);
@@ -266,7 +302,9 @@ async function localPool(
     while (progress().active && Date.now() < end) await delay(25);
     assert.deepEqual(progress(), { active: 0, peak: capacity, cancelled: 1 });
   }
-  async function finish() {
+  async function finish(...requests: PoolRow[]) {
+    assert.equal(calls.length, 3);
+    await verifyPoolUsage(a, b, requests);
     const db = await edge.getD1Database('DB');
     for (const table of ['credit_ledger', 'credit_orders', 'managed_calls'])
       assert.equal(
@@ -282,7 +320,7 @@ async function localPool(
       JSON.stringify({ ...progress(), complete: measured.length, measured }),
     );
   }
-  return { a, b, begin, released, finish, progress, measured };
+  return { a, b, begin, released, finish, progress, measured, calls };
 }
 
 void test(
@@ -301,97 +339,59 @@ void test(
     await released();
     assert.equal(measured.length, 1);
     assert.ok(tokens.output > 100);
-    assert.equal(tokens.input, measured[0]?.input);
-    assert.equal(tokens.output, measured[0]?.output);
-    assert.equal(tokens.cachedInputTokens, measured[0]?.cachedInputTokens);
+    assert.deepEqual(tokens, measured[0]);
     const next = await begin(a);
     const replacement = await next.finish();
-    assert.equal(replacement.input, measured[1]?.input);
-    assert.equal(replacement.output, measured[1]?.output);
-    assert.equal(replacement.cachedInputTokens, measured[1]?.cachedInputTokens);
     assert.equal(measured.length, 2);
-    const summary = await object(await a.call('summary'));
-    assert.ok(Array.isArray(summary.recent));
-    const rows = summary.recent.filter(record);
-    assert.equal(rows.length, 3);
-    for (const [req, key, status, counts] of [
-      [first, a, 'cancelled', null],
-      [second, b, 'ok', measured[0]],
-      [next, a, 'ok', measured[1]],
-    ] as const) {
-      const row = rows.find((r) => r.id === req.id);
-      assert.equal(row?.status, status);
-      assert.equal(row?.keyId, key.keyId);
-      assert.equal(row?.funding, 'free');
-      assert.equal(row?.heldMicros, 0);
-      assert.equal(row?.input, counts?.input ?? null);
-      assert.equal(row?.output, counts?.output ?? null);
-      assert.equal(row?.cachedInputTokens, counts?.cachedInputTokens ?? null);
-    }
-    assert.ok(Array.isArray(summary.byKey));
-    const byKey = summary.byKey.filter(record);
-    for (const [key, total, counts] of [
-      [a, 2, measured[1]],
-      [b, 1, measured[0]],
-    ] as const) {
-      const stat = byKey.find((item) => item.keyId === key.keyId);
-      assert.equal(stat?.total, total);
-      assert.equal(stat?.success, 1);
-      assert.equal(stat?.metered, 1);
-      assert.equal(stat?.input, counts?.input);
-      assert.equal(stat?.output, counts?.output);
-    }
-    await finish();
+    assert.deepEqual(replacement, measured[1]);
+    await finish(
+      [first.id, a, 'cancelled'],
+      [second.id, b, 'ok', tokens],
+      [next.id, a, 'ok', replacement],
+    );
   },
 );
 
-void test(
-  'one busy Iroh seller returns 429 to the second shared buyer and accepts it after cancellation',
-  { timeout: 120000 },
-  async (t) => {
-    await using resources = new AsyncDisposableStack();
-    const { a, b, begin, released, finish, progress, measured } =
-      await localPool(t, resources, 1);
-    const first = await begin(a);
-    const denied = await b.ask({
-      model: modelId,
-      messages: [{ role: 'user', content: 'Count from 1 to 25.' }],
-      max_tokens: 60,
-    });
-    const refusal = await object(denied, 429);
-    assert.deepEqual(refusal.error, {
-      type: 'gateway_error',
-      code: 'limit_reached',
-      message: 'limit_reached',
-    });
-    assert.equal(denied.headers.get('x-should-retry'), 'false');
-    const id = denied.headers.get('x-request-id');
-    assert.ok(id && id !== first.id);
-    assert.deepEqual(progress(), { active: 1, peak: 1, cancelled: 0 });
-    first.cancel();
-    await released();
-    const next = await begin(b);
-    const tokens = await next.finish();
-    assert.equal(measured.length, 1);
-    assert.equal(tokens.output, measured[0]?.output);
-    const summary = await object(await a.call('summary'));
-    assert.ok(Array.isArray(summary.recent));
-    const rows = summary.recent.filter(record);
-    assert.equal(rows.length, 3);
-    for (const [request, key, status, code] of [
-      [first.id, a, 'cancelled', 200],
-      [id, b, 'error', 429],
-      [next.id, b, 'ok', 200],
-    ] as const) {
-      const row = rows.find((r) => r.id === request);
-      assert.equal(row?.keyId, key.keyId);
-      assert.equal(row?.status, status);
-      assert.equal(row?.code, code);
-      assert.equal(row?.funding, 'free');
-      assert.equal(row?.heldMicros, 0);
-      assert.equal(row?.input, status === 'ok' ? tokens.input : null);
-      assert.equal(row?.output, status === 'ok' ? tokens.output : null);
-    }
-    await finish();
-  },
-);
+for (const failover of [BUYER_FAILOVER.SAFE, BUYER_FAILOVER.NEVER])
+  void test(
+    'one busy Iroh seller returns 429 before cancellation and accepts a replacement with failover ' +
+      failover,
+    { timeout: 120000 },
+    async (t) => {
+      await using resources = new AsyncDisposableStack();
+      const { a, b, begin, released, finish, progress, measured, calls } =
+        await localPool(t, resources, 1, failover);
+      const first = await begin(a);
+      const denied = await b.ask({
+        model: modelId,
+        messages: [{ role: 'user', content: 'Count from 1 to 25.' }],
+        max_tokens: 60,
+      });
+      assert.equal(new Set(calls.map((x) => x.slot)).size, 2);
+      assert.deepEqual(
+        calls.map((x) => x.status),
+        [200, 429],
+      );
+      const refusal = await object(denied, 429);
+      assert.deepEqual(refusal.error, {
+        type: 'gateway_error',
+        code: 'limit_reached',
+        message: 'limit_reached',
+      });
+      assert.equal(denied.headers.get('x-should-retry'), 'false');
+      const id = denied.headers.get('x-request-id');
+      assert.ok(id && id !== first.id);
+      assert.deepEqual(progress(), { active: 1, peak: 1, cancelled: 0 });
+      first.cancel();
+      await released();
+      const next = await begin(b);
+      const tokens = await next.finish();
+      assert.equal(measured.length, 1);
+      assert.deepEqual(tokens, measured[0]);
+      await finish(
+        [first.id, a, 'cancelled'],
+        [id, b, 'error'],
+        [next.id, b, 'ok', tokens],
+      );
+    },
+  );

@@ -7,8 +7,12 @@ import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { buyerIdentity, execution } from '@gyblos/gateway/host';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  FREE_EXECUTION_CODES,
+} from '@gyblos/protocol/constants';
 import type { ControlResponse } from '@gyblos/protocol/control-types';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { asMap } from './support/gateway';
 import { pinnedSeller } from './support/gateway-login';
@@ -19,7 +23,12 @@ import { NATIVE_CAPABILITY } from './support/native-runtime';
 
 for (const [scenario, status] of [
   ['seller occupied at selection', 429],
-  ['seller occupied at execution', 429],
+  ['remote refusal with safe failover', 429],
+  ['remote refusal with failover disabled', 429],
+  ['remote refusal before send', 429],
+  ['local refusal', 503],
+  ['consumer failure', 503],
+  ['prior delivery', 503],
   ['seller unreachable', 503],
   ['other seller', 503],
 ] as const)
@@ -35,7 +44,8 @@ for (const [scenario, status] of [
         Object.defineProperty(BUYER_AUTH_KEYS, 0, original);
       });
       await signInAcceptanceBuyer();
-      const { target, service, list, fixture } = await pinnedSeller(t);
+      const never = scenario === 'remote refusal with failover disabled';
+      const { target, service, list, fixture } = await pinnedSeller(t, never);
       const selection = scenario === 'seller occupied at selection';
       const respond = service.respond.bind(service);
       if (selection)
@@ -50,6 +60,7 @@ for (const [scenario, status] of [
           },
         );
       let attempts = 0;
+      let resendsEnabled: boolean | undefined;
       const policy = execution([target], list);
       const host = await startFreeBuyer({
         port: 0,
@@ -61,6 +72,21 @@ for (const [scenario, status] of [
               ...ctx.dependencies,
               execute: async (winner) => {
                 attempts++;
+                resendsEnabled = ctx.dependencies.resendAfterSend;
+                if (
+                  scenario !== 'seller unreachable' &&
+                  scenario !== 'other seller'
+                )
+                  throw new FreeClientError(
+                    FREE_EXECUTION_CODES.BUSY,
+                    scenario !== 'remote refusal before send',
+                    scenario !== 'local refusal',
+                    scenario === 'prior delivery'
+                      ? { delivered: { outputTokens: 1 } }
+                      : {},
+                    false,
+                    scenario === 'consumer failure',
+                  );
                 throw new UnsentSellerBusyError(
                   scenario === 'other seller' ? 'different' : winner.nodeId,
                   true,
@@ -94,6 +120,7 @@ for (const [scenario, status] of [
         }),
       );
       assert.equal(attempts, selection ? 0 : 1);
+      if (!selection) assert.equal(resendsEnabled, !never);
       assert.equal(fixture.calls(), 0);
       assert.equal(calls, 1);
       assert.equal(response.status, status);

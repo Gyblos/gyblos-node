@@ -1206,7 +1206,10 @@ separately. H88 still applies.
       cancellation and matching successful usage for the other call and its
       replacement. For H181, repeat with one seller and engine slot. Require
       HTTP 429 with a matching error row for the second buyer, no duplicate
-      execution and a successful request after cancellation. The
+      execution and a successful request after cancellation. Record the two
+      distinct buyer slots and check the second buyer's own 429 with both `safe`
+      and `never` failover. Match each request and per-key totals including
+      cached input. The
       [pinned seller tests](../tests/gateway-native-capacity.test.ts) check
       confirmed refusals at selection and execution. An unreachable peer or
       unrelated seller still yields 503. These are isolated lab checks.

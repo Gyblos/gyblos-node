@@ -14,7 +14,6 @@ import { questionNeeds } from '@gyblos/buyer/option-needs';
 import { executeWelcome } from '@gyblos/buyer/welcome-execution';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { withinPriceCeilingsV2 } from '@gyblos/core/pricing-v2';
-import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import { nodeKeySigner } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
@@ -30,20 +29,6 @@ type Context = Parameters<BuyerExecutionFactory>[0];
 type Run = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 function busy(): never {
   throw new FreeBuyerError(FREE_BUYER_CODES.BUSY);
-}
-function executionError(
-  error: unknown,
-  node: string,
-  signal: AbortSignal,
-): never {
-  if (
-    error instanceof UnsentSellerBusyError &&
-    error.nodeId === node &&
-    !error.unreached &&
-    !signal.aborted
-  )
-    return busy();
-  throw error;
 }
 function stop(): never {
   throw Error(ERRORS.UNAVAILABLE);
@@ -139,13 +124,12 @@ function run(
       return (
         (await executeSelectedBuyerFree(
           input,
-          dependencies,
+          { ...dependencies, onRemoteBusy: busy },
           winner,
           signal,
           onDelta,
           beforeExecute,
-        ).catch((error: unknown) => executionError(error, row.node, signal))) ??
-        stop()
+        )) ?? stop()
       );
     }
     const available = promotions
