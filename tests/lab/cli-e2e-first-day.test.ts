@@ -177,6 +177,13 @@ void test(
       assert.equal(chatAnswerCount(paid.stdout), 1, paid.stdout + paid.stderr);
       assert.equal(chatApprovals(paid.stdout).length, 1, paid.stdout);
       assert.equal(await buyer.balance(), before - 1_000_000n);
+      guide.words('gyblos seller service stop');
+      const stopped = await seller.stop();
+      assert.equal(stopped.code, 0, stopped.stdout + stopped.stderr);
+      const off = await seller.run(['seller', 'status']);
+      assert.match(off.stdout, /Result: STOPPED/, off.stdout + off.stderr);
+      guide.words('gyblos seller service start');
+      assert.match(await seller.start(), /Result: RUNNING/);
       await step('gyblos seller service uninstall');
       assert.match(
         (await seller.run(['seller', 'status'])).stdout,

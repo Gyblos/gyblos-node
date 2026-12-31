@@ -231,6 +231,30 @@ void test('an argument value that is a command word is reported', () => {
   assert.match(issues[0] ?? '', /^HIDDEN: 'status' is a command word/);
 });
 
+void test('an argument may share a word only with a command it names and that exists', () => {
+  const table = (alsoCommands: readonly string[]): CliArgumentTable => ({
+    name: 'MODES',
+    file: FILE,
+    values: { STOP: 'stop' },
+    alsoCommands,
+    reason: REASON,
+  });
+  const words = new Set(['stop']);
+  assert.deepEqual(argumentTableIssues([table(['stop'])], words), []);
+  assert.equal(argumentTableIssues([table([])], words).length, 1);
+  assert.match(
+    argumentTableIssues([table(['stop'])], new Set()).join(),
+    /^MODES: 'stop' is not a command word/,
+  );
+  assert.match(
+    argumentTableIssues(
+      [{ ...table(['stop', 'start']), values: { STOP: 'stop' } }],
+      new Set(['stop', 'start']),
+    ).join(),
+    /^MODES: 'start' is not one of its values/,
+  );
+});
+
 void test('argument values that are not command words pass, and numbers are ignored', () => {
   const tables: readonly CliArgumentTable[] = [
     {

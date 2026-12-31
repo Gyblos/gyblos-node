@@ -68,7 +68,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.RESTART_INCOMPLETE]:
     'the seller stopped but did not end in time to start again; run the command above, or `gyblos seller service restart` again',
   [SERVICE_ERRORS.NOT_INSTALLED]:
-    'Not installed: no background service to restart; restart `gyblos seller start` yourself, or run `gyblos seller service install`',
+    'Not installed: there is no background service. A seller started with `gyblos seller start` stops with Ctrl+C; to run it in the background, use `gyblos seller service install`',
   [SERVICE_ERRORS.DOCTOR_NOT_READY]:
     'the service sees only the environment file, GYBLOS_HOME and GYBLOS_CONFIG; fix the failures above',
   [SERVICE_ERRORS.EPHEMERAL_INSTALL]:
@@ -256,49 +256,105 @@ async function uninstall(
   };
 }
 
+function dryRun(
+  command: ServiceCommand,
+  path: string,
+  commands: readonly string[][],
+  output: ServiceOutput,
+) {
+  const lines = commands.map((argv) => argv.join(' '));
+  output.stdout(`Commands:\n${lines.map((line) => `  ${line}\n`).join('')}`);
+  return { command, path, dryRun: true, commands: lines };
+}
+
+function located(system: ServiceSystem) {
+  const { kind, uid } = account(system);
+  return { kind, uid, ...serviceLocation(kind, system.accountHome, uid) };
+}
+
+async function stop(
+  system: ServiceSystem,
+  options: ServiceOptions,
+  output: ServiceOutput,
+) {
+  const { kind, uid, ...location } = located(system);
+  const { path } = location;
+  if (!(await exists(path)))
+    throw new ServiceError(SERVICE_ERRORS.NOT_INSTALLED);
+  const command = SERVICE_COMMANDS.STOP;
+  if (options.dryRun) return dryRun(command, path, location.stop, output);
+  if (kind === SERVICE_KINDS.LAUNCHD) {
+    const agent = `gui/${uid}/${SERVICE.label}`;
+    if (await system.launchAgentLoaded(agent))
+      for (const argv of location.stop) await system.run(argv, quietOf(output));
+    await waitForAgentUnload(system, agent);
+  } else await runAll(location.stop, system, output);
+  output.stdout(`Stopped: ${path}\n`);
+  return { command, path, stopped: true };
+}
+
+async function reload(
+  system: ServiceSystem,
+  commands: readonly string[][],
+  path: string,
+  output: ServiceOutput,
+) {
+  const { kind, uid } = account(system);
+  // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
+  const [clear, ...rest] = commands;
+  await system.run(clear!, { quiet: true });
+  if (kind !== SERVICE_KINDS.LAUNCHD) return runAll(rest, system, output);
+  try {
+    await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
+    await runAll(rest, system, output);
+  } catch {
+    // Service paths never contain quotes (UNSAFE_PATH), so single quotes keep a home with spaces whole.
+    output.stderr(`launchctl bootstrap gui/${uid} '${path}'\n`);
+    throw new ServiceError(SERVICE_ERRORS.RESTART_INCOMPLETE);
+  }
+}
+
+async function start(
+  system: ServiceSystem,
+  options: ServiceOptions,
+  output: ServiceOutput,
+) {
+  const { kind, uid, ...location } = located(system);
+  const { path } = location;
+  await requireCurrentService(system, path);
+  const command = SERVICE_COMMANDS.START;
+  if (options.dryRun) return dryRun(command, path, location.start, output);
+  if (
+    kind === SERVICE_KINDS.LAUNCHD &&
+    (await system.launchAgentRunning(`gui/${uid}/${SERVICE.label}`))
+  ) {
+    output.stdout(`Already started: ${path}\n`);
+    return { command, path, started: true };
+  }
+  await reload(system, location.start, path, output);
+  output.stdout(`Started: ${path}\n`);
+  return { command, path, started: true };
+}
+
 async function restart(
   system: ServiceSystem,
   options: ServiceOptions,
   output: ServiceOutput,
 ) {
-  const { kind, uid } = account(system);
-  const location = serviceLocation(kind, system.accountHome, uid);
-  await requireCurrentService(system, location.path);
-  if (options.dryRun) {
-    output.stdout('Commands:\n');
-    for (const command of location.restart)
-      output.stdout(`  ${command.join(' ')}\n`);
-    return {
-      command: SERVICE_COMMANDS.RESTART,
-      path: location.path,
-      dryRun: true,
-      commands: location.restart.map((command) => command.join(' ')),
-    };
-  }
-  // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
-  const [clear, ...start] = location.restart;
-  await system.run(clear!, quietOf(output));
-  if (kind === SERVICE_KINDS.LAUNCHD) {
-    try {
-      await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
-      await runAll(start, system, output);
-    } catch {
-      // Service paths never contain quotes (UNSAFE_PATH), so single quotes keep a home with spaces whole.
-      output.stderr(`launchctl bootstrap gui/${uid} '${location.path}'\n`);
-      throw new ServiceError(SERVICE_ERRORS.RESTART_INCOMPLETE);
-    }
-  } else await runAll(start, system, output);
-  output.stdout(`Restarted: ${location.path}\n`);
-  return {
-    command: SERVICE_COMMANDS.RESTART,
-    path: location.path,
-    restarted: true,
-  };
+  const { path, restart: commands } = located(system);
+  await requireCurrentService(system, path);
+  const command = SERVICE_COMMANDS.RESTART;
+  if (options.dryRun) return dryRun(command, path, commands, output);
+  await reload(system, commands, path, output);
+  output.stdout(`Restarted: ${path}\n`);
+  return { command, path, restarted: true };
 }
 
 const COMMANDS = {
   [SERVICE_COMMANDS.INSTALL]: install,
   [SERVICE_COMMANDS.UNINSTALL]: uninstall,
+  [SERVICE_COMMANDS.STOP]: stop,
+  [SERVICE_COMMANDS.START]: start,
   [SERVICE_COMMANDS.RESTART]: restart,
 } as const;
 

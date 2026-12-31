@@ -22,6 +22,9 @@ export const SECRET_LIMITS = {
   givenCharacters: 8192,
   givenTotalCharacters: 524_288,
   restoredCharacters: 1_000_000,
+  refusedCalls: 256,
+  refusedCallBytes: 8192,
+  refusedBytes: 262_144,
 } as const;
 
 export const HIDDEN_VALUES = {
@@ -107,6 +110,8 @@ export const SECRET_COMMAND_FIELDS: ReadonlySet<string> = new Set([
   'command_line',
   'script',
 ]);
+
+export const SECRET_COMMAND_NOTICE_START = 'Gyblos did not run';
 
 export const SECRET_COMMAND_REFUSAL =
   "echo 'Gyblos did not run this command because it holds a hidden key. To write the key to a file, use a file tool, or apply_patch as the whole command. For any other use, read the key from a file or an environment variable.' && false";

@@ -7,7 +7,7 @@ import { NODE_ENVIRONMENT, RUN_MODES, runMode } from '@gyblos/config';
 import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { EXIT } from './constants';
-import { launchAgentLoaded } from './service-restart';
+import { launchAgentLoaded, launchAgentRunning } from './service-restart';
 
 export interface ServiceSystem {
   platform: NodeJS.Platform;
@@ -21,6 +21,7 @@ export interface ServiceSystem {
     options?: { quiet?: boolean },
   ) => Promise<number>;
   launchAgentLoaded: (target: string) => Promise<boolean>;
+  launchAgentRunning: (target: string) => Promise<boolean>;
 }
 
 function runCommand(argv: readonly string[], options?: { quiet?: boolean }) {
@@ -49,6 +50,7 @@ export function defaultServiceSystem(
       : {}),
     run: runCommand,
     launchAgentLoaded,
+    launchAgentRunning,
   };
 }
 

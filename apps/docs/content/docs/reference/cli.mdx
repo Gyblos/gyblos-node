@@ -42,6 +42,8 @@ Every command accepts `--help` or `-h`: it prints that command's usage and exits
 | `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout); `--json`                               | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
 | `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`, `--json`                                        | 0 success; 1 failure                                                                                                                   |
 | `gyblos seller service uninstall`           | `--dry-run`, `--json`                                                                          | 0 success; 1 failure                                                                                                                   |
+| `gyblos seller service stop`                | `--dry-run`, `--json`                                                                          | 0 success; 1 failure, not installed                                                                                                    |
+| `gyblos seller service start`               | `--dry-run`, `--json`                                                                          | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
 | `gyblos seller service restart`             | `--dry-run`, `--json`                                                                          | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
 | `gyblos logs`                               | See [`logs`](#local-operational-logs)                                                          | 0 read completed; 1 usage error or unreadable data                                                                                     |
 | `gyblos buyer update`                       | None                                                                                           | Like `gyblos seller update`                                                                                                            |
@@ -265,6 +267,9 @@ account, never as root, and never inside the Docker container. The installer run
 - `--memory` defaults to `2048M`, which is also the minimum. `--cpu` defaults to `100%`. Only Linux
   enforces these limits.
 - `--dry-run` shows what it would do without installing.
+- `stop` stops the seller and `start` starts it again. They keep the installed service, its limits included,
+  so a stopped seller also starts again the next time you log in, or at boot on Linux with lingering on, and
+  after `gyblos seller update`.
 - `uninstall` stops the seller and removes the service. It keeps keys and configuration.
 
 ## logs [#local-operational-logs]

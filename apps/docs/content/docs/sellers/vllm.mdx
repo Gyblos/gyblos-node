@@ -501,6 +501,18 @@ Buyers stop finding it within about two minutes.
   lose money it earned and hadn't collected yet.
 </Callout>
 
+This command stops the seller, for example to give the GPU back to your own work:
+
+```sh
+gyblos seller service stop
+```
+
+This command starts it again. It also starts again by itself when the machine boots:
+
+```sh
+gyblos seller service start
+```
+
 To stop completely, this command stops the seller and removes the background service; your keys and settings stay:
 
 ```sh
