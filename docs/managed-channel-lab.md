@@ -80,9 +80,11 @@ Use this smaller exercise independently of the funded lab. Build the console and
 have the pinned `qwen3:0.6b` weights in the local Ollama cache. Set
 `OLLAMA_MODELS` to its absolute models directory. Leave loopback port 18570
 free. The test checks the manifest and layers and starts its own offline Ollama
-process with two slots. It needs native Iroh and uses temporary operator
-profiles, a simulated GitHub issuer and disposable D1. No RPC, wallet or
-provider key is required.
+process with two slots. It needs native Iroh. Two operator logins bind distinct
+profiles using a local authentication Worker and a simulated GitHub issuer. The
+bridge uses a test adapter to connect the two loopback buyers to the seller.
+Discovery, identity lookup and D1 data stay local. No RPC, wallet or provider
+key is required.
 
 ```sh
 pnpm gateway:build
@@ -102,14 +104,18 @@ pnpm gateway:build
   second response open. Verify separate host sockets, two keys under one
   invitation and two distinct invitees. Reject overflow, keep the catalog
   available and replace the cancelled request before the survivor finishes.
-  Require one finalized timing per admitted request. Exercise a TCP reset before
-  headers and a client that closes before the first write.
+  Require one finalized timing per admitted request. Verify a comment-only
+  stream leaves the first output unset. Distinguish the account's 429 without an
+  ID or row from the pool's 429 with a matching error row. Exercise a TCP reset
+  before headers and a client that closes before the first write.
 - Use [Ollama over Iroh](../tests/lab/gateway-ollama-pool.ts) to check two
   overlapping generations on the same free seller. Confirm that exactly one
   engine signal aborts, that the peer finishes and that a new call succeeds.
   Compare measured input, cache reads and output against each terminal SSE
   result and Activity row. Check per-key totals, empty financial tables and HTTP
-  401 after revocation. Vary the generated text. An engine can stop a
+  401 after revocation. A cancelled call may still count against the seller's
+  daily free token budget. The check covers customer spending and does not
+  measure the operator's cost. Vary the generated text. An engine can stop a
   repeated-token workload before it emits a terminal usage frame.
 
 ## What proves a shared purchase

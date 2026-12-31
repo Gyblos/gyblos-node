@@ -72,6 +72,11 @@ void test('moving the console redirects only its old landing page and preserves 
     new Request(old + '/v1/models'),
     new Request(old, { method: 'POST' }),
     new Request(old, { headers: { authorization: 'Bearer example' } }),
+    new Request(old, { headers: { 'x-api-key': 'test-header' } }),
+    new Request(old, {
+      method: 'HEAD',
+      headers: { 'x-api-key': 'test-header' },
+    }),
     new Request('https://other.example.com'),
   ]) {
     const response = await worker.fetch(request, bindings);

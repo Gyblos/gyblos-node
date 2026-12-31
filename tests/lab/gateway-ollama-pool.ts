@@ -6,20 +6,23 @@ import test, { type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
-import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
+import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { IDENTITY_TRUST_SOURCES } from '@gyblos/core/identity-policy';
 import { record } from '@gyblos/gateway/contract';
-import { buyerIdentity, execution, offersFrom } from '@gyblos/gateway/host';
+import { execution, offersFrom } from '@gyblos/gateway/host';
+import { loginOperator } from '@gyblos/gateway/host-main';
 import { usage, type Counts } from '@gyblos/gateway/usage';
+import { loadRole } from '@gyblos/node/roles';
 import {
-  acceptanceIssuer,
-  trustAcceptanceIssuer,
-} from '@gyblos/lab-harness/acceptance/buyer-session';
-import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
+  P2P_ROLES,
+  SELLER_HTTPS,
+  SELLER_POLICY,
+} from '@gyblos/protocol/constants';
 import type { Engine } from '@gyblos/protocol/engine';
 
+import { fixture, sessionCount } from '../support/buyer-auth-worker';
 import { sharedSlot } from '../support/gateway-open';
 import {
   nativeListing,
@@ -57,7 +60,11 @@ function observe(engine: Engine) {
   return { measured, progress: () => ({ active, peak, cancelled }) };
 }
 
-async function localDiscovery(t: TestContext, seller: NativeSeller) {
+async function localDiscovery(
+  t: TestContext,
+  seller: NativeSeller,
+  issuer: ReturnType<typeof fixture>,
+) {
   const requests = new Set<string>();
   const discovery = new URL(solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl);
   const get = globalThis.fetch;
@@ -67,6 +74,8 @@ async function localDiscovery(t: TestContext, seller: NativeSeller) {
     'fetch',
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      if (url.origin === BUYER_AUTH_ORIGIN)
+        return issuer.worker.fetch(new Request(input, init), issuer.bindings);
       if (requests.has(url.origin))
         return get(input, { ...init, redirect: 'error' });
       assert.equal(url.origin, discovery.origin);
@@ -171,11 +180,21 @@ async function members(
   resources.defer(() => {
     Object.defineProperty(BUYER_AUTH_KEYS, 0, original);
   });
-  const issuer = acceptanceIssuer();
-  trustAcceptanceIssuer(issuer.publicKey);
-  const pool = await localDiscovery(t, seller);
+  const issuer = fixture(t);
+  issuer.state.now = Date.now();
+  Object.defineProperty(BUYER_AUTH_KEYS, 0, {
+    value: issuer.key,
+    configurable: true,
+  });
+  const pool = await localDiscovery(t, seller, issuer);
   const buyers = new Set<string>();
-  for (const name of ['GYBLOS_HOME', 'GYBLOS_LAB_HOME'] as const) {
+  for (const name of [
+    'GYBLOS_HOME',
+    'GYBLOS_LAB_HOME',
+    'GATEWAY_ACCOUNT',
+    'GATEWAY_OPERATOR_ID',
+    'GATEWAY_WELCOME',
+  ] as const) {
     const initial = process.env[name];
     resources.defer(() => {
       if (initial === undefined) delete process.env[name];
@@ -185,11 +204,21 @@ async function members(
   for (const slot of slots) {
     process.env.GYBLOS_HOME = join(root, slot.id);
     process.env.GYBLOS_LAB_HOME = join(root, slot.id + '-lab');
-    buyers.add(await buyerIdentity('42', SOLANA_NETWORKS.MAINNET));
-    await issuer.login(process.env);
+    process.env.GATEWAY_ACCOUNT = slot.id;
+    process.env.GATEWAY_OPERATOR_ID = String(issuer.state.id);
+    process.env.GATEWAY_WELCOME = '0';
+    await loginOperator({
+      display: () => {},
+      wait: async (ms) => {
+        await delay(ms, undefined, { signal: t.signal });
+        issuer.state.now = Date.now();
+      },
+    });
+    buyers.add((await loadRole(P2P_ROLES.BUYER, process.env)).nodeId);
     await joinPool(slot, seller, pool, edge, resources);
   }
   assert.equal(buyers.size, 2);
+  assert.equal(sessionCount(issuer.database), 2);
 }
 
 async function begin(
@@ -256,6 +285,7 @@ void test(
   { timeout: 120000 },
   async (t) => {
     await using resources = new AsyncDisposableStack();
+    t.after(() => resources.disposeAsync());
     const dir = resources.use(
       await mkdtempDisposable(join(tmpdir(), 'gateway-ollama-pool-')),
     );

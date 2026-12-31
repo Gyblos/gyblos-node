@@ -680,7 +680,10 @@ OPEN01–OPEN07 and G03. They do not change the
   [Worker cases](../tests/lab/gateway-workerd-pool.ts) exercise two keys in one
   workspace and two separate invitees. Check the overflow response, catalogue
   access, an interrupted client before headers and during an idle stream, early
-  slot reuse and one finalized timing per admitted request. The
+  slot reuse and one finalized timing per admitted request. Confirm a
+  pre-admission 429 has no request ID or row, and a full-pool refusal after
+  admission has an ID and a matching error. Check that keep-alive comments leave
+  first output and first token unset. The
   [Iroh and Ollama case](../tests/lab/gateway-ollama-pool.ts) requires two
   overlapping Qwen generations, one engine abort, a complete peer response and a
   replacement. Match input, output and cache usage. Verify the key totals,

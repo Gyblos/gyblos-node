@@ -81,9 +81,9 @@ path.
    `ORIGIN` to the new origin and keep `API_ORIGIN` unchanged. If the previous
    console has its own host, retain that route and set `PREVIOUS_CONSOLE_ORIGIN`
    to its exact HTTPS origin. Only plain GET or HEAD requests for its root,
-   without a query, authorization or upgrade, receive a temporary redirect.
-   Start a new sign-in at the new host. Callbacks, API requests and buyer
-   connections cannot follow this redirect.
+   without a query, `Authorization`, `x-api-key` or upgrade, receive a temporary
+   redirect. Start a new sign-in at the new host. Callbacks, API requests and
+   buyer connections cannot follow this redirect.
 2. Keep the same D1 database, `AUTH_SECRET` and `BYOK_MASTER`. Use a separate
    version for a domain-only move if web credentials are pending. Keep device
    invitations and `OPEN_SIGNUP=0` in that version. Drain each dedicated
@@ -101,7 +101,10 @@ path.
    requests, but the seller, model and engine must each allow that many
    concurrent generations. A signed capacity of one still limits the offer to
    one.
-5. Check the existing account's history, quotas and key permissions after web
+5. Drain and stop only the dedicated connectors whose invitations move to web
+   access. Preserve their credentials and volumes for rollback. Leave dedicated
+   connectors for any remaining device invitations running.
+6. Check the existing account's history, quotas and key permissions after web
    sign-in. Match
    [local and deployed checks](gateway-free-acceptance.md#private-pilot) to the
    correct environment. On failure restore the previous Worker version and its
@@ -490,12 +493,12 @@ announcing signup.
   `openrouter/<model>` or `anthropic/<model>` and the configured model must
   match exactly. One model is configured per provider. A request never falls
   back across providers or funding methods.
-- Keep `enable_request_signal` in an existing Worker configuration when
-  upgrading. During a quiet shared free SSE stream, the Worker sends a comment
-  on an idle timer tick when the client can receive data. Comments carry no
-  generated text, token counts or usage. A half-closed HTTP/1.1 connection can
-  still receive data. Detection may wait for the next write, especially before
-  response headers. The timer does not limit engine latency.
+- Add `enable_request_signal` to an existing Worker configuration when upgrading
+  if it is missing. During a quiet shared free SSE stream, the Worker sends a
+  comment on an idle timer tick when the client can receive data. Comments carry
+  no generated text, token counts or usage. A half-closed HTTP/1.1 connection
+  can still receive data. Detection may wait for the next write, especially
+  before response headers. The timer does not limit engine latency.
 - When the Worker observes a disconnected stream, it cancels the reader and
   records the delivery outcome even if the client never reads the next chunk. A
   managed charge already being recorded can still complete once. Without a
@@ -1274,11 +1277,13 @@ catalog are verified. Generate schema changes only with
 `pnpm gateway:db:generate` from the root and review the generated history before
 applying it. Never edit an applied migration.
 
-For an existing private Worker, keep `nodejs_compat` and include
-`fetch_redirect_error` in `compatibility_flags`. With the pinned compatibility
-date, Workers otherwise rejects the GitHub web login, Stripe and Solana RPC
-requests before sending them. The flag lets these requests reject redirects
-without following them. It leaves billing and Stripe activation unchanged.
+For an existing private Worker, include `nodejs_compat`, `fetch_redirect_error`
+and `enable_request_signal` in `compatibility_flags`. With the pinned
+compatibility date, `fetch_redirect_error` lets GitHub web login, Stripe and
+Solana RPC requests reject redirects without following them.
+`enable_request_signal` lets the Worker handle client disconnects. Verify all
+three flags on the version receiving traffic. Neither flag enables billing or
+Stripe.
 
 If the dedicated buyer is unavailable, check the container state, the configured
 origin and the phase of any sanitized diagnostic. Reconnect with the same

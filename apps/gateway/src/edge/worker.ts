@@ -4,6 +4,7 @@ import {
   BUS,
   ERRORS,
   LIMITS,
+  MESSAGES_KEY,
   OBSERVATION,
   PATHS,
   PRODUCT,
@@ -55,6 +56,7 @@ function movedConsole(request: Request, url: URL, bindings: Bindings) {
     url.search ||
     !['GET', 'HEAD'].includes(request.method) ||
     request.headers.has('authorization') ||
+    request.headers.has(MESSAGES_KEY) ||
     request.headers.has('upgrade') ||
     !target.startsWith('https://') ||
     new URL(target).origin !== target

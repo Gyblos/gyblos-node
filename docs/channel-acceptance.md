@@ -1198,9 +1198,10 @@ separately. H88 still applies.
       workspace with two keys and two separate workspaces. Keep one stream
       running across overflow, cancellation of an idle peer and reuse of the
       released slot. Match timings, usage and revocations. Before headers
-      distinguish a TCP reset from a half-close that becomes visible on the next
-      write. With [Qwen on Ollama](../tests/lab/gateway-ollama-pool.ts) require
-      two overlapping local engine calls through Iroh, one observed engine
+      exercise a TCP reset and a local client close followed by allowing the
+      buyer to respond. With
+      [Qwen on Ollama](../tests/lab/gateway-ollama-pool.ts) require two
+      overlapping local engine calls through Iroh, one observed engine
       cancellation and matching successful usage for the other call and its
       replacement. This evidence covers the isolated lab.
       [Listing renewal](../tests/gateway-native-listing.test.ts) advances the

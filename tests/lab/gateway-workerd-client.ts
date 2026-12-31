@@ -243,6 +243,7 @@ export function openChat(
     {
       path: api + 'chat/completions',
       agent: false,
+      signal: AbortSignal.timeout(30_000),
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + user.secret,

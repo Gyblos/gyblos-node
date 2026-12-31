@@ -30,12 +30,16 @@ async function until(check: () => Promise<boolean>, reason: string) {
   }
 }
 
-function stream(signal: AbortSignal, finish: (fn: () => void) => void) {
+function stream(
+  signal: AbortSignal,
+  finish: (fn: () => void) => void,
+  silent = false,
+) {
   const body = new ReadableStream({
     start(out) {
       const send = (text: string) =>
         out.enqueue(new TextEncoder().encode('data: ' + text + '\n\n'));
-      send('{"choices":[{"delta":{"content":"ready"}}]}');
+      if (!silent) send('{"choices":[{"delta":{"content":"ready"}}]}');
       const close = () => out.close();
       signal.addEventListener('abort', close, { once: true });
       finish(() => {
@@ -57,6 +61,7 @@ async function begin(
   socket: URL,
   user: Owner,
   disposables: AsyncDisposableStack,
+  silent = false,
 ) {
   const res = await openChat(socket, user, disposables, sampleChat).response;
   assert.ok(res);
@@ -66,7 +71,7 @@ async function begin(
   res.setEncoding('utf8');
   const body = res.iterator({ destroyOnReturn: false });
   const first = await body.next();
-  assert.match(String(first.value), /ready/);
+  assert.match(String(first.value), silent ? /^: keep-alive\n\n/ : /ready/);
   return {
     id,
     cancel() {
@@ -126,8 +131,9 @@ for (const single of [false, true])
     'two private workerd buyers isolate a disconnect and reuse the cancelled slot first with ' +
       (single ? 'two keys in one workspace' : 'two workspaces'),
     { timeout: 120000 },
-    async () => {
+    async (t) => {
       await using resources = new AsyncDisposableStack();
+      t.after(() => resources.disposeAsync());
       const root = resources.use(
         await mkdtempDisposable(join(tmpdir(), 'gateway-two-buyers-')),
       );
@@ -150,8 +156,10 @@ for (const single of [false, true])
                 models: [{ id: sampleChat.model, trial: false }],
               });
             assert.equal(command, 'chat');
-            return stream(signal, (finish) =>
-              runs.push({ slot: slot.id, signal, finish }),
+            return stream(
+              signal,
+              (finish) => runs.push({ slot: slot.id, signal, finish }),
+              single && !runs.length,
             );
           },
         );
@@ -160,7 +168,7 @@ for (const single of [false, true])
       const [a, b] = await owners(edge, github, single);
       assert.notEqual(a.keyId, b.keyId);
       const socket = await edge.unsafeGetDirectURL();
-      const left = await begin(socket, a, resources);
+      const left = await begin(socket, a, resources, single);
       const right = await begin(socket, b, resources);
       assert.equal(runs.length, 2);
       const [first, second] = runs;
@@ -171,6 +179,9 @@ for (const single of [false, true])
       assert.ok(list.shared && list.connected && list.loginRequired === false);
       const denied = await a.ask(sampleChat);
       assert.equal(denied.status, 429);
+      const refusedId = denied.headers.get('x-request-id');
+      if (single) assert.equal(refusedId, null);
+      else assert.ok(refusedId);
       await denied.body?.cancel();
       assert.equal(runs.length, 2);
       left.cancel();
@@ -213,6 +224,28 @@ for (const single of [false, true])
             .first('n')) === expected,
         'each admitted request must have one finalized timing',
       );
+      assert.equal(
+        await db.prepare('SELECT COUNT(*) AS n FROM requests').first('n'),
+        expected,
+      );
+      const refusal = await db
+        .prepare('SELECT status,code FROM requests WHERE id=?')
+        .bind(refusedId)
+        .first();
+      assert.deepEqual(refusal, single ? null : { status: 'error', code: 429 });
+      if (single) {
+        const timing = await db
+          .prepare(
+            'SELECT r.first_token, t.first_output, t.first_text FROM requests r JOIN inference_timings t ON r.id=t.id WHERE r.id=?',
+          )
+          .bind(left.id)
+          .first();
+        assert.deepEqual(timing, {
+          first_token: null,
+          first_output: null,
+          first_text: null,
+        });
+      }
       for (const owner of [a, b]) {
         const { byKey } = await object(await owner.call('summary'));
         assert.ok(Array.isArray(byKey));
@@ -245,10 +278,11 @@ for (const reset of [true, false])
     'early client disconnect finalizes unmetered Activity on ' +
       (reset
         ? 'TCP reset before headers'
-        : 'the first write after a TCP half-close'),
+        : 'a local client close before the buyer responds'),
     { timeout: 60000 },
-    async () => {
+    async (t) => {
       await using resources = new AsyncDisposableStack();
+      t.after(() => resources.disposeAsync());
       const root = resources.use(
         await mkdtempDisposable(join(tmpdir(), 'gateway-slow-headers-')),
       );
