@@ -129,7 +129,8 @@ ones, so the order of updates does not matter.
 **Sellers**
 
 - \`gyblos seller service stop\` stops a background seller and \`gyblos seller service start\` starts it again, without
-  removing the service or its limits. A stopped seller also starts again the next time you log in, or at boot on Linux with lingering on; \`uninstall\` keeps it off.
+  removing the service or its limits. A stopped seller also starts again the next time you log in, or at boot on Linux
+  with lingering on, and after \`gyblos seller update\`; \`uninstall\` keeps it off.
 - A seller that was stopped at the exact moment it was saving a payment channel starts again by itself and can collect
   that channel. Before, it refused to start.
 
