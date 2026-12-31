@@ -680,17 +680,22 @@ Build the console first. Run the
 model store as described in the
 [software checks](gateway-code-acceptance.md#verification-procedure). Require
 two new workspaces, two scoped keys, two Playground calls, three JSON calls and
-two overlapping streams. Cancel one, reuse its slot and compare every request ID
-and key total in Activity. Expect 401 after each revocation and empty financial
-tables.
+two overlapping streams. Cancel one, let the other finish and send a
+replacement. Compare every request ID and key total in Activity. Expect 401
+after each revocation and empty financial tables. The separate
+[pool test](../tests/lab/gateway-workerd-pool.ts) requires reuse of the
+cancelled slot while the other stream is still active.
 
 Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the
 [shared vLLM setup](managed-channel-lab.md#compare-the-five-offers). Two
 simulated GitHub identities each claim 5,000,000 microdollars and use one
 wallet-free buyer over native Iroh. The bundled Worker runs locally in workerd
-with D1, a Durable Object socket and a local credit issuer. Check five calls for
-the first key, four for the second, measured read totals by key, no managed
-charge and HTTP 401 after each revocation.
+with D1, a Durable Object socket and a local credit issuer. Check five
+successful calls for the first key and four for the second. Each key must also
+record its earlier HTTP 402, making six and five Activity rows respectively. The
+campaign-only run has one success and one refusal per key. Verify read totals
+and measurement coverage by key, no managed charge and HTTP 401 after each
+revocation.
 
 Seven free calls must leave both balances unchanged. For each of the two
 campaign calls, use the signed zero read rate and compute

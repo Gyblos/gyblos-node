@@ -24,8 +24,10 @@ independently.
 A reader can leave without cancelling the other readers. Cancel the upstream
 query when its last reader leaves or its control deadline expires. Discard any
 pending result on replacement or disconnection. Never reuse a completed result.
-Keep independent admission and cancellation for chats. Dedicated accounts,
-managed calls, claim confirmations and provider requests cannot join a read.
+Keep independent admission and cancellation for chats. A promotion may share the
+catalog lookup used to check supply. Each claim and balance query runs
+separately. Dedicated accounts, managed calls and provider requests cannot join
+a read.
 
 ## Consequences
 

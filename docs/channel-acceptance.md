@@ -164,7 +164,7 @@ every charge and show isolation under failures before any rollout decision.
 | H91  | 4     | Resolved | G03  | A disconnect before the next stream read could discard cancellation accounting. The Worker retains the write and releases the shared slot.                                                                                           |
 | H92  | 4     | Resolved | G03  | Validate signed seller eligibility independently of free pricing. Refuse a result above the local campaign hold even if the consumer ceiling permits it.                                                                             |
 | H93  | 3     | Resolved | T01  | The lab previously injected a window. Seller configuration now negotiates signed terms while serving whole, sequential and concurrent sessions on the same Iroh endpoint.                                                            |
-| H94  | 2     | Resolved | F03  | Rounding a seller estimate over a full answer could differ by one unit across overlapping checkpoints. Sum the accepted fee deltas and keep incomplete estimates unknown.                                                            |
+| H94  | 2     | Resolved | F03  | Rounding a seller estimate over a full answer could differ by one unit across overlapping checkpoints. Sum changes in the seller share and keep incomplete estimates unknown.                                                        |
 | H95  | 3     | Resolved | T01  | Existing /4 and /6 sessions suppress only automatic window upgrades. A saved /7 session requires a matching signed width before admission.                                                                                           |
 | H96  | 4     | Resolved | G03  | The installer required a free listing even for a campaign-only pool. Each slot can instead specify a pinned buyer and an eligible promotion. The Worker still requires a configured issuer.                                          |
 | H97  | 1     | Resolved | C02  | A stream ending during authorization could lose its negotiated capacity and return BUSY to admitted peers. Both completion orders keep their slots. Four CLI calls after restart reused the deposit on Ollama.                       |
@@ -260,6 +260,9 @@ every charge and show isolation under failures before any rollout decision.
 | H187 | 1     | Partial  | C03  | Long comparisons can include the engine's periodic readiness call. Separate private probes from user generations, then reconcile every request and balance.                                                                          |
 | H188 | 3     | Resolved | T01  | A mixed-version lab shared a settlement observer between builds and sampled readiness after admission. Use the peer's own observer and sample readiness before each restart.                                                         |
 | H189 | 4     | Resolved | G03  | Browser consent tests assumed the device allowed collection. Exercise blocked and allowed settings separately and verify that withdrawal stays available.                                                                            |
+| H190 | 4     | Resolved | G03  | A text value in place of a campaign service could enable signup. Require a callable service and keep valid free supply.                                                                                                              |
+| H191 | 4     | Resolved | G03  | The isolated campaign command dropped the browser flag. Forward the access and browser modes and run both confirmation paths.                                                                                                        |
+| H192 | 4     | Resolved | G03  | A campaign test assumed a missing read was a measured zero. Verify read and input totals and coverage per key.                                                                                                                       |
 
 ## Concurrency and cancellation
 
@@ -1243,7 +1246,13 @@ separately. H88 still applies.
       one cancellation. Require 401 after revoking both keys. For H189, run the
       [browser consent probe](../tests/lab/gateway-privacy.test.ts) with both
       values of Global Privacy Control. Verify that the blocked browser does not
-      opt in and can still opt out. These are isolated lab checks.
+      opt in and can still opt out. For H190, repeat the
+      [signup checks](../tests/gateway-promotion-access.test.ts) with a
+      malformed credit service and a valid key. For H191, check the
+      [isolated lab commands](../tooling/gateway-acceptance.test.ts) and run the
+      campaign with browser confirmation. For H192 compare the
+      [missing, zero and positive readings](../tests/lab/gateway-scale-usage.test.ts)
+      to each key's measured coverage. These are isolated lab checks.
       [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
       clock past catalog expiry, verifies the seller re-signs the listing and
       checks the presence cannot outlive it. In the

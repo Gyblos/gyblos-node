@@ -60,3 +60,24 @@ void test('a duplicate or an unevidenced Gateway case cannot stand in for a miss
     /match release cases/,
   );
 });
+
+void test('the isolated campaign lab preserves the requested browser and access modes', async () => {
+  const guide = await readFile(
+    new URL('managed-channel-lab.md', release),
+    'utf8',
+  );
+  const environment = guide.match(
+    /lab_test\(\) \{\s+env -i (.*?)node --import tsx/s,
+  );
+  assert.ok(environment);
+  for (const name of [
+    'GYBLOS_LAB_GATEWAY_BROWSER',
+    'GYBLOS_LAB_GATEWAY_ACCESS',
+  ]) {
+    assert.ok(environment[1]!.includes(name + '="${' + name + ':-'), name);
+  }
+  assert.match(
+    guide,
+    /GYBLOS_LAB_GATEWAY_BROWSER=1 lab_test tests\/lab\/gateway-credits-local\.ts/,
+  );
+});

@@ -29,6 +29,9 @@ load and recovery targets.
       disconnects and engine exit, and reuse the first channel after a model
       change. Performance targets remain separate.
       [`gateway-route-benchmark`](../tests/lab/gateway-route-benchmark.ts),
+      [`channel-crash`](../tests/lab/channel-crash.ts),
+      [`channel-pressure`](../tests/lab/channel-pressure.ts),
+      [`channel-execution-failures`](../tests/lab/channel-execution-failures.ts),
       [`channel-engine-restart`](../tests/lab/channel-engine-restart.ts),
       [`model-switch-local`](../tests/lab/model-switch-local.ts).
 
@@ -60,7 +63,7 @@ load and recovery targets.
       [`gateway-privacy`](../tests/lab/gateway-privacy.test.ts),
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **OPEN07** Match measured engine tokens to keyed Activity. Refresh signed
-      listings before expiry.
+      listings on the next lookup after expiry.
       [`gateway-native-listing`](../tests/gateway-native-listing.test.ts),
       [`gateway-ollama-pool`](../tests/lab/gateway-ollama-pool.ts).
 
@@ -233,11 +236,13 @@ the Gateway before a workerd or UI check.
 3. Follow the
    [local buyer and campaign setup](gateway-free-acceptance.md#independent-real-engine-check)
    before testing promotional models. Include both public pool configurations
-   and the invited profile. Use the isolated browser command for the free model
-   journey. It needs Ollama with Qwen3-0.6B and a Chromium-compatible executable
-   such as Brave. The fixture intercepts page traffic before navigation and
-   dispatches it to the local Worker. The browser test never needs GitHub
-   credentials, provider keys or a production URL.
+   and the invited profile. Follow the
+   [two-buyer setup](managed-channel-lab.md#test-two-private-free-buyers) to
+   isolate the Ollama model store and reserve port 18570. Use Qwen3-0.6B and set
+   `CHROME_BIN` to a Chromium-compatible executable such as Brave. The fixture
+   intercepts page traffic before navigation and dispatches it to the local
+   Worker. The browser test never needs GitHub credentials, provider keys or a
+   production URL.
 4. Compare each request ID, its owner, terminal status, token counts, funding
    and hold state. For the local validator compare the signed cumulative balance
    to the seller and treasury changes, the rounding remainder and the buyer
@@ -247,7 +252,7 @@ the Gateway before a workerd or UI check.
 ```sh
 node --import tsx --test --test-concurrency=1 \
   tests/lab/gateway-cache-rollout.ts tests/lab/gateway-hosted-reconciliation.ts
-CHROME_BIN="$BROWSER_EXECUTABLE" node --import tsx --test --test-concurrency=1 \
+CHROME_BIN="${CHROME_BIN:?Set the Chromium executable}" node --import tsx --test --test-concurrency=1 \
   tests/lab/gateway-public-browser.ts tests/lab/gateway-privacy.test.ts \
   tests/lab/gateway-cache-view.ts
 ```

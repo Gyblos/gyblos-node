@@ -49,6 +49,7 @@ dedicated engine after the run.
       GYBLOS_LAB_QWEN3_TOKENIZER="$GYBLOS_LAB_QWEN3_TOKENIZER" \
       GYBLOS_LAB_VLLM_PORT="$GYBLOS_LAB_VLLM_PORT" \
       GYBLOS_LAB_GATEWAY_ACCESS="${GYBLOS_LAB_GATEWAY_ACCESS:-open}" \
+      GYBLOS_LAB_GATEWAY_BROWSER="${GYBLOS_LAB_GATEWAY_BROWSER:-0}" \
       GYBLOS_LAB_PAID_PROFILE="${GYBLOS_LAB_PAID_PROFILE:-whole}" \
       node --import tsx --test --test-concurrency=1 "$@"
   }
@@ -62,6 +63,8 @@ dedicated engine after the run.
   lab_test tests/lab/gateway-workerd.ts
   lab_test tests/lab/gateway-credits-local.ts
   GYBLOS_LAB_GATEWAY_ACCESS=invited lab_test tests/lab/gateway-credits-local.ts
+  GYBLOS_LAB_GATEWAY_BROWSER=1 lab_test tests/lab/gateway-credits-local.ts
+  GYBLOS_LAB_GATEWAY_ACCESS=invited GYBLOS_LAB_GATEWAY_BROWSER=1 lab_test tests/lab/gateway-credits-local.ts
   lab_test tests/lab/gateway-engine-transports.ts
   lab_test tests/lab/cache-policy-local.ts
   lab_test tests/lab/managed-channel-local.ts
@@ -276,13 +279,15 @@ both balances unchanged and that each signed promotional charge changes the
 correct account by exactly its measured cost. Require seven Chat Completions
 calls, one Messages call and one Responses call. The last two use a zero-price
 model. Compare each terminal token count with the engine and each key's
-aggregate after all nine calls. The public run repeats with only a promotional
-seller and two generations. Both users must see no promotional model until they
-confirm their own claim. Simultaneously preview both offers, require HTTP 402
-for each premature chat, and check for zero grants, reservations and forwarded
-chats. Compare every response ID with its Activity row, including the refusals.
-Match the final cost to the correct grant even when the two users submit
-different input lengths.
+aggregate after all nine successful calls. Including the two HTTP 402 refusals,
+expect eleven Activity rows, six on the first key and five on the second. The
+public run repeats with only a promotional seller and two generations. Include
+the two refusals again for four rows in total. Both users must see no
+promotional model until they confirm their own claim. Simultaneously preview
+both offers, require HTTP 402 for each premature chat, and check for zero
+grants, reservations and forwarded chats. Compare every response ID with its
+Activity row, including the refusals. Match the final cost to the correct grant
+even when the two users submit different input lengths.
 
 Use an ephemeral seller identity before creating the local issuer. Only the
 temporary Wrangler bundle substitutes the resulting campaign digest for the
@@ -291,7 +296,10 @@ report all go through the same credit Worker and database. No production binding
 changes. Require exactly two reported reservations under distinct grants and
 test revocation. The local model index must echo the requested automatic
 transport, just like the bundled index. The promotional model uses a zero read
-rate. Keep a missing counter distinct from zero. See the
+rate. If a key has no measured reads, require a null read total, a null input
+denominator and zero reporting requests. A reported zero counts towards
+coverage. Only the cost calculation substitutes zero for an absent count. See
+the
 [worked comparison](gateway-free-acceptance.md#independent-real-engine-check).
 
 ## Local engine routes
