@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import { build, type BuildOptions } from 'esbuild';
 
-import { DESKTOP_CJS_DEFINE } from '../../apps/desktop/scripts/constants';
+import { DESKTOP_CJS_DEFINE } from '@gyblos/desktop/package-constants';
+
 import { cliE2eLock } from './cli-e2e-port';
 import { cliE2eUntil } from './cli-e2e-wait';
 import {

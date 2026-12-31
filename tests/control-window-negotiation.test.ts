@@ -11,9 +11,19 @@ import {
   CONTROL_METERING_MODES,
   REQUEST_OPTION_LIMITS,
 } from '@gyblos/protocol/constants';
-import { buildOfferQuery } from '@gyblos/protocol/control-requests';
-import { parseOfferV2, signOfferV2 } from '@gyblos/protocol/offer-v2';
+import {
+  buildOfferQuery,
+  controlRequestDigest,
+  parseOfferQuery,
+} from '@gyblos/protocol/control-requests';
+import {
+  offerDigestV2,
+  parseOfferV2,
+  signOfferV2,
+} from '@gyblos/protocol/offer-v2';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+import cacheQuote from '@gyblos/protocol/vectors/control-v2-cache.json' with { type: 'json' };
+import profile from '@gyblos/protocol/vectors/session-window-v7.json' with { type: 'json' };
 
 import {
   cached,
@@ -26,6 +36,27 @@ import { controlFixture } from './support/control-fixture';
 const { windowOption } = SESSION_BLOCKS;
 const both = [CACHE_USAGE_OPTION, windowOption];
 const invalid = { code: CONTROL_CODES.INVALID };
+
+void test('T01 the window negotiation vector pins the v7 protocol and the signed request and offer fields', async () => {
+  assert.equal(SESSION_BLOCKS.windowAlpn, profile.alpn);
+  assert.equal(SESSION_BLOCKS.version, profile.blockVersion);
+  const { requestId, params } = parseOfferQuery(cacheQuote.request);
+  const request = buildOfferQuery(requestId, params, undefined, true);
+  assert.deepEqual(request.params.options, profile.options);
+  const requestDigest = await controlRequestDigest(request);
+  assert.equal(requestDigest, profile.requestDigest);
+  const offer = parseOfferV2({
+    ...cacheQuote.signedOffer.offer,
+    requestDigest,
+    options: request.params.options,
+    blockWindow: profile.blockWindow,
+  });
+  assert.equal(await offerDigestV2(offer), profile.offerDigest);
+  assert.notEqual(
+    await offerDigestV2({ ...offer, blockWindow: profile.blockWindow + 1 }),
+    profile.offerDigest,
+  );
+});
 
 void test('a paid buyer requests a session window and cache independently, only when there is room', async () => {
   const {

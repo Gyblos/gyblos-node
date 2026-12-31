@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
-import { DESKTOP_CJS_DEFINE } from '../apps/desktop/scripts/constants';
+import { DESKTOP_CJS_DEFINE } from '@gyblos/desktop/package-constants';
+
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 
 void test(
