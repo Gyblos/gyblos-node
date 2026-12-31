@@ -244,3 +244,73 @@ void test('two first sign-ins resolve to one account even when the callbacks ove
   }
   assert.equal(f.db.raw.prepare('SELECT count(*) AS n FROM user').get()?.n, 1);
 });
+
+void test('invited shared buyers retain private workspaces and never admit public or device logins', async (t) => {
+  const f = await openGateway(t, async (_slot, command) =>
+    command === 'models'
+      ? Response.json({ models: [{ id: sampleChat.model, trial: false }] })
+      : Response.json({
+          choices: [{ message: { content: 'test' } }],
+          usage: { prompt_tokens: 5, completion_tokens: 2 },
+        }),
+  );
+  const old = await f.join(611);
+  const first = { id: '612', login: 'one', managedOnly: true };
+  const second = { id: '613', login: 'two', managedOnly: true };
+  const device = { id: '614', login: 'three', secret: freshSecret() };
+  f.env.ACCOUNTS = JSON.stringify([first, second, device]);
+  f.env.OPEN_SIGNUP = 'invited';
+  assert.deepEqual(await asMap(await f.request(access)), {
+    multiple: false,
+    github: true,
+    device: true,
+  });
+  assert.equal(await f.signIn(611), undefined);
+  assert.equal(await f.signIn(614), undefined);
+  assert.equal((await old.api('models')).status, 401);
+  assert.equal((await old.consoleCall('summary')).status, 401);
+  const a = await f.join(612);
+  const b = await f.join(613);
+  const summary = await asMap(await a.consoleCall('summary'));
+  assert.equal(summary.shared, true);
+  assert.equal(summary.workspace, first.id);
+  assert.equal(summary.creditsEnabled, false);
+  const models = await asMap(await a.api('models'));
+  assert.equal(models.shared, true);
+  assert.equal(models.connected, true);
+  assert.equal((await a.chat()).status, 200);
+  assert.equal((await b.chat()).status, 200);
+  f.env.ACCOUNTS = JSON.stringify([second, device]);
+  assert.equal(await f.signIn(612), undefined);
+  assert.equal((await a.api('models')).status, 401);
+  assert.equal((await a.consoleCall('summary')).status, 401);
+  assert.equal((await b.chat()).status, 200);
+  assert.equal(
+    (await b.consoleCall('keys/revoke', { id: b.keyId })).status,
+    200,
+  );
+  assert.equal((await b.api('models')).status, 401);
+});
+
+void test('an invited bridge requires an invited web user and disabled payment switches', async (t) => {
+  const { env, slot } = await openGateway(t);
+  env.OPEN_SIGNUP = 'invited';
+  const bridge = () =>
+    buyerAccess(env.ACCOUNTS, slot.id, 'Bearer ' + slot.secret, env);
+  assert.equal(await bridge(), undefined);
+  env.ACCOUNTS = JSON.stringify([
+    { id: '812', login: 'one', secret: freshSecret() },
+  ]);
+  assert.equal(await bridge(), undefined);
+  env.ACCOUNTS = JSON.stringify([
+    { id: '811', login: 'two', managedOnly: true },
+  ]);
+  assert.equal(await bridge(), slot.id);
+  for (const key of ['CREDITS_ENABLED', 'STRIPE_ENABLED'] as const) {
+    env[key] = '1';
+    assert.equal(await bridge(), undefined);
+    env[key] = '0';
+  }
+  env.OPEN_SIGNUP = 'invalid';
+  assert.equal(await bridge(), undefined);
+});

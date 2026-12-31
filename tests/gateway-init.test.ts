@@ -457,3 +457,27 @@ void test('only a private analytics service can configure optional queue wakeups
   const unset = fixture(t, { ...setup, analyticsQueue });
   assert.notEqual(unset.run().status, 0);
 });
+
+void test('an invite-only shared setup provisions slots without enabling public signup', (t) => {
+  const plan = { ...shared, sharedAccess: 'invited', accounts: [invited] };
+  const f = fixture(t, plan);
+  assert.equal(f.run().status, 0);
+  const { vars } = JSON.parse(f.read('wrangler.private.jsonc'));
+  assert.equal(vars.OPEN_SIGNUP, 'invited');
+  assert.equal(vars.CREDITS_ENABLED, '0');
+  assert.equal(vars.STRIPE_ENABLED, '0');
+  const settings = JSON.parse(f.read(outputFolder + 'secrets.json'));
+  assert.deepEqual(JSON.parse(settings.ACCOUNTS), [invited]);
+  assert.equal(JSON.parse(settings.SHARED_BUYERS).length, 2);
+  for (const invalid of [
+    { ...plan, accounts: [] },
+    { ...plan, accounts: setup.accounts, welcome: false },
+    { ...plan, sharedBuyers: undefined },
+    { ...plan, sharedAccess: 'invalid' },
+  ]) {
+    const attempt = fixture(t, invalid);
+    assert.notEqual(attempt.run().status, 0);
+    assert.equal(existsSync(attempt.file(outputFolder)), false);
+    assert.equal(existsSync(attempt.file('wrangler.private.jsonc')), false);
+  }
+});
