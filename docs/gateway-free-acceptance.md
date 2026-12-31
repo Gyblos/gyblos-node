@@ -164,8 +164,10 @@ leaves OPEN07 open.
       invitation list with valid slots, keeps credentials out of public settings
       and rejects duplicate IDs, slots without any funding source and operator
       welcome mode. A campaign-only installation requires an explicit buyer
-      identity and promotion on every slot. Without a valid issuer it cannot
-      open signup. The
+      identity and promotion on every slot.
+      [Signer checks](../tests/gateway-promotion-access.test.ts) reject
+      malformed and wrong-algorithm keys before OAuth begins. A mixed pool keeps
+      its free models and hides claims until the signer works. The
       [connector bundle](../tests/gateway-connector-bundle.test.ts) also checks
       startup and inert imports without launching a real buyer.
 - [x] **OPEN02 · GitHub onboarding.**
@@ -401,9 +403,9 @@ node --import tsx --test --test-concurrency=2 \
       explicit claims, simultaneous confirmations, stale previews, buyer
       identity changes, invitations and independent balances across keys. The
       credit Worker receives synthetic seller signatures for accounting.
-      Spending 10 microdollars leaves 4,999,990 for one account and 5,000,000
-      for the other. Free requests leave both unchanged, including when the
-      issuer is unavailable.
+      Spending 5 microdollars leaves 4,999,995 for one account and 5,000,000 for
+      the other. Free requests leave both unchanged, including when the issuer
+      is unavailable.
 - [x] **MODEL05 · Dispatch and console.**
       [Dispatch](../tests/gateway-promotions.test.ts),
       [native JSON and streaming](../tests/gateway-native.test.ts) and
@@ -594,7 +596,9 @@ pnpm docs:test
       is stable for one buyer peer on one live offer and changes across peers or
       offers. A shared buyer may represent multiple users. With
       `stream_options = false`, require terminal usage even when the extension
-      is omitted. Anthropic receives only an ephemeral cache control.
+      is omitted. An earlier running count cannot complete a bill or supply its
+      write and reasoning totals. Anthropic receives only an ephemeral cache
+      control.
 - [x] **HOST02 · Usage.**
       [Provider counts](../tests/engine-prompt-cache.test.ts) reject
       inconsistent read and write counts. Sum fresh, read and written input

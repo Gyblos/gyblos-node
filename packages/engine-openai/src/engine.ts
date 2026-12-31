@@ -222,7 +222,7 @@ async function readCompletion(
   signal: AbortSignal,
   attempt: EngineAttempt,
   started: number,
-  running = false,
+  { running, strict }: { running: boolean; strict: boolean },
 ): Promise<EngineResult> {
   const completion: Completion = {
     text: '',
@@ -243,10 +243,10 @@ async function readCompletion(
     const event = jsonFields(data);
     completion.toolProgress = false;
     const fragments = applyEvent(event, completion, thinks);
-    const reported = isJsonFields(event.usage) ? completion.usage : undefined;
-    const final =
-      completion.finish && reported && !(running && hasChoice(event));
-    if (input.onFinalMetering && !final) completion.usage = undefined;
+    const usage = isJsonFields(event.usage) ? completion.usage : undefined;
+    const final = completion.finish && usage && !(running && hasChoice(event));
+    if ((strict || input.onFinalMetering) && !final)
+      completion.usage = undefined;
     const cut = firstCallEnded(input, completion.calls, completion.finish);
     if (!final || cut) completion.cached = undefined;
     if (final && !cut && completion.usage && input.onFinalMetering) {
@@ -284,8 +284,8 @@ async function readCompletion(
         attempt,
       );
     }
-    if (reported && !final)
-      input.onRunningUsage?.(runningCount(completion, reported, fragments));
+    if (usage && !final)
+      input.onRunningUsage?.(runningCount(completion, usage, fragments));
     if (cut) endAtFirstCall(completion, input);
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
@@ -362,7 +362,7 @@ async function generate(
       signal,
       attempt,
       started,
-      counts,
+      { running: counts, strict: settings.streamOptions === false },
     );
   } catch (error) {
     throw engineFailure(error, attempt);

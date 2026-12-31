@@ -245,3 +245,37 @@ void test('a strict Chat Completions API can stream usage with the cache key and
     false,
   );
 });
+
+void test('strict usage rejects a running count when the stop event omits final counts', async () => {
+  const early = sse({
+    choices: [],
+    usage: {
+      prompt_tokens: 5,
+      completion_tokens: 1,
+      total_tokens: 7,
+      prompt_tokens_details: { cache_write_tokens: 1 },
+      completion_tokens_details: { reasoning_tokens: 1 },
+    },
+  });
+  const strict = 'true, stream_options = false';
+  await assert.rejects(
+    run(
+      ENGINE_KINDS.OPENAI,
+      strict,
+      chunk('a') + early + chunk('b') + finish(),
+      opaque,
+    ),
+    { code: ENGINE_ERROR_CODES.INVALID_RESPONSE },
+  );
+  const { usage, reads } = await run(
+    ENGINE_KINDS.OPENAI,
+    strict,
+    chunk('a') + early + completion(),
+    opaque,
+  );
+  assert.equal(usage.inputTokens, 15);
+  assert.equal(usage.outputTokens, 2);
+  assert.equal(usage.cacheWriteInputTokens, undefined);
+  assert.equal(usage.additionalOutputTokens, undefined);
+  assert.deepEqual(reads, [7]);
+});
