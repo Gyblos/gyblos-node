@@ -44,6 +44,8 @@ void test('a consent broadcast stops the old tab without confirming a change for
   const report = /id="consent-probe"[^>]*>(.*?)<\/script>/s.exec(html)?.[1];
   assert.ok(report, 'privacy probe completed');
   assert.deepEqual(JSON.parse(report), [
+    { notice: true, disabled: true, writes: 0 },
+    { original: 'true', current: 'false', sent: true },
     { original: 'true', unknown: true, reload: true },
     { original: 'false', unknown: true, reload: true, aborted: true },
     { original: 'true', current: 'false', sent: true },

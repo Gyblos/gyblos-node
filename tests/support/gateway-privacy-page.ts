@@ -104,13 +104,46 @@ async function clickScope(
   return { body, reload };
 }
 
+async function privateBrowser(act: Act, mount: Mount) {
+  const node = document.getElementById('root');
+  if (!node) throw Error();
+  let unmount: (() => void) | undefined;
+  let writes = 0;
+  window.fetch = async (_url, init) => {
+    if (init?.method !== 'GET') writes++;
+    return Response.json({ enabled: false, allowed: true, account: false });
+  };
+  await act(() => {
+    unmount = mount(node);
+  });
+  const toggle = node.querySelector<HTMLElement>('[role="checkbox"]');
+  const notice = node.textContent?.includes('browser blocks optional activity');
+  const disabled = toggle?.matches(':disabled, [aria-disabled="true"]');
+  await act(() => toggle?.click());
+  await act(() => unmount?.());
+  return { notice, disabled, writes };
+}
+
+function preference(blocked: boolean) {
+  Object.defineProperty(navigator, 'globalPrivacyControl', {
+    configurable: true,
+    value: blocked,
+  });
+}
+
 export async function run(act: Act, mount: Mount) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const record = document.createElement('script');
   record.id = 'consent-probe';
   record.type = 'application/json';
   try {
+    preference(true);
+    const blocked = await privateBrowser(act, mount);
+    const withdraw = await scenario(act, mount, true, true);
+    preference(false);
     record.textContent = JSON.stringify([
+      blocked,
+      withdraw,
       await scenario(act, mount, true),
       await scenario(act, mount, false),
       await scenario(act, mount, true, true),
@@ -121,6 +154,6 @@ export async function run(act: Act, mount: Mount) {
   } catch {
     record.textContent = 'null';
   }
-  document.body.appendChild(record);
+  document.getElementById('root')?.appendChild(record);
   document.documentElement.dataset.probePassed = 'done';
 }

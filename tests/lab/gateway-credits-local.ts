@@ -28,6 +28,7 @@ import {
   type NativeSeller,
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
+import { reviewWelcome } from './gateway-browser-fixture';
 import {
   campaignSeller,
   checkMetered,
@@ -235,6 +236,8 @@ async function setup(
   return {
     edge,
     github,
+    root: dir.path,
+    grants: () => issuer.credit.dump('credit_grants').length,
     credit: issuer.credit,
     model,
     freeModel,
@@ -253,8 +256,9 @@ for (const only of invited ? [false] : [false, true])
     { timeout: 180000 },
     async (t) => {
       await using resources = new AsyncDisposableStack();
+      const site = await setup(t, resources, only);
       const { edge, github, credit, model, freeModel, measured, progress } =
-        await setup(t, resources, only);
+        site;
       const users = await Promise.all(
         identities.map(async (id) =>
           trackTrialKey(
@@ -280,9 +284,16 @@ for (const only of invited ? [false] : [false, true])
       assert.equal(credit.dump('credit_reservations').length, 0);
       assert.equal(progress.forwarded, 0);
       const balances: number[] = [];
-      for (const user of users) {
+      const web = process.env.GYBLOS_LAB_GATEWAY_BROWSER === '1';
+      for (const [index, user] of users.entries()) {
+        const id = identities[index]!;
+        if (web)
+          await reviewWelcome(site, id, invited ? String(id) : 'public-' + id);
         const claim = await object(
-          await user.call('trial', { confirm: true, models: [model] }),
+          await user.call(
+            'trial',
+            web ? undefined : { confirm: true, models: [model] },
+          ),
         );
         assert.equal(claim.state, 'granted');
         assert.equal(claim.remaining, credit.terms.grantValueUsdMicros);

@@ -265,3 +265,43 @@ export async function browser<T>(
     },
   );
 }
+
+export async function reviewWelcome(
+  site: Site & { root: string; model: string; grants: () => number },
+  id: number,
+  workspace: string,
+) {
+  const { root, model, grants } = site;
+  await browser(root, site, id, async (page) => {
+    await page.click('Continue with GitHub');
+    const state = await page.refresh();
+    assert.equal(state.workspace, workspace);
+    assert.equal(state.promotions, true);
+    assert.equal(state.creditsEnabled, false);
+    await page.view('providers');
+    const before = grants();
+    const review = async () => {
+      await page.click('Review credit');
+      await page.target(
+        'specific campaign model in confirmation',
+        `!!document.querySelector('[role="alertdialog"]')?.textContent.includes(${JSON.stringify(model)})`,
+      );
+      assert.equal(grants(), before);
+    };
+    await review();
+    await page.click('Cancel');
+    await page.target(
+      'no implicit claim on cancel',
+      `!document.querySelector('[role="alertdialog"]')`,
+    );
+    assert.equal(grants(), before);
+    await review();
+    await page.click('Claim welcome credit');
+    await page.target(
+      'confirmed welcome grant',
+      `!document.querySelector('[role="alertdialog"]') && document.body.innerText.includes('remaining · Expires')`,
+    );
+    assert.equal(grants(), before + 1);
+    assert.equal(page.seen.authorizations, 1);
+  });
+}
