@@ -25,6 +25,8 @@ export type ServiceKind = (typeof SERVICE_KINDS)[keyof typeof SERVICE_KINDS];
 export const SERVICE_COMMANDS = {
   INSTALL: 'install',
   UNINSTALL: 'uninstall',
+  STOP: 'stop',
+  START: 'start',
   RESTART: 'restart',
 } as const;
 export type ServiceCommand =

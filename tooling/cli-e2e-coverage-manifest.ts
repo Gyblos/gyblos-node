@@ -2,6 +2,7 @@ import { BUYER_LOGOUT_FLAGS } from '@gyblos/buyer/command-constants';
 import {
   ARGUMENT_VALUES,
   SELLER_PROMO_LIMITS,
+  SERVICE_COMMANDS,
 } from '@gyblos/node-app/constants';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
@@ -60,7 +61,9 @@ export const CLI_ARGUMENT_TABLES: readonly CliArgumentTable[] = [
     name: 'CHANNEL_WHEN_EXHAUSTED',
     file: 'packages/node/src/buyer-init-constants.ts',
     values: CHANNEL_WHEN_EXHAUSTED,
-    reason: 'The mode argument of `buyer when-exhausted`, not a command word.',
+    alsoCommands: [SERVICE_COMMANDS.STOP],
+    reason:
+      'The mode argument of `buyer when-exhausted`; its `stop` is not the `seller service stop` command.',
   },
   {
     name: 'SELLER_PROMO_LIMITS',
@@ -129,6 +132,8 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     ],
     'seller service install': ['tests/support/cli-e2e-first-day.ts'],
     'seller service restart': ['tests/support/cli-e2e-first-day.ts'],
+    'seller service start': ['tests/support/cli-e2e-first-day.ts'],
+    'seller service stop': ['tests/support/cli-e2e-first-day.ts'],
     'seller service uninstall': ['tests/support/cli-e2e-first-day.ts'],
     'seller status': ['tests/lab/cli-e2e-engine-loading.test.ts'],
     'buyer init': [

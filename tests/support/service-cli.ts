@@ -24,6 +24,7 @@ export function fakeSystem(run: Fixture, platform: NodeJS.Platform = 'linux') {
       return 0;
     },
     launchAgentLoaded: async () => false,
+    launchAgentRunning: async () => false,
   };
   return { system, commands };
 }
