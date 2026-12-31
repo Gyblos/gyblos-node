@@ -42,6 +42,8 @@ Todo comando acepta `--help` o `-h`: imprime el uso de ese comando y sale con 0.
 | `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo); `--json`                      | 0 escrito; 1 fallo; 130 pregunta cancelada                                                                                                               |
 | `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`, `--json`                                            | 0 éxito; 1 fallo                                                                                                                                         |
 | `gyblos seller service uninstall`           | `--dry-run`, `--json`                                                                              | 0 éxito; 1 fallo                                                                                                                                         |
+| `gyblos seller service stop`                | `--dry-run`, `--json`                                                                              | 0 éxito; 1 fallo, no instalado                                                                                                                           |
+| `gyblos seller service start`               | `--dry-run`, `--json`                                                                              | 0 éxito; 1 fallo, no instalado o desactualizado (`SERVICE_OUTDATED`)                                                                                     |
 | `gyblos seller service restart`             | `--dry-run`, `--json`                                                                              | 0 éxito; 1 fallo, no instalado o desactualizado (`SERVICE_OUTDATED`)                                                                                     |
 | `gyblos logs`                               | Consulta [`logs`](#logs-operativos-locales)                                                        | 0 lectura completa; 1 error de uso o datos ilegibles                                                                                                     |
 | `gyblos buyer update`                       | Ninguna                                                                                            | Como `gyblos seller update`                                                                                                                              |
@@ -272,6 +274,9 @@ ejecuta por ti.
 - `--memory` vale `2048M` por defecto, que también es el mínimo. `--cpu` vale `100%` por defecto. Solo
   Linux aplica estos límites.
 - `--dry-run` muestra lo que haría sin instalar.
+- `stop` detiene el vendedor y `start` lo vuelve a iniciar. Conservan el servicio instalado, con sus límites, así
+  que un vendedor detenido también arranca de nuevo la próxima vez que inicies sesión, o al encender la máquina en
+  Linux con linger activado, y después de `gyblos seller update`.
 - `uninstall` detiene el vendedor y quita el servicio. Conserva las llaves y la configuración.
 
 ## logs [#logs-operativos-locales]

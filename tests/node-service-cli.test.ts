@@ -329,7 +329,7 @@ void test('root and unsupported platforms are refused; uninstall needs no option
     await readySeller(run);
     const root = fakeSystem(run);
     root.system.uid = 0;
-    for (const command of ['install', 'uninstall']) {
+    for (const command of ['install', 'uninstall', 'stop', 'start']) {
       const result = await service(run, [command], root.system);
       assert.equal(result.code, 1);
       assert.match(result.output, /SERVICE_ROOT_REFUSED/);
@@ -359,7 +359,13 @@ void test('a packaged Windows seller has no service: every service command is un
     await readySeller(run);
     const packaged = fakeSystem(run, 'win32');
     packaged.system.launcher = '/opt/gyblos/app/current/bin/gyblos';
-    for (const command of ['install', 'uninstall', 'restart']) {
+    for (const command of [
+      'install',
+      'uninstall',
+      'stop',
+      'start',
+      'restart',
+    ]) {
       const result = await service(run, [command], packaged.system);
       assert.equal(result.code, 1, command);
       assert.match(result.output, /SERVICE_PLATFORM_UNSUPPORTED/);

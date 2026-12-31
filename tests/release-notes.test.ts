@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
-const NOTES_VERSION = '0.1.0-beta.21';
+const NOTES_VERSION = '0.1.0-beta.22';
 const read = (path: string) =>
   readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
 
@@ -100,9 +100,9 @@ void test('release notes accept their own version and reject a different tag', (
       [join(REPOSITORY_ROOT, 'scripts/check-release-notes.sh'), version],
       { encoding: 'utf8' },
     );
-  const stale = check('0.1.0-beta.20');
+  const stale = check('0.1.0-beta.21');
   assert.equal(stale.status, 1);
-  assert.match(stale.stderr, /Update the release notes for 0\.1\.0-beta\.20/);
+  assert.match(stale.stderr, /Update the release notes for 0\.1\.0-beta\.21/);
   const current = check(NOTES_VERSION);
   assert.equal(current.status, 0, current.stderr);
 });
@@ -188,4 +188,22 @@ void test('the beta.21 notes ask nothing of a beta.20 node and keep the beta.20 
     assert.ok(current.includes(expected), expected);
   assert.doesNotMatch(current, /disable_thinking|tokenizer|sign in/);
   assert.ok(older < publish.indexOf('### For buyers'));
+});
+
+void test('the beta.22 notes say what key hiding misses and that beta.21 needs no preparation', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const older = publish.indexOf('## Coming from beta.20 or earlier');
+  const current = publish.slice(publish.indexOf('## Changes'), older);
+  for (const expected of [
+    'beta.21 needs no configuration change',
+    'does not recognize every key',
+    'hidden-values.txt',
+    '/en/reference/data-and-privacy',
+    '/en/buyers/openclaw',
+    '/en/buyers/hermes',
+    'gyblos seller service stop',
+    'gyblos seller service start',
+  ])
+    assert.ok(current.includes(expected), expected);
+  assert.ok(older < publish.indexOf('beta.20 needs no configuration change'));
 });

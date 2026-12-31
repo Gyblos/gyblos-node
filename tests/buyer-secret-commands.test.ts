@@ -126,6 +126,7 @@ void test('a command on a network path or another program gets no key', () => {
     { shell: '/tmp/x' },
     { shell: ['/tmp/x'] },
     { env: { BASH_ENV: '$(ps)' } },
+    { environment: { PATH: '/a' } },
     { shell: '//evil.example/bash' },
   ]) {
     const shown = call('exec_command', { cmd, ...place });
@@ -144,6 +145,7 @@ void test('a command on a network path or another program gets no key', () => {
     { workdir: '/srv/app' },
     { shell: '/bin/bash', env: {} },
     { shell: null, env: null },
+    { environment: {} },
   ])
     assert.ok(call('exec_command', { cmd, ...place }).cmd.includes(GITHUB));
 });

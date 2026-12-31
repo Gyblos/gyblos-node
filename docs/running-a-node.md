@@ -314,12 +314,17 @@ seller home and keys, never as root:
 ```sh
 pnpm gyblos seller service install --dry-run
 pnpm gyblos seller service install
+pnpm gyblos seller service stop
+pnpm gyblos seller service start
 pnpm gyblos seller service uninstall
 ```
 
 `--dry-run` prints the unit and changes nothing; `install` writes and starts it;
-`uninstall` stops and removes it. If an offer has an `api_key_env`, put its
-`NAME=value` line in `<home>/seller.env` (mode 0600) first.
+`stop` and `start` keep the installed unit, so a stopped seller starts again at
+the next login (at boot on Linux with lingering on) and after
+`gyblos seller update`; `uninstall` stops and removes it. If an offer has an
+`api_key_env`, put its `NAME=value` line in `<home>/seller.env` (mode 0600)
+first.
 
 - The service sees only `<home>/seller.env`, plus `GYBLOS_HOME` and
   `GYBLOS_CONFIG` resolved to absolute paths from the directory where you run
@@ -357,9 +362,9 @@ its own account, enable lingering, then run the commands in a login shell of
 that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that account's name.
 
 On Windows there is no background service: `gyblos seller service` (install,
-uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
-the foreground with `gyblos seller start` in a terminal you keep open; it runs
-only while that terminal stays open.
+uninstall, stop, start and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run
+the seller in the foreground with `gyblos seller start` in a terminal you keep
+open; it runs only while that terminal stays open.
 
 <a id="seller-registration-beta-registration"></a>
 

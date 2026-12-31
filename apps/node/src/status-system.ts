@@ -50,7 +50,8 @@ export interface StatusSystem {
 
 // The job's own state line, one tab deep, reads running only while its process is alive; nested sections
 // (endpoints, sockets) carry their own deeper `state =` lines.
-const LAUNCHD_RUNNING = /^\tstate = running$/m;
+export const launchdRunning = (printed: string) =>
+  /^\tstate = running$/m.test(printed);
 
 function probeCommand(argv: readonly string[]) {
   return new Promise<ProbeResult>((done) => {
@@ -229,7 +230,7 @@ export async function serviceState(
       'print',
       `gui/${system.uid}/${SERVICE.label}`,
     ]);
-    return code === EXIT.ok && LAUNCHD_RUNNING.test(output)
+    return code === EXIT.ok && launchdRunning(output)
       ? SERVICE_STATES.ACTIVE
       : SERVICE_STATES.INACTIVE;
   }
