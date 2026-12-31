@@ -41,6 +41,8 @@ void test('docs: both release checklists distinguish the invited Worker from pub
   const lab = await read('docs/managed-channel-lab.md');
   assert.ok(lab.includes('lab_test tests/lab/gateway-managed-workerd.ts'));
   assert.match(lab, /invited accounts/i);
+  assert.match(lab.replace(/\s+/g, ' '), /different input counts/);
+  assert.match(lab.replace(/\s+/g, ' '), /read all three approvals/i);
   const network = await read('docs/network-compatibility.md');
   const invited = network.split('[invited Worker]')[1]?.split('- [')[0];
   assert.ok(invited);

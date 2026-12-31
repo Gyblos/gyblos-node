@@ -10,6 +10,7 @@ import { Response as EdgeResponse } from 'miniflare';
 import { record } from '@gyblos/gateway/contract';
 import { managedBuyer } from '@gyblos/gateway/host';
 import {
+  approvalFor,
   channelCost,
   priceFor,
   ratesFor,
@@ -17,11 +18,13 @@ import {
 } from '@gyblos/gateway/managed-pricing';
 import { usage } from '@gyblos/gateway/usage';
 
+import { asMap } from '../support/gateway';
 import { freshSecret } from '../support/gateway-open';
 import { within } from '../support/test-deadline';
 import { account, connect, object } from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
 import { managedChannelPeer } from './managed-channel-peer';
+import { readApproval } from './managed-channel-worker';
 
 type Owner = Awaited<ReturnType<typeof account>>;
 type Reply = Awaited<ReturnType<Owner['ask']>>;
@@ -46,7 +49,7 @@ async function charge(owner: Owner, reply: Reply, price: ManagedPrice) {
   assert.equal(event.cachedInputTokens, counts.cachedInputTokens ?? null);
   assert.equal(event.costMicros, cost);
   assert.equal(event.heldMicros, 0);
-  return { id, cost, approved: channelCost(price, counts) };
+  return { id, cost, approved: channelCost(price, counts), counts };
 }
 
 type Charge = Awaited<ReturnType<typeof charge>>;
@@ -185,6 +188,8 @@ void test(
     const first = await charge(a, one, price);
     const second = await charge(b, two, price);
     assert.notEqual(first.id, second.id);
+    assert.notEqual(first.counts.input, second.counts.input);
+    assert.notEqual(first.approved, second.approved);
     const channel = peer.snapshot().channelId;
     assert.ok(channel);
     assert.equal(peer.snapshot().peak, 2);
@@ -226,7 +231,18 @@ void test(
         .bind(line.id)
         .first('approved');
       assert.equal(approved, String(line.approved));
+      const receipt = await readApproval(buyer, peer, price, line.id, t.signal);
+      assert.equal(receipt.status, 200);
+      const frame = await asMap(receipt);
+      assert.equal(frame.lineId, line.id);
+      const verified = approvalFor(frame, price, price.maxOutputTokens);
+      assert.equal(verified.input, line.counts.input);
+      assert.equal(verified.output, line.counts.output);
+      assert.equal(verified.cachedInputTokens, line.counts.cachedInputTokens);
+      assert.equal(verified.costMicros, line.cost);
+      assert.equal(verified.approvedAtomic, approved);
     }
+    assert.deepEqual(peer.snapshot(), state);
     const summary = JSON.stringify(await object(await b.call('summary')));
     for (const secret of [
       a.secret,
@@ -250,6 +266,13 @@ void test(
       JSON.stringify({
         spending: lines.reduce((sum, line) => sum + line.cost, 0),
         approved: settled.chargedAtomic,
+        lines: lines.map((line) => ({
+          input: line.counts.input,
+          output: line.counts.output,
+          cached: line.counts.cachedInputTokens ?? null,
+          captured: line.cost,
+          approved: String(line.approved),
+        })),
         refund: settled.refundedAtomic,
         peak: state.peak,
         external,

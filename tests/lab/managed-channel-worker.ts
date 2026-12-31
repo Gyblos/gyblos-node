@@ -23,6 +23,31 @@ const capacity = 2;
 export const canary = 'lab-sensitive-' + randomUUID();
 const alias = 'channel';
 
+export function readApproval(
+  host: Pick<ReturnType<typeof managedBuyer>, 'run'>,
+  peer: Peer,
+  price: ManagedPrice,
+  requestId: string,
+  signal: AbortSignal,
+) {
+  return host.run(
+    'receipt',
+    {
+      requestId,
+      seller: peer.seller,
+      model: peer.model,
+      prices: grossPrices(price),
+      maxAtomic: String(
+        channelCost(price, {
+          input: price.maxInputTokens,
+          output: price.maxOutputTokens,
+        }),
+      ),
+    },
+    signal,
+  );
+}
+
 function connection(
   t: TestContext,
   peer: Peer,
@@ -107,22 +132,7 @@ function connection(
     },
     lost: () => lost,
     read: (requestId: string) =>
-      host.run(
-        'receipt',
-        {
-          requestId,
-          seller: peer.seller,
-          model: peer.model,
-          prices: grossPrices(price),
-          maxAtomic: String(
-            channelCost(price, {
-              input: price.maxInputTokens,
-              output: price.maxOutputTokens,
-            }),
-          ),
-        },
-        t.signal,
-      ),
+      readApproval(host, peer, price, requestId, t.signal),
   };
 }
 
