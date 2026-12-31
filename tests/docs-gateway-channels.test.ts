@@ -62,6 +62,19 @@ void test('docs: both release checklists distinguish the invited Worker from pub
   assert.doesNotMatch(invited, /signed seller usage/);
 });
 
+void test('docs: private buyer history explains command refusals and conversation boundaries in both languages', async () => {
+  for (const [suffix, refusal, history] of [
+    ['', 'refused command', 'system prompt'],
+    ['.es', 'comando rechazado', 'mensaje del sistema'],
+  ] as const) {
+    const privacy = await page('reference/data-and-privacy', suffix);
+    const gateway = privacy.split('[#gateway]')[1]?.split('\n## ')[0];
+    assert.ok(gateway);
+    assert.ok(gateway.includes(refusal));
+    assert.ok(gateway.includes(history));
+  }
+});
+
 void test('docs: a local benchmark must recover its own signed receipts within one spending limit', async () => {
   const lab = (await read('docs/managed-channel-lab.md')).replace(/\s+/g, ' ');
   assert.match(lab, /20,000 test units across all seven/);
