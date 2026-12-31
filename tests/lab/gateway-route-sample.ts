@@ -10,10 +10,37 @@ import {
 } from '@gyblos/runtime/constants';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 
+import type { managedGateway } from '../support/gateway-managed';
+
 export const directFirstByTurn = Array.from(
   { length: 21 },
   (_, index) => index % 2 === 0,
 );
+
+export async function checkRouteCaptures(
+  gateway: Awaited<ReturnType<typeof managedGateway>>,
+  requestIds: string[],
+  credits: number,
+  atomic: number,
+) {
+  const captures = gateway.db.raw
+    .prepare(
+      "SELECT l.ref,l.amount,m.cost,m.approved FROM credit_ledger l LEFT JOIN managed_calls m ON m.id=l.ref AND m.owner=l.owner AND m.resolved IS NOT NULL WHERE l.kind='capture'",
+    )
+    .all();
+  assert.equal(captures.length, requestIds.length);
+  const pending = new Set(requestIds);
+  assert.equal(pending.size, requestIds.length);
+  for (const row of captures) {
+    assert.ok(typeof row.ref === 'string' && pending.delete(row.ref));
+    assert.equal(row.amount, credits);
+    assert.equal(row.cost, credits);
+    assert.equal(row.approved, String(atomic));
+  }
+  assert.equal(pending.size, 0);
+  assert.equal((await gateway.balance()).heldMicros, 0);
+  return credits * captures.length;
+}
 
 export async function measureRoute(
   send: () => Response | Promise<Response>,
@@ -68,7 +95,9 @@ export async function measureRoute(
     assert.ok(text.slice(0, stable.characters + 1) === fragment);
     prefixTokens = stable.tokens;
   }
+  const requestId = response.headers.get('x-request-id');
   return {
+    ...(requestId && { requestId }),
     headersMs,
     first,
     end,

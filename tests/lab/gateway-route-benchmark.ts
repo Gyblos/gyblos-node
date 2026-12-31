@@ -22,6 +22,7 @@ import {
   tokenizer,
 } from './channel-qwen-engine';
 import {
+  checkRouteCaptures,
   directFirstByTurn,
   measureRoute,
   takeBuyerTiming,
@@ -102,12 +103,15 @@ for (const mode of transports)
       const next = await paidRoute(session, key, paidAcceptanceMeter, timings);
       assert.equal(next.sample.tokens, first.sample.tokens);
       assert.ok((await reconcile(session, 2, 20)) === channel);
-      const captures = (await session.gateway.entries()).filter(
-        (row) => row.kind === 'capture',
-      );
-      assert.deepEqual(
-        captures.map((row) => row.amountMicros),
-        [10],
+      assert.ok(next.sample.requestId);
+      assert.equal(
+        await checkRouteCaptures(
+          session.gateway,
+          [next.sample.requestId],
+          10,
+          10,
+        ),
+        10,
       );
       session.verifyTransport();
     },
@@ -207,9 +211,14 @@ async function compare(
   assert.equal(session.sent(), 0);
   let channel: string | undefined;
   const runs = [];
+  const requestIds: string[] = [];
   for (const [round, directFirst] of directFirstByTurn.entries()) {
     const before = directFirst ? await reference() : undefined;
     const { sample, timing } = await route();
+    if (gateway) {
+      assert.ok(sample.requestId);
+      requestIds.push(sample.requestId);
+    }
     const baseline = before ?? (await reference());
     assert.equal(sample.inputTokens, inputTokens);
     assert.equal(sample.tokens, baseline.tokens);
@@ -220,13 +229,13 @@ async function compare(
     assert.ok(id === channel);
     runs.push({ baseline, sample, timing, directFirst });
   }
-  const captures = (await session.gateway.entries()).filter(
-    (row) => row.kind === 'capture',
+  assert.equal(requestIds.length, gateway ? runs.length : 0);
+  const capturedMicros = await checkRouteCaptures(
+    session.gateway,
+    requestIds,
+    credits,
+    atomic,
   );
-  assert.equal(captures.length, gateway ? runs.length : 0);
-  assert.equal(new Set(captures.map((row) => row.ref)).size, captures.length);
-  for (const row of captures) assert.equal(row.amountMicros, credits);
-  assert.equal((await session.gateway.balance()).heldMicros, 0);
   session.verifyTransport();
   const warm = runs.slice(1);
   const stats = (rows: Latency[]) =>
@@ -246,7 +255,7 @@ async function compare(
       opens: session.sent(),
       generations: session.generationCount(),
       approvedAtomic: atomic * runs.length,
-      capturedMicros: credits * captures.length,
+      capturedMicros,
       warm: {
         direct: stats(warm.map(({ baseline }) => baseline)),
         route: stats(warm.map(({ sample }) => sample)),

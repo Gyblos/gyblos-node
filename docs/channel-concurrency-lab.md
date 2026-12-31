@@ -871,6 +871,23 @@ backlog and wait to the unpaced 96 requests above. This samples one arrival rate
 and one peer pair. Higher rates, independent hardware and the Gateway path need
 separate measurements.
 
+A local example with one channel per engine gave the following results in
+milliseconds. Request peak and backlog are counts. The backlog tracks completed
+engine calls awaiting seller acceptance, excluding the buyer's last
+acknowledgment.
+
+| Engine    | Arrivals | Calls | Request peak | Backlog | Iroh first text p50 / p95 | Iroh completion p50 / p95 | Terminal p50 / p95 |
+| --------- | -------- | ----: | -----------: | ------: | ------------------------: | ------------------------: | -----------------: |
+| Ollama    | Rolling  |    96 |           32 |      21 |             2,977 / 3,396 |             5,841 / 8,364 |      2,619 / 3,479 |
+| Ollama    | Paced    |   288 |            2 |       1 |                 144 / 159 |                 352 / 544 |          104 / 120 |
+| llama.cpp | Rolling  |    96 |           32 |      28 |             2,609 / 3,362 |             5,541 / 8,188 |      2,896 / 3,755 |
+| llama.cpp | Paced    |   288 |            1 |       1 |                 138 / 157 |                 320 / 540 |          102 / 117 |
+
+All 288 starts on each paced path fell in their assigned intervals. The largest
+observed start delay was 5 ms across both direct and Iroh paths. These results
+distinguish a concentrated burst from arrivals spread over time. They leave H87
+open for higher sustained loads and larger backlogs.
+
 #### Fixed 500-request comparison
 
 The original 64-token control completed 500 calls per engine. Iroh completion

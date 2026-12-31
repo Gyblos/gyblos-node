@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import { loadSellerSettings } from '@gyblos/node/seller-settings';
 
 import { startFakeOllama } from '../support/fake-ollama';
+import { managedGateway } from '../support/gateway-managed';
 import { sellerTransport } from '../support/gateway-seller-transport';
 import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
 import { contextTokens, modelId } from './channel-qwen-engine';
-import { directFirstByTurn } from './gateway-route-sample';
+import { checkRouteCaptures, directFirstByTurn } from './gateway-route-sample';
 
 void test('the local seller uses the same Ollama context as the direct benchmark', async (t) => {
   const upstream = await startFakeOllama();
@@ -32,4 +33,27 @@ void test('each warm route comparison runs ten pairs in each order and alternate
   assert.equal(warm.filter((direct) => !direct).length, 10);
   for (const [index, direct] of warm.entries())
     assert.notEqual(direct, directFirstByTurn[index]);
+});
+
+void test('the benchmark reconciles every charge beyond the recent activity page', async (t) => {
+  const gateway = await managedGateway(t);
+  await gateway.fund();
+  const key = await gateway.spend();
+  const ids: string[] = [];
+  for (let i = 0; i < directFirstByTurn.length; i++) {
+    const reply = await gateway.post(key);
+    assert.equal(reply.status, 200);
+    const id = reply.headers.get('x-request-id');
+    assert.ok(id);
+    ids.push(id);
+    await reply.body?.cancel();
+  }
+  const check = (expected: string[], amount = 200, atomic = 197) =>
+    checkRouteCaptures(gateway, expected, amount, atomic);
+  assert.equal(await check(ids), 4200);
+  await assert.rejects(check(ids.slice(1)));
+  await assert.rejects(check(['other', ...ids.slice(1)]));
+  await assert.rejects(check([ids[1]!, ...ids.slice(1)]));
+  await assert.rejects(check(ids, 201));
+  await assert.rejects(check(ids, 200, 196));
 });

@@ -417,17 +417,23 @@ improve even when completion slows. Keep the seller's configured capacity and
 existing payment defaults. Small samples, local scheduling, cache state and CPU
 inference limit comparisons.
 
+Use the [full ledger check](../tests/lab/gateway-route-sample.ts) for Gateway
+runs. The console returns 30 recent movements. Each call has a hold and a
+capture, so a 21-call series can show only 15 recent captures. Require one
+capture for each response ID in the local ledger. Match its owner, resolved
+call, cost and approval. Require zero captures on direct buyer runs, and exclude
+request IDs from timing reports.
+
 [Switching models](../tests/lab/model-switch-local.ts) uses Iroh and
 `solana-test-validator` with two sellers. Start with two deposits available. Go
 from Qwen3 on llama.cpp to Qwen2.5 on Ollama and back to Qwen3. Verify two
 openings, the original channel on return, three distinct charges and a
-reconciled close on each channel. One local example measured opening or reuse at
-1,420 / 890 / 9 ms and first text at 2,276 / 3,589 / 560 ms. A second example
-measured 714 / 706 / 5 ms for opening or reuse and 1,434 / 1,851 / 278 ms for
-first text. Reusing the channel still requires a request, inference and a
-verified response. The two channels approved 86 and 61 atomic units. The final
-buyer, seller, fee and program balances were 1,999,853 / 140 / 5 / 2. This tests
-switching sellers and reusing a buyer pool. See the
+reconciled close on each channel. A local example measured opening or reuse at
+395 / 653 / 7 ms and first text at 773 / 1,701 / 204 ms. Reusing the channel
+still requires a request, inference and a verified response. The two channels
+approved 86 and 61 atomic units. The final buyer, seller, fee and program
+balances were 1,999,853 / 140 / 5 / 2. This tests switching sellers and reusing
+a buyer pool. See the
 [same-seller transport tests](../tests/https-channel-switch.test.ts) for the
 independent transport contract.
 
@@ -440,25 +446,28 @@ phases.
 
 | Width | Ollama direct / Iroh first | llama.cpp direct / Iroh first | Ollama Iroh finish | llama.cpp Iroh finish |
 | ----: | -------------------------: | ----------------------------: | -----------------: | --------------------: |
-|     1 |                   14 / 175 |                       9 / 168 |                731 |                   593 |
-|     2 |                   18 / 206 |                      11 / 246 |                903 |                   912 |
-|     8 |                   79 / 459 |                      62 / 477 |              1,990 |                 2,037 |
-|    16 |                  118 / 858 |                     151 / 944 |              4,105 |                 4,657 |
-|    32 |                263 / 1,532 |                   154 / 1,800 |              8,081 |                 9,406 |
+|     1 |                   11 / 133 |                       8 / 136 |                518 |                   569 |
+|     2 |                   15 / 176 |                      12 / 218 |                782 |                   858 |
+|     8 |                   65 / 663 |                      56 / 420 |              2,636 |                 1,901 |
+|    16 |                  134 / 980 |                      73 / 735 |              4,021 |                 3,656 |
+|    32 |                163 / 1,785 |                   125 / 1,436 |              8,231 |                 7,259 |
 
-Values are warm medians in ms with the early target. At 32 the first-text p95
-was 2,954 ms on Ollama and 3,506 ms on llama.cpp. At the uniform target of 64,
-corresponding medians for first text were 3,192 and 2,950 ms and p95 was 5,034
-and 4,284 ms. Median completion was 8,303 and 6,862 ms. The extra approval
-improved first text in this example but lengthened llama.cpp completion. Keep
-H58 open and repeat on the target host. A separate
-[instrumented comparison](../tests/lab/channel-cost.ts) verifies each signature,
-verification and journal publication count. At width 32 it observed 128
-approvals and 647 publications for each engine. The union of file and directory
-sync intervals took 9,227 and 6,264 ms. Signature creation alone covered 77 and
-19 ms. Instrumentation changes elapsed time. Measure durable publication and
-final approval queues before changing cryptography. Never weaken sync, recovery
-or proof checks to improve a timing.
+Values are warm p50 times in ms with the early target. At width 32, p95 first
+text was 3,191 ms on Ollama and 2,652 ms on llama.cpp. With the uniform target
+of 64, first text took 3,105 and 3,141 ms at p50, and 4,511 and 4,433 ms at p95.
+Median completion took 7,004 and 6,823 ms. In this example the early target
+delivered text sooner but delayed completion on both engines. Keep H58 open and
+repeat on the target host.
+
+A separate [instrumented comparison](../tests/lab/channel-cost.ts) checks
+signature, verification and journal publication counts. At width 32, each engine
+needed 128 approvals. Ollama and llama.cpp recorded 646 and 647 journal
+publications respectively. The union of file and directory sync intervals
+covered 6,047 and 6,074 ms in bursts of 8,178 and 8,241 ms. Signature creation
+covered 22 and 21 ms. Serialization covered 58 ms on each engine. These
+intervals overlap. Instrumentation changes elapsed time. Investigate durable
+publication and final approval queues before changing cryptography. Never weaken
+sync, recovery or proof checks to improve a timing.
 
 ## Paid benchmark
 
