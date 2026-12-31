@@ -183,6 +183,7 @@ function creditService(campaign: Campaign) {
 
 interface Invitations {
   invitees: number[];
+  slots?: ReturnType<typeof sharedSlot>[];
 }
 
 interface InvitedPool extends Invitations {
@@ -198,6 +199,7 @@ export async function startWorker(
   const device = profile && 'device' in profile ? profile.device : undefined;
   const invitees =
     profile && 'invitees' in profile ? profile.invitees : undefined;
+  const slots = profile && 'slots' in profile ? profile.slots : undefined;
   const pool = profile && 'buyers' in profile ? profile : undefined;
   const github = issuer();
   const slot = campaign
@@ -227,13 +229,13 @@ export async function startWorker(
         AUTH_SECRET: freshSecret(),
         BYOK_MASTER: randomBytes(32).toString('base64'),
         OPEN_SIGNUP: pool ? '0' : invitees || device ? 'invited' : '1',
-        ...(device && { INFERENCE_METRICS: '1' }),
+        ...((device || slots) && { INFERENCE_METRICS: '1' }),
         STRIPE_ENABLED: '0',
         CREDITS_ENABLED: pool ? '1' : '0',
         ...(!device && {
           GITHUB_CLIENT_ID: 'fixture',
           GITHUB_CLIENT_SECRET: freshSecret(),
-          SHARED_BUYERS: JSON.stringify(pool ? [] : [slot]),
+          SHARED_BUYERS: JSON.stringify(pool ? [] : (slots ?? [slot])),
         }),
         ...(pool && { MANAGED_BUYERS: JSON.stringify(pool.buyers) }),
         ...(campaign && { PROMOTION_SIGNING_KEY: campaign.signingKey }),

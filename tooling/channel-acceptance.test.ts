@@ -274,6 +274,7 @@ const guardedEvidence = [
   'tests/lab/gateway-workerd.ts',
   'tests/lab/gateway-workerd-client.ts',
   'tests/lab/gateway-workerd-runtime.ts',
+  'tests/lab/gateway-workerd-pool.ts',
   'tests/support/gateway-seller.ts',
   'tests/gateway-native.test.ts',
   'tests/gateway-native-listing.test.ts',
