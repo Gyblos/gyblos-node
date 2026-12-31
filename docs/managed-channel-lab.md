@@ -118,9 +118,11 @@ local test double.
    separate keys then submit the same operation name with different input
    counts. Pause both generations, inspect each hold and require two distinct
    request IDs and different channel charges.
-2. Compare token usage, cache coverage, the Activity charge and the approved
-   channel amount by request. Only the owner can use the BYOK connection.
-   Confirm the single BYOK call leaves both credit balances intact.
+2. Start reading the first completed response while its sibling is pending.
+   Verify both arrival orders preserve account ownership. Compare token usage,
+   cache coverage, the Activity charge and the approved channel amount by
+   request. Only the owner can use the BYOK connection. Confirm the single BYOK
+   call leaves both credit balances intact.
 3. Revoke the first key. Restart the delegated HTTP endpoint and reopen its
    private key ledger with the channel still active. Replay the second key's
    operation. Expect the original reference and no new generation. A new

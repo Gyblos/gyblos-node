@@ -240,6 +240,7 @@ every charge and show isolation under failures before any rollout decision.
 | H167 | 1     | Resolved | C03  | A missing second admission could leave the refusal fixture waiting after a timeout. Abort the wait when the harness cancels. Keep real reservation release tied to the signed proof.                                                 |
 | H168 | 3     | Resolved | T03  | The local seller rehearsal checked a per-call limit and closed without reloading the receipts. Bound all seven approvals together and verify the recovered pairs, journals and final balance.                                        |
 | H169 | 4     | Resolved | G03  | Two promotional charges could be swapped in the lab comparison. Match each measured amount to its own claim and reservation.                                                                                                         |
+| H170 | 4     | Resolved | G03  | The invited lab delayed reading the faster response until the other owner finished. Start each read at arrival and verify both completion orders.                                                                                    |
 
 ## Concurrency and cancellation
 
@@ -1096,10 +1097,12 @@ separately. H88 still applies.
       [invited Worker](../tests/lab/gateway-managed-workerd.ts) with the
       buyer-signed channel total. Require a distinct request and capture for
       each owner of the same operation name. Vary the input counts to require
-      different charges. After reopening the delegated key ledger, compare all
-      three approvals to each owner's usage and D1 amounts by request ID. A
-      replay keeps the original ID. Revoking one key must allow the other to
-      finish on the original channel. Follow the
+      different charges. Read each response as soon as it arrives. Test both
+      arrival orders and preserve the request-to-owner association. After
+      reopening the delegated key ledger, compare all three approvals to each
+      owner's usage and D1 amounts by request ID. A replay keeps the original
+      ID. Revoking one key must allow the other to finish on the original
+      channel. Follow the
       [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket

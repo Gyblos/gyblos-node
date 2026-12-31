@@ -49,10 +49,11 @@ load and crash targets.
       console. Disable public signup and checkout. Require a hold per key, one
       native channel and three approvals across revocation and the delegated
       buyer restart. Give the accounts different input lengths and require
-      different approved amounts. Read each approval from the reopened buyer and
-      match the tokens and amounts to the right key. A repeated operation must
-      keep its reference without new inference. The BYOK connection is private
-      to its owner.
+      different approved amounts. Consume each response on arrival even if the
+      other account is still generating. Read each approval from the reopened
+      buyer and match the tokens and amounts to the right key. A repeated
+      operation must keep its reference without new inference. The BYOK
+      connection is private to its owner.
 - [x] **B22-2 · Counting and settlement.** Run the
       [shared workload](managed-channel-lab.md#shared-workload-and-signed-settlement)
       with llama.cpp and the local validator. Require 100 separate accounts and

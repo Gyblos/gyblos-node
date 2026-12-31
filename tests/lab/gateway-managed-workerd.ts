@@ -46,6 +46,11 @@ async function paired(
   barrier: { paused: Promise<void>; release(): void },
   inspect: () => Promise<void>,
 ) {
+  const replies = [
+    requests[0].then(usageReply),
+    requests[1].then(usageReply),
+  ] as const;
+  const drained = Promise.allSettled(replies);
   try {
     const early = await within(
       Promise.race([barrier.paused, ...requests]),
@@ -55,10 +60,9 @@ async function paired(
     await inspect();
   } finally {
     barrier.release();
-    await Promise.allSettled(requests);
+    await drained;
   }
-  const [one, two] = await Promise.all(requests);
-  return Promise.all([usageReply(one), usageReply(two)]);
+  return Promise.all(replies);
 }
 
 void test('each invited reply is consumed before a slower sibling finishes', async () => {
