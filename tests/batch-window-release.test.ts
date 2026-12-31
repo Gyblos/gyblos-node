@@ -98,6 +98,40 @@ void test('H60 aborting during durable admission releases only the fresh unsent 
   assert.deepEqual(f.f.calls, ['deposit']);
 });
 
+function refusalPair(signal: AbortSignal, both: () => void) {
+  const ready = batchDeferred<void>();
+  let admitted = 0;
+  return {
+    admitted: () => admitted,
+    async enter() {
+      if (++admitted === 2) {
+        both();
+        ready.resolve();
+      }
+      await ready.promise;
+      signal.throwIfAborted();
+    },
+  };
+}
+
+void test('H60 cancellation unblocks the first admission when its sibling never arrives', async () => {
+  const abort = new AbortController();
+  const pair = refusalPair(abort.signal, () =>
+    assert.fail('No second request'),
+  );
+  const waiting = pair.enter();
+  abort.abort();
+  const finished = await Promise.race([
+    waiting.then(
+      () => false,
+      (error: unknown) => error === abort.signal.reason,
+    ),
+    new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
+  ]);
+  assert.ok(finished, 'The missing sibling left the first admission waiting');
+  assert.equal(pair.admitted(), 1);
+});
+
 for (const sibling of [false, true])
   void test(
     `H60 simultaneous seller refusals release only the refused holds (sibling: ${sibling})`,
@@ -113,18 +147,13 @@ for (const sibling of [false, true])
         await f.f.seller().reserveBlocks(third, f.f.terms.buyerNodeId);
       }
       const { beginBlocks } = buyer;
-      const ready = batchDeferred<void>();
-      let admitted = 0;
+      const pair = refusalPair(t.signal, () => f.offers.busy(true));
       t.mock.method(
         buyer,
         'beginBlocks',
         async (...args: Parameters<typeof beginBlocks>) => {
           const grant = await beginBlocks(...args);
-          if (++admitted === 2) {
-            f.offers.busy(true);
-            ready.resolve();
-          }
-          await ready.promise;
+          await pair.enter();
           return grant;
         },
       );
@@ -133,7 +162,7 @@ for (const sibling of [false, true])
           f.buyer.execute(await f.offers.quote(id), f.offers.input, t.signal),
         ),
       );
-      assert.equal(admitted, 2);
+      assert.equal(pair.admitted(), 2);
       assert.equal(f.offers.generations(), 1);
       assert.equal(
         buyer.snapshot().reservedAtomic,
