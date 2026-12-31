@@ -259,7 +259,9 @@ To start it, the console sends an empty JSON object (`{}`) to
 `POST /api/console/github` and navigates to the returned authorization URL.
 Better Auth handles OAuth state and PKCE. Keep these calls on the console
 origin. GitHub returns a single `code` and `state`. If the response includes
-`iss`, it must appear once and match `https://github.com` exactly. The Gateway
+`iss`, it must appear once and match the full issuer in
+[GitHub's OAuth metadata](https://github.com/.well-known/oauth-authorization-server/login/oauth)
+exactly, including the path in `https://github.com/login/oauth`. The Gateway
 rejects duplicate or unexpected parameters before exchanging the code. Register
 the callback without a query string.
 

@@ -13,11 +13,14 @@ const consent = '/api/console/analytics/consent';
 const device = '/api/console/device';
 const login = '/api/auth/device';
 const settings = { enabled: true };
-export const githubIssuer = '&iss=' + encodeURIComponent('https://github.com');
+export const githubIssuer =
+  '&iss=' + encodeURIComponent('https://github.com/login/oauth');
 export const invalidCallbacks = [
   '&state=other',
   '&iss=',
-  '&iss=https%3A%2F%2Fgithub.com%2F',
+  '&iss=https%3A%2F%2Fgithub.com',
+  githubIssuer + '%2F',
+  githubIssuer + '%2Fauthorize',
   '&iss=https%3A%2F%2Fgithub.com.example.invalid',
   '&iss=https%3A%2F%2Fexample.invalid',
   githubIssuer + githubIssuer,

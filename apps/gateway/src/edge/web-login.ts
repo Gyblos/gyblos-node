@@ -53,8 +53,7 @@ export async function finishWeb(context: Scope, ports: GatewayPorts) {
       !state ||
       !code ||
       issuers.length > 1 ||
-      (issuers.length === 1 &&
-        issuers[0] !== new URL(GITHUB_WEB.authorize).origin) ||
+      (issuers.length === 1 && issuers[0] !== GITHUB_WEB.issuer) ||
       params.size !== 2 + issuers.length
     )
       return failure();

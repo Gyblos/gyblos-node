@@ -172,17 +172,20 @@ leaves OPEN07 open.
       [OAuth checks](../tests/gateway-web-auth.test.ts) exercise empty
       invitations, concurrent first sign-ins, stable account identity, state,
       PKCE, replay and invalid scopes. Exercise both callback formats, with and
-      without GitHub's exact `iss`. Reject other issuers, duplicates and unknown
-      parameters before exchanging the code. Invalid pools and billing switches
-      disable public access. With no invitations, disabled access offers no
-      device sign-in. A changed workspace rejects stale tabs and credentials. In
-      [workerd](../tests/lab/gateway-workerd.ts), two simultaneous local
-      sign-ins obtain separate keys and share one Durable Object WebSocket.
-      Require public health, authenticated model listings, independent usage,
-      rejection of cross-account revocation and HTTP 401 after revocation. The
-      OAuth exchange and chat response are simulated. Check actual GitHub and
-      the seller path separately before opening registration. Repeat in
-      [invitation-only mode](#private-pilot) before a private pilot.
+      without GitHub's `iss`. Check the fixture against
+      [GitHub's issuer metadata](https://github.com/.well-known/oauth-authorization-server/login/oauth)
+      before deployment. Reject a bare origin, other issuers, duplicates and
+      unknown parameters before exchanging the code. Invalid pools and billing
+      switches disable public access. With no invitations, disabled access
+      offers no device sign-in. A changed workspace rejects stale tabs and
+      credentials. In [workerd](../tests/lab/gateway-workerd.ts), two
+      simultaneous local sign-ins obtain separate keys and share one Durable
+      Object WebSocket. Require public health, authenticated model listings,
+      independent usage, rejection of cross-account revocation and HTTP 401
+      after revocation. The OAuth exchange and chat response are simulated.
+      Check actual GitHub and the seller path separately before opening
+      registration. Repeat in [invitation-only mode](#private-pilot) before a
+      private pilot.
 - [x] **OPEN03 · Key and quota isolation.**
       [Two accounts](../tests/gateway-open.test.ts) issue different keys, share
       the same slot, hit one key's daily limit, reject cross-account revocation

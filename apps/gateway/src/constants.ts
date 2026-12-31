@@ -200,9 +200,11 @@ export const ERRORS = {
 export type Failure = (typeof ERRORS)[keyof typeof ERRORS];
 export const PLAYGROUND = 'playground';
 export const DEVICE_COOKIE = 'gyblos_device';
+const GITHUB_ISSUER = 'https://github.com/login/oauth';
 export const GITHUB_WEB = {
-  authorize: 'https://github.com/login/oauth/authorize',
-  exchange: 'https://github.com/login/oauth/access_token',
+  issuer: GITHUB_ISSUER,
+  authorize: GITHUB_ISSUER + '/authorize',
+  exchange: GITHUB_ISSUER + '/access_token',
   profile: 'https://api.github.com/user',
   failure: '/?github=failed',
   name: 'github',

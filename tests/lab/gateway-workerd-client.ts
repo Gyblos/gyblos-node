@@ -106,7 +106,7 @@ export async function githubSession(
     .join('; ');
   const params = new URLSearchParams({
     state,
-    iss: 'https://github.com',
+    iss: 'https://github.com/login/oauth',
     code: github.code(id),
   });
   const end = await edge.dispatchFetch(
