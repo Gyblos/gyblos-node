@@ -22,6 +22,7 @@ import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-sess
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { createNode } from '@gyblos/node';
 import type { SellerTransportMode as Mode } from '@gyblos/node/constants';
+import type { EngineReadinessPolicy } from '@gyblos/node/engine-factory';
 import { createSellerEngine } from '@gyblos/node/engine-registry';
 import { setupRole } from '@gyblos/node/roles';
 import {
@@ -29,7 +30,7 @@ import {
   MODEL_IDS,
   P2P_ROLES,
 } from '@gyblos/protocol/constants';
-import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import type { ChatTokenizer, EngineInput } from '@gyblos/protocol/engine';
 
 import { blockTestMeter } from './batch-block-product';
 import { cliE2eChain } from './cli-e2e-chain';
@@ -46,6 +47,21 @@ import { installQwenTokenizer } from './qwen36-fixture';
 
 export type { Mode };
 export type Engine = 'openai' | 'ollama';
+
+export function readinessGeneration(
+  request: EngineInput,
+  warmup: EngineReadinessPolicy['warmup'],
+) {
+  return (
+    warmup !== null &&
+    request.signal !== undefined &&
+    request.prompt === warmup.prompt &&
+    request.maxTokens === warmup.maxTokens &&
+    Object.keys(request).every(
+      (key) => key === 'prompt' || key === 'maxTokens' || key === 'signal',
+    )
+  );
+}
 
 export interface ConcurrentOffer {
   width: number;
@@ -297,6 +313,7 @@ export async function sellerTransport(
     binding?.bind ?? (async () => assert.fail('Unexpected Iroh binding'));
   const meter = concurrent ? blockTestMeter : paidAcceptanceMeter;
   let serving = false;
+  let probes = 0;
   const node = createNode({
     bind,
     engineWaiting: (code) => assert.fail('Local engine refused: ' + code),
@@ -313,7 +330,13 @@ export async function sellerTransport(
         const generate = engine.engine.generate.bind(engine.engine);
         engine.engine.generate = async (request) => {
           calls++;
-          if (serving && concurrent) await concurrent.enter();
+          if (
+            serving &&
+            local &&
+            readinessGeneration(request, engine.readiness.warmup)
+          )
+            probes++;
+          else if (serving && concurrent) await concurrent.enter();
           return generate(request);
         };
       }
@@ -356,7 +379,8 @@ export async function sellerTransport(
       ...(mode === 'both' && { irohAvailable: true }),
     },
     sent: () => (chain?.sent().length ?? 0) - setupTransactions,
-    generationCount: () => model.generations() - initial,
+    generationCount: () => model.generations() - initial - probes,
+    readinessCount: () => probes,
     verifyTransport() {
       if (chain) assert.deepEqual(chain.errors(), []);
       if (index) assert.ok(index.reads() > 0);

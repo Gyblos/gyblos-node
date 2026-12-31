@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { OPENAI_LOCAL_READINESS } from '@gyblos/engine-openai/constants';
 import { loadSellerSettings } from '@gyblos/node/seller-settings';
 
 import { startFakeOllama } from '../support/fake-ollama';
 import { managedGateway } from '../support/gateway-managed';
-import { sellerTransport } from '../support/gateway-seller-transport';
+import {
+  readinessGeneration,
+  sellerTransport,
+} from '../support/gateway-seller-transport';
 import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
 import { contextTokens, modelId } from './channel-qwen-engine';
 import { checkRouteCaptures, directFirstByTurn } from './gateway-route-sample';
@@ -56,4 +60,27 @@ void test('the benchmark reconciles every charge beyond the recent activity page
   await assert.rejects(check([ids[1]!, ...ids.slice(1)]));
   await assert.rejects(check(ids, 201));
   await assert.rejects(check(ids, 200, 196));
+});
+
+void test('only the private readiness generation is separate from billable engine work during comparisons', () => {
+  const policy = OPENAI_LOCAL_READINESS;
+  const { prompt, maxTokens } = policy;
+  const signal = new AbortController().signal;
+  const warm = { prompt, maxTokens, signal };
+  assert.equal(readinessGeneration(warm, policy), true);
+  assert.equal(readinessGeneration(warm, null), false);
+  assert.equal(readinessGeneration({ prompt, maxTokens }, policy), false);
+  assert.equal(readinessGeneration({ ...warm, inputTokens: 1 }, policy), false);
+  assert.equal(
+    readinessGeneration({ ...warm, maxTokens: maxTokens + 1 }, policy),
+    false,
+  );
+  assert.equal(
+    readinessGeneration({ ...warm, prompt: 'other' }, policy),
+    false,
+  );
+  assert.equal(
+    readinessGeneration({ messages: [], maxTokens, signal }, policy),
+    false,
+  );
 });

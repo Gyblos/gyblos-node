@@ -39,6 +39,7 @@ export async function managedTransport(
     clean,
     bind,
     generationCount,
+    readinessCount,
     sent,
     verifyTransport,
   } = await sellerTransport(
@@ -142,6 +143,7 @@ export async function managedTransport(
         body: JSON.stringify({ ...input, model: model.modelId }),
       }),
     generationCount,
+    readinessCount,
     sent,
     verifyTransport,
     answer: model.answer,

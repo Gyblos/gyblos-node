@@ -254,6 +254,7 @@ async function compare(
       outputTokens: input.max_tokens,
       opens: session.sent(),
       generations: session.generationCount(),
+      readinessProbes: session.readinessCount(),
       approvedAtomic: atomic * runs.length,
       capturedMicros,
       warm: {

@@ -468,6 +468,13 @@ Warm the engine before opening a channel. Use the same model and a context of
 Without an explicit setting the local seller selects 8,192 tokens. Alternating
 contexts makes the comparison sensitive to which request runs first.
 
+A long comparison can cross a seller readiness renewal. Count private
+`readinessProbes` separately. Only the configured warmup prompt and limit with
+its cancellation signal and no other input fields qualify. A normal chat or a
+metered request with the same text still counts as work. Require one seller
+generation and one approval per successful inference. Check the actual
+cumulative balance and every Gateway capture even if a probe ran.
+
 Measure dispatch to the first nonempty text seen by the client and to stream
 completion. [Route samples](../tests/lab/gateway-route-sample.ts) also track
 headers and the buyer's request phases. Keep the opening pair separate. Use
