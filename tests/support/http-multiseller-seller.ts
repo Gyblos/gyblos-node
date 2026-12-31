@@ -86,7 +86,10 @@ async function main() {
         const config = await readFile(path, 'utf8');
         await writeFile(path, config.replace(ACCEPTANCE.baseUrl, indexUrl));
         seller = createNode({
-          bind: binding.bind,
+          bind:
+            partialFallback && label === 0
+              ? binding.bindWithoutStop
+              : binding.bind,
           createEngine: () => {
             const prepared = engine.create();
             const generate = prepared.engine.generate;

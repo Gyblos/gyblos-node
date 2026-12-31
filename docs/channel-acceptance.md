@@ -268,6 +268,8 @@ every charge and show isolation under failures before any rollout decision.
 | H195 | 4     | Resolved | G01  | Changes to the merchant batch, journal bounds, receipt parser or signed window could pass without updated evidence. Require a matching checklist update for each path.                                                               |
 | H196 | 3     | Resolved | T01  | Pin the v7 ALPN, option ordering, request digest and signed width independently of the implementation constants. Keep the shared v6 block vectors unchanged.                                                                         |
 | H197 | 3     | Resolved | T01  | Desktop Iroh and journey bundle tests imported the definition of the CommonJS build from a private path. Load the same definition through an explicit desktop package export.                                                        |
+| H198 | 3     | Resolved | T01  | Seller rate parsing pulled Node networking into the browser bundle. Keep exact conversion separate from the TOML reader and verify the spending control and streaming chat in a browser.                                             |
+| H199 | 1     | Resolved | C06  | Advertising Stop on the native fixture turned an interrupted stream into a coordinated finish. Test both negotiated outcomes and retain every settlement, replay and seller isolation assertion.                                     |
 
 ## Concurrency and cancellation
 
@@ -694,20 +696,31 @@ every charge and show isolation under failures before any rollout decision.
       Sample heap growth below 64 MiB after each completion. Cancel only A,
       release all holds and close for 352. The heap check is a regression
       threshold for this workload.
-- [x] **C06** Verified. [Duplicate stops](../tests/channel-pressure.test.ts)
-      target C twice before reservation, after reservation before START, at the
-      first block and after END. Keep the sibling's 168-unit hold and let it
-      finish. Require zero or one generation, C charges of 0, 0, 32 and 80,
-      matching snapshots, zero final holds and exact refunds. If the seller's
-      snapshot omits the sibling hold, retain C's 200 units pending
-      reconciliation even after the sibling finishes. Both stop hooks must
-      return the real reservation grant so the test exercises cancellation after
-      admission and before generation. For a busy refusal beside an approved
-      prefix, reject reports of both zero and 169 remaining units instead
-      of 168. Preserve both holds until reconciliation. A
-      [timeout](../tests/batch-window-cut.test.ts) that omits an admitted
-      137-unit sibling must retain all 337 units. With consistent proof release
-      only the failed request.
+- [x] **C06** Verified. For H199, run
+      [both stop paths](../tests/lab/delegated-interrupted-prefix-native.test.ts)
+      with the same native stream and deterministic tokenizer. Check the
+      seller's advertised protocols. A delivered stop allows a verified final
+      count of 65 output tokens including the trailing space. Check 138 approved
+      units, an open channel and no outstanding key or seller reservation. If
+      the control path is unavailable, keep the last signed 64-token prefix at
+      136 units. Verify a cooperative refund of 9,864 or hold the uncertain
+      authorization for review until there is independent evidence. Repeat the
+      missing-control case with
+      [two clients](../tests/lab/paid-channel-recovery-acceptance.test.ts) and
+      [independent sellers](../tests/lab/buyer-open-partial-fallback.test.ts).
+      [Duplicate stops](../tests/channel-pressure.test.ts) target C twice before
+      reservation, after reservation before START, at the first block and after
+      END. Keep the sibling's 168-unit hold and let it finish. Require zero or
+      one generation, C charges of 0, 0, 32 and 80, matching snapshots, zero
+      final holds and exact refunds. If the seller's snapshot omits the sibling
+      hold, retain C's 200 units pending reconciliation even after the sibling
+      finishes. Both stop hooks must return the real reservation grant so the
+      test exercises cancellation after admission and before generation. For a
+      busy refusal beside an approved prefix, reject reports of both zero and
+      169 remaining units instead of 168. Preserve both holds until
+      reconciliation. A [timeout](../tests/batch-window-cut.test.ts) that omits
+      an admitted 137-unit sibling must retain all 337 units. With consistent
+      proof release only the failed request.
       [Simultaneous pre-admission refusals](../tests/batch-window-release.test.ts)
       may omit other unconfirmed local holds with exact request absence, but
       cannot erase an approved sibling or exceed the other reservations.
@@ -1360,8 +1373,12 @@ separately. H88 still applies.
       [negotiation vector](../tests/control-window-negotiation.test.ts) to the
       selected protocol and the request and offer digests. For H197, resolve
       Iroh from the [packaged buyer](../tests/desktop-iroh-bundle.test.ts) using
-      the same exported build definition as the desktop journey. For H188, run
-      the [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
+      the same exported build definition as the desktop journey. For H198, load
+      the [spending limit](../tests/lab/desktop-continue-limit.test.ts) and
+      [streaming chat](../tests/lab/desktop-chat-stream.test.ts) in a browser.
+      Check the same rates with
+      [seller costs](../tests/seller-offer-cost.test.ts). For H188, run the
+      [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
       verify three price and usage combinations per stage. Check one deposit, 30
       approved calls and a 998,860 refund.
       [Protocol advertisement](../tests/batch-endpoint.test.ts) checks that both

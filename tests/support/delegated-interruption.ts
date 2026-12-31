@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 
-import { ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BUYER_CHANNEL_DIAGNOSTICS,
   PAID_BUYER_CODES,
 } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import type { BuyerApiKeysSnapshot } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import { readDiagnostics } from '@gyblos/runtime/diagnostics';
 
 import { acceptanceWait } from './acceptance-wait';
@@ -15,6 +17,10 @@ import { batchDeferred } from './batch-deferred';
 import type { sessionProductHost } from './session-product-host';
 
 export const interruptedCases = [
+  [
+    'stopped',
+    'a delivered stop approves the verified final count and keeps the same delegated channel open',
+  ],
   [
     'restart',
     'restarting a delegated buyer charges exactly the finalized signed prefix after a visible cut',
@@ -42,6 +48,34 @@ export const interruptedCases = [
 ] as const;
 
 type Finance = Awaited<ReturnType<typeof sessionProductHost>>['finance'];
+
+export function interruptedSeller() {
+  return inspectBatchSession(
+    batchSessionPathsIn(process.env, P2P_ROLES.SELLER),
+  );
+}
+
+export async function assertDeliveredStop(
+  status: () => Promise<BuyerApiKeysSnapshot>,
+  finance: Finance,
+  dispatches: () => number,
+) {
+  await acceptanceWait(
+    async () => (await status()).keys[0]?.approvedAtomic === '138',
+    AbortSignal.timeout(10000),
+  );
+  const key = await status();
+  assert.equal(key.blocked, false);
+  assert.equal(key.keys[0]?.reservedAtomic, '0');
+  assert.equal(key.keys[0]?.spentAtomic, '138');
+  assert.equal(key.keys[0]?.settledAtomic, '0');
+  const seller = await interruptedSeller();
+  assert.equal(seller?.snapshot.state, SESSION_STATES.OPEN);
+  assert.equal(seller?.snapshot.cumulativeAtomic, '138');
+  assert.equal(seller?.snapshot.reservedAtomic, '0');
+  assert.deepEqual(finance.calls, ['deposit']);
+  assert.equal(dispatches(), 1);
+}
 
 export function interruptedClose(
   finance: Finance,

@@ -7,10 +7,12 @@ import {
   FREE_EXECUTION,
   FREE_STREAM,
 } from '@gyblos/protocol/constants';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { IROH_RELAY_COUNTERS } from '@gyblos/transport-iroh/constants';
 import {
   endpointProtocols,
   type bindEndpoint,
+  type BindEndpointOptions,
 } from '@gyblos/transport-iroh/endpoint';
 
 import { ACCEPTANCE_CODES } from './constants';
@@ -37,7 +39,11 @@ export function receiptNativeBinding(provider: Pick<ReceiptProvider, 'calls'>) {
   let beforeFirst: number | undefined;
   const bound: Endpoint[] = [];
   const protocols: ReturnType<typeof endpointProtocols>[] = [];
-  const bind: typeof bindEndpoint = async (secret, options = {}) => {
+  const listen = async (
+    secret: number[],
+    options: BindEndpointOptions = {},
+    withoutStop = false,
+  ) => {
     try {
       const builder = Endpoint.builder();
       builder.applyMinimal();
@@ -45,7 +51,9 @@ export function receiptNativeBinding(provider: Pick<ReceiptProvider, 'calls'>) {
       builder.bindAddr(`${LOCALHOST}:0`);
       builder.bindAddr(`${IPV6_LOOPBACK}:0`);
       builder.secretKey(secret);
-      const alpns = endpointProtocols(options);
+      const alpns = endpointProtocols(options).filter(
+        (protocol) => !withoutStop || protocol !== SESSION_STOP.alpn,
+      );
       builder.alpns(alpns.map((value) => [...Buffer.from(value)]));
       protocols.push(alpns);
       const endpoint = await builder.bind();
@@ -80,8 +88,13 @@ export function receiptNativeBinding(provider: Pick<ReceiptProvider, 'calls'>) {
       throw new AcceptanceError(ACCEPTANCE_CODES.NATIVE_UNAVAILABLE);
     }
   };
+  const bind: typeof bindEndpoint = (secret, options) =>
+    listen(secret, options);
+  const bindWithoutStop: typeof bindEndpoint = (secret, options) =>
+    listen(secret, options, true);
   return {
     bind,
+    bindWithoutStop,
     directAddresses: () => {
       acceptanceAssert(seller);
       return seller.addr().directAddresses();
