@@ -45,6 +45,7 @@
     "./window-chrome": "./src/window-chrome.ts",
     "./install-location": "./src/install-location.ts",
     "./package-assets": "./scripts/package-assets.ts",
+    "./package-constants": "./scripts/constants.ts",
     "./package-signing": "./scripts/package-signing.ts",
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",

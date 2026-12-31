@@ -266,6 +266,8 @@ every charge and show isolation under failures before any rollout decision.
 | H193 | 3     | Resolved | T02  | An Iroh listener could announce another address between fixture calls. Use a single resolved address set for the test and retain rejection of a changed route.                                                                       |
 | H194 | 1     | Resolved | C02  | When a sent request became uncertain during a second key's authorization, the unsent request kept its hold. Release that authorization before execution and keep the first hold for review.                                          |
 | H195 | 4     | Resolved | G01  | Changes to the merchant batch, journal bounds, receipt parser or signed window could pass without updated evidence. Require a matching checklist update for each path.                                                               |
+| H196 | 3     | Resolved | T01  | Pin the v7 ALPN, option ordering, request digest and signed width independently of the implementation constants. Keep the shared v6 block vectors unchanged.                                                                         |
+| H197 | 3     | Resolved | T01  | Desktop Iroh and journey bundle tests imported the definition of the CommonJS build from a private path. Load the same definition through an explicit desktop package export.                                                        |
 
 ## Concurrency and cancellation
 
@@ -1354,8 +1356,12 @@ separately. H88 still applies.
 
 - [x] **T01** Verified. Exercise old/old, new/old, old/new and new/new over
       Iroh. Keep legacy operation sequential and require positive negotiation
-      for concurrency. For H188, run the
-      [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
+      for concurrency. For H196, compare the
+      [negotiation vector](../tests/control-window-negotiation.test.ts) to the
+      selected protocol and the request and offer digests. For H197, resolve
+      Iroh from the [packaged buyer](../tests/desktop-iroh-bundle.test.ts) using
+      the same exported build definition as the desktop journey. For H188, run
+      the [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
       verify three price and usage combinations per stage. Check one deposit, 30
       approved calls and a 998,860 refund.
       [Protocol advertisement](../tests/batch-endpoint.test.ts) checks that both

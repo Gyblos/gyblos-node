@@ -102,6 +102,7 @@
     "./session-blocks": "./src/session-blocks.ts",
     "./vectors/session-blocks-v5.json": "./vectors/session-blocks-v5.json",
     "./vectors/session-blocks-v6.json": "./vectors/session-blocks-v6.json",
+    "./vectors/session-window-v7.json": "./vectors/session-window-v7.json",
     "./receipt-upload": "./src/receipt-upload.ts",
     "./receipt-upload-v2": "./src/receipt-upload-v2.ts",
     "./receipt-v2": "./src/receipt-v2.ts",

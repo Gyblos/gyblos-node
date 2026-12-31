@@ -1,0 +1,9 @@
+{
+  "description": "Start from the request and unsigned offer in control-v2-cache.json. Replace both option lists, recompute the request digest and set that digest and blockWindow on the offer. The block encoding stays at v6.",
+  "alpn": "gyblos/session/7",
+  "blockVersion": 6,
+  "options": ["cache_usage_v1", "session_window_v1"],
+  "blockWindow": 8,
+  "requestDigest": "9c7dad1147472560ae249c3de9e980a122580fac5f7b32bc41337e644429aa4a",
+  "offerDigest": "afaf4d82c2e5433a57096f9477461a0348322ee0beeda9ee98531a9618cde568"
+}

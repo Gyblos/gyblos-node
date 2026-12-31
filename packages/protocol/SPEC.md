@@ -24,7 +24,7 @@ the matching service (`packages/transport-iroh/src/endpoint.ts`).
 | `gyblos/free-stream/4`    | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
 | `gyblos/session/4`        | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
 | `gyblos/session/6`        | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
-| `gyblos/session/7`        | 7       | Negotiated, for interleaved recounted requests on one paid channel                               | `session-blocks-v6.json` (shared encoding)                                                                                                                 | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/session/7`        | 7       | Negotiated, for interleaved recounted requests on one paid channel                               | `session-window-v7.json` (negotiation), `session-blocks-v6.json` (shared encoding)                                                                         | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
 | `gyblos/session-stop/1`   | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
 | `gyblos/session-top-up/1` | 1       | Active alongside `gyblos/session/4`; a buyer sends it only with automatic continuation           | `session-top-up-v1.json`                                                                                                                                   | [Session top-up v1](#session-top-up-v1)                                   |
 | `gyblos/receipt/1`        | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
@@ -1968,6 +1968,12 @@ A buyer that does not recognize the field or support the signed width must
 reject the offer before opening a channel. It cannot remove the field or
 lower the width. Sequential operation requires a separately signed offer
 without the field.
+
+The [window negotiation vector](vectors/session-window-v7.json) starts from
+the [cache quote](vectors/control-v2-cache.json). Apply the option list to
+the request and offer, bind the updated request digest and set the selected
+width on the offer. Check both digests before signing. A signature over the
+original offer cannot authenticate the new fields.
 
 The window reuses v4 management envelopes, v6 block encoding and signing domains.
 One Iroh bidirectional stream carries each execution. The seller computes
