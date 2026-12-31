@@ -54,7 +54,11 @@ export interface InferenceResult {
 export { renderChat, renderConversation } from './model';
 export { renderAssistantOutput, renderToolConversation } from './tool-template';
 
-export { createModelTokenizer, type ModelTokenizer } from './tokenizer';
+export {
+  createModelTokenizer,
+  type ModelTokenizer,
+  type TokenizerArtifacts,
+} from './tokenizer';
 
 // True for a literal loopback HTTP origin: 127.0.0.1 or [::1] on a real port, without credentials, path,
 // query or fragment.

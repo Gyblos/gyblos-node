@@ -1,5 +1,5 @@
 import type { Figure } from '../components/board/constants';
-import type { ModelStat, SellerDay } from './collector-shape';
+import type { ModelStat, PaymentSide, SellerDay } from './collector-shape';
 import { DISPLAY, NODE_STATE, SELLER_STATUS } from './constants';
 import type { DiscoverySnapshot, OfferedModel } from './discovery';
 import {
@@ -79,7 +79,7 @@ type SpeedSide = {
 
 export function sellerSpeed(
   models: readonly { paid: SpeedSide; free: SpeedSide }[],
-  side: 'paid' | 'free',
+  side: PaymentSide,
 ) {
   const speeds = models.flatMap((model) => {
     const speed = model[side]?.decode?.tokensPerSecond.p50Min ?? null;
@@ -88,10 +88,7 @@ export function sellerSpeed(
   return speeds.length === 1 ? speeds[0]! : null;
 }
 
-export const buyerWait = (
-  models: readonly ModelStat[],
-  side: 'paid' | 'free',
-) =>
+export const buyerWait = (models: readonly ModelStat[], side: PaymentSide) =>
   mergedLatency(
     models.map((model) => model[side]?.firstText),
     DISPLAY.median,
@@ -114,7 +111,7 @@ export function sellerFigures({
   models: readonly ModelStat[];
 }) {
   const totals = sellerTotals(days);
-  const sides = (read: (side: 'paid' | 'free') => Figure | null) =>
+  const sides = (read: (side: PaymentSide) => Figure | null) =>
     sidesFigure(read('paid'), read('free'));
   return {
     requests: requestsFigure(

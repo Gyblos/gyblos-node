@@ -30,17 +30,21 @@ import {
 } from './node-config-fields';
 import { readRelayUrl } from './node-config-values';
 
-export interface NodeConfigFlags {
-  home?: string;
-  rpcUrl?: string;
-  payoutWallet?: string;
+export interface NodeConfigFlags extends Partial<
+  Pick<
+    NodeSettings,
+    | 'home'
+    | 'rpcUrl'
+    | 'payoutWallet'
+    | 'relayOnly'
+    | 'irohBind'
+    | 'irohExternalAddress'
+    | 'buyerRelayOnly'
+    | 'discoveryPublish'
+    | 'discoveryUrl'
+  >
+> {
   relayUrls?: readonly string[];
-  relayOnly?: boolean;
-  irohBind?: string;
-  irohExternalAddress?: string;
-  buyerRelayOnly?: boolean;
-  discoveryPublish?: boolean;
-  discoveryUrl?: string;
 }
 
 export interface NodeSettings {

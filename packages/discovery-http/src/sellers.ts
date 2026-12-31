@@ -28,7 +28,7 @@ import {
   readJson,
   timeoutOf,
   withDeadline,
-  type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
 // Shaped for selectSellers: the caller adds `badge` and `openChannel` to form a KnownSeller.
@@ -38,14 +38,10 @@ export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   policy?: SellerPolicy;
 };
 
-export interface FetchSellersInput {
-  baseUrl: string;
+export interface FetchSellersInput extends IndexRequest {
   model: string;
-  fetch: DiscoveryFetch;
   // Clock used to check record lifetimes once the response has been read.
   now: () => number;
-  timeoutMs?: number;
-  signal?: AbortSignal;
   limit?: number;
   cursor?: string;
   includePolicy?: boolean;

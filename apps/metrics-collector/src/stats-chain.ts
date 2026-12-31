@@ -50,22 +50,20 @@ export interface ChainDay {
   // Null when no such channel had activity that day.
   gyblosClaimed: (ChainSection & { undecodable: number }) | null;
 }
-export interface ChainStats extends StatsEnvelope {
+interface IndexedChain {
   network: string;
   programId: string;
   mint: string;
   index: (ChainIndexState & { historyFloorMs: number }) | null;
+}
+export interface ChainStats extends StatsEnvelope, IndexedChain {
   days: ChainDay[];
 }
 
 export interface ChainBucket extends Bucket {
-  gyblosClaimed: (ChainSection & { undecodable: number }) | null;
+  gyblosClaimed: ChainDay['gyblosClaimed'];
 }
-export interface ChainWindowStats extends WindowEnvelope {
-  network: string;
-  programId: string;
-  mint: string;
-  index: (ChainIndexState & { historyFloorMs: number }) | null;
+export interface ChainWindowStats extends WindowEnvelope, IndexedChain {
   buckets: ChainBucket[];
 }
 

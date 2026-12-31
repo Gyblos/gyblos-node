@@ -6,7 +6,10 @@ import type { AnyReceipt } from '@gyblos/protocol/receipt';
 
 import { RECEIPT_UPLOAD } from './constants';
 import { receiptKey, type StoredReceipt } from './receipt-store-schema';
-import type { ReceiptUploadHealth } from './receipt-upload-types';
+import type {
+  ReceiptStoreOptions,
+  ReceiptUploadHealth,
+} from './receipt-upload-types';
 
 export interface UploadEntry extends StoredReceipt {
   uploadedAt: number | null;
@@ -15,13 +18,16 @@ export interface UploadState {
   entries: Map<string, UploadEntry>;
   rejectedWrites: number;
 }
-interface UploadLimits {
-  maxEntries: number;
-  maxBytes: number;
-  retentionMs: number;
-  maxPendingEntries: number;
-  maxPendingBytes: number;
-}
+type UploadLimits = Required<
+  Pick<
+    ReceiptStoreOptions,
+    | 'maxEntries'
+    | 'maxBytes'
+    | 'retentionMs'
+    | 'maxPendingEntries'
+    | 'maxPendingBytes'
+  >
+>;
 export function receiptFingerprint(receipt: AnyReceipt) {
   return createHash('sha256').update(canonicalJson(receipt)).digest('hex');
 }

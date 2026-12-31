@@ -26,13 +26,12 @@ import {
   OVERBILLED_KINDS,
   type OverbilledKind,
 } from './constants';
+import type { Delivered } from './declared-estimate';
 import { DECLARED_METER } from './free-meter';
 
 const JSON_ESCAPED = /[<>&'\u0080-\uffff]/g;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
-
-type Delivered = Pick<InferenceResult, 'text' | 'toolCalls' | 'reasoning'>;
 
 export const deliveredParts = ({
   reasoning = '',

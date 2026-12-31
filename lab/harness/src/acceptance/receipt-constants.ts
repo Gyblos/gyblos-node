@@ -1,5 +1,6 @@
 // Synthetic startup acceptance values; never accepts a home, endpoint, provider or payment override.
 import type { ACCEPTANCE_INDEX } from './constants';
+import type { CollectorAcceptanceReport } from './receipt-collector-constants';
 
 export const RECEIPT_ACCEPTANCE = {
   maxRunMs: 60000,
@@ -47,7 +48,7 @@ export const RECEIPT_ACCEPTANCE_CASES = {
 } as const;
 export type ReceiptAcceptanceCase =
   (typeof RECEIPT_ACCEPTANCE_CASES)[keyof typeof RECEIPT_ACCEPTANCE_CASES];
-export interface ReceiptAcceptanceReport {
+export interface ReceiptAcceptanceReport extends CollectorAcceptanceReport {
   ok: true;
   nativeIroh: true;
   paymentsEnabled: false;
@@ -60,11 +61,6 @@ export interface ReceiptAcceptanceReport {
   answers: number;
   engineAttempts: number;
   confirmed: number;
-  collectorHttp: true;
-  collectorStored: number;
-  collectorDuplicates: number;
-  collectorRestarts: number;
-  collectorRefusals: number;
   externalCalls: number;
   discoveryReads: number;
 }

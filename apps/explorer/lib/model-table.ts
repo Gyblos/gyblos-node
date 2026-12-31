@@ -5,6 +5,7 @@
 import type { Figure } from '../components/board/constants';
 import type { ModelSide, ModelStat } from './collector-shape';
 import { DISPLAY } from './constants';
+import type { ModelIdentity } from './discovery-shape';
 import {
   countFigure,
   latencyFigure,
@@ -25,10 +26,7 @@ export interface Served {
   firstToken: LatencyBound;
   tokensPerSecond: number | null;
 }
-export interface ModelRow {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
+export interface ModelRow extends ModelIdentity {
   // Null when no seller offers it now.
   now: ModelOffers | null;
   // Null without receipts on that side in the range.

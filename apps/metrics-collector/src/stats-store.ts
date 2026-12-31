@@ -1,5 +1,7 @@
 // Owns the stats read port: what the public stats use case needs from aggregate storage. Row types
 // come from the aggregate schema; the D1 adapter is stats-read.ts.
+import type { ModelSelection } from '@gyblos/protocol/control-types';
+
 import type {
   COLLECTOR_ROUTES,
   CollectorChain,
@@ -9,6 +11,7 @@ import type { DayRange } from './days';
 import type {
   aggDemandDaily,
   aggObservedDaily,
+  aggSellerDaily,
   ReceiptTotals,
 } from './schema-aggregates';
 import type { aggFailuresDaily, aggOriginDaily } from './schema-breakdowns';
@@ -30,40 +33,27 @@ export type NetworkRow = TotalsRow & {
   buyers: number;
   modelsServed: number;
 };
-export type ModelRow = TotalsRow & {
-  modelId: string;
-  variant: string;
-  quantization: string;
-  sellers: number;
-};
+export type ModelRow = SellerModelRow & { sellers: number };
+type ModelColumns = Pick<
+  typeof aggSellerDaily.$inferSelect,
+  'modelId' | 'variant' | 'quantization'
+>;
 // Per-model observations summed over the range, per paid flag.
-export interface ModelObservedRow {
-  modelId: string;
-  variant: string;
-  quantization: string;
+export interface ModelObservedRow extends ModelColumns {
   paid: number;
   buyerFirstTokenHist: string;
   engineTpsHist: string;
 }
-export interface DecodeRow {
-  modelId: string;
-  variant: string;
-  quantization: string;
+export interface DecodeRow extends ModelColumns {
   paid: number;
   tpotHist: string;
   tokensPerSecondHist: string;
 }
-export interface FirstTextRow {
-  modelId: string;
-  variant: string;
-  quantization: string;
+export interface FirstTextRow extends ModelColumns {
   paid: number;
   firstTextHist: string;
 }
-export interface ProbeRow {
-  modelId: string;
-  variant: string;
-  quantization: string;
+export interface ProbeRow extends ModelColumns {
   completed: number;
   failed: number;
   firstTextHist: string;
@@ -71,11 +61,7 @@ export interface ProbeRow {
   tokensPerSecondHist: string;
 }
 export type SellerDayRow = TotalsRow & { day: string };
-export type SellerModelRow = TotalsRow & {
-  modelId: string;
-  variant: string;
-  quantization: string;
-};
+export type SellerModelRow = TotalsRow & ModelColumns;
 export interface SellerBuyersRow {
   day: string;
   paid: number;
@@ -163,11 +149,7 @@ export interface StatsWindowReader {
     index: ChainIndexState | null;
   }>;
 }
-export interface ModelIdentity {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
-}
+export type ModelIdentity = ModelSelection;
 
 export interface StatsDayReader {
   firstDay(

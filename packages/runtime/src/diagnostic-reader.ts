@@ -10,18 +10,15 @@ import {
   DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_READ_ERROR,
-  type DiagnosticLevel,
 } from './constants';
 import { diagnosticRecord } from './diagnostic-record';
 import type { DiagnosticRecord, DiagnosticSink } from './diagnostics';
 import { checkPrivateDirectory } from './private-file';
 import { hasPrivateMode } from './private-mode';
 
-export interface DiagnosticFilter {
-  level?: DiagnosticLevel;
-  component?: string;
-  operation?: string;
-  correlationId?: string;
+export interface DiagnosticFilter extends Partial<
+  Pick<DiagnosticRecord, 'level' | 'component' | 'operation' | 'correlationId'>
+> {
   limit?: number;
 }
 function unavailable(): never {

@@ -1,7 +1,11 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 
 import { ENVIRONMENT_SWITCH, RUN_MODES, runMode } from '@gyblos/config';
-import { homeLayout, type HomeRole } from '@gyblos/config/home';
+import {
+  homeLayout,
+  type HomeEnvironment,
+  type HomeRole,
+} from '@gyblos/config/home';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 
 import {
@@ -11,8 +15,6 @@ import {
   updateAdvice,
 } from './cli-update';
 import { discoverySettings, homeEnvironmentOf } from './seller-home';
-
-type Environment = Readonly<Record<string, string | undefined>>;
 
 export interface ReminderSystem {
   fetch: DiscoveryFetch;
@@ -52,7 +54,7 @@ async function checkedLatest(
 
 export async function remindUpdate(
   role: HomeRole,
-  environment: Environment,
+  environment: HomeEnvironment,
   cwd: string,
   system: ReminderSystem,
 ) {

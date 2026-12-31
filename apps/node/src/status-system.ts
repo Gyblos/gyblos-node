@@ -7,7 +7,11 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 
 import { ENVIRONMENT_SWITCH, NODE_ENVIRONMENT } from '@gyblos/config';
-import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import {
+  ROLE_FILES,
+  rolePathIn,
+  type HomeEnvironment,
+} from '@gyblos/config/home';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import {
   parseCachedInput,
@@ -122,9 +126,8 @@ async function installed(path: string) {
 }
 
 // The seller image sets GYBLOS_CONTAINER=1; status then means the daemon in this container.
-export const inContainer = (
-  environment: Readonly<Record<string, string | undefined>>,
-) => environment[NODE_ENVIRONMENT.container] === ENVIRONMENT_SWITCH.on;
+export const inContainer = (environment: HomeEnvironment) =>
+  environment[NODE_ENVIRONMENT.container] === ENVIRONMENT_SWITCH.on;
 
 function serviceKind(system: Pick<StatusSystem, 'platform' | 'uid'>) {
   if (system.uid === undefined || system.uid === 0) return undefined;
@@ -201,7 +204,7 @@ export async function requireCurrentService(
 // its process runs now.
 export async function serviceState(
   system: StatusSystem,
-  environment: Readonly<Record<string, string | undefined>>,
+  environment: HomeEnvironment,
 ): Promise<ServiceState> {
   if (inContainer(environment)) {
     try {
@@ -251,7 +254,7 @@ export type DaemonFile =
   | { kind: 'read'; status: DaemonStatus; updatedAt: number };
 
 export async function readDaemonStatus(
-  homeEnvironment: Readonly<Record<string, string | undefined>>,
+  homeEnvironment: HomeEnvironment,
 ): Promise<DaemonFile> {
   const path = rolePathIn(homeEnvironment, P2P_ROLES.SELLER, ROLE_FILES.status);
   const file = await readStateFile(path, STATUS.statusFileBytes);
@@ -263,7 +266,7 @@ export async function readDaemonStatus(
 }
 
 export async function readCachedInput(
-  homeEnvironment: Readonly<Record<string, string | undefined>>,
+  homeEnvironment: HomeEnvironment,
   now: number,
 ): Promise<CachedInputTotals[] | undefined> {
   const file = await readStateFile(

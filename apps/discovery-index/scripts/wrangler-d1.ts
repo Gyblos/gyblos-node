@@ -18,6 +18,14 @@ import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryDatabase } from '../src/d1-client';
 import * as schema from '../src/schema';
 
+export interface D1ScriptIo {
+  stdout: (text: string) => void;
+  stderr: (text: string) => void;
+  query: (sql: string, remote: boolean) => unknown[];
+  execute: (sql: string, remote: boolean) => void;
+  now: () => number;
+}
+
 const DATABASES = {
   [SOLANA_NETWORKS.DEVNET]: 'gyblos-discovery',
   [SOLANA_NETWORKS.MAINNET]: 'gyblos-discovery-mainnet',

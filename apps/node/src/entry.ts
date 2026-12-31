@@ -1,4 +1,4 @@
-import type { HomeRole } from '@gyblos/config/home';
+import type { HomeEnvironment, HomeRole } from '@gyblos/config/home';
 
 import { helpRequest, helpUsage, type HelpRequest } from './cli-help';
 import { jsonSuccess, stdoutOutput } from './cli-json';
@@ -31,10 +31,7 @@ export async function reminderRole(
   return skipped.includes(command) ? undefined : 'seller';
 }
 
-async function remind(
-  args: readonly string[],
-  environment: Readonly<Record<string, string | undefined>>,
-) {
+async function remind(args: readonly string[], environment: HomeEnvironment) {
   if (!environment[UPDATE.versionEnv]) return;
   const role = await reminderRole(args);
   if (!role) return;
@@ -79,7 +76,7 @@ function outliveReader(stream: NodeJS.WriteStream) {
 
 export async function run(
   args: readonly string[],
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: HomeEnvironment = process.env,
 ) {
   outliveReader(process.stdout);
   outliveReader(process.stderr);

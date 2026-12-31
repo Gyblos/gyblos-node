@@ -24,19 +24,13 @@ import {
   readJson,
   timeoutOf,
   withDeadline,
-  type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
-interface ProfileRequest {
-  baseUrl: string;
-  fetch: DiscoveryFetch;
-  timeoutMs?: number;
-  signal?: AbortSignal;
-}
-export interface SubmitSellerProfileInput extends ProfileRequest {
+export interface SubmitSellerProfileInput extends IndexRequest {
   signed: SignedProfileClaim;
 }
-export interface FetchSellerProfileInput extends ProfileRequest {
+export interface FetchSellerProfileInput extends IndexRequest {
   nodeId: string;
 }
 export interface SellerProfileAnswer {

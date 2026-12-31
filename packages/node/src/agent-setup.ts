@@ -6,6 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parse } from 'smol-toml';
 
+import type { HomeEnvironment } from '@gyblos/config/home';
+
 import {
   AGENT_SETUP,
   AGENT_SETUP_CODES,
@@ -53,7 +55,7 @@ export { AgentSetupError } from './agent-setup-metadata';
 export function agentFilePath(
   tool: keyof typeof AGENT_SETUP.files,
   home: string,
-  environment: Readonly<Record<string, string | undefined>> = {},
+  environment: HomeEnvironment = {},
 ) {
   if (tool === AGENT_TOOLS.CODEX)
     return join(

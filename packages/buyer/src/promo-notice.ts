@@ -1,14 +1,8 @@
-import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
-
-import type { GuardedWinner } from './confirmed-listing';
+import type { GuardedWinner, PriceDrop } from './confirmed-listing';
 import type { PreparedSelection } from './free-selection';
 
-export interface PromoNotice {
+export interface PromoNotice extends PriceDrop {
   accepted: boolean;
-  nodeId: string;
-  modelId: string;
-  listed: TokenPricesV2;
-  live: TokenPricesV2;
 }
 
 function promoAnswers() {

@@ -30,18 +30,20 @@ export interface ChainChannelReader {
     rows: ChainChannelRow[];
   }>;
 }
-export interface ChainChannel {
-  channel: string;
-  payee: string | null;
+export interface ChainChannel extends Pick<
+  ChainChannelRow,
+  | 'channel'
+  | 'payee'
+  | 'openedAt'
+  | 'depositAtomic'
+  | 'spentAtomic'
+  | 'closedAt'
+  | 'closeKind'
+  | 'closeSignature'
+> {
   recipients: string[];
-  openedAt: number | null;
   state: ChainChannelState;
-  depositAtomic: string;
-  spentAtomic: string;
   refundAtomic: string | null;
-  closedAt: number | null;
-  closeKind: ChainChannelCloseKind | null;
-  closeSignature: string | null;
 }
 export interface ChainChannelPage {
   network: string;

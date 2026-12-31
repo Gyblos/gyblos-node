@@ -3,6 +3,7 @@
 // Kept apart from the doctor command so the daemon entry does not load it.
 import { runMode } from '@gyblos/config';
 import { solanaChain } from '@gyblos/config/chain';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DOCTOR_CODES,
@@ -130,7 +131,7 @@ function networkHints(network: SolanaNetwork | undefined) {
 // spelled for how this seller was installed.
 export const codeHint = (
   code: string,
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: HomeEnvironment = process.env,
   network?: SolanaNetwork,
 ) => {
   const hints: Readonly<Partial<Record<HintedCode, string>>> = {

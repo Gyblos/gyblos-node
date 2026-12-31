@@ -1,5 +1,6 @@
 // Detached public model announcements only; excludes owners, node IDs, endpoints and errors.
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import type { ModelSelection } from '@gyblos/protocol/control-types';
 
 import { CATALOG_STATE, NETWORK_CATALOG } from './catalog-constants';
 
@@ -24,12 +25,9 @@ export function isSellerLabel(value: unknown): value is string {
     ).test(value)
   );
 }
-export interface AnnouncedModel {
+export interface AnnouncedModel extends ModelSelection {
   offerId?: string;
   sellerFingerprint?: string;
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
   contextTokens: number;
   announcements: number;
   expiresAt: number;

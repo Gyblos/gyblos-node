@@ -97,12 +97,14 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
     }),
   });
 
+export interface TokenizerArtifacts {
+  tokenizer: string;
+  config: string;
+  chatTemplate?: string;
+}
+
 function verifiedTokenizer(
-  artifacts: {
-    tokenizer: string;
-    config: string;
-    chatTemplate?: string;
-  },
+  artifacts: TokenizerArtifacts,
   pin: Readonly<PublicTokenizer>,
 ) {
   const required: Array<[string | undefined, string]> = [
@@ -138,11 +140,7 @@ function requiredCapability<T>(value: T | undefined): T {
 }
 
 export function createModelTokenizer(
-  artifacts: {
-    tokenizer: string;
-    config: string;
-    chatTemplate?: string;
-  },
+  artifacts: TokenizerArtifacts,
   pin: Readonly<PublicTokenizer>,
 ): ChatTokenizer {
   const tokenizer = verifiedTokenizer(artifacts, pin);

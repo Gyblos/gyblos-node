@@ -67,17 +67,16 @@ export async function readBuyerLegacyConfigText(
   }
 }
 
+export interface BuyerConfigDocument {
+  path: string;
+  value: Record<string, unknown>;
+  removed: RetiredChannelKey[];
+}
+
 export async function readBuyerConfigFile(
   environment: HomeEnvironment,
   options: BuyerConfigParseOptions = {},
-): Promise<
-  | {
-      path: string;
-      value: Record<string, unknown>;
-      removed: RetiredChannelKey[];
-    }
-  | undefined
-> {
+): Promise<BuyerConfigDocument | undefined> {
   const paths = buyerConfigPaths(environment);
   const text = await readBuyerConfigText(paths.config);
   if (text === undefined) return undefined;

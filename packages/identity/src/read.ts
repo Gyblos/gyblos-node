@@ -74,11 +74,10 @@ interface ClaimantAccounts {
   metadata: RawAccount | undefined;
 }
 
-interface BindingResult {
-  nodeId: string | undefined;
-  bindingSequence: bigint | undefined;
-  bindingStatus: BindingStatus;
-}
+type BindingResult = Pick<
+  NodeIdentity,
+  'nodeId' | 'bindingSequence' | 'bindingStatus'
+>;
 
 const ADDRESS_ENCODER = getAddressEncoder();
 const MISSING_BINDING: BindingResult = {

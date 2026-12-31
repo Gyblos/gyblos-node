@@ -13,14 +13,9 @@ export interface CreditsDeps {
   randomHex: (bytes: number) => string;
 }
 
-export interface CreditsReady {
-  config: CreditConfig;
-  database: CreditsDatabase;
-  signer: Signer;
-  limiters: { ip: RateLimiter | null; grant: RateLimiter | null };
-  now: () => number;
-  randomHex: (bytes: number) => string;
-}
+export type CreditsReady = {
+  [Key in keyof CreditsDeps]: NonNullable<CreditsDeps[Key]>;
+};
 
 export function readyDeps(deps: CreditsDeps): CreditsReady | null {
   if (!deps.config || !deps.database || !deps.signer) return null;

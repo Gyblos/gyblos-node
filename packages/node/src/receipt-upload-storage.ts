@@ -156,8 +156,7 @@ async function loadReceiptState(
 
 export function receiptJournal(options: ReceiptStoreOptions) {
   const context = contextOf(options);
-  let cached:
-    { state: UploadState; disk: Disk | undefined; legacy: boolean } | undefined;
+  let cached: CachedJournal | undefined;
   let current: ReceiptUploadHealth | undefined;
   let last: Promise<unknown> = Promise.resolve();
   function queued<T>(operation: () => Promise<T>) {

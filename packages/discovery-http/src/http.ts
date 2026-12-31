@@ -53,6 +53,13 @@ export function timeoutOf(value: unknown): number {
   return value;
 }
 
+export interface IndexRequest {
+  baseUrl: string;
+  fetch: DiscoveryFetch;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
 export interface DeadlineRequest {
   url: string;
   init: RequestInit;

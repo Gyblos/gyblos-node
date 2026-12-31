@@ -1,5 +1,6 @@
 import { NODE_ENVIRONMENT } from '@gyblos/config';
 import { chainForMint, type SolanaChain } from '@gyblos/config/chain';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import { readGenesis, type GenesisReader } from '@gyblos/node/chain-payments';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
 import { NODE_ERROR_CODES, NODE_SETTINGS } from '@gyblos/node/constants';
@@ -21,7 +22,7 @@ import {
 } from './constants';
 
 export interface RpcCommandContext {
-  env: Readonly<Record<string, string | undefined>>;
+  env: HomeEnvironment;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   prompt?: Prompt;

@@ -10,7 +10,6 @@ import { runMode } from '@gyblos/config';
 import {
   GITHUB_CLAIM_REASONS,
   GITHUB_CLAIM_STATES,
-  type DiscoveryFetch,
   type GithubClaimAnswer,
   type GithubClaimView,
 } from '@gyblos/discovery-http';
@@ -20,9 +19,9 @@ import {
 } from '@gyblos/protocol/identity-claim';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
+import type { CliContext } from './cli-context';
 import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
-import type { Prompt } from './cli-init';
 import { documents, jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
@@ -63,17 +62,18 @@ import {
 
 export type { VerifyOptions };
 // The part of the CLI context this command reads.
-export interface VerifyContext {
-  env: SellerOutput['env'];
-  cwd?: string;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  fetch?: DiscoveryFetch;
-  prompt?: Prompt;
-  interrupt?: AbortSignal;
-  verify?: VerifyOptions;
-  json?: boolean;
-}
+export type VerifyContext = Pick<
+  CliContext,
+  | 'env'
+  | 'cwd'
+  | 'stdout'
+  | 'stderr'
+  | 'fetch'
+  | 'prompt'
+  | 'interrupt'
+  | 'verify'
+  | 'json'
+>;
 
 const USAGE =
   'Usage: gyblos seller verify github <user> [--gist <url|id>]\n       gyblos seller verify github --status\n       gyblos seller verify github --cancel\n';

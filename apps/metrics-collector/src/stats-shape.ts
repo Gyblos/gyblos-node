@@ -100,12 +100,7 @@ export function speed(text: string): Speed {
 const TPOT_BUCKETS = AGGREGATES.tpotBucketsMs;
 export interface DecodeSpeed {
   samples: number;
-  tpot: {
-    p50Ms: number | null;
-    p95Ms: number | null;
-    bucketsMs: readonly number[];
-    counts: number[];
-  };
+  tpot: Omit<Latency, 'samples'>;
   tokensPerSecond: {
     p50Min: number | null;
     p5Min: number | null;

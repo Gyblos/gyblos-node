@@ -31,19 +31,13 @@ import {
   rejectionCode,
   timeoutOf,
   withDeadline,
-  type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
-interface ClaimRequest {
-  baseUrl: string;
-  fetch: DiscoveryFetch;
-  timeoutMs?: number;
-  signal?: AbortSignal;
-}
-export interface SubmitGithubClaimInput extends ClaimRequest {
+export interface SubmitGithubClaimInput extends IndexRequest {
   signed: SignedIdentityClaim;
 }
-export interface FetchGithubClaimInput extends ClaimRequest {
+export interface FetchGithubClaimInput extends IndexRequest {
   nodeId: string;
 }
 

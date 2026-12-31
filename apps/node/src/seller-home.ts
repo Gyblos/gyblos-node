@@ -3,7 +3,7 @@
 import { resolve } from 'node:path';
 
 import { runMode } from '@gyblos/config';
-import { homeLayout } from '@gyblos/config/home';
+import { homeLayout, type HomeEnvironment } from '@gyblos/config/home';
 import { validateDiscoveryBaseUrl } from '@gyblos/discovery-http';
 import { readStartupConfig } from '@gyblos/node/node-config-file';
 import { resolveNodeConfig } from '@gyblos/node/node-config-resolve';
@@ -14,7 +14,7 @@ import { commandsFor } from './cli-next';
 import { SELLER_ROLE_ERRORS, type SellerRoleErrorCode } from './constants';
 
 export interface SellerOutput {
-  env: Readonly<Record<string, string | undefined>>;
+  env: HomeEnvironment;
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;

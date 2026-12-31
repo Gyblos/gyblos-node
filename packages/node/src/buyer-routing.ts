@@ -3,7 +3,6 @@ import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
-  type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import {
   BUYER_BUSY_POLICIES,
@@ -52,6 +51,7 @@ import {
   unresolved,
   waitAgain,
   waitForSeller,
+  type RouteCoreOptions,
   type RouteRequest,
   type RouteWaitPorts,
 } from './buyer-routing-wait';
@@ -62,13 +62,7 @@ export type { BuyerRouteScope, BuyerRouteSelection, QuestionBound };
 export { UnsentSellerBusyError } from './buyer-paid-error';
 export interface BuyerRouteOptions<
   S extends BuyerRouteScope = BuyerRouteScope,
-> {
-  policy: BuyerRoutingPolicy;
-  now?: () => number;
-  pinnedNodeId?: string;
-  priceCeilings: TokenPricesV2;
-  unresolved(nodeId: string): Promise<boolean>;
-  noCandidates?(error: unknown): boolean;
+> extends RouteCoreOptions {
   // Trusted host: a fresh signed reference for only `scope`'s listing (none without one), identity/replay verified.
   reference(
     nodeId: string,

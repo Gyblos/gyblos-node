@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { feesOf, summarizeChain } from '../lib/chain-shape';
 import { amountPoints, sidePoints, valuePoints } from '../lib/chart-points';
 import { getCompleteDays } from '../lib/collector';
+import type { PaymentSide } from '../lib/collector-shape';
 import {
   ALL_TIME,
   CHAIN_NOTES,
@@ -185,7 +186,7 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
     />
   );
   const lifetime = days === ALL_TIME;
-  const buyers = (side: 'paid' | 'free') => {
+  const buyers = (side: PaymentSide) => {
     const counts = complete.buyerTotals?.[side];
     return buyersFigure(
       (lifetime ? counts?.allTime : counts?.newInRange) ?? null,

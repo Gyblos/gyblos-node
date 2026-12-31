@@ -2,6 +2,7 @@
 // the public NodeId and owner to share for discovery enrollment. Never prints the home location, the RPC
 // URL, the relay token or any key material.
 import { runMode, type TransportLimits } from '@gyblos/config';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DOCTOR_CHECKS,
@@ -30,9 +31,7 @@ const PER_OFFER: readonly DoctorCheckName[] = [
   DOCTOR_CHECKS.CAPACITY,
 ];
 
-const identityHeading = (
-  environment: Readonly<Record<string, string | undefined>>,
-) =>
+const identityHeading = (environment: HomeEnvironment) =>
   commandsFor(
     runMode(environment),
     'Seller identity (public; `gyblos seller register` enrolls it in discovery):\n',
@@ -95,7 +94,7 @@ function writeListing(
 
 function doctorDocument(
   report: Awaited<ReturnType<typeof sellerDoctor>>,
-  options: { env: Readonly<Record<string, string | undefined>> },
+  options: { env: HomeEnvironment },
   hintNetwork: SolanaNetwork | undefined,
   rentRecovery: SellerRentTotals | undefined,
 ) {
@@ -133,7 +132,7 @@ async function doctorNetwork(options: Parameters<typeof discoverySettings>[0]) {
 
 export async function doctor(
   options: {
-    env: Readonly<Record<string, string | undefined>>;
+    env: HomeEnvironment;
     cwd: string;
     probes?: DoctorProbes;
     online: boolean;

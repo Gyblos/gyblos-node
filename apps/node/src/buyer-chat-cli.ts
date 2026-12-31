@@ -71,19 +71,20 @@ export interface ChatSessionOptions {
   timing?: TurnTiming;
 }
 type ChatStarter = (options: { port: number }) => Promise<{
-  chat: {
-    reasoning?: ReasoningLevel;
-    session?: ChatSessionOptions['session'];
-    model: string;
-    maxTokens: number;
-    maxAtomic: string;
-    automatic?: boolean;
-    network?: SolanaNetwork;
-    usdc?: boolean;
-    request: typeof fetch;
-    stop?: StopAnswer;
-    timing?: TurnTiming;
-  };
+  chat: Pick<
+    ChatSessionOptions,
+    | 'reasoning'
+    | 'session'
+    | 'model'
+    | 'maxTokens'
+    | 'maxAtomic'
+    | 'automatic'
+    | 'network'
+    | 'usdc'
+    | 'request'
+    | 'stop'
+    | 'timing'
+  >;
   close(): Promise<void>;
   inspectAndClose?: PaymentInspector;
 }>;

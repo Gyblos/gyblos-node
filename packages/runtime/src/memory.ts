@@ -28,13 +28,9 @@ function bytes(value: string) {
   return result;
 }
 
-export function parseMemorySnapshot(input: {
-  available: string;
-  current: string;
-  limit: string;
-  peak?: string;
-  events: string;
-}): MemorySnapshot {
+export function parseMemorySnapshot(
+  input: CgroupFiles & { available: string },
+): MemorySnapshot {
   const available = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(input.available);
   if (!available) throw new Error('VM memory availability is unknown.');
   const events = Object.fromEntries(
