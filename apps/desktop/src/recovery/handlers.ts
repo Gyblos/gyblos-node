@@ -1,12 +1,9 @@
 import { RECOVERY_STATE, type RecoveryChannel } from '../recovery-model';
+import type { FrameSender } from '../window-owner';
 import { RECOVERY_PHASES, type RecoveryPhase } from './constants';
 
-interface Sender {
-  sender: unknown;
-  senderFrame: unknown;
-}
 interface RecoveryPorts {
-  accepts(event: Sender): boolean;
+  accepts(event: FrameSender): boolean;
   payer(): string | null;
   rows(): Promise<RecoveryChannel[]>;
   run(channelId: string, payer: string): Promise<boolean>;
@@ -25,7 +22,7 @@ export function recoveryHandlers(ports: RecoveryPorts) {
   const find = async (channelId: string) =>
     (await ports.rows()).find((row) => row.channelId === channelId);
   return {
-    async list(event: Sender, args: readonly unknown[]) {
+    async list(event: FrameSender, args: readonly unknown[]) {
       if (!ports.accepts(event) || args.length) return null;
       try {
         return await ports.rows();
@@ -34,7 +31,7 @@ export function recoveryHandlers(ports: RecoveryPorts) {
         return null;
       }
     },
-    async start(event: Sender, args: readonly unknown[]) {
+    async start(event: FrameSender, args: readonly unknown[]) {
       const [channelId, expected] = args;
       if (
         !ports.accepts(event) ||
@@ -56,7 +53,7 @@ export function recoveryHandlers(ports: RecoveryPorts) {
         return null;
       }
     },
-    async openTransaction(event: Sender, args: readonly unknown[]) {
+    async openTransaction(event: FrameSender, args: readonly unknown[]) {
       if (
         !ports.accepts(event) ||
         args.length !== 1 ||

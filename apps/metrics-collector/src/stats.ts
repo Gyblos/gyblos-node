@@ -71,11 +71,7 @@ export interface NetworkDay extends Sides<NetworkSide, NetworkSide> {
   origins: OriginEntry[];
   failures: FailureEntry[];
 }
-export interface ModelEntry<F = object, P = object> extends Sides<F, P> {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
-}
+export type ModelEntry<F = object, P = object> = Sides<F, P> & ModelIdentity;
 export interface BuyerTotals {
   allTime: PublicBuyers;
   newInRange: PublicBuyers;
@@ -107,10 +103,7 @@ export type SellerSide = DecodeSide & { firstText: Latency | null };
 export interface ModelStats extends StatsEnvelope {
   models: ModelEntry<ModelSide, ModelSide>[];
 }
-export interface ProbeEntry {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
+export interface ProbeEntry extends ModelIdentity {
   completed: number;
   failed: number;
   firstText: Latency | null;
@@ -159,12 +152,9 @@ export function sellerSideOf(
     return { decode: decodeFor(row), firstText: value?.samples ? value : null };
   };
 }
-const modelKey = (row: {
-  modelId: string;
-  variant: string;
-  quantization: string;
-  paid: number;
-}) => JSON.stringify([row.modelId, row.variant, row.quantization, row.paid]);
+const modelKey = (
+  row: Pick<DecodeRow, 'modelId' | 'variant' | 'quantization' | 'paid'>,
+) => JSON.stringify([row.modelId, row.variant, row.quantization, row.paid]);
 
 // What the answer's envelope needs from any row: when it was computed and with which formula
 // versions (one version for a plain aggregate row, a min/max pair for grouped totals).

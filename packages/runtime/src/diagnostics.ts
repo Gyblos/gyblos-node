@@ -63,21 +63,25 @@ export interface DiagnosticRecord {
   timing?: DiagnosticTiming;
 }
 export type DiagnosticSink = (record: DiagnosticRecord) => void;
-export interface DiagnosticEvent<P, C> {
+export interface DiagnosticEvent<P, C> extends Partial<
+  Pick<
+    DiagnosticRecord,
+    | 'level'
+    | 'outcome'
+    | 'cause'
+    | 'scenario'
+    | 'exitCode'
+    | 'signal'
+    | 'stdoutBytes'
+    | 'stderrBytes'
+    | 'chainError'
+    | 'instructionIndex'
+    | 'programError'
+    | 'timing'
+  >
+> {
   phase: P;
   code: C;
-  level?: DiagnosticLevel;
-  outcome?: DiagnosticOutcome;
-  cause?: DiagnosticCause;
-  scenario?: string;
-  exitCode?: number | null;
-  signal?: NodeJS.Signals | null;
-  stdoutBytes?: number;
-  stderrBytes?: number;
-  chainError?: string;
-  instructionIndex?: number;
-  programError?: number;
-  timing?: DiagnosticTiming;
 }
 export function diagnosticCause(error: unknown): DiagnosticCause {
   try {

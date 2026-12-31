@@ -2,16 +2,14 @@
 import {
   INFERENCE_CODES,
   type ControlMeteringMode,
-  type EngineDoneReason,
   type ReasoningLevel,
 } from './constants';
 import type { ModelSelection } from './control-types';
-import type { EngineUsage } from './engine';
+import type { EngineResult, EngineUsage } from './engine';
 import type { RequestOptions } from './request-options';
 import {
   hasToolTurns,
   TOOL_CHOICES,
-  type TOOL_CALLS_DONE,
   type ToolCall,
   type ToolChatMessage,
   type ToolChoice,
@@ -34,25 +32,20 @@ export interface InferenceBuildInput extends ToolInput {
   maxTokens: number;
   options?: RequestOptions;
 }
-export interface InferenceInput extends ToolInput {
+export interface InferenceInput extends InferenceBuildInput {
   messages: ToolChatMessage[];
-  maxTokens: number;
   selection: ModelSelection;
   reasoning: ReasoningLevel;
-  options?: RequestOptions;
 }
-export interface InferenceUsage {
-  inputTokens: number;
-  outputTokens: number;
-  reasoningTokens?: number;
-  cachedInputTokens?: number;
-}
-export interface InferenceResult {
-  text: string;
+export type InferenceUsage = Pick<
+  EngineUsage,
+  'inputTokens' | 'outputTokens' | 'reasoningTokens' | 'cachedInputTokens'
+>;
+export interface InferenceResult extends Pick<
+  EngineResult,
+  'text' | 'finishReason' | 'toolCalls' | 'reasoning'
+> {
   usage: InferenceUsage;
-  finishReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
-  toolCalls?: ToolCall[];
-  reasoning?: string;
 }
 export interface InferenceMeter {
   mode: ControlMeteringMode;

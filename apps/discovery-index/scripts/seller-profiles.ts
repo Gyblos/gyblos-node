@@ -13,6 +13,7 @@ import {
   runForNetwork,
   wranglerD1,
   wranglerQuery,
+  type D1ScriptIo,
 } from './wrangler-d1';
 
 const HELD = SELLER_PROFILE.held;
@@ -20,13 +21,7 @@ const OPEN = SELLER_PROFILE.open;
 const USAGE =
   'usage: pnpm index:seller-profiles [--remote]\n       pnpm index:seller-profiles --hold <NodeId> --local|--remote\n       pnpm index:seller-profiles --release <NodeId> --local|--remote\n';
 
-export interface SellerProfilesIo {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  query: (sql: string, remote: boolean) => unknown[];
-  execute: (sql: string, remote: boolean) => void;
-  now: () => number;
-}
+export type SellerProfilesIo = D1ScriptIo;
 
 export function sellerProfilesSql() {
   return compileSql((database) =>

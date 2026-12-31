@@ -12,6 +12,7 @@ import {
   readBuyerConfigFile,
   readBuyerLegacyConfigText,
   writeBuyerConfigDocument,
+  type BuyerConfigDocument,
 } from '@gyblos/node/buyer-config-file';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import {
@@ -59,12 +60,6 @@ export interface BuyerConfigReadOptions {
   removeRetired?: boolean;
   validate?: (value: Record<string, unknown>) => unknown;
 }
-
-type ConfigDocument = {
-  path: string;
-  value: Record<string, unknown>;
-  removed: RetiredChannelKey[];
-};
 
 export function verifyMigratedBuyerConfig(
   source: string,
@@ -132,7 +127,7 @@ async function retireLegacyConfig(legacy: string, migrated: string) {
 async function migrateBuyerConfig(
   environment: HomeEnvironment,
   options: BuyerConfigReadOptions,
-): Promise<ConfigDocument | undefined> {
+): Promise<BuyerConfigDocument | undefined> {
   const paths = buyerConfigPaths(environment);
   const legacy = await readBuyerLegacyConfigText(paths.legacy).catch(() => {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
@@ -185,7 +180,7 @@ async function migrateBuyerConfig(
 export async function readBuyerConfigDocument(
   environment: HomeEnvironment,
   options: BuyerConfigReadOptions = {},
-): Promise<ConfigDocument | undefined> {
+): Promise<BuyerConfigDocument | undefined> {
   const current = await readBuyerConfigFile(environment, {
     removeRetired: options.removeRetired,
   }).catch(refuseConfig);

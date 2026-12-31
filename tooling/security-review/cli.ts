@@ -69,18 +69,7 @@ function positiveInteger(value: string, option: string): number {
   return parsed;
 }
 
-interface ArgumentState {
-  root: string;
-  output: string;
-  sourceRef?: string;
-  baseRef?: string;
-  unit?: string;
-  model?: string;
-  thinking: PiThinkingLevel;
-  concurrency: number;
-  maxCalls: number;
-  dryRun: boolean;
-}
+type ArgumentState = Omit<CliOptions, 'command' | 'mode'>;
 
 function defaultArgumentState(): ArgumentState {
   return {

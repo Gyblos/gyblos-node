@@ -1,4 +1,5 @@
 // Executes control policy through caller-owned leases, on isolated Iroh streams; never forwards HTTP.
+import type { ControlQueryLease as AdmissionLease } from '@gyblos/core/control-admission';
 import { CONTROL_CODES, CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import type { ControlResponse } from '@gyblos/protocol/control-types';
 import { controlFail } from '@gyblos/protocol/control-validation';
@@ -13,11 +14,10 @@ import {
 } from './control-io';
 import { handleIrohConnection } from './iroh-connection';
 
-export interface ControlQueryLease {
-  check(): void;
-  publish<T>(value: T): T;
-  cancel(): void;
-}
+export type ControlQueryLease = Pick<
+  AdmissionLease,
+  'check' | 'publish' | 'cancel'
+>;
 export interface ControlService {
   queryMs: number;
   idleMs: number;

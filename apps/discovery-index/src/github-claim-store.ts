@@ -34,20 +34,14 @@ export interface GithubClaimRow extends GithubCheck {
   signature: string | null;
 }
 
+export type GithubClaimProof = Pick<
+  GithubClaimRow,
+  'nodeId' | 'account' | 'gist'
+>;
+
 // A cancel: only the NodeId's newest issuedAt is kept, so an older signed claim cannot be replayed.
-export interface GithubClaimTombstone {
-  nodeId: string;
-  issuedAt: number;
-  signature: null;
-  account: null;
-  gist: null;
-  state: null;
-  reason: null;
-  checkedAt: null;
-  verdictAt: null;
-  verifiedAt: null;
-  nextCheckAt: null;
-}
+export type GithubClaimTombstone = Pick<GithubClaimRow, 'nodeId' | 'issuedAt'> &
+  Record<Exclude<keyof GithubClaimRow, 'nodeId' | 'issuedAt'>, null>;
 export type StoredGithubClaim = GithubClaimRow | GithubClaimTombstone;
 
 export function githubClaimTombstone(
@@ -103,9 +97,7 @@ export interface GithubClaimStore {
   // Claims whose next check is due at `now`, earliest first.
   due(now: number, limit: number): Promise<GithubClaimRow[]>;
   // Verified claims by NodeId, at most `limit`, for GET /v1/network.
-  verified(
-    limit: number,
-  ): Promise<{ nodeId: string; account: string; gist: string }[]>;
+  verified(limit: number): Promise<GithubClaimProof[]>;
 }
 
 const byNodeId = (left: string, right: string) =>

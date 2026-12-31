@@ -1,15 +1,7 @@
 // What control needs from the seller's offers: the ones its catalog lists right now, each with its own
 // quote readiness, and the readiness the catalog itself is bound to. Pure types and mappings.
 import type { QuoteModel, QuoteReadiness } from '@gyblos/core/control-quotes';
-import {
-  OFFER_PRICING_KINDS,
-  type ControlMeteringMode,
-} from '@gyblos/protocol/constants';
-import type { ModelSelection } from '@gyblos/protocol/control-types';
-import type {
-  EngineCapabilities,
-  EngineDescription,
-} from '@gyblos/protocol/engine';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import {
   listedPrices,
@@ -17,22 +9,20 @@ import {
   type SellerCatalogOffer,
 } from './seller-offer';
 
-export interface ControlOffer {
+export interface ControlOffer extends Pick<
+  QuoteModel,
+  | 'selection'
+  | 'model'
+  | 'capabilities'
+  | 'meteringMode'
+  | 'tools'
+  | 'readingTokensPerSecond'
+> {
   minimumNetPrices?: QuoteModel['minimumPrices'];
-  // From the engine plugin: what the catalog lists and how delivered tokens are counted.
-  selection: ModelSelection;
   // The listing: from config.toml in the daemon, chosen by the caller in lab acceptance.
   offer: SellerCatalogOffer;
-  // The warmed engine's description, which quotes carry.
-  model: EngineDescription;
-  capabilities: EngineCapabilities;
-  meteringMode: ControlMeteringMode;
   // This offer's own readiness; each quote is bound to it.
   readiness: () => QuoteReadiness;
-  // Whether the offer has tool-capable execution available.
-  tools?: boolean;
-  // The engine's measured prompt reading speed (input tokens per second); undefined until measured.
-  readingTokensPerSecond?: () => number | undefined;
 }
 
 export interface ControlOffers {

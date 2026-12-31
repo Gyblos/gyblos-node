@@ -7,7 +7,10 @@ import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 
 import { RECEIPT_UPLOAD } from './constants';
 import { receiptKey, type StoredReceipt } from './receipt-store-schema';
-import type { ReceiptUploadHealth } from './receipt-upload-types';
+import type {
+  ReceiptStoreOptions,
+  ReceiptUploadHealth,
+} from './receipt-upload-types';
 
 export interface UploadEntry extends StoredReceipt {
   uploadedAt: number | null;
@@ -16,13 +19,16 @@ export interface UploadState {
   entries: Map<string, UploadEntry>;
   rejectedWrites: number;
 }
-interface UploadLimits {
-  maxEntries: number;
-  maxBytes: number;
-  retentionMs: number;
-  maxPendingEntries: number;
-  maxPendingBytes: number;
-}
+type UploadLimits = Required<
+  Pick<
+    ReceiptStoreOptions,
+    | 'maxEntries'
+    | 'maxBytes'
+    | 'retentionMs'
+    | 'maxPendingEntries'
+    | 'maxPendingBytes'
+  >
+>;
 export function receiptReservedBytes(receipt: AnyReceipt) {
   return receipt.seller.record.version === RECEIPT_V3.version
     ? RECEIPT_UPLOAD.reservedSplitEntryBytes

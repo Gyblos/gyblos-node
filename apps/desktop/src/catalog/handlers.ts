@@ -6,37 +6,29 @@ import {
   type NetworkCatalog,
 } from '@gyblos/node/catalog-model';
 
+import type { FrameSender, WindowOwner } from '../window-owner';
 import { NETWORK_CATALOG_IPC } from './constants';
 
 interface CatalogSession {
   summary(): NetworkCatalog | Promise<NetworkCatalog>;
   lookup(model: string, automatic?: boolean): Promise<NetworkCatalog>;
 }
-interface CatalogWindow {
-  contents: unknown;
-  mainFrame(): unknown;
-  destroyed(): boolean;
-}
-interface CatalogSender {
-  sender: unknown;
-  senderFrame: unknown;
-}
 export function createCatalogHandlers(
   session: CatalogSession | null,
-  window: CatalogWindow,
+  window: WindowOwner,
 ) {
-  const accepts = (event: CatalogSender) =>
+  const accepts = (event: FrameSender) =>
     session !== null &&
     !window.destroyed() &&
     event.sender === window.contents &&
     event.senderFrame === window.mainFrame();
   return {
-    summary: (event: CatalogSender, args: readonly unknown[]) =>
+    summary: (event: FrameSender, args: readonly unknown[]) =>
       accepts(event) && args.length === 0 && session
         ? session.summary()
         : emptyCatalog(CATALOG_STATE.ERROR),
     lookup: async (
-      event: CatalogSender,
+      event: FrameSender,
       args: readonly unknown[],
       automatic = false,
     ) =>
@@ -53,12 +45,12 @@ export function registerCatalogHandlers(
   handle: (
     channel: string,
     handler: (
-      event: CatalogSender,
+      event: FrameSender,
       ...args: unknown[]
     ) => NetworkCatalog | Promise<NetworkCatalog>,
   ) => void,
   session: CatalogSession,
-  window: CatalogWindow,
+  window: WindowOwner,
 ) {
   const handlers = createCatalogHandlers(session, window);
   handle(NETWORK_CATALOG_IPC.STATUS_CHANNEL, (event, ...args) =>

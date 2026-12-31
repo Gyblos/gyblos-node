@@ -6,21 +6,21 @@ import { CatalogOffers } from './CatalogOffers';
 import { Globe } from './Icons';
 import { Modal } from './Modal';
 import type { CatalogModel } from './model-types';
+import type { AutoSeller } from './ModelMenu';
 import { NetworkCatalogPanel, useNetworkCatalog } from './NetworkCatalog';
 import { PagePanel, SearchField } from './UI';
 
 type ModelsProps = {
   networkModels: readonly CatalogModel[];
-  auto: {
-    policy: Pick<
-      import('@gyblos/protocol/buyer-api').BuyerApiPolicy,
-      'payer' | 'maxAtomic'
-    > | null;
-    buyerModels: readonly string[];
-    paid: boolean;
-    selected: boolean;
-    choose(name: string): void;
-  } | null;
+  auto:
+    | (AutoSeller & {
+        policy: Pick<
+          import('@gyblos/protocol/buyer-api').BuyerApiPolicy,
+          'payer' | 'maxAtomic'
+        > | null;
+        selected: boolean;
+      })
+    | null;
   selected: string;
   sellersOf: string | undefined;
   onSellers(name: string | undefined): void;

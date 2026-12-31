@@ -36,6 +36,7 @@ import {
   type TransportFlags,
 } from './init';
 import { checkTarget, InitError, writeConfigFile } from './init-file';
+import type { SellerOutput } from './seller-home';
 
 // Answers a question typed at the terminal; rejects when the operator cancels.
 export type Prompt = (question: string) => Promise<string>;
@@ -56,12 +57,7 @@ export interface InitOptions extends TransportFlags {
   force: boolean;
 }
 
-interface InitOutput {
-  env: Readonly<Record<string, string | undefined>>;
-  cwd: string;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  json?: boolean;
+interface InitOutput extends Omit<SellerOutput, 'document'> {
   platform?: NodeJS.Platform;
 }
 

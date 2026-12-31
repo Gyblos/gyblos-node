@@ -37,7 +37,7 @@ import {
   timeoutOf,
   transportQuery,
   withDeadline,
-  type DiscoveryFetch,
+  type IndexRequest,
   type TransportFilter,
 } from './http';
 
@@ -50,14 +50,10 @@ export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   irohAvailable?: boolean;
 };
 
-export interface FetchSellersInput extends TransportFilter {
-  baseUrl: string;
+export interface FetchSellersInput extends IndexRequest, TransportFilter {
   model: string;
-  fetch: DiscoveryFetch;
   // Clock used to check record lifetimes once the response has been read.
   now: () => number;
-  timeoutMs?: number;
-  signal?: AbortSignal;
   limit?: number;
   cursor?: string;
   includePolicy?: boolean;

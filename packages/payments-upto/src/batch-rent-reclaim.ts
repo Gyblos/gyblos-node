@@ -359,13 +359,12 @@ async function recordReclaimed(
   return lamports;
 }
 
-export function openSellerRentReclaimer(options: {
-  rpcUrl: string;
-  feePayer: KeyPairSigner;
-  network: string;
-  record(recovery: SellerRentRecovery): Promise<void>;
-  report(failure: SellerRentFailure): void;
-}): SellerRentReclaimer {
+export function openSellerRentReclaimer(
+  options: Pick<
+    SellerRentOptions,
+    'feePayer' | 'network' | 'record' | 'report'
+  > & { rpcUrl: string },
+): SellerRentReclaimer {
   return createSellerRentReclaimer({
     rpc: rateLimitedSolanaRpc(options.rpcUrl),
     facilitator: toFacilitatorSvmSigner(

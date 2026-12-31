@@ -44,6 +44,7 @@ import { decodeModels, sellerTimings, timingsOf } from './stats-speed-read';
 import type { ModelIdentity, StatsDayReader } from './stats-store';
 
 export type SellerTable = typeof aggSellerDaily | typeof aggSellerHourly;
+type ModelSqlColumns = Record<keyof ModelIdentity, SQLiteColumn>;
 type TotalsTable = SellerTable | typeof aggNetworkDaily;
 // Each summed field keeps its schema type: numbers stay numbers, histograms stay JSON text.
 type SummedTotals = {
@@ -181,11 +182,7 @@ export function topModels(
   orm: CollectorDatabase,
   condition: SQL | undefined,
   daily: SellerTable = aggSellerDaily,
-  of: {
-    modelId: SQLiteColumn;
-    variant: SQLiteColumn;
-    quantization: SQLiteColumn;
-  } = daily,
+  of: ModelSqlColumns = daily,
 ) {
   const top = orm
     .select({
@@ -209,14 +206,7 @@ export const byModelCompleted = (daily: SellerTable) => [
   asc(daily.paid),
 ];
 
-function exactModels(
-  of: {
-    modelId: SQLiteColumn;
-    variant: SQLiteColumn;
-    quantization: SQLiteColumn;
-  },
-  exact: ModelIdentity,
-) {
+function exactModels(of: ModelSqlColumns, exact: ModelIdentity) {
   return and(
     eq(of.modelId, exact.modelId),
     eq(of.variant, exact.variant ?? ''),

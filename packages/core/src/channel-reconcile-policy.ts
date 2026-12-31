@@ -1,6 +1,7 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   SESSION_STATES,
+  type PaymentSessionTerms,
   type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 
@@ -11,7 +12,10 @@ interface ChannelRow {
   requestId: string | null;
   uncertain: boolean;
   ready: boolean;
-  terms: { expiresAt: number; depositAtomic: string; sellerNodeId: string };
+  terms: Pick<
+    PaymentSessionTerms,
+    'expiresAt' | 'depositAtomic' | 'sellerNodeId'
+  >;
   refundedAtomic: string;
   stored?: {
     snapshot: SessionSnapshot;

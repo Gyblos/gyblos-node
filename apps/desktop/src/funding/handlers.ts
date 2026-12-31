@@ -14,6 +14,7 @@ import type {
 import { controlHex } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import type { FrameSender } from '../window-owner';
 import {
   FUNDING_BALANCE_DIAGNOSTICS,
   type FundingBalanceCode,
@@ -22,13 +23,9 @@ import { FUNDING, type BuyerFunding } from './model';
 
 const CODES = FUNDING_BALANCE_DIAGNOSTICS.codes;
 
-interface Sender {
-  sender: unknown;
-  senderFrame: unknown;
-}
 interface FundingPorts {
   welcome?(policy: BuyerApiPolicy): Promise<boolean>;
-  accepts(event: Sender): boolean;
+  accepts(event: FrameSender): boolean;
   policy(): BuyerApiPolicy | null;
   rpcUrl(policy: BuyerApiPolicy): Promise<string | null>;
   balance(payer: string, url: string, mint: string): Promise<string | null>;
@@ -55,7 +52,7 @@ interface FundingPorts {
 }
 function observe(
   ports: FundingPorts,
-  event: Sender,
+  event: FrameSender,
   code: FundingBalanceCode | undefined,
   listed: boolean,
 ) {
@@ -85,7 +82,7 @@ function coalesceBalance(read: FundingPorts['balance']) {
     return result;
   };
 }
-async function fundingSource(ports: FundingPorts, event: Sender) {
+async function fundingSource(ports: FundingPorts, event: FrameSender) {
   if (!ports.accepts(event)) return null;
   const policy = ports.policy();
   const network = policy && usdcNetwork(policy);
@@ -106,7 +103,7 @@ async function fundingSource(ports: FundingPorts, event: Sender) {
 async function fundingAction(
   ports: FundingPorts,
   sharedBalance: FundingPorts['balance'],
-  event: Sender,
+  event: FrameSender,
   args: readonly unknown[],
   kind: typeof FUNDING.copy | typeof FUNDING.faucet,
 ) {
@@ -141,7 +138,10 @@ async function fundingAction(
 }
 
 function prepareHandler(ports: FundingPorts) {
-  return async (event: Sender, args: readonly unknown[]): Promise<boolean> => {
+  return async (
+    event: FrameSender,
+    args: readonly unknown[],
+  ): Promise<boolean> => {
     if (args.length !== 1 || !ports.prepare) return false;
     try {
       const target = await fundingSource(ports, event);
@@ -175,7 +175,7 @@ export function fundingHandlers(ports: FundingPorts) {
   return {
     prepare: prepareHandler(ports),
     async balance(
-      event: Sender,
+      event: FrameSender,
       args: readonly unknown[],
     ): Promise<BuyerFunding | null> {
       if (args.length > 1) return null;
@@ -239,9 +239,9 @@ export function fundingHandlers(ports: FundingPorts) {
         observe(ports, event, code, args.length > 0);
       }
     },
-    copy: (event: Sender, args: readonly unknown[]) =>
+    copy: (event: FrameSender, args: readonly unknown[]) =>
       fundingAction(ports, sharedBalance, event, args, FUNDING.copy),
-    faucet: (event: Sender, args: readonly unknown[]) =>
+    faucet: (event: FrameSender, args: readonly unknown[]) =>
       fundingAction(ports, sharedBalance, event, args, FUNDING.faucet),
   };
 }

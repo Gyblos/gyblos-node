@@ -43,27 +43,25 @@ export interface DiscoverySnapshot {
   error: string | null;
 }
 
-// One whole read of the index's catalog, from when it began (readAt), with when its network status was
-// read (networkReadAt: earlier when /network failed during the read).
-interface Catalog {
-  readAt: number;
+interface CatalogSource {
   generatedAt: number;
   network: NetworkStatus | null;
   networkReadAt: number | null;
-  sellers: Listed[];
   models?: CatalogModels;
+}
+// One whole read of the index's catalog, from when it began (readAt), with when its network status was
+// read (networkReadAt: earlier when /network failed during the read).
+interface Catalog extends CatalogSource {
+  readAt: number;
+  sellers: Listed[];
 }
 // A catalog read under way: the models listed when it began, how many of them are read, and their
 // sellers, by node.
-interface Pending {
+interface Pending extends CatalogSource {
   startedAt: number;
-  generatedAt: number;
-  network: NetworkStatus | null;
-  networkReadAt: number | null;
   modelIds: string[];
   model: number;
   sellers: Record<string, Listed>;
-  models?: CatalogModels;
 }
 // A seller's uptime: when it was last tried, and the last uptime read with when (kept when a try fails).
 interface UptimeRead {

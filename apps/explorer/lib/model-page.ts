@@ -1,6 +1,7 @@
 import { valuePoints } from './chart-points';
 import type { ModelStat, NetworkDay } from './collector-shape';
 import type { CoverageState } from './constants';
+import type { ModelIdentity } from './discovery-shape';
 import { modelEvidenced, modelKey, modelListed } from './offers';
 import { measured } from './overview-activity';
 import type { Slot } from './range';
@@ -13,11 +14,7 @@ export function modelEvidence({
   complete,
   history,
 }: {
-  model: {
-    modelId: string;
-    variant: string | null;
-    quantization: string | null;
-  };
+  model: ModelIdentity;
   discovery: Parameters<typeof modelListed>[0];
   collector: { models: readonly ModelStat[] };
   complete: { models: readonly ModelStat[]; days: readonly NetworkDay[] };

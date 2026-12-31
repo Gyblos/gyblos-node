@@ -14,14 +14,16 @@ import type {
   UnconfirmedDeposit,
 } from './batch-session-types';
 
-export interface BatchPoolEntry {
-  terms: PaymentSessionTerms;
-  legacy: boolean;
-  ready: boolean;
-  requestId: string | null;
-  uncertain: boolean;
-  refundedAtomic: string;
-  priorSpentAtomic?: string;
+export interface BatchPoolEntry extends Pick<
+  PoolRow,
+  | 'terms'
+  | 'legacy'
+  | 'ready'
+  | 'requestId'
+  | 'uncertain'
+  | 'refundedAtomic'
+  | 'priorSpentAtomic'
+> {
   stored: BatchStoredSession | undefined;
 }
 export interface BatchPoolOptions {

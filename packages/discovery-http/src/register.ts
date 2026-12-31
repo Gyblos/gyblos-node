@@ -20,15 +20,11 @@ import {
   rejectionCode,
   timeoutOf,
   withDeadline,
-  type DiscoveryFetch,
+  type IndexRequest,
 } from './http';
 
-export interface RegisterSellerInput {
-  baseUrl: string;
+export interface RegisterSellerInput extends IndexRequest {
   nodeId: string;
-  fetch: DiscoveryFetch;
-  timeoutMs?: number;
-  signal?: AbortSignal;
 }
 
 const isRefusal = (status: number) =>

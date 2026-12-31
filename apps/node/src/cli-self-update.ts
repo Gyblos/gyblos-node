@@ -15,6 +15,7 @@ import {
   HOME_ENVIRONMENT,
   homeLayout,
   packagedReleaseLink,
+  type HomeEnvironment,
   type HomeRole,
 } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -35,30 +36,31 @@ import {
   SERVICE_STATES,
   type ServiceState,
 } from './constants';
-import { discoverySettings, homeEnvironmentOf } from './seller-home';
+import {
+  discoverySettings,
+  homeEnvironmentOf,
+  type SellerOutput,
+} from './seller-home';
 import {
   defaultStatusSystem,
   legacyService,
   serviceState,
 } from './status-system';
 
-type Environment = Readonly<Record<string, string | undefined>>;
-
 export interface UpdateSystem {
   platform: NodeJS.Platform;
   fetch: DiscoveryFetch;
-  run: (command: string, args: string[], env: Environment) => Promise<number>;
+  run: (
+    command: string,
+    args: string[],
+    env: HomeEnvironment,
+  ) => Promise<number>;
   output: (command: string, args: string[]) => Promise<string | undefined>;
   serviceState: () => Promise<ServiceState>;
   serviceOutdated: () => Promise<boolean>;
 }
 
-interface UpdateOutput {
-  env: Environment;
-  cwd: string;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-}
+type UpdateOutput = Pick<SellerOutput, 'env' | 'cwd' | 'stdout' | 'stderr'>;
 
 const INSTALLER_ENVIRONMENT = {
   mode: 'GYBLOS_MODE',
@@ -80,7 +82,9 @@ const RELEASE_ENVIRONMENT = [
   NODE_ENVIRONMENT.installedBy,
 ] as const;
 
-export function defaultUpdateSystem(environment: Environment): UpdateSystem {
+export function defaultUpdateSystem(
+  environment: HomeEnvironment,
+): UpdateSystem {
   const status = defaultStatusSystem();
   return {
     platform: process.platform,
@@ -128,7 +132,7 @@ async function download(system: UpdateSystem, name: string, into: string) {
 
 async function verifySignature(
   system: UpdateSystem,
-  environment: Environment,
+  environment: HomeEnvironment,
   path: string,
   say: (text: string) => void,
 ) {

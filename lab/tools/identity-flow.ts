@@ -31,6 +31,8 @@ import {
   type NodeIdentity,
   type OnlineCheck,
   type SponsorDecision,
+  type SponsoredRegistration,
+  type SponsoredRegistrationInput,
   type SponsorPolicyConfig,
 } from '@gyblos/identity';
 import { readGenesis } from '@gyblos/node/chain-payments';
@@ -46,25 +48,17 @@ const LAB_POLICY: SponsorPolicyConfig = {
 const CONFIRMED_STATUSES = new Set(['confirmed', 'finalized']);
 const JSON_INDENT = 2;
 
-export interface FlowParticipants {
-  owner: TransactionSigner;
-  asset: TransactionSigner;
-  node: DetachedSigner;
-  payoutWallet: DetachedSigner;
-}
+export type FlowParticipants = Pick<
+  SponsoredRegistrationInput,
+  'owner' | 'asset' | 'node' | 'payoutWallet'
+>;
 
-export interface FlowResult {
+export interface FlowResult extends Omit<SponsoredRegistration, 'message'> {
   signature: Signature;
   decision: SponsorDecision;
   ledgerSpentLamports: bigint;
-  prefundLamports: bigint;
-  feeLamports: bigint;
-  sponsorCostLamports: bigint;
   sponsorSpentLamports: bigint;
   ownerBalanceAfter: bigint;
-  transactionBytes: number;
-  unitsConsumed: bigint;
-  nodeId: string;
   byAsset: NodeIdentity | undefined;
   byOwner: NodeIdentity[];
   resolvedOwner: Address | undefined;

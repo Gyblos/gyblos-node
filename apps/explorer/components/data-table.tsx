@@ -91,17 +91,14 @@ const ariaSort = (column: Column, sorting?: Sorting) => {
   return current.desc ? 'descending' : 'ascending';
 };
 
-function WideTable({
-  label,
-  columns,
-  rows,
-  sorting,
-}: {
+interface DataTableProps {
   label: string;
   columns: readonly Column[];
   rows: readonly TableRow[];
   sorting?: Sorting;
-}) {
+}
+
+function WideTable({ label, columns, rows, sorting }: DataTableProps) {
   return (
     <table className="w-full border-collapse max-md:hidden">
       <caption className="sr-only">{label}</caption>
@@ -223,12 +220,7 @@ function PhoneList({
   );
 }
 
-export function DataTable(props: {
-  label: string;
-  columns: readonly Column[];
-  rows: readonly TableRow[];
-  sorting?: Sorting;
-}) {
+export function DataTable(props: DataTableProps) {
   return (
     <div
       data-surface=""

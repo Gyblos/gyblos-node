@@ -15,6 +15,7 @@ import {
   runForNetwork,
   cellTime as time,
   wranglerQuery,
+  type D1ScriptIo,
 } from './wrangler-d1';
 
 // Rows listed at most; the newest claims first within each state.
@@ -22,12 +23,7 @@ const MAX_ROWS = 1000;
 const USAGE =
   'usage: pnpm index:github-claims [--state pending|verified|lost] [--remote]\n';
 
-export interface ClaimsIo {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  // Runs the read-only SQL against D1 and returns its rows; tests replace it.
-  query: (sql: string, remote: boolean) => unknown[];
-}
+export type ClaimsIo = Pick<D1ScriptIo, 'stdout' | 'stderr' | 'query'>;
 
 function stateOf(value: string | undefined): GithubClaimState | null {
   return (

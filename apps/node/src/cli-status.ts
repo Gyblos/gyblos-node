@@ -61,8 +61,6 @@ import {
   type StatusSystem,
 } from './status-system';
 
-type HomeEnvironment = StatusOutput['env'];
-
 function daemonLine(daemon: DaemonFile) {
   if (daemon.kind === 'missing') return 'never started in this home';
   if (daemon.kind === 'unreadable') return 'status file unreadable';
@@ -236,19 +234,21 @@ function summarizeStatus(input: {
   return { lines, failure: input.failure, failureLine, next };
 }
 
-interface StatusJsonInput {
+interface StatusJsonInput extends Pick<
+  StatusDocumentInput,
+  | 'legacyService'
+  | 'daemon'
+  | 'daemonStatus'
+  | 'listing'
+  | 'online'
+  | 'receipts'
+  | 'activity'
+  | 'usage'
+  | 'result'
+> {
   output: StatusOutput;
-  legacyService: boolean;
   identity: { nodeId: string; owner: string };
   service: ServiceState;
-  daemon: DaemonFile;
-  daemonStatus: DaemonStatus | undefined;
-  listing: DiscoveryDocument;
-  online: boolean;
-  receipts: { data: Record<string, unknown> };
-  activity: { data: Record<string, unknown> };
-  usage: StatusDocumentInput['usage'];
-  result: StatusResult;
   summary: ReturnType<typeof summarizeStatus>;
   available: string | undefined;
 }

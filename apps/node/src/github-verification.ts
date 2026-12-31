@@ -5,7 +5,11 @@
 import { rm } from 'node:fs/promises';
 
 import { HTTP_STATUS } from '@gyblos/config';
-import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import {
+  ROLE_FILES,
+  rolePathIn,
+  type HomeEnvironment,
+} from '@gyblos/config/home';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import {
   githubProofLine,
@@ -24,8 +28,6 @@ import {
   type GistCheck,
   type VerifyStep,
 } from './constants';
-
-type HomeEnvironment = Readonly<Record<string, string | undefined>>;
 
 export interface VerifyProgress {
   nodeId: string;

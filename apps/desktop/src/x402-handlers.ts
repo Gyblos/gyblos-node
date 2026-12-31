@@ -15,6 +15,7 @@ import {
   type ChannelSettings,
 } from './channel-settings';
 import { NEVER_SENT_REASON } from './never-sent';
+import type { FrameSender, WindowOwner } from './window-owner';
 import type { X402Budget } from './x402-budget';
 import type {
   DesktopSellerChoice,
@@ -38,8 +39,6 @@ import { requireShownPrice } from './x402-shown-price';
 import { managedChannelBuyer, type ChannelTermsPort } from './x402-startup';
 import { X402_ACTION } from './x402/constants';
 
-type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
-type Sender = { sender: unknown; senderFrame: unknown };
 async function referenceAction(
   input: Record<string, unknown>,
   client: X402Client,
@@ -85,7 +84,7 @@ export interface ManagedBuyerPorts extends ChannelTermsPort {
 }
 function sendResponse(
   client: X402Client,
-  owner: Owner,
+  owner: WindowOwner,
   frame: unknown,
   id: string,
   prompt: string,
@@ -118,7 +117,11 @@ function sendResponse(
       }),
   );
 }
-function buyerAction(owner: Owner, event: Sender, args: readonly unknown[]) {
+function buyerAction(
+  owner: WindowOwner,
+  event: FrameSender,
+  args: readonly unknown[],
+) {
   if (
     owner.destroyed() ||
     event.sender !== owner.contents ||
@@ -289,7 +292,7 @@ async function buyerStatus(
 export function createX402Handlers(
   client: X402Client,
   budget: X402Budget,
-  owner: Owner,
+  owner: WindowOwner,
   open: (url: string) => Promise<void>,
   managed?: ManagedBuyerPorts,
   copy: (value: string) => void = () => {
@@ -303,7 +306,7 @@ export function createX402Handlers(
   const summary = () => buyerStatus(client, budget, managed);
   const followUp = chargeFollowUp(budget, owner.destroyed, managed);
   return async (
-    event: Sender,
+    event: FrameSender,
     args: readonly unknown[],
   ): Promise<X402Result> => {
     const input = buyerAction(owner, event, args);

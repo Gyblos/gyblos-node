@@ -4,6 +4,7 @@ import {
   BUYER_AUTH_KEYS,
   SELLER_REQUIRES_BUYER_AUTH,
 } from '@gyblos/config/buyer-auth';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import { createNode } from '@gyblos/node';
 import {
   NodeError,
@@ -18,7 +19,7 @@ import { remindUpdate } from './cli-update-reminder';
 import { homeFolderFailure } from './home-folder-failure';
 
 export function logUpdates(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: HomeEnvironment = process.env,
   write: (text: string) => void = (text) => process.stderr.write(text),
 ) {
   const check = () =>

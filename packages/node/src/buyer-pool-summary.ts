@@ -17,15 +17,14 @@ import type { PoolTouch } from './buyer-pool-admission';
 import { bounded, disposeWhenReady, growingPause } from './operation';
 import type { PoolState } from './session-pool-state';
 
-export type SummaryResult = SettledAmounts;
 interface SummaryHost {
   settle(
     signal: AbortSignal,
     closeMs?: number,
     byOwner?: boolean,
-  ): Promise<SummaryResult | undefined>;
-  reconcile(signal: AbortSignal): Promise<SummaryResult | undefined>;
-  awaitClose(signal: AbortSignal): Promise<SummaryResult | undefined>;
+  ): Promise<SettledAmounts | undefined>;
+  reconcile(signal: AbortSignal): Promise<SettledAmounts | undefined>;
+  awaitClose(signal: AbortSignal): Promise<SettledAmounts | undefined>;
   checkOpening(signal: AbortSignal): Promise<boolean>;
   recordLanded(): Promise<void>;
 }
@@ -36,7 +35,7 @@ interface SummaryPorts {
   touch: PoolTouch;
   lifetime: AbortSignal;
   operationMs: number;
-  retiredTotals?(): Promise<SummaryResult | undefined>;
+  retiredTotals?(): Promise<SettledAmounts | undefined>;
 }
 
 const plus = (total: string | null, next: string | null) =>
@@ -219,7 +218,7 @@ export function closeSeller(
       ports.lifetime,
       AbortSignal.timeout(BATCH_SESSION_DEFAULTS.closeMs + ports.operationMs),
     ]);
-    let settled: SummaryResult | undefined;
+    let settled: SettledAmounts | undefined;
     try {
       settled = await bounded(
         settleInTurn(ports.host(entry), peer, onTried),

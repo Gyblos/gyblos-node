@@ -5,6 +5,7 @@ import {
   NODE_ENVIRONMENT,
   SELLER_DISCOVERY,
 } from '@gyblos/config';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   DiscoveryError,
   publishRecord,
@@ -69,7 +70,7 @@ export async function publishSellerRecord(
     PublishRecordInput,
     'versionProof' | 'policyProof' | 'httpsProof'
   >,
-  environment: Readonly<Record<string, string | undefined>>,
+  environment: HomeEnvironment,
   signer: Signer,
   source?: PolicySource,
   httpsOrigin?: string,

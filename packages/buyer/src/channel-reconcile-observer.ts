@@ -284,13 +284,15 @@ export function reconcileOpeningAt(
   };
 }
 
+export interface OpeningHolder {
+  releaseOpening?: ReleaseOpening;
+  releaseHeldOpening?: ReleaseHeld;
+  checkHeldOpening?: CheckHeld;
+  unsentOpenings?: UnsentOpeningFlights;
+}
+
 export function openingReconcilerFor(
-  holder: {
-    releaseOpening?: ReleaseOpening;
-    releaseHeldOpening?: ReleaseHeld;
-    checkHeldOpening?: CheckHeld;
-    unsentOpenings?: UnsentOpeningFlights;
-  },
+  holder: OpeningHolder,
   options: Omit<
     ReconcileOptions,
     'release' | 'releaseHeld' | 'checkHeld' | 'flights'
