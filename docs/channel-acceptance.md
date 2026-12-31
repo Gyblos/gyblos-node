@@ -246,6 +246,7 @@ every charge and show isolation under failures before any rollout decision.
 | H173 | 1     | Resolved | C03  | Direct Ollama used 2,048 context tokens while the seller used 8,192. Pin the same context, alternate twenty warm pairs equally and repeat every route before comparing latency.                                                      |
 | H174 | 1     | Resolved | C03  | The route benchmark counted only the last 30 ledger entries. Match each response to a distinct capture, its resolved call and the signed amount before reporting the full series.                                                    |
 | H175 | 1     | Resolved | C03  | Fault injection left the engine alive. An owned llama.cpp exit during two streams kept both signed prefixes. Reuse and settle the same channel after restart.                                                                        |
+| H176 | 1     | Resolved | C02  | The cold validator fixture omitted the signed window. Match all 100 quotes and the stored channel to the two-slot seller. One deposit serves all three surviving calls.                                                              |
 
 ## Concurrency and cancellation
 
@@ -285,9 +286,11 @@ every charge and show isolation under failures before any rollout decision.
       The proposed width affects queue space only. Verify each signed quote and
       the actual channel before execution. An expired quote never reaches
       inference. A second seller can still work.
-      [Validator contention](../tests/lab/channel-cold.ts) holds the opening
-      response after one deposit of 1,000,000. Cancel 96 waiters and the opener.
-      Three calls use the same channel, charge 240 and return 999,760.
+      [Validator contention](../tests/lab/channel-cold.ts) checks all 100 signed
+      quotes against the two-slot seller. Hold the opening response after one
+      deposit of 1,000,000. Verify the negotiated width in the buyer journal.
+      Cancel 96 waiters and the opener. Three calls use one buyer and the same
+      channel, charge 240 and return 999,760.
       [Opening recovery](../tests/batch-opening-recovery.test.ts) covers
       signature reuse. [Pool streams](../tests/session-pool-window.test.ts)
       require four simultaneously paused deliveries on a fresh or warm channel

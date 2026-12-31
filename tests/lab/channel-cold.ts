@@ -26,17 +26,18 @@ void test(
   'C02 cold pool cancels one pending deposit response under 99 competing requests on the local validator',
   { timeout: 150000 },
   async (t) => {
+    const width = 2;
     const f = await validatorChannel(
       t,
       '12'.repeat(32),
       '34'.repeat(32),
       true,
-      2,
+      width,
       { cold: true },
     );
     const { terms } = f;
     const now = () => terms.expiresAt - 3600000;
-    const offers = await batchOfferFixture(terms, f.owner, now);
+    const offers = await batchOfferFixture(terms, f.owner, now, width);
     configureBlockEngine(offers);
     const seller = f.seller();
     const wire = await batchLoopback(
@@ -63,13 +64,14 @@ void test(
         withdrawDelaySeconds: 900,
       },
       meter: blockTestMeter,
+      openingSupportsBlocks: true,
       inspect,
       retiredTotals: () => retiredLegacyTotal(paths),
       pool: () =>
         openBatchBuyerPool({
           paths,
           now,
-          maxInFlight: 2,
+          maxInFlight: width,
           backend: async (child) => ({
             inspect: () => inspectBatchSession(child),
             observe: f.observe,
@@ -113,6 +115,8 @@ void test(
     const quotes = await Promise.all(
       Array.from({ length: 100 }, (_, i) => offers.quote(i + 1)),
     );
+    for (const quote of quotes)
+      assert.equal(quote.offer.blockWindow, f.sellerOptions.maxInFlight);
     assert.equal(await f.balance(terms.buyer), 2000000n);
     const first = pool.execute(quotes[0]!, offers.input, stop.signal);
     const cancelled = assert.rejects(first, () => stop.signal.aborted);
@@ -122,6 +126,7 @@ void test(
     assert.equal(rows[0]?.requestId, quotes[0]!.offer.requestId);
     const id = seller.snapshot().channelId;
     assert.equal(rows[0]?.stored?.snapshot.channelId, id);
+    assert.equal(rows[0]?.stored?.blockWindow, width);
     const cancelWait = new AbortController();
     const others = Promise.allSettled(
       quotes
@@ -163,6 +168,7 @@ void test(
         ),
     );
     assert.equal(offers.generations(), 3);
+    assert.equal(creates, 1);
     assert.equal(seller.snapshot().channelId, id);
     assert.equal(await f.balance(terms.buyer), 1000000n);
     const closed = await seller.close();

@@ -231,17 +231,18 @@ refund to the buyer account does not independently clear an unposted API key
 hold.
 
 **C02** exercises two schedules. In the fast test all 100 calls start together.
-In the validator test the seller withholds the opening response after the
-deposit lands. Dispatch the remaining 99 before cancelling the first caller.
-Cancel one waiter in the product burst and 96 in the validator run. Require all
-remaining callers to finish on the original channel. The pool drains the opening
-backlog in arrival order. Its 128 waiting places are separate from the active
-leases on a negotiated window. See
-[capacity policy](adr/0109-channel-capacity.md). Inspect the original intent,
-channel ID, generation count, payer balance and finalized distribution. The
-fixture uses the CLI test mint and treasury identifiers on a fresh loopback
-ledger with synthetic balances. It has no public RPC or funded wallet. Inference
-in these two tests is deterministic.
+In the validator test, sign the two-slot window in every quote. Enable block
+negotiation on the buyer. Check that its durable channel records the same width
+while the seller withholds the opening response after the deposit lands.
+Dispatch the remaining 99 before cancelling the first caller. Cancel one waiter
+in the product burst and 96 in the validator run. Require all remaining callers
+to finish on the original channel. The pool drains the opening backlog in
+arrival order. Its 128 waiting places are separate from the active leases on a
+negotiated window. See [capacity policy](adr/0109-channel-capacity.md). Inspect
+the original intent, channel ID, generation count, payer balance and finalized
+distribution. The fixture uses the CLI test mint and treasury identifiers on a
+fresh loopback ledger with synthetic balances. It has no public RPC or funded
+wallet. Inference in these two tests is deterministic.
 
 **C03** checks the single-offer configuration and the production admission
 controller. Keep adapters occupied until all N calls have entered. Require an
