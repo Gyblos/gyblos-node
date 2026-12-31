@@ -181,18 +181,23 @@ function creditService(campaign: Campaign) {
   };
 }
 
-interface InvitedPool {
+interface Invitations {
   invitees: number[];
+}
+
+interface InvitedPool extends Invitations {
   buyers: unknown[];
   upstream?: (request: EdgeRequest) => EdgeResponse;
 }
 
 export async function startWorker(
   root: string,
-  profile?: Campaign | InvitedPool,
+  profile?: Campaign | InvitedPool | Invitations,
 ) {
   const campaign = profile && 'signingKey' in profile ? profile : undefined;
-  const pool = profile && 'invitees' in profile ? profile : undefined;
+  const invitees =
+    profile && 'invitees' in profile ? profile.invitees : undefined;
+  const pool = profile && 'buyers' in profile ? profile : undefined;
   const github = issuer();
   const slot = campaign
     ? {
@@ -210,7 +215,7 @@ export async function startWorker(
         ORIGIN: consoleOrigin,
         API_ORIGIN: new URL(api).origin,
         ACCOUNTS: JSON.stringify(
-          pool?.invitees.map((id) => ({
+          invitees?.map((id) => ({
             id: String(id),
             login: 'fixture-' + id,
             managedOnly: true,
@@ -218,7 +223,7 @@ export async function startWorker(
         ),
         AUTH_SECRET: freshSecret(),
         BYOK_MASTER: randomBytes(32).toString('base64'),
-        OPEN_SIGNUP: pool ? '0' : '1',
+        OPEN_SIGNUP: pool ? '0' : invitees ? 'invited' : '1',
         STRIPE_ENABLED: '0',
         CREDITS_ENABLED: pool ? '1' : '0',
         GITHUB_CLIENT_ID: 'fixture',

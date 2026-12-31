@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 
@@ -12,6 +12,7 @@ import {
   agentCounts,
   connect,
   consoleRequest,
+  githubSession,
   object,
 } from './gateway-workerd-client';
 import {
@@ -27,6 +28,9 @@ async function exercise(
   reserved: string[],
 ) {
   const catalog = await object(await owner.models());
+  assert.equal(catalog.shared, true);
+  assert.equal(catalog.connected, true);
+  assert.equal(catalog.loginRequired, false);
   assert.ok(
     Array.isArray(catalog.data) &&
       catalog.data.some(
@@ -80,14 +84,15 @@ void test(
   },
 );
 
-void test(
-  'the bundled Gateway on workerd shares one Durable Object socket across two isolated GitHub accounts',
-  { timeout: 180000 },
-  async (t) => {
+function sharedAccounts(invited: boolean) {
+  return async (t: TestContext) => {
     await using dir = await mkdtempDisposable(
       join(tmpdir(), 'gateway-worker-'),
     );
-    const { edge, github, slot } = await startWorker(dir.path);
+    const { edge, github, slot } = await startWorker(
+      dir.path,
+      invited ? { invitees: [213, 318] } : undefined,
+    );
     try {
       for (const [name, binding] of [
         ['gateway', 'DB'],
@@ -104,10 +109,12 @@ void test(
       assert.equal((await edge.dispatchFetch(api + 'models')).status, 401);
       assert.equal((await edge.dispatchFetch(consoleOrigin + '/')).status, 200);
       const access = await object(await consoleRequest(edge, 'device'));
-      assert.ok(access.github && access.open && !access.device);
+      assert.ok(access.github && !access.device);
+      assert.equal(access.open, invited ? undefined : true);
+      if (invited) assert.ok(!(await githubSession(edge, github, 975)));
       const [a, b] = await Promise.all([
-        account(edge, github, 213),
-        account(edge, github, 318),
+        account(edge, github, 213, false, invited ? '213' : undefined),
+        account(edge, github, 318, false, invited ? '318' : undefined),
       ]);
       assert.ok(a.keyId !== b.keyId && a.secret !== b.secret);
       assert.equal((await a.call('keys/revoke', { id: b.keyId })).status, 404);
@@ -192,6 +199,17 @@ void test(
         assert.notEqual(scopes[0], scopes[1]);
         assert.equal(scopes[0], scopes[2]);
         assert.equal(scopes[1], scopes[3]);
+        const db = await edge.getD1Database('DB');
+        assert.equal(
+          await db.prepare('SELECT count(*) AS n FROM user').first('n'),
+          2,
+        );
+        assert.equal(
+          await db
+            .prepare('SELECT count(*) AS n FROM managed_calls')
+            .first('n'),
+          0,
+        );
         github.check();
       } finally {
         peer.close();
@@ -199,5 +217,17 @@ void test(
     } finally {
       await edge.dispose();
     }
-  },
+  };
+}
+
+void test(
+  'the bundled Gateway on workerd shares one Durable Object socket across two isolated GitHub accounts',
+  { timeout: 180000 },
+  sharedAccounts(false),
+);
+
+void test(
+  'two invited GitHub accounts share free inference in workerd while public sign-in stays closed',
+  { timeout: 180000 },
+  sharedAccounts(true),
 );

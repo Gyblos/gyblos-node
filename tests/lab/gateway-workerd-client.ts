@@ -88,11 +88,10 @@ export function consoleRequest(
   });
 }
 
-export async function account(
+export async function githubSession(
   edge: Miniflare,
   github: Runtime['github'],
   id: number,
-  managed = false,
 ) {
   const start = await consoleRequest(edge, 'github', '', '', {});
   const url = new URL(String((await object(start)).url));
@@ -113,9 +112,23 @@ export async function account(
     .getSetCookie()
     .find((line) => line.includes('session_token='))
     ?.split(';')[0];
+  assert.equal(
+    new URL(end.headers.get('location') ?? '', consoleOrigin).href,
+    consoleOrigin + (session ? '/' : '/?github=failed'),
+  );
+  return session;
+}
+
+export async function account(
+  edge: Miniflare,
+  github: Runtime['github'],
+  id: number,
+  managed = false,
+  workspace = managed ? String(id) : 'public-' + id,
+) {
+  const session = await githubSession(edge, github, id);
   assert.ok(session);
   const data = await object(await consoleRequest(edge, 'summary', session));
-  const workspace = managed ? String(id) : 'public-' + id;
   assert.equal(data.shared, managed ? undefined : true);
   if (managed) assert.equal(data.buyer, false);
   assert.equal(data.creditsEnabled, managed);
