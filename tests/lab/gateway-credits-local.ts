@@ -303,10 +303,18 @@ function checkCharges(
     new Set(reservations.map((r) => r.grant_id)).size,
     charges.length,
   );
-  assert.deepEqual(
-    reservations.map((r) => r.actual_usd_micros).sort(),
-    charges.map((r) => r.cost).sort(),
-  );
+  const matched = new Set<string>();
+  for (const { account, cost } of charges) {
+    const grant = claims.find(
+      (row) => row.github_user_id === account,
+    )?.grant_id;
+    assert.ok(typeof grant === 'string' && grant.length > 0);
+    const reservation = reservations.find((row) => row.grant_id === grant);
+    assert.ok(reservation);
+    assert.equal(reservation.actual_usd_micros, cost);
+    matched.add(grant);
+  }
+  assert.equal(matched.size, charges.length);
 }
 
 void test('promotional verification rejects matching totals posted to the other grant', () => {
@@ -323,6 +331,7 @@ void test('promotional verification rejects matching totals posted to the other 
     { grant_id: 'second', actual_usd_micros: 125 },
   ];
   checkCharges(charges, claims, rows);
+  assert.throws(() => checkCharges([charges[0]!, charges[0]!], claims, rows));
   assert.throws(() =>
     checkCharges(charges, claims, [
       { grant_id: 'first', actual_usd_micros: 125 },
@@ -349,7 +358,7 @@ void test(
         await user.call('trial', { confirm: true, models: [model] }),
       );
       assert.equal(claim.state, 'granted');
-      assert.ok(typeof claim.remaining === 'number' && claim.remaining > 0);
+      assert.equal(claim.remaining, credit.terms.grantValueUsdMicros);
       balances.push(claim.remaining);
     }
     const calls = [

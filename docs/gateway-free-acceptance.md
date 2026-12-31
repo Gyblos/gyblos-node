@@ -619,17 +619,20 @@ samples above use controlled provider responses.
 
 Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the
 [shared vLLM setup](managed-channel-lab.md#compare-the-five-offers). Two
-simulated GitHub identities each claimed 5,000,000 microdollars, used a single
-wallet-free buyer over native Iroh and submitted nine requests in total. Each
-campaign request used 239 input tokens including 128 reads at a signed zero read
-rate and 3 output tokens. Each cost 117 microdollars, leaving 4,999,883 per
-account. All seven free calls left the balances unchanged. The first free call
-reported zero reads and the last reported 128. Recalculate from actual counts on
-repetition, including when the first prefix is already warm. The bundled Worker
-runs locally in workerd with D1, a Durable Object socket, synthetic GitHub
-identities and a local credit issuer. Check five calls for the first key, four
-for the second, measured read totals by key, no managed charge and HTTP 401
-after each revocation. G01 separately covers concurrent paid inference.
+simulated GitHub identities each claim 5,000,000 microdollars and use one
+wallet-free buyer over native Iroh. The bundled Worker runs locally in workerd
+with D1, a Durable Object socket and a local credit issuer. Check five calls for
+the first key, four for the second, measured read totals by key, no managed
+charge and HTTP 401 after each revocation.
+
+Seven free calls must leave both balances unchanged. For each of the two
+campaign calls, use the signed zero read rate and compute
+`input - cached input + 2 × output` in microdollars. With 239 input tokens and
+128 cached, three output tokens cost 117 microdollars and seven cost 125. These
+are examples. Use measured counts even when the first prefix is warm. Match each
+charge to its grant through the GitHub claim and the issuer's reservation.
+Recheck both balances after each call. Reject a swapped charge even when the sum
+is correct. G01 separately covers concurrent paid inference.
 
 ## Checks before promotion
 

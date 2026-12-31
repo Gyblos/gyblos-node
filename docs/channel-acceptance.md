@@ -239,6 +239,7 @@ every charge and show isolation under failures before any rollout decision.
 | H166 | 4     | Resolved | G03  | A lockfile merge removed the socket package used by the hosted buyer. Verify its direct resolution, install with the frozen lockfile in a clean checkout and exercise the local bridge.                                              |
 | H167 | 1     | Resolved | C03  | A missing second admission could leave the refusal fixture waiting after a timeout. Abort the wait when the harness cancels. Keep real reservation release tied to the signed proof.                                                 |
 | H168 | 3     | Resolved | T03  | The local seller rehearsal checked a per-call limit and closed without reloading the receipts. Bound all seven approvals together and verify the recovered pairs, journals and final balance.                                        |
+| H169 | 4     | Resolved | G03  | Two promotional charges could be swapped in the lab comparison. Match each measured amount to its own claim and reservation.                                                                                                         |
 
 ## Concurrency and cancellation
 
@@ -1115,8 +1116,12 @@ separately. H88 still applies.
       disabled before opting in to any synthetic campaign. The transport-aware
       model list feeds a local CPU vLLM seller. Two accounts use one wallet-free
       buyer across seven Chat Completions, one Messages and one Responses
-      request. Seven are free. Two spend exactly 117 microdollars each from
-      separate synthetic grants. Each revoked key receives HTTP 401. See the
+      request. Seven are free. For the two promotional calls compute
+      `input - cached input + 2 × output` in microdollars at the fixture rates.
+      Match each charge to its grant and the owner's balance after every call.
+      The [lab](../tests/lab/gateway-credits-local.ts) must reject swapped or
+      repeated attributions, even if the totals match. Each revoked key receives
+      HTTP 401. See the
       [independent comparison](gateway-free-acceptance.md#independent-real-engine-check).
       [Pinned catalog](../tests/gateway-https-host.test.ts) verifies route
       filtering, signed eligibility, bounded pagination and unauthenticated
