@@ -42,6 +42,7 @@ import {
   beginText,
   connect,
   object,
+  trackTrialKey,
   verifyPoolUsage,
   type PoolRow,
 } from './gateway-workerd-client';
@@ -281,8 +282,10 @@ async function localPool(
     resources,
     failover,
   );
-  const a = await account(edge, github, 213, false, '213');
-  const b = await account(edge, github, 213, false, '213');
+  const create = async () =>
+    trackTrialKey(resources, await account(edge, github, 213, false, '213'));
+  const a = await create();
+  const b = await create();
   assert.notEqual(a.keyId, b.keyId);
   const socket = await edge.unsafeGetDirectURL();
   const begin = (owner: typeof a) =>
@@ -311,10 +314,6 @@ async function localPool(
         await db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'),
         0,
       );
-    for (const user of [a, b]) {
-      await object(await user.call('keys/revoke', { id: user.keyId }));
-      assert.equal((await user.models()).status, 401);
-    }
     github.check();
     t.diagnostic(
       JSON.stringify({ ...progress(), complete: measured.length, measured }),

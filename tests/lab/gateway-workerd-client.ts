@@ -315,6 +315,15 @@ export async function beginText(
 }
 
 type PoolKey = Awaited<ReturnType<typeof account>>;
+
+export function trackTrialKey(resources: AsyncDisposableStack, owner: PoolKey) {
+  return resources.adopt(owner, async (user) => {
+    await object(await user.call('keys/revoke', { id: user.keyId }));
+    const denied = await user.models();
+    await denied.body?.cancel();
+    assert.equal(denied.status, 401);
+  });
+}
 export type PoolRow = [
   id: string,
   key: PoolKey,

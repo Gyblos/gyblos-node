@@ -1215,7 +1215,12 @@ separately. H88 still applies.
       unrelated seller still yields 503. These are isolated lab checks.
       [Listing renewal](../tests/gateway-native-listing.test.ts) advances the
       clock past catalog expiry, verifies the seller re-signs the listing and
-      checks the presence cannot outlive it. The
+      checks the presence cannot outlive it. In the
+      [pool client](../tests/lab/gateway-workerd-client.ts) register cleanup for
+      each issued trial key. Interrupt the
+      [trial](../tests/lab/gateway-workerd-pool.ts) after the pair is issued and
+      then during setup of a second pair. Require 401 for every key issued by
+      those trials and continued access for a pre-existing key. The
       [installer](../tests/gateway-init.test.ts) also accepts a campaign-only
       pool. Verify an unconfigured issuer cannot open that pool in
       [promotion isolation](../tests/gateway-promotion-isolation.test.ts).

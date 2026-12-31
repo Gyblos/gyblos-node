@@ -689,7 +689,9 @@ OPEN01–OPEN07 and G03. They do not change the
 - **Two shared buyers.** Run the
   [isolated pair](managed-channel-lab.md#test-two-private-free-buyers). The
   [Worker cases](../tests/lab/gateway-workerd-pool.ts) exercise two keys in one
-  workspace and two separate invitees. Check the overflow response, catalogue
+  workspace and two separate invitees. Interrupt a trial and stop setup of
+  another after one key. Verify automatic revocation of just the new keys and
+  continued access for an older key. Check the overflow response, catalogue
   access, an interrupted client before headers and during an idle stream, early
   slot reuse and one finalized timing per admitted request. Confirm a
   pre-admission 429 has no request ID or row, and a full-pool refusal after
@@ -745,6 +747,14 @@ OPEN01–OPEN07 and G03. They do not change the
   funding field stays null. Keep that row unclassified. Revoke the test key and
   verify 401. Record the seller transport separately from the API connection.
 
+- **Temporary keys.** Use an authorized, signed-in console for the trial. Let
+  the operator complete GitHub sign-in. In the same workspace, create two
+  distinct test keys with a daily limit of ten each, external providers off and
+  managed spending off. Track each new key by its creation result before
+  requesting the next one. Keep the values in memory. Revoke only those keys
+  through the console, including on setup failure or interruption. Check each
+  against `GET /v1/models` for 401. Verify earlier keys keep their original
+  permissions. An aggregate count of active keys cannot prove revocation.
 - **Shared concurrency.** Confirm each operator login and connection. Verify
   that the signed offer, seller and engine permit two generations. With two
   free-only keys, require two distinct streams, cancel one while the other runs,
@@ -758,6 +768,28 @@ OPEN01–OPEN07 and G03. They do not change the
   cancelled response without final usage cannot establish a completed call. For
   a temporary capacity change, check the original signed capacity and engine
   settings again after restoring them.
+
+**Verified in the private free pool**
+
+One invited workspace reached the same pinned Iroh offer through two shared
+buyers. Two restricted keys covered the following cases. Check the original
+capacity after the trial. Wait for the model to finish its
+[readiness check](running-a-node.md#control-queries) and for a fresh catalog
+before sending traffic.
+
+| Seller and engine slots | Expected result                                                                           | Matching evidence                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| One                     | The busy request returns 429. After cancellation the other key completes a fresh request. | One cancelled stream, one admitted refusal and one success. Only the success has final usage.          |
+| Two, temporarily        | Both streams deliver text. Cancel the first, finish the second and reuse the first key.   | Overlapping engine requests, one cancelled stream, two complete streams and matching final usage.      |
+| One, restored           | The original seller and engine are running.                                               | Original engine setting, signed seller catalog and presence, one published model slot and zero prices. |
+
+Each of the six request IDs matched one final Activity row and one finalized
+timing. Both temporary keys returned 401 after revocation. Per-key totals
+matched streamed input, cached input and output. Count cached reads within
+input. Keep incomplete usage unknown. No request remained pending and no charge,
+order or managed call was created. Compare request intervals independently of
+engine totals. The seller can also run short private readiness checks. Engine
+traffic alone cannot identify a user's request or a billable event.
 
 Two keys in an invited workspace can demonstrate independent requests and
 per-key usage. The public journey still requires two independent identities. An

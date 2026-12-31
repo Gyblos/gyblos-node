@@ -17,6 +17,7 @@ import {
   keyedAccount,
   object,
   openChat,
+  trackTrialKey,
 } from './gateway-workerd-client';
 import { api, migrate, startWorker } from './gateway-workerd-runtime';
 
@@ -112,19 +113,79 @@ async function owners(
   edge: Parameters<typeof account>[0],
   github: Parameters<typeof account>[1],
   single: boolean,
+  resources: AsyncDisposableStack,
 ) {
+  const track = (user: Owner) => trackTrialKey(resources, user);
   if (!single)
     return [
-      await account(edge, github, 213, false, '213'),
-      await account(edge, github, 318, false, '318'),
+      track(await account(edge, github, 213, false, '213')),
+      track(await account(edge, github, 318, false, '318')),
     ] as const;
   const session = await githubSession(edge, github, 213);
   assert.ok(session);
   return [
-    await keyedAccount(edge, session, '213', false),
-    await keyedAccount(edge, session, '213', false),
+    track(await keyedAccount(edge, session, '213', false)),
+    track(await keyedAccount(edge, session, '213', false)),
   ] as const;
 }
+
+void test(
+  'a stopped private pool trial revokes only its own keys even during setup',
+  { timeout: 60000 },
+  async (t) => {
+    await using resources = new AsyncDisposableStack();
+    t.after(() => resources.disposeAsync());
+    const root = resources.use(
+      await mkdtempDisposable(join(tmpdir(), 'gateway-trial-keys-')),
+    );
+    const slot = sharedSlot();
+    const { edge, github } = await startWorker(root.path, {
+      invitees: [213],
+      slots: [slot],
+    });
+    resources.defer(() => edge.dispose());
+    await migrate(edge, 'gateway', 'DB');
+    const host = await connect(edge, slot, async (command) => {
+      assert.equal(command, 'models');
+      return Response.json({
+        models: [{ id: sampleChat.model, trial: false }],
+      });
+    });
+    resources.defer(() => host.close());
+    const prior = trackTrialKey(
+      resources,
+      await account(edge, github, 213, false, '213'),
+    );
+    const trial: Owner[] = [];
+    const stopped = new Error('trial cancelled');
+    await assert.rejects(
+      async () => {
+        await using keys = new AsyncDisposableStack();
+        trial.push(...(await owners(edge, github, true, keys)));
+        for (const user of trial) await object(await user.models());
+        throw stopped;
+      },
+      (error) => error === stopped,
+    );
+    assert.equal(trial.length, 2);
+    for (const user of trial) assert.equal((await user.models()).status, 401);
+    await assert.rejects(async () => {
+      await using keys = new AsyncDisposableStack();
+      await owners(edge, github, false, keys);
+    }, assert.AssertionError);
+    const db = await edge.getD1Database('DB');
+    assert.deepEqual(
+      await db
+        .prepare(
+          'SELECT COUNT(*) AS issued, SUM(p.revoked IS NOT NULL AND k.enabled=0) AS revoked, SUM(p.external+p.managed) AS extra FROM key_policy p JOIN apikey k ON k.id=p.id',
+        )
+        .first(),
+      { issued: 4, revoked: 3, extra: 0 },
+    );
+    await object(await prior.models());
+    github.check();
+  },
+);
 
 for (const single of [false, true])
   void test(
@@ -165,7 +226,7 @@ for (const single of [false, true])
         );
         resources.defer(() => host.close());
       }
-      const [a, b] = await owners(edge, github, single);
+      const [a, b] = await owners(edge, github, single, resources);
       assert.notEqual(a.keyId, b.keyId);
       const socket = await edge.unsafeGetDirectURL();
       const left = await begin(socket, a, resources, single);
@@ -265,10 +326,6 @@ for (const single of [false, true])
           0,
         );
       assert.equal(runs.length, 3);
-      for (const user of [a, b]) {
-        await object(await user.call('keys/revoke', { id: user.keyId }));
-        assert.equal((await user.models()).status, 401);
-      }
       github.check();
     },
   );
@@ -306,7 +363,10 @@ for (const reset of [true, false])
         return stream(signal, () => {});
       });
       resources.defer(() => host.close());
-      const owner = await account(edge, github, 213, false, '213');
+      const owner = trackTrialKey(
+        resources,
+        await account(edge, github, 213, false, '213'),
+      );
       const { client, response } = openChat(
         await edge.unsafeGetDirectURL(),
         owner,
@@ -334,8 +394,6 @@ for (const reset of [true, false])
         'pre-header cancellation left Activity running',
       );
       assert.equal(started.length, 1);
-      await object(await owner.call('keys/revoke', { id: owner.keyId }));
-      assert.equal((await owner.models()).status, 401);
       github.check();
     },
   );

@@ -100,6 +100,12 @@ pnpm gateway:build
 )
 ```
 
+- The [test client](../tests/lab/gateway-workerd-client.ts) registers each
+  temporary key for revocation as soon as it is issued. Interrupt a trial with
+  two keys and reject the second login during setup of another trial. Check that
+  each issued trial key returns 401, while a key from before both trials still
+  lists models. Use the simulated invitations only. The lab cannot authorize a
+  session on a deployed console.
 - Use the [controlled streams](../tests/lab/gateway-workerd-pool.ts) to hold the
   second response open. Verify separate host sockets, two keys under one
   invitation and two distinct invitees. Reject overflow, keep the catalog
