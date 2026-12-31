@@ -49,7 +49,8 @@ const pool = z.array(slot).min(1).max(SHARED.maxSlots);
 
 export function freeBuyers(bindings: GatewayEnv) {
   if (
-    bindings.OPEN_SIGNUP !== SHARED.enabled ||
+    (bindings.OPEN_SIGNUP !== SHARED.enabled &&
+      bindings.OPEN_SIGNUP !== SHARED.invited) ||
     bindings.CREDITS_ENABLED === CREDITS.enabled ||
     bindings.STRIPE_ENABLED === CREDITS.enabled ||
     !bindings.GITHUB_CLIENT_ID ||
@@ -61,8 +62,14 @@ export function freeBuyers(bindings: GatewayEnv) {
   try {
     const entries = pool.parse(parseJson(bindings.SHARED_BUYERS));
     const ids = new Set<string>();
+    const invitations = parseInvitations(bindings.ACCOUNTS);
+    if (
+      bindings.OPEN_SIGNUP === SHARED.invited &&
+      !invitations.some((row) => 'managedOnly' in row)
+    )
+      return [];
     const secrets = new Set(
-      parseAccounts(bindings.ACCOUNTS).map((row) => row.secret),
+      invitations.flatMap((row) => ('secret' in row ? [row.secret] : [])),
     );
     const free = new Set(entries.flatMap((row) => row.models));
     if (
@@ -121,6 +128,7 @@ export function webMember(
     (row) => row.id === id,
   );
   if (invite && 'secret' in invite) return;
+  if (!invite && bindings.OPEN_SIGNUP !== SHARED.enabled) return;
   if (!freeBuyers(bindings).length) return invite;
   return {
     shared: true,

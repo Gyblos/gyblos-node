@@ -61,6 +61,7 @@ const deployment = z.strictObject({
       managedOnly: z.optional(z.literal(true)),
     }),
   ),
+  sharedAccess: z.optional(z.literal(SHARED.invited)),
   sharedBuyers: z.optional(
     z
       .array(
@@ -157,7 +158,9 @@ function worker(plan: Plan) {
     }),
     vars: {
       ...defaults.vars,
-      ...(plan.sharedBuyers && { OPEN_SIGNUP: SHARED.enabled }),
+      ...(plan.sharedBuyers && {
+        OPEN_SIGNUP: plan.sharedAccess ?? SHARED.enabled,
+      }),
       ORIGIN: 'https://' + consoleHost,
       API_ORIGIN: 'https://' + apiHost,
     },
@@ -200,6 +203,11 @@ function compose(name: string, accounts: { id: string }[]) {
 }
 function sharedSettings(plan: Plan, models: string[]) {
   const slots = plan.sharedBuyers ?? [];
+  if (
+    plan.sharedAccess === SHARED.invited &&
+    (!slots.length || !plan.accounts.some((row) => row.managedOnly))
+  )
+    return invalid();
   if (!slots.length && !plan.accounts.length) return invalid();
   if (!slots.length) return { buyers: [], settings: {} };
   if (

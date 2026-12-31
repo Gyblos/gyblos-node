@@ -230,6 +230,7 @@ export const MANAGED_ACCOUNT_PREFIX = 'managed-';
 export const SHARED_PREFIX = 'free-';
 export const SHARED = {
   enabled: '1',
+  invited: 'invited',
   ownerPrefix: 'public-',
   maxSlots: 8,
   maxModels: 32,

@@ -1,4 +1,4 @@
-import { ERRORS, GITHUB_WEB, LIMITS, STATUS } from '../constants';
+import { ERRORS, GITHUB_WEB, LIMITS, SHARED, STATUS } from '../constants';
 import { limitedText, parseAccounts, parseJson, record } from '../contract';
 import { auth, type Scope } from './auth';
 import { bindAttempt } from './consent-reference';
@@ -9,7 +9,8 @@ import type { GatewayEnv, GatewayPorts } from './types';
 
 export function accessOptions(bindings: GatewayEnv) {
   const devices = parseAccounts(bindings.ACCOUNTS).length;
-  const open = freeBuyers(bindings).length > 0;
+  const open =
+    bindings.OPEN_SIGNUP === SHARED.enabled && freeBuyers(bindings).length > 0;
   const web =
     (open || webInvitations(bindings).length > 0) &&
     !!bindings.GITHUB_CLIENT_ID &&
