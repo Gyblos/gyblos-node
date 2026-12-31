@@ -311,6 +311,8 @@ void test('the command list is derived from the command tables', () => {
     'seller name',
     'seller service install',
     'seller service uninstall',
+    'seller service stop',
+    'seller service start',
     'seller service restart',
     'buyer start',
     'buyer channels',

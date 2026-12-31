@@ -183,6 +183,7 @@ setup on every run for this reason.
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
+| `hidden-values.txt`                                 | buyer  | Optional values to hide from sellers, one per line ([ADR 0101](adr/0101-hide-recognized-keys.md)).                     |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
@@ -313,12 +314,17 @@ seller home and keys, never as root:
 ```sh
 pnpm gyblos seller service install --dry-run
 pnpm gyblos seller service install
+pnpm gyblos seller service stop
+pnpm gyblos seller service start
 pnpm gyblos seller service uninstall
 ```
 
 `--dry-run` prints the unit and changes nothing; `install` writes and starts it;
-`uninstall` stops and removes it. If an offer has an `api_key_env`, put its
-`NAME=value` line in `<home>/seller.env` (mode 0600) first.
+`stop` and `start` keep the installed unit, so a stopped seller starts again at
+the next login (at boot on Linux with lingering on) and after
+`gyblos seller update`; `uninstall` stops and removes it. If an offer has an
+`api_key_env`, put its `NAME=value` line in `<home>/seller.env` (mode 0600)
+first.
 
 - The service sees only `<home>/seller.env`, plus `GYBLOS_HOME` and
   `GYBLOS_CONFIG` resolved to absolute paths from the directory where you run
@@ -356,9 +362,9 @@ its own account, enable lingering, then run the commands in a login shell of
 that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that account's name.
 
 On Windows there is no background service: `gyblos seller service` (install,
-uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
-the foreground with `gyblos seller start` in a terminal you keep open; it runs
-only while that terminal stays open.
+uninstall, stop, start and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run
+the seller in the foreground with `gyblos seller start` in a terminal you keep
+open; it runs only while that terminal stays open.
 
 <a id="seller-registration-beta-registration"></a>
 
@@ -1326,7 +1332,10 @@ example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
 is invalid or unsafe. It must be a private 0600 regular file with one link,
 owned by you and holding a valid token. The buyer never repairs that file
-because the token might have been exposed. No path or file content is printed.
+because the token might have been exposed. `BUYER_HIDDEN_VALUES_INVALID` means
+`hidden-values.txt` is not a private 0600 file you own, or holds more than 256
+values or one with fewer than 6 or more than 1,024 characters. No path or file
+content is printed.
 
 #### Endpoint behavior
 

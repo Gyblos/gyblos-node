@@ -23,6 +23,7 @@ import {
   wallet,
 } from './desktop-money-case';
 import { installHost, seen, sleep, SPEED, text } from './desktop-money-host';
+import { firstReadsEnd } from './desktop-money-settle';
 import { WATCHED_ASKS, WatchedWallet } from './desktop-money-watch';
 
 type ReactPorts = {
@@ -354,14 +355,13 @@ export async function startAskPage(react: ReactPorts) {
     [MONEY_CASE.ASK_OPENS, ...WATCHED_ASKS].some((at) => at === name);
   wallet.onChain = opens ? [] : onChain();
   wallet.channels = opens ? [] : [channel(false, '0')];
-  const fails = name === MONEY_CASE.ASK_FAILED_SCANS;
-  wallet.scanFails = fails;
+  wallet.scanFails = name === MONEY_CASE.ASK_FAILED_SCANS;
   installHost();
   installBuyer();
   const root = document.createElement('div');
   document.body.append(root);
   react.createRoot(root).render(react.createElement(() => page(react), null));
-  if (!fails) await sleep(200);
+  if (!wallet.scanFails) await firstReadsEnd();
   Object.assign(seen, { lists: 0, scans: 0, sols: 0, reads: 0 });
   const frames: string[] = [];
   const started = performance.now();

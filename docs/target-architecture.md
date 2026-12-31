@@ -171,10 +171,10 @@ An operation is the unit every surface shares.
 An initial subset, to show the shape. The full set is every seller and buyer
 command that exists when the step lands, under the names decided there:
 
-| Role   | Operations                                                                                                            |
-| ------ | --------------------------------------------------------------------------------------------------------------------- |
-| Seller | `init`, `start`, `status`, `doctor`, `register`, `service install`, `service uninstall`, `config validate`            |
-| Buyer  | `init`, `start`, `status`, `keys create`, `keys list`, `keys revoke`, `agent setup`, `reconcile`, `withdraw`, `trust` |
+| Role   | Operations                                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seller | `init`, `start`, `status`, `doctor`, `register`, `service install`, `service uninstall`, `service stop`, `service start`, `config validate` |
+| Buyer  | `init`, `start`, `status`, `keys create`, `keys list`, `keys revoke`, `agent setup`, `reconcile`, `withdraw`, `trust`                       |
 
 ### Command line
 

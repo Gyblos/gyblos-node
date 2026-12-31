@@ -108,12 +108,13 @@ key's limit is the most it can ever spend. To use paid models, the buyer also ne
 
 ## Common errors [#errors]
 
-| What you see                                                                   | What to do                                                                                                        |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Codex warns that it has no metadata for the model                              | Codex does not know the model by name. You can keep working: the profile already sets its context size            |
-| `This API key was not issued by this Gyblos buyer or is for the other network` | Choose **Connect again** in the app, or create a new key in the terminal. Also check that you are still signed in |
-| A 404 for the model                                                            | The key can't use that model or no seller offers it now. Choose another one                                       |
-| A 503                                                                          | No seller can answer right now. Wait or choose another model                                                      |
+| What you see                                                                   | What to do                                                                                                                                                                            |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex warns that it has no metadata for the model                              | Codex does not know the model by name. You can keep working: the profile already sets its context size                                                                                |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Choose **Connect again** in the app, or create a new key in the terminal. Also check that you are still signed in                                                                     |
+| A 404 for the model                                                            | The key can't use that model or no seller offers it now. Choose another one                                                                                                           |
+| A 503                                                                          | No seller can answer right now. Wait or choose another model                                                                                                                          |
+| `Gyblos did not run this command because it holds a hidden key`                | The command contains [a key that Gyblos hides](/en/reference/data-and-privacy#recognized-keys). Keep the key in a file or an environment variable and ask Codex to read it from there |
 
 For the rest, see [Options and errors](/en/buyers/use-from-code#options-and-errors).
 

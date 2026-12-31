@@ -1,0 +1,129 @@
+---
+title: Use OpenClaw with Gyblos
+description: Add Gyblos models to OpenClaw as a custom provider, with an API key that has a spending limit.
+---
+
+Gyblos works in OpenClaw as a custom provider that speaks the OpenAI API. It works with free and paid models. Your other OpenClaw providers stay as they are.
+
+The seller that answers a request can read it. With OpenClaw that can include your chat messages, files and
+command output. Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
+
+**Connect agents** in the desktop app doesn't list OpenClaw yet, so you add the settings yourself. These steps were tested with
+OpenClaw 2026.12.24 and a simulated seller, on Linux. The commands are for macOS and Linux.
+
+## Before you start [#before]
+
+Install OpenClaw and run it on the same computer as Gyblos. Then start Gyblos in one of these ways and keep it running:
+
+- **Desktop app:** open it and create a key in **API keys**. Under **Where will you use it?** choose **Other tools**, then pick a **Spending limit**. **Free only** allows free models only. Copy the key and the **OpenAI compatible** URL. If that URL is not `http://127.0.0.1:4031/v1`, use yours in every step.
+- **Terminal:** [install `gyblos`, set up the buyer and sign in](/en/buyers/command-line#install). Run `gyblos buyer start`, then create a key in another terminal. Without `--limit`, it can use free models only:
+
+```sh
+gyblos buyer keys create openclaw
+```
+
+## Connect OpenClaw [#connect]
+
+1. List the models your key can use:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+curl -sS http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+Choose one and note its `id`, `context_length` and `max_output_tokens`.
+
+2. Save the key in OpenClaw's private file, so its background service can read it too. If the file already has a `GYBLOS_API_KEY` line, replace that line instead:
+
+```sh
+mkdir -p -m 700 ~/.openclaw
+printf '\nGYBLOS_API_KEY=%s\n' "$GYBLOS_API_KEY" >> ~/.openclaw/.env
+chmod 600 ~/.openclaw/.env
+```
+
+3. Add the provider and make the model your default. Replace `qwen3.6-35b-a3b` in all three places, `contextWindow` with your model's `context_length`, and `maxTokens` with its `max_output_tokens`. Choose a model with a `context_length` of 32,000 or more: OpenClaw's own instructions take about 10,000. If the list shows no `context_length`, choose another model:
+
+```sh
+openclaw config set models.providers.gyblos --strict-json '{
+  "baseUrl": "http://127.0.0.1:4031/v1",
+  "api": "openai-completions",
+  "apiKey": "${GYBLOS_API_KEY}",
+  "models": [
+    {
+      "id": "qwen3.6-35b-a3b",
+      "name": "qwen3.6-35b-a3b",
+      "reasoning": true,
+      "input": ["text"],
+      "contextWindow": 52428,
+      "maxTokens": 4096,
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": true,
+        "supportsStrictMode": false
+      }
+    }
+  ]
+}'
+openclaw models set gyblos/qwen3.6-35b-a3b
+```
+
+4. Turn off automatic retries. OpenClaw repeats a failed request up to 8 times, and a paid request that failed may already have been charged. If this file already exists, add the `retry` part to it instead. If your agent isn't called `main`, change that part of the path:
+
+```sh
+mkdir -p -m 700 ~/.openclaw/agents/main/agent
+echo '{ "retry": { "provider": { "maxRetries": 0 } } }' > ~/.openclaw/agents/main/agent/settings.json
+```
+
+This applies to every provider that agent uses.
+
+5. Check that it answers:
+
+```sh
+openclaw agent --local --agent main -m "Reply with the word ready."
+```
+
+If the OpenClaw gateway was already running, restart it with `openclaw gateway restart` so it reads the new key.
+
+## Why the sizes matter [#sizes]
+
+OpenClaw doesn't read the model's size from Gyblos. It uses `contextWindow` to decide when to shorten the
+conversation. If the number is too high, long conversations fail instead. When a free seller offers the model,
+or your welcome credit would pay for it, the size is at most 52,428 tokens.
+
+To use more models, add more entries to `models`. The `compat` values stop OpenClaw from sending options that only OpenAI accepts.
+
+## Choose a model and control the cost [#cost]
+
+In our test, OpenClaw sent about 10,000 tokens of instructions and tools with each request, before counting the
+conversation. It sends the whole conversation at each step, and with a paid model you pay for the input each
+time. Scheduled automations use the model too, even when you are away.
+
+The key's limit is the most it can ever spend. To use paid models, the buyer also needs
+[paid offers turned on](/en/buyers/use-from-code#automatic-seller-selection), or
+[a maximum per answer and the highest prices you accept](/en/buyers/command-line#max) in the terminal. Paid models use real USDC.
+
+With these settings OpenClaw asks for `medium` reasoning. Use `--thinking off` in `openclaw agent` for simple tasks. OpenClaw keeps that level for the rest of the session. A lower level can make an answer cheaper.
+
+## Common errors [#errors]
+
+| What you see                                      | What to do                                                                                                                                                                                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Couldn't sign in to the AI service`              | Check that you are still signed in to Gyblos. If you are, the key in `~/.openclaw/.env` is wrong, revoked or from another buyer: create a new one, replace that line and restart the gateway. OpenClaw can keep refusing for about a minute after a fix |
+| `request budget still exceeds the … model window` | `contextWindow` is too small for OpenClaw. Choose a model with a larger `context_length`                                                                                                                                                                |
+| `Couldn't connect to the AI service`              | Start Gyblos. If OpenClaw runs in Docker or on another computer, `127.0.0.1` is not the computer where Gyblos runs                                                                                                                                      |
+| `This model was not found`                        | The key can't use that model or no seller offers it now. List the models again                                                                                                                                                                          |
+| `The AI service is having trouble`, or a 503      | No seller can answer right now. Wait or choose another model                                                                                                                                                                                            |
+
+For the rest, see [Options and errors](/en/buyers/use-from-code#options-and-errors).
+
+## Disconnect [#disconnect]
+
+Remove the provider and choose another default model:
+
+```sh
+openclaw config unset models.providers.gyblos
+openclaw models set <provider>/<model>
+```
+
+Delete the `GYBLOS_API_KEY` line from `~/.openclaw/.env`. To get automatic retries back, remove the `retry` part from `~/.openclaw/agents/main/agent/settings.json`. Then revoke the key: choose **Manage** and **Revoke key** in the app, or run `gyblos buyer keys revoke <id>`.

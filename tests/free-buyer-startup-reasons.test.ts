@@ -133,6 +133,14 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
       'BUYER_NODE_KEY_MISMATCH',
     );
 
+    const hidden = join(buyer, 'hidden-values.txt');
+    await writeFile(hidden, 'tiny\n', { mode: 0o600 });
+    assert.equal(
+      await reason({ bind: fakeBind(nodeId), port: 0 }),
+      'BUYER_HIDDEN_VALUES_INVALID',
+    );
+    await writeFile(hidden, 'a declared value\n');
+
     await new Promise<void>((resolve) =>
       occupied.listen(0, '127.0.0.1', resolve),
     );

@@ -260,6 +260,7 @@ void test('seller rpc on Windows: restart advice names only the foreground selle
       repository: home.root,
       run: () => Promise.resolve(0),
       launchAgentLoaded: () => Promise.resolve(false),
+      launchAgentRunning: () => Promise.resolve(false),
     };
     const result = await rpc(home, ['reset'], { service: windows });
     assert.equal(result.code, 0, result.stderr);

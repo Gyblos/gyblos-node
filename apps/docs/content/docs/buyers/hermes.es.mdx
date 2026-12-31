@@ -1,0 +1,109 @@
+---
+title: Usa Hermes Agent con Gyblos
+description: Agrega Gyblos a Hermes Agent como proveedor personalizado y elige un modelo pagado con los 64.000 tokens de contexto que Hermes necesita.
+---
+
+Gyblos funciona en Hermes Agent como un proveedor personalizado que habla la API de OpenAI, pero **por ahora solo con modelos pagados**. Hermes necesita un modelo con al menos 64.000 tokens de contexto. Cuando un vendedor gratis ofrece un modelo, o tu crédito de bienvenida lo pagaría, Gyblos lleva 52.428 como máximo, así que Hermes no arranca con él. Si tienes crédito de bienvenida, elige **Billing → Switch to USDC… → Use USDC** en la app para pagar con tu billetera. Para empezar con modelos gratis, usa [OpenClaw](/es/buyers/openclaw) u [OpenCode](/es/buyers/opencode).
+
+El vendedor que responde una solicitud puede leerla. Con Hermes eso puede incluir tus mensajes de chat, archivos y
+resultados de comandos. No envíes contraseñas, claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+
+**Connect agents**, en la app de escritorio, aún no incluye Hermes, así que agregas la configuración tú. Estos pasos se probaron con Hermes
+Agent 0.19.0 y un vendedor simulado, en Linux. Los comandos son para macOS y Linux.
+
+## Antes de empezar [#before]
+
+Instala Hermes y úsalo en el mismo computador que Gyblos. Los modelos pagados usan USDC real, así que tu comprador necesita fondos y
+[las ofertas pagadas activadas](/es/buyers/use-from-code#selección-automática-de-vendedor) o, en la terminal,
+[un máximo por respuesta y los precios más altos que aceptas](/es/buyers/command-line#max). Luego inicia Gyblos de una de estas formas y déjalo en marcha:
+
+- **App de escritorio:** ábrela y crea una key en **API keys**. En **Where will you use it?** elige **Other tools** y marca un **Spending limit** mayor que cero: **Free only** no sirve con Hermes. Copia la key y la URL **OpenAI compatible**. Si esa URL no es `http://127.0.0.1:4031/v1`, usa la tuya en todos los pasos.
+- **Terminal:** [instala `gyblos`, configura el comprador e inicia sesión](/es/buyers/command-line#install). Ejecuta `gyblos buyer start` y crea una key en otra terminal. El límite es lo máximo que esta key puede gastar en total, en USDC:
+
+```sh
+gyblos buyer keys create hermes --limit 5
+```
+
+## Conecta Hermes [#connect]
+
+1. Mira los modelos que tu key puede usar:
+
+```sh
+export GYBLOS_API_KEY="<your key>"
+curl -sS http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+Elige uno con un `context_length` de 64.000 o más y anota su `id`. Si no hay ninguno, Hermes no puede usar Gyblos por ahora.
+
+2. Guarda la key y el proveedor, con el `id` de tu modelo en lugar de `<model>`. Hermes guarda la key en su archivo privado `~/.hermes/.env`:
+
+```sh
+hermes config set GYBLOS_API_KEY "$GYBLOS_API_KEY"
+hermes config set providers.gyblos.api http://127.0.0.1:4031/v1
+hermes config set providers.gyblos.key_env GYBLOS_API_KEY
+hermes config set providers.gyblos.transport chat_completions
+hermes config set model.provider gyblos
+hermes config set model.default <model>
+hermes config set agent.api_max_retries 1
+```
+
+Esto cambia tu modelo predeterminado y hace que Hermes envíe cada solicitud una sola vez, con todos los proveedores. Si no, envía hasta 3 veces una solicitud que falla, y una solicitud pagada que falló puede haberse cobrado ya.
+
+3. Comprueba que responde:
+
+```sh
+hermes chat -q "Reply with the word ready."
+```
+
+Si el gateway de mensajes de Hermes ya estaba en marcha, reinícialo con `hermes gateway restart` para que lea la configuración nueva.
+
+## Qué escribe esto [#configuration]
+
+Los comandos agregan esto a `~/.hermes/config.yaml`. La key no queda ahí:
+
+```yaml
+providers:
+  gyblos:
+    api: http://127.0.0.1:4031/v1
+    key_env: GYBLOS_API_KEY
+    transport: chat_completions
+model:
+  provider: gyblos
+  default: <model>
+agent:
+  api_max_retries: 1
+```
+
+Hermes lee el tamaño de contexto del modelo desde Gyblos. No pongas un `context_length` más alto para pasar el
+control de 64.000. Lo probamos con un modelo gratis: Hermes arrancó y se detuvo a mitad de la tarea cuando tuvo que acortar la conversación.
+
+## Controla el costo [#cost]
+
+En nuestra prueba, Hermes envió unos 15.000 tokens de instrucciones y herramientas en cada solicitud, sin contar
+la conversación. Envía toda la conversación en cada paso y pagas la entrada cada vez. Las tareas programadas
+también usan el modelo, aunque no estés. Empieza con un límite pequeño: es lo máximo que la key puede gastar en total.
+
+## Errores comunes [#errors]
+
+| Qué ves                                                                        | Qué hacer                                                                                                                                   |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `below the minimum 64,000 required by Hermes Agent`                            | Elige un modelo con un `context_length` de 64.000 o más. El tamaño de un modelo baja a 52.428 cuando un vendedor gratis empieza a ofrecerlo |
+| `This API key was not issued by this Gyblos buyer or is for the other network` | Crea otra key y guárdala de nuevo con `hermes config set GYBLOS_API_KEY`. Comprueba también que tu sesión siga iniciada                     |
+| Conexión rechazada                                                             | Inicia Gyblos. Si Hermes corre en Docker o en otro computador, `127.0.0.1` no es el computador donde corre Gyblos                           |
+| Un 404 para el modelo                                                          | La key no puede usar ese modelo o ningún vendedor lo ofrece ahora. Vuelve a ver la lista de modelos                                         |
+| Un 503                                                                         | Ningún vendedor puede responder ahora. Espera o elige otro modelo                                                                           |
+
+Para los demás, consulta [Opciones y errores](/es/buyers/use-from-code#opciones-y-errores).
+
+## Desconecta [#disconnect]
+
+Quita el proveedor y la key, y elige otro modelo:
+
+```sh
+hermes config unset providers.gyblos
+hermes config unset GYBLOS_API_KEY
+hermes config unset agent.api_max_retries
+hermes model
+```
+
+Luego revoca la key: elige **Manage** y **Revoke key** en la app, o ejecuta `gyblos buyer keys revoke <id>`.
