@@ -21,11 +21,10 @@ import type { OfferPricing } from './node-config-offers';
 import {
   atomicToUsdc,
   priceDecimalField,
-  RATE_FIELDS,
   readPriceDecimal,
-  tokenRates,
   usdcToAtomic,
 } from './node-config-price';
+import { RATE_FIELDS, tokenRates } from './node-config-rates';
 
 export interface OfferCost {
   inputPerMtok: string;

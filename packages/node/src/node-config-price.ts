@@ -9,13 +9,7 @@ import {
   USDC_ATOMIC_UNITS_PER_USDC,
 } from './constants';
 import { NodeError } from './errors';
-import {
-  optional,
-  requiredField,
-  type ConfigPath,
-  type ConfigTable,
-  type IssueList,
-} from './node-config-fields';
+import type { ConfigPath, IssueList } from './node-config-fields';
 
 // No sign, exponent, leading zeros or empty part; trailing fractional zeros are dropped afterwards.
 const PRICE_DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
@@ -65,27 +59,6 @@ export function priceDecimalField(
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
   const price = readPriceDecimal(value);
   return price.ok ? price.canonical : issues.add(price.code, path);
-}
-
-export const RATE_FIELDS = {
-  input: 'input_per_mtok',
-  output: 'output_per_mtok',
-  cached: 'cached_input_per_mtok',
-} as const;
-
-export function tokenRates(
-  row: ConfigTable,
-  path: ConfigPath,
-  issues: IssueList,
-) {
-  const rate = (item: unknown, at: ConfigPath) =>
-    priceDecimalField(item, at, issues);
-  const read = (key: string) => requiredField(row, key, path, issues, rate);
-  return {
-    inputPerMtok: read(RATE_FIELDS.input),
-    outputPerMtok: read(RATE_FIELDS.output),
-    cachedInputPerMtok: optional(row, RATE_FIELDS.cached, path, rate),
-  };
 }
 
 function atomicUnits(price: Extract<PriceDecimal, { ok: true }>): bigint {

@@ -40,7 +40,8 @@ import {
 } from './node-config-fields';
 import { readOfferPolicy, type OfferPolicy } from './node-config-offer-policy';
 import { distinctItems, offerOptions } from './node-config-options';
-import { RATE_FIELDS, tokenRates, usdcToAtomic } from './node-config-price';
+import { usdcToAtomic } from './node-config-price';
+import { RATE_FIELDS, tokenRates } from './node-config-rates';
 import { applyMargin, readOfferCost, type OfferCost } from './offer-cost';
 
 export type OfferModel =
