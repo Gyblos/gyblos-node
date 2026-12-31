@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -183,6 +183,27 @@ function creditService(campaign: Campaign) {
   };
 }
 
+const assetTypes = new Map([
+  ['.html', 'text/html'],
+  ['.js', 'text/javascript'],
+  ['.css', 'text/css'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.woff2', 'font/woff2'],
+]);
+async function asset(request: EdgeRequest) {
+  const route = new URL(request.url).pathname;
+  const file = route === '/' ? 'index.html' : route.slice(1);
+  const type = assetTypes.get(extname(file));
+  if (type && /^(?:chunks\/)?[\w.-]+$/.test(file)) {
+    try {
+      const bytes = await readFile(join(app, 'dist/site', file));
+      return new EdgeResponse(bytes, { headers: { 'content-type': type } });
+    } catch {}
+  }
+  return new EdgeResponse(null, { status: 404 });
+}
+
 interface Invitations {
   invitees: number[];
   slots?: ReturnType<typeof sharedSlot>[];
@@ -195,7 +216,12 @@ interface InvitedPool extends Invitations {
 
 export async function startWorker(
   root: string,
-  profile?: Campaign | InvitedPool | Invitations | { device: Account },
+  profile?:
+    | Campaign
+    | InvitedPool
+    | Invitations
+    | { device: Account }
+    | { slots: ReturnType<typeof sharedSlot>[] },
 ) {
   const campaign = profile && 'signingKey' in profile ? profile : undefined;
   const device = profile && 'device' in profile ? profile.device : undefined;
@@ -265,11 +291,7 @@ export async function startWorker(
           : github.exchange(request),
       serviceBindings: {
         ...(campaign && { PROMOTION_CREDITS: creditService(campaign) }),
-        ASSETS: async () =>
-          new EdgeResponse(
-            await readFile(join(app, 'dist/site/index.html'), 'utf8'),
-            { headers: { 'content-type': 'text/html' } },
-          ),
+        ASSETS: asset,
       },
       ratelimits: {
         LOGIN_LIMITER: {

@@ -238,7 +238,7 @@ export async function connect(
 
 export function openChat(
   socket: URL,
-  user: Awaited<ReturnType<typeof account>>,
+  user: Pick<PoolKey, 'secret'>,
   disposables: AsyncDisposableStack,
   chat: object,
 ) {
@@ -268,7 +268,7 @@ export function openChat(
 
 export async function beginText(
   socket: URL,
-  owner: Awaited<ReturnType<typeof account>>,
+  owner: Pick<PoolKey, 'secret'>,
   resources: AsyncDisposableStack,
   chat: object,
 ) {

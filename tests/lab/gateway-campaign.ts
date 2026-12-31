@@ -5,7 +5,7 @@ import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { OPENAI_THINKING_SWITCHES } from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { record } from '@gyblos/gateway/contract';
-import type { Counts, Counts } from '@gyblos/gateway/usage';
+import type { Counts } from '@gyblos/gateway/usage';
 import type { Engine } from '@gyblos/protocol/engine';
 import { creditOfferDigest } from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
