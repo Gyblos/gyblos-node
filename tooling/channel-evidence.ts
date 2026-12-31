@@ -1,15 +1,18 @@
 const checks = [
   [
     'F',
-    /^packages\/protocol\/src\/(?:receipt-v3|receipt-channel|paid-receipt-signatures)\b/,
+    /^packages\/protocol\/src\/(?:receipt-v3|receipt-channel|receipt-upload|paid-receipt-signatures)\b/,
     'packages/node/src/receipt-upload-window.ts',
     /^tests\/receipt-v3\b/,
   ],
   [
     'G',
     /^tooling\/analytics-reconciliation\//,
+    'packages/node/src/merchant-backend.ts',
+    'packages/protocol/src/sessions/merchant.ts',
+    /^apps\/gateway\/src\/merchant\//,
     /^tests\/(?:lab\/gateway-(?:scale|route-)|analytics-(?:cache-reconciliation|economy|interleaved|network-funding|settlement|reconciliation)|gateway-(?:analytics|merchant)-)/,
-    /^apps\/gateway\/src\/(?:edge\/(?:settlement|performance|economy|welcome)|merchant\/(?:journal[\w-]*|measure|receipt)|reconciliation)\.ts$/,
+    /^apps\/gateway\/src\/(?:edge\/(?:settlement|performance|economy|welcome)|reconciliation)\.ts$/,
   ],
   [
     'G',
@@ -45,11 +48,14 @@ const checks = [
   ],
   [
     'FR',
+    'packages/payments-upto/src/constants.ts',
+    'packages/protocol/src/sessions/constants.ts',
     /^packages\/payments-upto\/src\/batch-(?:block|pool|session|seller|request-review)/,
   ],
   [
     'T',
-    /^packages\/(?:protocol\/src\/(?:batch\/blocks|batch-channel-(?:request|response|types)|payment-session|session-block-|offer-v2-parser|control-types)|core\/src\/(?:control-quotes|control-options|session-input)|transport-(?:iroh|https)\/src\/(?:batch-|endpoint|iroh-server|admission|control-io|iroh-connection|limiter))/,
+    'packages/protocol/vectors/session-window-v7.json',
+    /^packages\/(?:protocol\/src\/(?:control-requests|session-blocks|batch\/blocks|batch-channel-(?:request|response|types)|payment-session|session-block-|offer-v2-parser|control-types)|core\/src\/(?:control-quotes|control-options|session-input)|transport-(?:iroh|https)\/src\/(?:batch-|endpoint|iroh-server|admission|control-io|iroh-connection|limiter))/,
   ],
   [
     'CFRT',

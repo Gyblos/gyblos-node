@@ -265,6 +265,7 @@ every charge and show isolation under failures before any rollout decision.
 | H192 | 4     | Resolved | G03  | A campaign test assumed a missing read was a measured zero. Verify read and input totals and coverage per key.                                                                                                                       |
 | H193 | 3     | Resolved | T02  | An Iroh listener could announce another address between fixture calls. Use a single resolved address set for the test and retain rejection of a changed route.                                                                       |
 | H194 | 1     | Resolved | C02  | When a sent request became uncertain during a second key's authorization, the unsent request kept its hold. Release that authorization before execution and keep the first hold for review.                                          |
+| H195 | 4     | Resolved | G01  | Changes to the merchant batch, journal bounds, receipt parser or signed window could pass without updated evidence. Require a matching checklist update for each path.                                                               |
 
 ## Concurrency and cancellation
 
@@ -1085,7 +1086,10 @@ separately. H88 still applies.
       Require the same three approvals, three generations and zero holds.
       Compare each run to its own signed amounts. With both listeners available
       in the build, local vLLM and the local validator reconciled 2,547 charged
-      and 997,453 returned with three approvals and zero remaining holds.
+      and 997,453 returned with three approvals and zero remaining holds. For
+      H195, check that changing a merchant batch or purchase path alone requires
+      updated Gateway evidence. Repeat for journal limits, receipt upload
+      parsing and window negotiation with the corresponding cases.
       [Managed transport](../tests/gateway-buyer-transport.test.ts) checks JSON
       and streaming through two keys, one channel, two generations and two
       captures on Iroh, HTTPS and dual sellers with both engine fixtures.
