@@ -162,6 +162,8 @@ async function listings(t: test.TestContext, sellers: NativeSeller[]) {
   return { offers, local };
 }
 
+const identities = [911, 912];
+const invited = process.env.GYBLOS_LAB_GATEWAY_ACCESS === 'invited';
 async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
   const dir = resources.use(
     await mkdtempDisposable(join(tmpdir(), 'gateway-live-')),
@@ -242,6 +244,7 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
     freeModel,
     model,
     buyerNode,
+    ...(invited && { invitees: identities }),
     signingKey: issuer.signingKey,
     fetch: issuer.fetch,
   });
@@ -288,15 +291,18 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
 }
 
 void test(
-  'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
+  invited
+    ? 'two invited GitHub accounts use shared free and promotional inference on local vLLM'
+    : 'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
   { timeout: 180000 },
   async (t) => {
     await using resources = new AsyncDisposableStack();
     const { edge, github, credit, model, freeModel, measured, progress } =
       await setup(t, resources);
-    const identities = [911, 912];
     const users = await Promise.all(
-      identities.map((id) => account(edge, github, id)),
+      identities.map((id) =>
+        account(edge, github, id, false, invited ? String(id) : undefined),
+      ),
     );
     assert.ok(users[0]!.keyId !== users[1]!.keyId);
     const balances: number[] = [];
