@@ -93,23 +93,34 @@ void test('shared slots reject unknown, duplicate or mixed free and promotional 
   }
 });
 
-void test('an unusable campaign signer disables campaign-only signup and preserves free supply', async (t) => {
+void test('an unusable campaign signer or service disables campaign-only signup and preserves free supply', async (t) => {
   const f = await openGateway(t);
   const sponsored = { ...f.slot, buyerNode, promotions: [model] };
   const wrong = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
     .privateKey.export({ format: 'der', type: 'pkcs8' })
     .toString('base64');
+  const valid = generateKeyPairSync('ed25519')
+    .privateKey.export({ format: 'der', type: 'pkcs8' })
+    .toString('base64');
   let calls = 0;
-  for (const [i, key] of ['%', 'AAAA', wrong].entries()) {
+  const service = {
+    fetch: async () => {
+      calls++;
+      return new Response(null, { status: 503 });
+    },
+  };
+  const cases = [
+    ['%', service],
+    ['AAAA', service],
+    [wrong, service],
+    [valid, 'credits'],
+    [valid, { fetch: true }],
+  ] as const;
+  for (const [i, [key, credits]] of cases.entries()) {
     Object.assign(f.env, {
       SHARED_BUYERS: JSON.stringify([{ ...sponsored, models: [] }]),
       PROMOTION_SIGNING_KEY: key,
-      PROMOTION_CREDITS: {
-        fetch: async () => {
-          calls++;
-          return new Response(null, { status: 503 });
-        },
-      },
+      PROMOTION_CREDITS: credits,
     });
     const access = await asMap(await f.request('/api/console/device'));
     assert.equal(access.open, undefined);

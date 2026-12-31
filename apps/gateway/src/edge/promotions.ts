@@ -52,7 +52,11 @@ export async function prepareSigner(bindings: GatewayEnv): Promise<GatewayEnv> {
   if (!bindings.PROMOTION_CREDITS || !bindings.PROMOTION_SIGNING_KEY)
     return bindings;
   const { PROMOTION_SIGNING_KEY: encoded, ...disabled } = bindings;
-  if (typeof encoded !== 'string') return disabled;
+  if (
+    typeof encoded !== 'string' ||
+    typeof bindings.PROMOTION_CREDITS.fetch !== 'function'
+  )
+    return disabled;
   try {
     const key = await crypto.subtle.importKey(
       'pkcs8',
