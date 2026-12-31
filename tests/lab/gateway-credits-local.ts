@@ -286,6 +286,51 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
   };
 }
 
+type Row = Record<string, unknown>;
+interface CampaignCharge {
+  account: number;
+  cost: number;
+}
+
+function checkCharges(
+  charges: CampaignCharge[],
+  claims: Row[],
+  reservations: Row[],
+) {
+  assert.equal(claims.length, charges.length);
+  assert.equal(reservations.length, charges.length);
+  assert.equal(
+    new Set(reservations.map((r) => r.grant_id)).size,
+    charges.length,
+  );
+  assert.deepEqual(
+    reservations.map((r) => r.actual_usd_micros).sort(),
+    charges.map((r) => r.cost).sort(),
+  );
+}
+
+void test('promotional verification rejects matching totals posted to the other grant', () => {
+  const charges = [
+    { account: 1, cost: 117 },
+    { account: 2, cost: 125 },
+  ];
+  const claims = [
+    { github_user_id: 2, grant_id: 'second' },
+    { github_user_id: 1, grant_id: 'first' },
+  ];
+  const rows = [
+    { grant_id: 'first', actual_usd_micros: 117 },
+    { grant_id: 'second', actual_usd_micros: 125 },
+  ];
+  checkCharges(charges, claims, rows);
+  assert.throws(() =>
+    checkCharges(charges, claims, [
+      { grant_id: 'first', actual_usd_micros: 125 },
+      { grant_id: 'second', actual_usd_micros: 117 },
+    ]),
+  );
+});
+
 void test(
   'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
   { timeout: 180000 },
@@ -293,10 +338,10 @@ void test(
     await using resources = new AsyncDisposableStack();
     const { edge, github, credit, model, freeModel, measured, progress } =
       await setup(t, resources);
-    const users = await Promise.all([
-      account(edge, github, 911),
-      account(edge, github, 912),
-    ]);
+    const identities = [911, 912];
+    const users = await Promise.all(
+      identities.map((id) => account(edge, github, id)),
+    );
     assert.ok(users[0]!.keyId !== users[1]!.keyId);
     const balances: number[] = [];
     for (const user of users) {
@@ -314,7 +359,7 @@ void test(
       { index: 1, trial: false },
       ...Array.from({ length: 5 }, (_, i) => ({ index: i % 2, trial: false })),
     ];
-    const charges: number[] = [];
+    const charges: CampaignCharge[] = [];
     const cached = [0, 0];
     for (const [turn, { index, trial }] of calls.entries()) {
       credit.clock.now = Date.now();
@@ -340,7 +385,7 @@ void test(
           'Expected a warm prefix and usage details from vLLM',
         );
       const cost = trial ? input - cachedInputTokens + 2 * output : 0;
-      if (trial) charges.push(cost);
+      if (trial) charges.push({ account: identities[index]!, cost });
       balances[index] = balances[index]! - cost;
       cached[index] = cached[index]! + cachedInputTokens;
       for (const [i, user] of users.entries())
@@ -363,16 +408,12 @@ void test(
     }
     assert.equal(measured.length, 0);
     const reservations = credit.dump('credit_reservations');
-    assert.equal(reservations.length, 2);
-    assert.equal(new Set(reservations.map((r) => r.grant_id)).size, 2);
+    assert.equal(charges.length, 2);
+    checkCharges(charges, credit.dump('credit_claims'), reservations);
     for (const row of reservations) {
       assert.equal(row.state, 'reported');
       assert.equal(row.cached_input_usd_micros_per_million, 0);
     }
-    assert.deepEqual(
-      reservations.map((r) => r.actual_usd_micros).sort(),
-      charges.sort(),
-    );
     for (const [i, user] of users.entries()) {
       const { byKey } = await object(await user.call('summary'));
       assert.ok(Array.isArray(byKey) && byKey.length === 1);

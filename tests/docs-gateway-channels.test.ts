@@ -32,6 +32,18 @@ void test('docs: G02 rejects a different expiry without claiming a clock expiry 
   assert.doesNotMatch(recovery, /expired or mismatched proof/i);
 });
 
+void test('docs: G03 prices each campaign call from measured usage and the matching grant', async () => {
+  const gateway = (await read('docs/gateway-free-acceptance.md'))
+    .split('## Independent real-engine check')[1]!
+    .split('## Checks before promotion')[0]!;
+  for (const text of [await channelCase('G03'), gateway]) {
+    const block = text.replace(/\s+/g, ' ');
+    assert.doesNotMatch(block, /exactly 117 microdollars each/);
+    assert.match(block, /input - cached input \+ 2 × output/i);
+    assert.match(block, /match each charge to its grant/i);
+  }
+});
+
 void test('docs: both release checklists distinguish the invited Worker from public signup and the two-tariff fixture', async () => {
   for (const name of ['gateway-free-acceptance', 'network-compatibility']) {
     const page = await read('docs/' + name + '.md');
