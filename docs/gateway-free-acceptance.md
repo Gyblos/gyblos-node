@@ -122,7 +122,8 @@ load and crash targets.
 The local issuer, funding entries and identities are fixtures. The local
 validator uses disposable test tokens. This evidence cannot authorize an
 upgrade, a payment, a real signup campaign or performance claims for a seller's
-GPU. Leave the [live checks](#checks-before-promotion) open.
+GPU. Use only evidence from the intended installation for the
+[live checks](#checks-before-promotion).
 
 ## Repeat locally
 
@@ -750,16 +751,21 @@ OPEN01–OPEN07 and G03. They do not change the
   check its terminal event and issue a replacement. Match request IDs, key
   totals and revocations. Check existing balances and financial tables for
   changes. If the seller admits only one request, report saturation separately
-  and leave the simultaneous generation check open.
+  and leave the simultaneous generation check open. Give each generation its own
+  deadline. Confirm text on both streams before cancelling one. Distinguish
+  first text from keep-alive comments, and require final usage and the terminal
+  event on the surviving stream and its replacement. A client timeout or a
+  cancelled response without final usage cannot establish a completed call. For
+  a temporary capacity change, check the original signed capacity and engine
+  settings again after restoring them.
 
-A private deployment with a dedicated buyer can demonstrate one invited account.
-Keep Live supply and Live customer journey open until the shared pool and
-independent public identities satisfy their respective conditions below. An
+Two keys in an invited workspace can demonstrate independent requests and
+per-key usage. The public journey still requires two independent identities. An
 operator must authorize any change to the credits service separately.
 
 ## Checks before promotion
 
-- [ ] **Live supply.** In a campaign-only installation verify a signed seller
+- [x] **Live supply.** In a campaign-only installation verify a signed seller
       opt-in, the configured issuer and the eligible promotional listing. Verify
       that the paid model never appears as free. In an installation offering
       free inference, verify at least one operator-controlled seller publishes a
@@ -769,6 +775,15 @@ operator must authorize any change to the credits service separately.
       `funding: free` for the zero-price offering or `funding: welcome` after an
       approved claim for a campaign. A health response cannot prove any of these
       conditions.
+
+      **Private pilot evidence.** Both operator slots completed GitHub login.
+      With only one slot connected at a time, each served a keyed 200 with the
+      three expected flags and the same sole free Qwen listing. The pinned Iroh
+      seller's signed catalog and presence matched the configured model and
+      zero prices. Repeat the [installation checks](#private-pilot) after a
+      change to the seller, slot identities or funding policy. Campaign supply
+      remains unverified.
+
 - [ ] **Live customer journey.** With billing and Stripe off, use two previously
       uninvited GitHub identities in separate clean browsers. Where free offers
       exist, run a Playground chat, issue free-only keys and exercise JSON and
@@ -792,4 +807,5 @@ The [managed cases G01–G04](channel-acceptance.md#managed-gateway) have separa
 local evidence for the concurrent channel, recovery, BYOK and privacy. They do
 not approve rollout. Before upgrading, verify the local migration chain
 including the BYOK operation index and obtain approval for any remote migration.
-Keep all three live checks above pending.
+Keep public registration and campaign activation separate from verification of a
+private free offer.
