@@ -34,7 +34,10 @@ independent random masking key and limits on remembered values. A request in
 flight retains its own state. An evicted scope starts fresh on the next turn.
 Changing the buyer, restarting it or rotating the connector secret can also
 reset the history. Repeated placeholders are stable only within a retained
-scope. The host can link requests with the same tag.
+scope. The host can link requests with the same tag. The same scope also owns
+the bounded [refused command history](0101-hide-recognized-keys.md). The
+conversation match happens inside the scope. Eviction removes both histories
+from lookup together.
 
 Upgrade buyers and hosts before relying on this property. A new host paired with
 an older Worker uses request-local state. An older host receives its original

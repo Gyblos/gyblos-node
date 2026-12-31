@@ -37,6 +37,8 @@ An updated native buyer can hide keys it recognizes before sending the conversat
 
 The buyer keeps a limited history in memory to recognize secrets repeated in later messages. Changing buyers, restarting or reaching the memory limit can reset the history. This protection does not cover connected providers (BYOK) or managed HTTP merchants. Never send secrets to a model.
 
+If the buyer blocks a tool call because it contains a hidden key, it can keep the refused command in memory so the model can see what it tried. Only the same account and API key, or the same Playground history, can reuse it. The call ID and earlier conversation must match. Changing only the system prompt keeps the same history. After a reset the model sees the refusal notice.
+
 The [sign-in method](/en/buyers/gateway#sign-in) determines what else the gateway needs.
 
 - **Web access.** The gateway reads your numeric ID from your GitHub public profile to identify your account. If signup is private, it also checks your invitation. It requests no email or private repository permissions. It discards the GitHub access token after checking your identity. You have no dedicated buyer or persistent buyer login.

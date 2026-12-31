@@ -445,6 +445,14 @@ logs. The Gateway derives the tag from the authenticated account, API key or
 Playground identity and the connector. Discard client attempts to select a
 scope.
 
+Keep the [refused command history](adr/0101-hide-recognized-keys.md) with the
+same masking state. Each scope retains at most 256 refused commands, up to 8,192
+bytes each and 262,144 bytes in total. A match requires the tool call ID and the
+same prior conversation, excluding system messages. Changing the system prompt
+alone does not create a separate history. A new scope keeps the refusal notice.
+Verify isolation across accounts, API keys and Playground, including after
+eviction, before sharing any native connector.
+
 The buyer keeps the 128 most recently used scopes in memory. A fresh scope
 cannot recognize an unlabelled value solely because it appeared in a previous
 reply. With an older Worker, an upgraded host uses fresh state on every chat. An

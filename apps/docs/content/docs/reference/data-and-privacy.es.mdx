@@ -37,6 +37,8 @@ Un comprador nativo actualizado puede ocultar las llaves que reconoce antes de e
 
 El comprador guarda un historial limitado en memoria para reconocer secretos que se repiten en mensajes posteriores. El historial puede perderse al cambiar de comprador, reiniciar o alcanzar el límite de memoria. Esta protección no cubre a los proveedores conectados con tu propia clave (BYOK) ni a los vendedores HTTP gestionados. Nunca envíes secretos a un modelo.
 
+Si el comprador bloquea una llamada a una herramienta porque incluye una llave oculta, puede conservar en memoria el comando rechazado para que el modelo sepa qué intentó hacer. Solo pueden recuperarlo la misma cuenta y clave de API o el mismo historial de Playground. Deben coincidir el identificador de la llamada y la conversación anterior. Cambiar solo el mensaje del sistema mantiene el mismo historial. Si se borra el historial, el modelo ve el aviso de rechazo.
+
 Los demás datos que necesita el gateway dependen del [método de acceso](/es/buyers/gateway#sign-in).
 
 - **Acceso web.** El gateway lee el identificador numérico de tu perfil público de GitHub para identificar tu cuenta. Si el registro es privado, también comprueba tu invitación. No solicita permisos para acceder a tu correo ni a repositorios privados. Descarta el token de acceso de GitHub después de verificar tu identidad. No tienes un comprador exclusivo ni una sesión de comprador persistente.

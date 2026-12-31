@@ -241,6 +241,7 @@ every charge and show isolation under failures before any rollout decision.
 | H168 | 3     | Resolved | T03  | The local seller rehearsal checked a per-call limit and closed without reloading the receipts. Bound all seven approvals together and verify the recovered pairs, journals and final balance.                                        |
 | H169 | 4     | Resolved | G03  | Two promotional charges could be swapped in the lab comparison. Match each measured amount to its own claim and reservation.                                                                                                         |
 | H170 | 4     | Resolved | G03  | The invited lab delayed reading the faster response until the other owner finished. Start each read at arrival and verify both completion orders.                                                                                    |
+| H171 | 4     | Resolved | G03  | The shared masking layer lost the history of refused commands on upgrade. Keep it with its account, key and conversation, including scope eviction.                                                                                  |
 
 ## Concurrency and cancellation
 
@@ -1107,7 +1108,11 @@ separately. H88 still applies.
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket
       must keep separate private histories for two accounts, including the two
-      agent formats.
+      agent formats. Keep the original masked tool call visible in its own
+      history after a refusal. Reuse the same call ID across keys and
+      conversations and require the notice outside the original scope. Check
+      eviction, a missing tag and the
+      [local buyer rules](../tests/buyer-secret-refused-history.test.ts).
       [Campaign-only catalogs](../tests/gateway-promotions-ui.test.ts) must
       identify welcome credit offers and avoid offering a free trial. Follow the
       [connector build](gateway.md#configure-a-shared-buyer) instructions.
