@@ -276,10 +276,22 @@ both balances unchanged and that each signed promotional charge changes the
 correct account by exactly its measured cost. Require seven Chat Completions
 calls, one Messages call and one Responses call. The last two use a zero-price
 model. Compare each terminal token count with the engine and each key's
-aggregate after all nine calls. Require exactly two reported reservations under
-distinct grants and test revocation. The local model index must echo the
-requested automatic transport, just like the bundled index. The promotional
-model uses a zero read rate. Keep a missing counter distinct from zero. See the
+aggregate after all nine calls. The public run repeats with only a promotional
+seller and two generations. Both users must see no promotional model until they
+confirm their own claim. Simultaneously preview both offers, require HTTP 402
+for each premature chat, and check for zero grants, reservations and forwarded
+chats. Compare every response ID with its Activity row, including the refusals.
+Match the final cost to the correct grant even when the two users submit
+different input lengths.
+
+Use an ephemeral seller identity before creating the local issuer. Only the
+temporary Wrangler bundle substitutes the resulting campaign digest for the
+pinned production digest. Require exactly one match. The claim, reservation and
+report all go through the same credit Worker and database. No production binding
+changes. Require exactly two reported reservations under distinct grants and
+test revocation. The local model index must echo the requested automatic
+transport, just like the bundled index. The promotional model uses a zero read
+rate. Keep a missing counter distinct from zero. See the
 [worked comparison](gateway-free-acceptance.md#independent-real-engine-check).
 
 ## Local engine routes

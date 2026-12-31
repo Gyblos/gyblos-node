@@ -209,6 +209,10 @@ leaves OPEN07 open.
       cancellation and reuse, 429 on saturation and 503 on outage. A failed send
       produces a cancellation frame without a second inference. Losing the
       operator login never asks a customer to renew it.
+      [Overlapping catalog reads](../tests/gateway-catalog-read.test.ts) must
+      send one list request for 100 concurrent readers, leave the chat slot
+      independent, discard stale replies after reconnect and remove the read on
+      completion, timeout or last-reader cancellation.
       [Pinned seller admission](../tests/gateway-native-capacity.test.ts)
       distinguishes a confirmed busy response during selection or execution from
       an unreachable peer, another seller, a local failure or a reported partial
@@ -405,7 +409,12 @@ node --import tsx --test --test-concurrency=2 \
       credit Worker receives synthetic seller signatures for accounting.
       Spending 5 microdollars leaves 4,999,995 for one account and 5,000,000 for
       the other. Free requests leave both unchanged, including when the issuer
-      is unavailable.
+      is unavailable. The [campaign lab](../tests/lab/gateway-credits-local.ts)
+      uses one issuer for claims, reservations and signed reports. Run public
+      mixed and campaign-only pools and the private mixed pool. Require two HTTP
+      402 responses before confirmation without any reservation, a separate
+      grant per account, matching Activity IDs and HTTP 401 after key
+      revocation.
 - [x] **MODEL05 · Dispatch and console.**
       [Dispatch](../tests/gateway-promotions.test.ts),
       [native JSON and streaming](../tests/gateway-native.test.ts) and

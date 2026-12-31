@@ -7,12 +7,9 @@ import test from 'node:test';
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
-import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { IDENTITY_TRUST_SOURCES } from '@gyblos/core/identity-policy';
 import { fetchSellers } from '@gyblos/discovery-http';
-import { OPENAI_THINKING_SWITCHES } from '@gyblos/engine-openai/constants';
-import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { record } from '@gyblos/gateway/contract';
 import {
   buyerIdentity,
@@ -20,13 +17,10 @@ import {
   offersFrom,
   sharedPromotions,
 } from '@gyblos/gateway/host';
-import type { Counts } from '@gyblos/gateway/usage';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
-import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
-import { promotionIssuer } from '../support/gateway-promotion-issuer';
 import {
   nativeListing,
   nativeSeller,
@@ -34,57 +28,21 @@ import {
   type NativeSeller,
 } from '../support/gateway-seller';
 import { endpoint } from '../support/native-fixture';
+import {
+  campaignSeller,
+  checkMetered,
+  checkUnclaimed,
+  localEngine,
+} from './gateway-campaign';
 import { checkCharges, type CampaignCharge } from './gateway-scale-usage';
 import {
   account,
   connect,
   meterRequest,
   object,
+  trackTrialKey,
 } from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
-
-function localEngine() {
-  const port = Number(process.env.GYBLOS_LAB_VLLM_PORT);
-  assert.ok(
-    Number.isInteger(port) && port >= 1024 && port <= 65535,
-    'Set GYBLOS_LAB_VLLM_PORT to the loopback vLLM port',
-  );
-  const base = 'http://127.0.0.1:' + port + '/v1';
-  const send = globalThis.fetch;
-  const engine = createOpenAiEngine(
-    {
-      base,
-      model: 'gyblos-cache-lab',
-      contextTokens: 2048,
-      recountable: false,
-      thinking: OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE,
-    },
-    async (input, init) => {
-      const request = new Request(input, init);
-      assert.ok(request.url === base + '/chat/completions');
-      const body: unknown = await request.clone().json();
-      assert.ok(
-        record(body) &&
-          record(body.chat_template_kwargs) &&
-          body.chat_template_kwargs.enable_thinking === false,
-      );
-      return send(request, { redirect: 'error' });
-    },
-  );
-  const measured: Counts[] = [];
-  const generate = engine.generate.bind(engine);
-  engine.generate = async (input) => {
-    const result = await generate(input);
-    const { inputTokens, outputTokens, cachedInputTokens } = result.usage;
-    measured.push({
-      input: inputTokens,
-      output: outputTokens,
-      cachedInputTokens,
-    });
-    return result;
-  };
-  return { engine, measured };
-}
 
 async function listings(t: test.TestContext, sellers: NativeSeller[]) {
   const baseUrl = solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl;
@@ -144,27 +102,33 @@ async function listings(t: test.TestContext, sellers: NativeSeller[]) {
   );
   const { selection } = sellers[0]!.config.request;
   const offers = offersFrom(
-    [
-      {
-        id: selection.modelId,
-        node: rows[0]!.nodeId,
-        variant: selection.variant,
-        quantization: selection.quantization,
-      },
-    ],
+    sellers.length === 1
+      ? []
+      : [
+          {
+            id: selection.modelId,
+            node: rows[0]!.nodeId,
+            variant: selection.variant,
+            quantization: selection.quantization,
+          },
+        ],
     rows,
     true,
   );
   assert.deepEqual(
     offers.map((o) => o.trial),
-    [false, true],
+    sellers.length === 1 ? [true] : [false, true],
   );
   return { offers, local };
 }
 
 const identities = [911, 912];
 const invited = process.env.GYBLOS_LAB_GATEWAY_ACCESS === 'invited';
-async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
+async function setup(
+  t: test.TestContext,
+  resources: AsyncDisposableStack,
+  only: boolean,
+) {
   const dir = resources.use(
     await mkdtempDisposable(join(tmpdir(), 'gateway-live-')),
   );
@@ -178,28 +142,17 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
     Object.defineProperty(BUYER_AUTH_KEYS, 0, original);
   });
   await signInAcceptanceBuyer();
-  const issuer = promotionIssuer(t, [publicAddressFromHex(buyerNode)]);
-  const free = await nativeSeller(true, false, false, { engine });
-  t.after(() => free.server.close());
-  const welcome = await nativeSeller(true, true, true, {
+  const { welcome, issuer, campaignDigest, model } = await campaignSeller(
+    t,
+    buyerNode,
     engine,
-    credit: issuer.credit,
-  });
-  t.after(() => welcome.server.close());
-  const previous = WELCOME_NODES[0];
-  const node = welcome.address.id().toString();
-  Object.defineProperty(WELCOME_NODES, 0, {
-    value: { ...previous, node },
-    configurable: true,
-  });
-  t.after(() => {
-    Object.defineProperty(WELCOME_NODES, 0, {
-      value: previous,
-      configurable: true,
-    });
-  });
-  issuer.credit.terms.designatedSellers[0] = publicAddressFromHex(node);
-  const sellers = [free, welcome];
+  );
+  const sellers = [welcome];
+  if (!only) {
+    const free = await nativeSeller(true, false, false, { engine });
+    t.after(() => free.server.close());
+    sellers.unshift(free);
+  }
   const { offers, local } = await listings(t, sellers);
   const grants = sharedPromotions(buyerNode);
   const policy = execution(offers, async () => offers, grants);
@@ -238,10 +191,10 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
   });
   closeHost(host);
   local.origin = new URL(host.url).origin;
-  const model = previous.id;
   const freeModel = offers[0]!.id;
   const { edge, github, slot } = await startWorker(dir.path, {
-    freeModel,
+    campaignDigest,
+    ...(!only && { freeModel }),
     model,
     buyerNode,
     ...(invited && { invitees: identities }),
@@ -290,110 +243,144 @@ async function setup(t: test.TestContext, resources: AsyncDisposableStack) {
   };
 }
 
-void test(
-  invited
-    ? 'two invited GitHub accounts use shared free and promotional inference on local vLLM'
-    : 'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
-  { timeout: 180000 },
-  async (t) => {
-    await using resources = new AsyncDisposableStack();
-    const { edge, github, credit, model, freeModel, measured, progress } =
-      await setup(t, resources);
-    const users = await Promise.all(
-      identities.map((id) =>
-        account(edge, github, id, false, invited ? String(id) : undefined),
-      ),
-    );
-    assert.ok(users[0]!.keyId !== users[1]!.keyId);
-    const balances: number[] = [];
-    for (const user of users) {
-      const claim = await object(
-        await user.call('trial', { confirm: true, models: [model] }),
+for (const only of invited ? [false] : [false, true])
+  void test(
+    only
+      ? 'two public accounts must each confirm a campaign-only model on local vLLM'
+      : invited
+        ? 'two invited GitHub accounts use shared free and promotional inference on local vLLM'
+        : 'two GitHub accounts share one loopback buyer and spend only their own credits on local vLLM usage',
+    { timeout: 180000 },
+    async (t) => {
+      await using resources = new AsyncDisposableStack();
+      const { edge, github, credit, model, freeModel, measured, progress } =
+        await setup(t, resources, only);
+      const users = await Promise.all(
+        identities.map(async (id) =>
+          trackTrialKey(
+            resources,
+            await account(
+              edge,
+              github,
+              id,
+              false,
+              invited ? String(id) : undefined,
+            ),
+          ),
+        ),
       );
-      assert.equal(claim.state, 'granted');
-      assert.equal(claim.remaining, credit.terms.grantValueUsdMicros);
-      balances.push(claim.remaining);
-    }
-    const calls = [
-      { index: 0, trial: false },
-      { index: 0, trial: true },
-      { index: 1, trial: true },
-      { index: 1, trial: false },
-      ...Array.from({ length: 5 }, (_, i) => ({ index: i % 2, trial: false })),
-    ];
-    const charges: CampaignCharge[] = [];
-    const cached = [0, 0];
-    for (const [turn, { index, trial }] of calls.entries()) {
-      credit.clock.now = Date.now();
-      const format =
-        turn === 7 ? 'messages' : turn === 8 ? 'responses' : undefined;
-      const counts = await meterRequest(
-        users[index]!,
-        trial ? model : freeModel,
-        'blue '.repeat(224) + 'Answer yes.',
-        () => ({ ...progress, turn, generations: measured.length }),
-        format,
+      assert.ok(users[0]!.keyId !== users[1]!.keyId);
+      const seen = new Set(
+        await Promise.all(
+          users.map((user) => checkUnclaimed(user, model, only)),
+        ),
       );
-      const actual = measured.shift();
-      assert.ok(actual);
-      const { input, output, cachedInputTokens = 0 } = counts;
-      assert.ok(input > 128 && output > 0 && output <= 8);
-      assert.equal(input, actual.input);
-      assert.equal(output, actual.output);
-      assert.equal(counts.cachedInputTokens, actual.cachedInputTokens);
-      if (trial)
-        assert.ok(
-          cachedInputTokens >= 128,
-          'Expected a warm prefix and usage details from vLLM',
+      assert.equal(seen.size, 2);
+      assert.equal(credit.dump('credit_grants').length, 0);
+      assert.equal(credit.dump('credit_reservations').length, 0);
+      assert.equal(progress.forwarded, 0);
+      const balances: number[] = [];
+      for (const user of users) {
+        const claim = await object(
+          await user.call('trial', { confirm: true, models: [model] }),
         );
-      const cost = trial ? input - cachedInputTokens + 2 * output : 0;
-      if (trial) charges.push({ account: identities[index]!, cost });
-      balances[index] = balances[index]! - cost;
-      cached[index] = cached[index]! + cachedInputTokens;
-      for (const [i, user] of users.entries())
-        assert.equal(
-          (await object(await user.call('trial'))).remaining,
-          balances[i],
+        assert.equal(claim.state, 'granted');
+        assert.equal(claim.remaining, credit.terms.grantValueUsdMicros);
+        balances.push(claim.remaining);
+        const { data } = await object(await user.models());
+        assert.ok(Array.isArray(data));
+        assert.deepEqual(
+          data.filter(record).map((row) => row.funding),
+          only ? ['welcome'] : ['free', 'welcome'],
         );
-      t.diagnostic(
-        JSON.stringify({
-          account: index + 1,
-          format: format ?? 'chat',
+      }
+      const calls = [
+        { index: 0, trial: false },
+        { index: 0, trial: true },
+        { index: 1, trial: true },
+        { index: 1, trial: false },
+        ...Array.from({ length: 5 }, (_, i) => ({
+          index: i % 2,
+          trial: false,
+        })),
+      ].filter((row) => !only || row.trial);
+      const charges: CampaignCharge[] = [];
+      const cached = [0, 0];
+      for (const [turn, { index, trial }] of calls.entries()) {
+        const format =
+          turn === 7 ? 'messages' : turn === 8 ? 'responses' : undefined;
+        const { id, counts } = await meterRequest(
+          users[index]!,
+          trial ? model : freeModel,
+          'blue '.repeat(trial && index === 1 ? 201 : 224) + 'Answer yes.',
+          () => ({ ...progress, turn, generations: measured.length }),
+          format,
+        );
+        assert.ok(!seen.has(id));
+        seen.add(id);
+        await checkMetered(
+          users[index]!,
+          id,
+          counts,
+          trial ? model : freeModel,
           trial,
-          input,
-          output,
-          cachedInputTokens,
-          costMicros: cost,
-          balances,
-        }),
-      );
-    }
-    assert.equal(measured.length, 0);
-    const reservations = credit.dump('credit_reservations');
-    assert.equal(charges.length, 2);
-    checkCharges(charges, credit.dump('credit_claims'), reservations);
-    for (const row of reservations) {
-      assert.equal(row.state, 'reported');
-      assert.equal(row.cached_input_usd_micros_per_million, 0);
-    }
-    for (const [i, user] of users.entries()) {
-      const { byKey } = await object(await user.call('summary'));
-      assert.ok(Array.isArray(byKey) && byKey.length === 1);
-      assert.equal(byKey[0].total, calls.filter((c) => c.index === i).length);
-      assert.equal(byKey[0].cachedInputTokens, cached[i]);
-    }
-    const db = await edge.getD1Database('DB');
-    assert.equal(
-      await db.prepare('SELECT count(*) AS n FROM managed_calls').first('n'),
-      0,
-    );
-    github.check();
-    for (const user of users) {
+        );
+        const actual = measured.shift();
+        assert.ok(actual);
+        const { input, output, cachedInputTokens = 0 } = counts;
+        assert.ok(input > 128 && output > 0 && output <= 8);
+        assert.equal(input, actual.input);
+        assert.equal(output, actual.output);
+        assert.equal(counts.cachedInputTokens, actual.cachedInputTokens);
+        if (trial && turn > 0)
+          assert.ok(
+            cachedInputTokens >= 128,
+            'Expected a warm prefix and usage details from vLLM',
+          );
+        const cost = trial ? input - cachedInputTokens + 2 * output : 0;
+        if (trial) charges.push({ account: identities[index]!, cost });
+        balances[index] = balances[index]! - cost;
+        cached[index] = cached[index]! + cachedInputTokens;
+        for (const [i, user] of users.entries())
+          assert.equal(
+            (await object(await user.call('trial'))).remaining,
+            balances[i],
+          );
+        t.diagnostic(
+          JSON.stringify({
+            account: index + 1,
+            format: format ?? 'chat',
+            trial,
+            input,
+            output,
+            cachedInputTokens,
+            costMicros: cost,
+            balances,
+          }),
+        );
+      }
+      assert.equal(measured.length, 0);
+      const reservations = credit.dump('credit_reservations');
+      assert.equal(charges.length, 2);
+      assert.notEqual(charges[0]?.cost, charges[1]?.cost);
+      checkCharges(charges, credit.dump('credit_claims'), reservations);
+      for (const row of reservations) {
+        assert.equal(row.state, 'reported');
+        assert.equal(row.cached_input_usd_micros_per_million, 0);
+      }
+      for (const [i, user] of users.entries()) {
+        const { byKey } = await object(await user.call('summary'));
+        assert.ok(Array.isArray(byKey) && byKey.length === 1);
+        const successes = calls.filter((c) => c.index === i).length;
+        assert.equal(byKey[0].total, successes + 1);
+        assert.equal(byKey[0].success, successes);
+        assert.equal(byKey[0].cachedInputTokens, cached[i]);
+      }
+      const db = await edge.getD1Database('DB');
       assert.equal(
-        (await user.call('keys/revoke', { id: user.keyId })).status,
-        200,
+        await db.prepare('SELECT count(*) AS n FROM managed_calls').first('n'),
+        0,
       );
-      assert.equal((await user.models()).status, 401);
-    }
-  },
-);
+      github.check();
+    },
+  );

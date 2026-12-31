@@ -1224,6 +1224,12 @@ separately. H88 still applies.
       [installer](../tests/gateway-init.test.ts) also accepts a campaign-only
       pool. Verify an unconfigured issuer cannot open that pool in
       [promotion isolation](../tests/gateway-promotion-isolation.test.ts).
+      Verify concurrent model lists and welcome previews on one shared buyer
+      with the [catalog tests](../tests/gateway-catalog-read.test.ts). In the
+      [local campaign](../tests/lab/gateway-credits-local.ts), require two
+      independent claims through one issuer, no inference on a premature
+      request, and a matching Activity row for each ID. Repeat without free
+      supply. The temporary Worker pins the lab campaign only.
 - [x] **G04** Verified. Check
       [positive paid conversions](../tests/analytics-signals.test.ts) against
       the matching hold and verified approval. Check cache and reasoning details

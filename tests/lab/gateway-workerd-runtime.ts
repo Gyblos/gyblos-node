@@ -16,6 +16,7 @@ import ts from 'typescript';
 import { unstable_splitSqlQuery } from 'wrangler';
 
 import { record, type Account } from '@gyblos/gateway/contract';
+import { WELCOME_OFFER_DIGEST } from '@gyblos/protocol/free-credit';
 
 import { freshSecret, sharedSlot } from '../support/gateway-open';
 
@@ -159,7 +160,8 @@ export async function migrate(edge: Miniflare, name: string, binding: string) {
 interface Campaign {
   buyerNode: string;
   model: string;
-  freeModel: string;
+  freeModel?: string;
+  campaignDigest: string;
   signingKey: string;
   fetch(request: Request): Promise<Response>;
 }
@@ -205,12 +207,21 @@ export async function startWorker(
   const slot = campaign
     ? {
         ...sharedSlot(),
-        models: [campaign.freeModel],
+        models: campaign.freeModel ? [campaign.freeModel] : [],
         promotions: [campaign.model],
         buyerNode: campaign.buyerNode,
       }
     : sharedSlot();
   const site = await bundle(root);
+  if (campaign) {
+    const code = await readFile(site.scriptPath, 'utf8');
+    assert.match(campaign.campaignDigest, /^[a-f0-9]{64}$/);
+    assert.equal(code.split(WELCOME_OFFER_DIGEST).length, 2);
+    await writeFile(
+      site.scriptPath,
+      code.replace(WELCOME_OFFER_DIGEST, campaign.campaignDigest),
+    );
+  }
   const edge = new Miniflare(
     convertV4MiniflareOptions({
       ...site,

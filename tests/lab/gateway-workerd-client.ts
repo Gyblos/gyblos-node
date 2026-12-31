@@ -54,14 +54,16 @@ export async function meterRequest(
     200,
     'Gateway HTTP ' + reply.status + ' ' + JSON.stringify(progress()),
   );
+  const id = reply.headers.get('x-request-id');
+  assert.ok(id);
   const body = await object(reply);
-  if (format) return agentCounts(format, body);
+  if (format) return { id, counts: agentCounts(format, body) };
   assert.ok(
     Array.isArray(body.choices) && body.choices[0]?.message?.content?.trim(),
   );
   const counts = usage(body);
   assert.ok(counts);
-  return counts;
+  return { id, counts };
 }
 
 export async function object(response: EdgeResponse, status = 200) {

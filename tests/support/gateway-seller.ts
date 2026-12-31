@@ -43,6 +43,7 @@ import {
 } from './free-credits-fixture';
 import { BUDGET, remaining } from './free-credits-usage-helpers';
 import { freeSellerFixture } from './free-seller';
+import type { promotionIssuer } from './gateway-promotion-issuer';
 import { endpoint } from './native-fixture';
 
 export async function temporaryBuyer(t: test.TestContext) {
@@ -98,12 +99,12 @@ function campaign(
   address: string,
   sign: Signer,
   cachedInputAtomicPerMtok?: string,
-  issuer?: CreditsFixture,
+  issuer?: ReturnType<typeof promotionIssuer>,
 ) {
   const node = publicAddressFromHex(address);
   const defaults = testCreditConfig();
   const credit =
-    issuer ??
+    issuer?.credit ??
     testCredits({
       config: {
         ...defaults,
@@ -111,6 +112,7 @@ function campaign(
       },
     });
   const send: typeof fetch = async (url, init) => {
+    if (issuer) return issuer.fetch(new Request(url, init));
     const input: unknown = JSON.parse(String(init?.body));
     const reply = await credit.post(new URL(String(url)).pathname, input);
     return Response.json(reply.body, { status: reply.status });
@@ -189,7 +191,12 @@ export async function nativeSeller(
   open = false,
   trial = false,
   discount = false,
-  local?: { engine: Engine; credit?: CreditsFixture; capacity?: number },
+  local?: {
+    engine: Engine;
+    issuer?: ReturnType<typeof promotionIssuer>;
+    identity?: number[];
+    capacity?: number;
+  },
 ) {
   const cachedInputAtomicPerMtok = discount ? '0' : undefined;
   const fixture = local
@@ -199,13 +206,18 @@ export async function nativeSeller(
       )
     : await freeSellerFixture();
   const source = fixture.source;
-  const { now, seller, signer, records } = await announce(fixture, open, trial);
+  const { now, seller, signer, records } = await announce(
+    fixture,
+    open,
+    trial,
+    local?.identity,
+  );
   const sponsor = trial
     ? campaign(
         source.catalog.nodeId,
         signer,
         cachedInputAtomicPerMtok,
-        local?.credit,
+        local?.issuer,
       )
     : undefined;
   if (trial || local) {
@@ -320,13 +332,14 @@ async function announce(
   fixture: Awaited<ReturnType<typeof freeSellerFixture>>,
   open: boolean,
   trial: boolean,
+  identity?: number[],
 ) {
   const source = fixture.source;
   const now = Date.now();
   source.context.now = Date.now;
   fixture.options.now = Date.now;
   source.setReadiness({ observedAt: now, validUntil: now + readinessMs });
-  const seller = await endpoint();
+  const seller = await endpoint(identity);
 
   seller.setAlpns(
     [CONTROL_ALPN, FREE_EXECUTION.alpn, FREE_STREAM.alpn].map((value) => [
