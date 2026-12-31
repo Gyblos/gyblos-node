@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { DIAGNOSTICS } from '@gyblos/config';
 import { OPENAI_LOCAL_READINESS } from '@gyblos/engine-openai/constants';
+import { probeSellerEngine } from '@gyblos/node/engine-readiness';
+import { OLLAMA_READINESS } from '@gyblos/node/engine-registry-ollama';
 import { loadSellerSettings } from '@gyblos/node/seller-settings';
 
 import { startFakeOllama } from '../support/fake-ollama';
@@ -10,7 +13,10 @@ import {
   readinessGeneration,
   sellerTransport,
 } from '../support/gateway-seller-transport';
-import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
+import {
+  paidAcceptanceEngine,
+  paidAcceptanceMeter,
+} from '../support/paid-acceptance-engine';
 import { contextTokens, modelId } from './channel-qwen-engine';
 import { checkRouteCaptures, directFirstByTurn } from './gateway-route-sample';
 
@@ -60,6 +66,31 @@ void test('the benchmark reconciles every charge beyond the recent activity page
   await assert.rejects(check([ids[1]!, ...ids.slice(1)]));
   await assert.rejects(check(ids, 201));
   await assert.rejects(check(ids, 200, 196));
+});
+
+void test('the seller readiness path produces exactly one identifiable probe for either local adapter', async (t) => {
+  for (const policy of [
+    OLLAMA_READINESS,
+    {
+      warmup: OPENAI_LOCAL_READINESS,
+      residencyMs: OPENAI_LOCAL_READINESS.residencyMs,
+      localResources: false,
+    },
+  ]) {
+    const engine = paidAcceptanceEngine().create().engine;
+    const spy = t.mock.method(engine, 'generate');
+    await probeSellerEngine(engine, t.signal, {
+      policy,
+      snapshot: async () => ({
+        source: DIAGNOSTICS.memorySources.linux,
+        vmAvailableBytes: 8 * 1024 ** 3,
+        cgroup: null,
+      }),
+    });
+    assert.equal(spy.mock.callCount(), 1);
+    const [input] = spy.mock.calls[0]!.arguments;
+    assert.equal(readinessGeneration(input, policy.warmup), true);
+  }
 });
 
 void test('only the private readiness generation is separate from billable engine work during comparisons', () => {
