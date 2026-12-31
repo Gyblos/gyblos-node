@@ -84,15 +84,17 @@ load and crash targets.
       BYOK and promotions from the paid population. Match the
       [private reports](analytics-data-health.md#acceptance-matrix) by request,
       independently of the channel count.
-- [x] **B22-3 · Latency and recovery.** Compare
+- [ ] **B22-3 · Latency and recovery.** Compare
       [first text and completion](managed-channel-lab.md#first-visible-text-and-model-changes)
-      through direct, Iroh, HTTPS and managed paths. Confirm one opening per
-      series, reuse, two distinct sellers on a model change and no third deposit
-      on return. Repeat concurrent cancellations, restart and receipt sweeps.
-      Test [lost terminal delivery](../tests/buyer-managed-undelivered.test.ts)
-      and [non-dispatch](../tests/buyer-managed-release.test.ts) separately.
-      Replay [overlapping failures](../tests/lab/channel-execution-failures.ts)
-      with llama.cpp, Ollama and the local validator. Require separate prefix
+      through direct, Iroh, HTTPS and managed paths. Verify
+      [matching contexts](../tests/lab/gateway-route-context.test.ts) and twenty
+      warm pairs split evenly by order. Confirm one opening per series, reuse,
+      two distinct sellers on a model change and no third deposit on return.
+      Repeat concurrent cancellations, restart and receipt sweeps. Test
+      [lost terminal delivery](../tests/buyer-managed-undelivered.test.ts) and
+      [non-dispatch](../tests/buyer-managed-release.test.ts) separately. Replay
+      [overlapping failures](../tests/lab/channel-execution-failures.ts) with
+      llama.cpp, Ollama and the local validator. Require separate prefix
       charges, no stranded verified releases and the same channel on reuse.
       Reject stale grouped proofs after the
       [buyer begins closing](../tests/batch-window-decline-native.test.ts).

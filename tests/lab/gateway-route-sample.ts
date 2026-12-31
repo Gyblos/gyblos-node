@@ -10,6 +10,11 @@ import {
 } from '@gyblos/runtime/constants';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 
+export const directFirstByTurn = Array.from(
+  { length: 21 },
+  (_, index) => index % 2 === 0,
+);
+
 export async function measureRoute(
   send: () => Response | Promise<Response>,
   count: (content: string) => number,

@@ -391,35 +391,31 @@ node --import tsx --test --test-concurrency=1 \
   --test-name-pattern='C03 paired first' tests/lab/channel-cost.ts
 ```
 
-Warm the engine before opening a channel. Alternate direct and routed calls.
-Measure time from dispatch to the first nonempty text seen by the client and to
-stream completion. [Route samples](../tests/lab/gateway-route-sample.ts) also
-track headers and the buyer's request phases. Use one cold-channel sample and
-five reuses. The engine, stream parser, seller, buyer and selected transport are
-local. The Gateway runs through its local handler and connector. This comparison
-uses LiteSVM. Separate validator tests below verify settlement.
+Warm the engine before opening a channel. Use the same model and a context of
+2,048 tokens on both paths. Verify the
+[effective Ollama settings and trial order](../tests/lab/gateway-route-context.test.ts).
+Without an explicit setting the local seller selects 8,192 tokens. Alternating
+contexts makes the comparison sensitive to which request runs first.
 
-| Engine    | Route | Direct first |   Buyer first | Gateway cold first | Gateway warm first | Gateway warm finish |
-| --------- | ----- | -----------: | ------------: | -----------------: | -----------------: | ------------------: |
-| Ollama    | Iroh  |    577 / 579 |     621 / 412 |      1,861 / 1,227 |          512 / 271 |           617 / 469 |
-| Ollama    | HTTPS |    569 / 577 |     350 / 249 |      1,358 / 1,175 |          343 / 244 |           455 / 457 |
-| llama.cpp | Iroh  |        8 / 8 |     359 / 273 |          774 / 697 |          393 / 257 |           488 / 470 |
-| llama.cpp | HTTPS |        6 / 7 |     349 / 233 |          656 / 544 |          350 / 228 |           455 / 425 |
-| vLLM CPU  | Iroh  |    196 / 239 |   2,512 / 963 |      2,969 / 1,424 |      2,656 / 1,013 |       2,758 / 3,328 |
-| vLLM CPU  | HTTPS |    203 / 233 | 3,638 / 1,282 |      4,127 / 1,671 |      3,866 / 1,231 |       3,954 / 3,773 |
+Measure dispatch to the first nonempty text seen by the client and to stream
+completion. [Route samples](../tests/lab/gateway-route-sample.ts) also track
+headers and the buyer's request phases. Keep the opening pair separate. Use
+twenty warm pairs, ten starting with each path in alternating order. Record the
+order with each pair. Use nearest-rank p50 and p95, the tenth and nineteenth
+sorted observations respectively. Compare the direct reference paired with each
+path. The engine, stream parser, seller, buyer and selected transport are local.
+The Gateway runs through its local handler and connector. The comparison uses
+LiteSVM. Separate validator tests below verify settlement.
 
-Each pair shows milliseconds for a sequential channel and for a negotiated
-window of two, in that order. Direct and buyer columns give warm medians.
-Compare the matching direct call within each trial. Requests here run one at a
-time in both configurations. In the 31-input, 32-output fixture each series has
-one opening, six generations and 594 signed atomic units. Gateway series also
-require 606 micro-USD captured and zero held. The sequential target of 64
+A sequential channel and a negotiated window of two both serve requests one at a
+time in this comparison. In the 31-input, 32-output fixture each series has one
+opening, 21 generations and 2,079 signed atomic units. Gateway series also
+require 2,121 micro-USD captured and zero held. The sequential target of 64
 releases the entire reply. The early target of eight releases a verified prefix
 plus its separator, nine tokens in this fixture. The first visible text can
 improve even when completion slows. Keep the seller's configured capacity and
 existing payment defaults. Small samples, local scheduling, cache state and CPU
-inference limit comparisons. These are illustrative measurements, not throughput
-or latency guarantees.
+inference limit comparisons.
 
 [Switching models](../tests/lab/model-switch-local.ts) uses Iroh and
 `solana-test-validator` with two sellers. Start with two deposits available. Go

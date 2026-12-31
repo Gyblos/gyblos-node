@@ -243,6 +243,7 @@ every charge and show isolation under failures before any rollout decision.
 | H170 | 4     | Resolved | G03  | The invited lab delayed reading the faster response until the other owner finished. Start each read at arrival and verify both completion orders.                                                                                    |
 | H171 | 4     | Resolved | G03  | The shared masking layer lost the history of refused commands on upgrade. Keep it with its account, key and conversation, including scope eviction.                                                                                  |
 | H172 | 4     | Resolved | G03  | The guide overstated the history comparison. Test both languages against the last user message or tool result, including assistant text before the call.                                                                             |
+| H173 | 1     | Partial  | C03  | Direct Ollama used 2,048 context tokens while the seller used 8,192. Pin the same context, alternate twenty warm pairs equally and repeat every route before comparing latency.                                                      |
 
 ## Concurrency and cancellation
 
@@ -350,8 +351,10 @@ every charge and show isolation under failures before any rollout decision.
       interrupted launches, unavailable binaries and occupied ports.
       [First visible text](../tests/lab/gateway-route-benchmark.ts) compares
       direct, buyer and managed streams over Iroh and HTTPS. Separate initial
-      opening from five warm turns. Compare a sequential profile with a
-      negotiated window of two at one outstanding call. The
+      opening from twenty warm pairs. Check the
+      [context and order](../tests/lab/gateway-route-context.test.ts) on both
+      paths. Compare a sequential profile with a negotiated window of two at one
+      outstanding call. The
       [timing checks](../tests/lab/channel-benchmark.test.ts) require visible
       text, an exact certified prefix, one generation per call and unchanged
       final approval. For the

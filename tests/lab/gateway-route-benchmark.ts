@@ -21,7 +21,11 @@ import {
   qwenBase,
   tokenizer,
 } from './channel-qwen-engine';
-import { measureRoute, takeBuyerTiming } from './gateway-route-sample';
+import {
+  directFirstByTurn,
+  measureRoute,
+  takeBuyerTiming,
+} from './gateway-route-sample';
 
 const transports = ['iroh', 'https'] as const;
 const input = {
@@ -138,7 +142,6 @@ async function direct(
   return { first, end, tokens, firstChunkTokens: meter.count(fragment) };
 }
 
-const rounds = 5;
 const timeoutMs = 240000;
 const vllm = process.env.GYBLOS_LAB_VLLM_PORT;
 const engines =
@@ -204,8 +207,8 @@ async function compare(
   assert.equal(session.sent(), 0);
   let channel: string | undefined;
   const runs = [];
-  for (let round = 0; round <= rounds; round++) {
-    const before = round % 2 ? undefined : await reference();
+  for (const [round, directFirst] of directFirstByTurn.entries()) {
+    const before = directFirst ? await reference() : undefined;
     const { sample, timing } = await route();
     const baseline = before ?? (await reference());
     assert.equal(sample.inputTokens, inputTokens);
@@ -215,7 +218,7 @@ async function compare(
     const id = await reconcile(session, round + 1, atomic * (round + 1), width);
     channel ??= id;
     assert.ok(id === channel);
-    runs.push({ baseline, sample, timing });
+    runs.push({ baseline, sample, timing, directFirst });
   }
   const captures = (await session.gateway.entries()).filter(
     (row) => row.kind === 'capture',
@@ -248,8 +251,9 @@ async function compare(
         direct: stats(warm.map(({ baseline }) => baseline)),
         route: stats(warm.map(({ sample }) => sample)),
       },
-      turns: runs.map(({ baseline, sample, timing }, index) => ({
+      turns: runs.map(({ baseline, sample, timing, directFirst }, index) => ({
         coldChannel: index === 0,
+        directFirst,
         directMs: [Math.round(baseline.first), Math.round(baseline.end)],
         clientMs: [
           Math.round(sample.headersMs),

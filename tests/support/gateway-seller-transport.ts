@@ -73,11 +73,11 @@ function localModel(
   const config = [
     'kind = "' + kind + '"',
     'url = "' + local.base + '"',
+    'context_tokens = ' + local.contextTokens,
     ...(kind === 'ollama'
       ? []
       : [
           'upstream_model = "' + local.served + '"',
-          'context_tokens = ' + local.contextTokens,
           ...(local.thinking ? ['thinking = "' + local.thinking + '"'] : []),
         ]),
   ];
