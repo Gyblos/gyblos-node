@@ -21,6 +21,7 @@ import { inContentFields, inPatch, writesFile } from './secret-files';
 import { secretFinder } from './secret-finder';
 import type { Rewrite } from './secret-json';
 import { secretMemory, type SecretMemory } from './secret-memory';
+import { secretRefusals, type SecretRefusals } from './secret-refusals';
 import { declaredPatterns, SECRET_NAME } from './secret-spans';
 import { secretStream } from './secret-stream';
 
@@ -173,10 +174,11 @@ export function secretMasks(
   const personal = personalMask(identity);
   const key = randomBytes(SECRET_LIMITS.keyBytes);
   const declared = declaredPatterns(declaredValues);
-  const memories = new Map<string | undefined, SecretMemory>();
+  const kept = new Map<string | undefined, [SecretMemory, SecretRefusals]>();
   return (keyId) => {
-    const memory = memories.get(keyId) ?? secretMemory();
-    memories.set(keyId, memory);
-    return secretMask(key, personal, declared, memory);
+    const own = kept.get(keyId) ?? [secretMemory(), secretRefusals()];
+    kept.set(keyId, own);
+    const [memory, refusals] = own;
+    return refusals.around(secretMask(key, personal, declared, memory));
   };
 }
