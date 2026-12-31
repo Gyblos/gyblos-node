@@ -15,7 +15,7 @@ import {
 import ts from 'typescript';
 import { unstable_splitSqlQuery } from 'wrangler';
 
-import { record } from '@gyblos/gateway/contract';
+import { record, type Account } from '@gyblos/gateway/contract';
 
 import { freshSecret, sharedSlot } from '../support/gateway-open';
 
@@ -192,9 +192,10 @@ interface InvitedPool extends Invitations {
 
 export async function startWorker(
   root: string,
-  profile?: Campaign | InvitedPool | Invitations,
+  profile?: Campaign | InvitedPool | Invitations | { device: Account },
 ) {
   const campaign = profile && 'signingKey' in profile ? profile : undefined;
+  const device = profile && 'device' in profile ? profile.device : undefined;
   const invitees =
     profile && 'invitees' in profile ? profile.invitees : undefined;
   const pool = profile && 'buyers' in profile ? profile : undefined;
@@ -215,20 +216,24 @@ export async function startWorker(
         ORIGIN: consoleOrigin,
         API_ORIGIN: new URL(api).origin,
         ACCOUNTS: JSON.stringify(
-          invitees?.map((id) => ({
-            id: String(id),
-            login: 'fixture-' + id,
-            managedOnly: true,
-          })) ?? [],
+          device
+            ? [device]
+            : (invitees?.map((id) => ({
+                id: String(id),
+                login: 'fixture-' + id,
+                managedOnly: true,
+              })) ?? []),
         ),
         AUTH_SECRET: freshSecret(),
         BYOK_MASTER: randomBytes(32).toString('base64'),
-        OPEN_SIGNUP: pool ? '0' : invitees ? 'invited' : '1',
+        OPEN_SIGNUP: pool ? '0' : invitees || device ? 'invited' : '1',
         STRIPE_ENABLED: '0',
         CREDITS_ENABLED: pool ? '1' : '0',
-        GITHUB_CLIENT_ID: 'fixture',
-        GITHUB_CLIENT_SECRET: freshSecret(),
-        SHARED_BUYERS: JSON.stringify(pool ? [] : [slot]),
+        ...(!device && {
+          GITHUB_CLIENT_ID: 'fixture',
+          GITHUB_CLIENT_SECRET: freshSecret(),
+          SHARED_BUYERS: JSON.stringify(pool ? [] : [slot]),
+        }),
         ...(pool && { MANAGED_BUYERS: JSON.stringify(pool.buyers) }),
         ...(campaign && { PROMOTION_SIGNING_KEY: campaign.signingKey }),
       },

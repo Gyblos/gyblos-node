@@ -5,14 +5,18 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
+import { devices } from '@gyblos/gateway/host';
 
+import { batchDeferred } from '../support/batch-deferred';
 import { sampleChat } from '../support/gateway';
+import { freshSecret } from '../support/gateway-open';
 import {
   account,
   agentCounts,
   connect,
   consoleRequest,
   githubSession,
+  keyedAccount,
   object,
 } from './gateway-workerd-client';
 import {
@@ -26,9 +30,10 @@ async function exercise(
   owner: Awaited<ReturnType<typeof account>>,
   n: number,
   reserved: string[],
+  dedicated = false,
 ) {
   const catalog = await object(await owner.models());
-  assert.equal(catalog.shared, true);
+  assert.equal(catalog.shared, dedicated ? undefined : true);
   assert.equal(catalog.connected, true);
   assert.equal(catalog.loginRequired, false);
   assert.ok(
@@ -40,19 +45,26 @@ async function exercise(
           item.funding === 'free',
       ),
   );
-  const result = await object(await owner.ask(sampleChat));
+  const response = await owner.ask(sampleChat);
+  const requestId = response.headers.get('x-request-id');
+  assert.ok(requestId);
+  const result = await object(response);
   assert.ok(Array.isArray(result.choices) && result.choices.length === 1);
   const summary = await object(await owner.call('summary'));
   const recent: unknown = summary.recent;
   assert.ok(Array.isArray(recent) && recent.length === 1);
   const row: unknown = recent[0];
   assert.ok(record(row) && row.keyId === owner.keyId);
+  assert.equal(row.id, requestId);
+  assert.equal(row.status, 'ok');
+  if (dedicated) assert.equal(row.funding, null);
   assert.equal(row.input, n * 7);
   assert.equal(row.output, n * 3);
   assert.equal(row.heldMicros, 0);
   assert.equal(row.costMicros, null);
   const json = JSON.stringify(summary);
   for (const canary of reserved) assert.ok(!json.includes(canary));
+  return summary;
 }
 
 void test(
@@ -230,4 +242,116 @@ void test(
   'two invited GitHub accounts share free inference in workerd while public sign-in stays closed',
   { timeout: 180000 },
   sharedAccounts(true),
+);
+
+void test(
+  'a dedicated device buyer in invited mode serves free inference without web credentials or a shared pool',
+  { timeout: 120000 },
+  async () => {
+    await using resources = new AsyncDisposableStack();
+    const dir = resources.use(
+      await mkdtempDisposable(join(tmpdir(), 'gateway-device-')),
+    );
+    const device = { id: '213', login: 'pilot', secret: freshSecret() };
+    const { edge, github } = await startWorker(dir.path, { device });
+    resources.defer(() => edge.dispose());
+    await migrate(edge, 'gateway', 'DB');
+    assert.deepEqual(await object(await consoleRequest(edge, 'device')), {
+      multiple: false,
+    });
+    assert.equal(
+      (await consoleRequest(edge, 'github', '', '', {})).status,
+      403,
+    );
+    const approval = batchDeferred<void>();
+    resources.defer(() => approval.resolve());
+    const login = devices(
+      device.id,
+      async (ui) => {
+        ui.display('https://github.com/login/device', 'TEST-CODE');
+        await approval.promise;
+        return (await ui.confirm(device.id)) ? device.id : '';
+      },
+      Date.now,
+    );
+    const peer = await connect(edge, device, async (command, body) => {
+      if (command === 'start') return login.start(body);
+      if (command === 'poll') return login.poll(body);
+      if (command === 'models')
+        return Response.json({
+          models: [{ id: sampleChat.model, trial: false }],
+        });
+      assert.equal(command, 'chat');
+      return Response.json({
+        choices: [{ message: { role: 'assistant', content: 'device-answer' } }],
+        usage: { prompt_tokens: 7, completion_tokens: 3 },
+      });
+    });
+    resources.defer(() => peer.close());
+    const start = async () => {
+      const initial = await consoleRequest(edge, 'device', '', '', {});
+      assert.equal((await object(initial)).userCode, 'TEST-CODE');
+      const cookie = initial.headers.get('set-cookie')?.split(';')[0];
+      assert.ok(cookie);
+      return cookie;
+    };
+    const poll = (cookie: string, cancel = false) =>
+      edge.dispatchFetch(consoleOrigin + '/api/auth/device', {
+        method: 'POST',
+        headers: {
+          origin: consoleOrigin,
+          cookie,
+          'x-gyblos-console': '1',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ cancel }),
+      });
+    const pending = await start();
+    assert.equal((await poll(pending)).status, 202);
+    const cancelled = await poll(pending, true);
+    assert.equal((await object(cancelled)).ok, true);
+    assert.match(
+      cancelled.headers.get('set-cookie') ?? '',
+      /gyblos_device=.*Max-Age=0/,
+    );
+    assert.ok(
+      !cancelled.headers
+        .getSetCookie()
+        .some((line) => line.includes('session_token=')),
+    );
+    assert.equal((await poll(pending)).status, 401);
+    const next = await start();
+    assert.ok(next !== pending);
+    approval.resolve();
+    const accepted = await poll(next);
+    assert.equal((await object(accepted)).ok, true);
+    const session = accepted.headers
+      .getSetCookie()
+      .find((line) => line.includes('session_token='))
+      ?.split(';')[0];
+    assert.ok(session);
+    const user = await keyedAccount(edge, session, device.id, false, 1);
+    const summary = await exercise(
+      user,
+      1,
+      [device.secret, user.secret, 'device-answer'],
+      true,
+    );
+    assert.equal(summary.workspace, device.id);
+    assert.equal(summary.creditsEnabled, false);
+    assert.ok(Array.isArray(summary.keys) && summary.keys.length === 1);
+    const policy: unknown = summary.keys[0];
+    assert.ok(record(policy) && policy.id === user.keyId);
+    assert.equal(policy.daily, 1);
+    assert.equal(policy.external, 0);
+    assert.equal(policy.managed, 0);
+    await object(await user.call('keys/revoke', { id: user.keyId }));
+    assert.equal((await user.models()).status, 401);
+    const db = await edge.getD1Database('DB');
+    assert.equal(
+      await db.prepare('SELECT count(*) AS n FROM managed_calls').first('n'),
+      0,
+    );
+    github.check();
+  },
 );

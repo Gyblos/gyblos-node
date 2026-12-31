@@ -133,12 +133,22 @@ export async function account(
   if (managed) assert.equal(data.buyer, false);
   assert.equal(data.creditsEnabled, managed);
   assert.equal(data.workspace, workspace);
+  return keyedAccount(edge, session, workspace, managed);
+}
+
+export async function keyedAccount(
+  edge: Miniflare,
+  session: string,
+  workspace: string,
+  managed: boolean,
+  limit = 10,
+) {
   const call = (path: string, body?: unknown) =>
     consoleRequest(edge, path, session, workspace, body);
   const key = await object(
     await call('keys', {
       name: 'fixture',
-      limit: 10,
+      limit,
       external: managed,
       ...(managed && { managed }),
     }),
