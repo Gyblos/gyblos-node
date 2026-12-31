@@ -100,13 +100,17 @@ void test('H60 aborting during durable admission releases only the fresh unsent 
 
 function refusalPair(signal: AbortSignal, both: () => void) {
   const ready = batchDeferred<void>();
+  const release = () => ready.resolve();
+  signal.addEventListener('abort', release, { once: true });
   let admitted = 0;
   return {
     admitted: () => admitted,
     async enter() {
+      signal.throwIfAborted();
       if (++admitted === 2) {
         both();
-        ready.resolve();
+        signal.removeEventListener('abort', release);
+        release();
       }
       await ready.promise;
       signal.throwIfAborted();

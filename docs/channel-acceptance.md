@@ -237,6 +237,7 @@ every charge and show isolation under failures before any rollout decision.
 | H164 | 2     | Resolved | R01  | The child process lost its parent’s observation of the deposit. Validate the original opening before restart and bind its proof to that channel, amount and transaction.                                                             |
 | H165 | 4     | Resolved | G04  | Removing the last finding could preserve a continuous sequence and pass. Compare every previous finding ID with the proposed checklist.                                                                                              |
 | H166 | 4     | Resolved | G03  | A lockfile merge removed the socket package used by the hosted buyer. Verify its direct resolution, install with the frozen lockfile in a clean checkout and exercise the local bridge.                                              |
+| H167 | 1     | Resolved | C03  | A missing second admission could leave the refusal fixture waiting after a timeout. Abort the wait when the harness cancels. Keep real reservation release tied to the signed proof.                                                 |
 
 ## Concurrency and cancellation
 
@@ -592,11 +593,13 @@ every charge and show isolation under failures before any rollout decision.
       values, then complete both interleaved siblings at the exact total.
       [Concurrent refusals](../tests/batch-window-release.test.ts) hold another
       stream open, reject equal-size substitutions and check older snapshots.
-      [Interrupted executions](../tests/batch-window-cut.test.ts) require STOP
-      and release proof for the exact execution, including after restart. Keep
-      200 local units if the correct release digest still leaves one unaccounted
-      unit at the seller. With a consistent repeat, require zero holds, one
-      original generation and one deposit.
+      Cancel the fixture after just one admission. The wait must stop even if
+      its sibling never joins. No financial release follows from cancelling a
+      test barrier. [Interrupted executions](../tests/batch-window-cut.test.ts)
+      require STOP and release proof for the exact execution, including after
+      restart. Keep 200 local units if the correct release digest still leaves
+      one unaccounted unit at the seller. With a consistent repeat, require zero
+      holds, one original generation and one deposit.
       [Request-level recovery](../tests/batch-window-reconciliation.test.ts)
       verifies the charge of each API key and each request when the last
       signature is missing at the seller or its acknowledgment never arrived.
