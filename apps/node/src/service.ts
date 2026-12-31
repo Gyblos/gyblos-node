@@ -47,6 +47,8 @@ export interface ServiceLocation {
   path: string;
   disable: string[][];
   reload: string[][];
+  stop: string[][];
+  start: string[][];
   // Restarts the installed service in place, keeping its definition, config path and limits.
   restart: string[][];
 }
@@ -228,6 +230,11 @@ export function serviceLocation(
       path,
       disable: [['launchctl', 'bootout', `gui/${uid}`, path]],
       reload: [],
+      stop: [['launchctl', 'bootout', `gui/${uid}`, path]],
+      start: [
+        ['launchctl', 'bootout', `gui/${uid}`, path],
+        ['launchctl', 'bootstrap', `gui/${uid}`, path],
+      ],
       // bootout stops the agent gracefully (SIGTERM, as uninstall does); kickstart -k would kill it.
       restart: [
         ['launchctl', 'bootout', `gui/${uid}`, path],
@@ -243,6 +250,11 @@ export function serviceLocation(
     ),
     disable: [['systemctl', '--user', 'disable', '--now', SERVICE.unit]],
     reload: [['systemctl', '--user', 'daemon-reload']],
+    stop: [['systemctl', '--user', 'stop', SERVICE.unit]],
+    start: [
+      ['systemctl', '--user', 'reset-failed', SERVICE.unit],
+      ['systemctl', '--user', 'start', SERVICE.unit],
+    ],
     restart: [
       ['systemctl', '--user', 'reset-failed', SERVICE.unit],
       ['systemctl', '--user', 'restart', SERVICE.unit],

@@ -72,6 +72,8 @@ void test('gyblos help groups every command line under exactly one task heading'
     'gyblos seller init',
     'gyblos seller service install',
     'gyblos seller service uninstall',
+    'gyblos seller service stop',
+    'gyblos seller service start',
     'gyblos seller service restart',
     'gyblos seller update',
     'gyblos seller status',
