@@ -1,3 +1,4 @@
+import type { CreditOfferTerms } from '@gyblos/protocol/free-credit';
 import {
   publicAddress,
   publicIdentifier,
@@ -11,16 +12,11 @@ import {
   PUBLIC_CLAIMS,
 } from './constants';
 
-export interface CreditConfig {
+export interface CreditConfig extends CreditOfferTerms {
   allowsClaim: (account: number) => boolean;
   authPublicKey: string;
   grantPublicKey: string;
   designatedSellers: string[];
-  models: readonly string[];
-  grantValueUsdMicros: number;
-  grantTtlDays: number;
-  claimCap: number;
-  minAccountAgeMonths: number;
 }
 
 const PLAIN_INTEGER = new RegExp(

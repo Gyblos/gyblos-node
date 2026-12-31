@@ -35,7 +35,7 @@ export interface FreeExecutionStop {
 export type FreeExecutionFailure = {
   code: FreeExecutionCode;
 } & FreeExecutionStop;
-interface FreeExecutionReply {
+export interface FreeExecutionReply {
   version: typeof FREE_EXECUTION.version;
   requestId: string;
   requestDigest: string;
