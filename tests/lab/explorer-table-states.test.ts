@@ -148,7 +148,7 @@ void test('a range nobody measured shows no zero and no claim of inactivity', as
   assert.doesNotMatch(requests(measured.pages[1] ?? '') ?? '–', /–/);
 });
 
-void test('the sellers list counts every request of a seller once, also for a model it no longer offers', async () => {
+void test('the sellers list counts the requests of each offer, and the seller page also those of a model it no longer offers', async () => {
   const nodeId = 'ab'.repeat(32);
   const others = sources('populated');
   const offer = (modelId: string) => ({
@@ -165,8 +165,25 @@ void test('the sellers list counts every request of a seller once, also for a mo
     const stats = others?.(new URL('/stats/network' + url.search, url)) as {
       buckets: { free: { requests: object } | null }[];
     };
+    const totals = stats.buckets.find((bucket) => bucket.free)?.free;
+    const side = (headline: number) =>
+      totals && headline
+        ? { ...totals, requests: { ...totals.requests, headline } }
+        : null;
+    const served = (modelId: string, paid: number, free: number) => ({
+      modelId,
+      variant: null,
+      quantization: null,
+      paid: side(paid),
+      free: side(free),
+    });
     return {
       ...stats,
+      models: [
+        served('qwen3-fixture-new', 1, 0),
+        served('qwen3-fixture-other', 0, 3),
+        served('qwen3-fixture-retired', 1, 4),
+      ],
       buckets: stats.buckets.map((bucket) => ({
         ...bucket,
         paid: bucket.free && {
@@ -199,7 +216,7 @@ void test('the sellers list counts every request of a seller once, also for a mo
     /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1],
   );
   assert.deepEqual(own, ['Paid 2', 'Free 7']);
-  assert.deepEqual(counts, [own, []]);
+  assert.deepEqual(counts, [['Paid 1'], ['Free 3']]);
 });
 
 void test('a seller page shows how long its buyers waited, never the times of the probe', async () => {
