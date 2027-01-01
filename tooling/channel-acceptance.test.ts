@@ -218,6 +218,7 @@ const guardedEvidence = [
   'tooling/analytics-reconciliation/evidence.ts',
   'apps/gateway/src/edge/settlement.ts',
   'packages/buyer/src/session-startup.ts',
+  'packages/buyer/src/session-prepare.ts',
   'packages/buyer/src/paid-stop.ts',
   'packages/buyer/src/managed-chat.ts',
   'packages/buyer/src/api-key-execution.ts',
@@ -310,6 +311,7 @@ const guardedEvidence = [
   'tests/lab/channel-desktop-reader.ts',
   'tests/lab/gateway-engine-transports.ts',
   'tests/support/desktop-journey-screen.ts',
+  'tests/support/desktop-journey-steps.ts',
   'packages/node/src/receipt-seller.ts',
 ];
 

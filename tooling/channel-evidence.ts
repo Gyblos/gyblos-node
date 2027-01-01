@@ -23,6 +23,7 @@ const checks = [
   [
     'T',
     'lab/harness/src/acceptance/receipt-native.ts',
+    'tests/support/desktop-journey-steps.ts',
     'packages/transport-iroh/src/peer-connections.ts',
     /^packages\/(?:transport-https\/src\/|(?:node\/src\/peer|buyer\/src\/(?:discovery-route|session-destination)|protocol\/src\/https-route))/,
     /^tests\/(?:support\/desktop-(?:release-main|journey-(?:screen|billing|endpoint|app))|(?:lab|support)\/(?:model-switch|peer-latency)|(?:support\/)?(?:https-|transport-auto-recovery))/,
@@ -59,6 +60,7 @@ const checks = [
   ],
   [
     'CFRT',
+    'packages/buyer/src/session-prepare.ts',
     /^packages\/(?:buyer\/src\/(?:question-line|queued-cancellation|model-routes|paid-stop|free-(?:http|startup)|chat-route-input|channel-(?:eligibility|pool-request|recharge)|session-(?:routing|startup|requirements))|config\/src\/batch-session|node\/src\/(?:node-config-limits|session-backend|stopped-generation|batch-|buyer-(?:api-key|channel|pool|session|routing|declined-request)|control-startup|prepared-channel|seller(?:\.ts|-(?:transport|session|offer|long-requests))|session-pool))/,
   ],
   [

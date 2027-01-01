@@ -273,6 +273,7 @@ every charge and show isolation under failures before any rollout decision.
 | H200 | 3     | Resolved | T01  | The desktop journey could target a similarly named model or miss the last refund when Billing hid its action column. Match the enabled action by exact model and check every returned row.                                           |
 | H201 | 3     | Resolved | T01  | A covered control could receive a click at the overlay coordinates. Verify that the pointer reaches the target before sending input, including Stop.                                                                                 |
 | H202 | 3     | Resolved | T01  | Local HTTP diagnostics lost the selection code for a refused turn. Preserve only recognized codes and exclude the seller, refusal detail and retry deadline.                                                                         |
+| H203 | 3     | Resolved | T01  | Selecting a seller while its owner close was still pending could race a fresh quote. Skip preparation and wait only for a live question to that seller.                                                                              |
 
 ## Concurrency and cancellation
 
@@ -1391,10 +1392,17 @@ separately. H88 still applies.
       [free stop and recovery](../tests/lab/desktop-journey-answers.test.ts).
       For H202, check
       [typed refusals](../tests/buyer-http-payment-diagnostics.test.ts) and
-      [failure isolation](../tests/buyer-http-diagnostics.test.ts). For H188,
-      run the [local validator rollback](../tests/lab/gateway-cache-rollout.ts)
-      and verify three price and usage combinations per stage. Check one
-      deposit, 30 approved calls and a 998,860 refund.
+      [failure isolation](../tests/buyer-http-diagnostics.test.ts). For H203,
+      hold an [owner close](../tests/buyer-seller-choice-meter-wait.test.ts)
+      before requesting a fresh quote. Refuse a failed close or a missing refund
+      amount, cancel one waiter without affecting another and let other sellers
+      proceed. In the [desktop journey](../tests/lab/desktop-journey.test.ts),
+      reopen the same seller after a restart. Check for one generation, the
+      exact wallet and channel totals and no new buyer busy refusal during
+      reselection. For H188, run the
+      [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
+      verify three price and usage combinations per stage. Check one deposit, 30
+      approved calls and a 998,860 refund.
       [Protocol advertisement](../tests/batch-endpoint.test.ts) checks that both
       window and sequential profiles advertise top-ups and stops alongside the
       accepted execution protocols.

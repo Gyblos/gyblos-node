@@ -160,6 +160,12 @@ The seller is asked to settle now and your refund arrives right away. If the sel
 You cannot manually close a channel with a request in flight. If an answer you already received still has a payment
 pending, the close sends that payment first.
 
+If you select the same seller while the app is still closing the channel, selecting it alone won't
+start another deposit. If you send a question, the app waits for the close to finish before asking
+for a new price. If the close fails or the app can't confirm the return of any unused funds, it
+leaves that question unsent. You can stop the question without interrupting the close or keep
+using another seller.
+
 ## Related
 
 - [Desktop app](/en/buyers/desktop-app)

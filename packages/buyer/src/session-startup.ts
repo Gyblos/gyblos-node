@@ -11,7 +11,6 @@ import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
-import { recordChosenListing } from './listing-record';
 import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
@@ -59,17 +58,6 @@ function guardFor(
   );
 }
 
-async function prepareChosen(
-  manager: ReturnType<typeof makeManager>,
-  options: BuyerStartupOptions,
-  chosen: Parameters<typeof recordChosenListing>[1] | undefined,
-  signal: AbortSignal,
-) {
-  if (!chosen) return;
-  await manager.prepareChoice(signal, chosen.modelId);
-  recordChosenListing(options.recordListing, chosen);
-}
-
 const fixedSeller = (config: Context['prepared']['config'], chosen: boolean) =>
   chosen || (config.pinnedNodeId !== undefined && !pinnedFallback(config));
 
@@ -77,6 +65,7 @@ type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 interface Asking {
   answers: ReturnType<typeof answeredSellers>;
   ended: AbortSignal;
+  prepareChosen: ReturnType<typeof startChannelPreparation>['prepareChosen'];
 }
 function untilAnswered(
   context: Context,
@@ -98,7 +87,7 @@ function sessionExecutor(
   state: SessionState,
   buyer: string,
   router: ReturnType<typeof sessionRouter>,
-  { answers, ended }: Asking,
+  { answers, ended, prepareChosen }: Asking,
 ): Execute {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
@@ -109,8 +98,8 @@ function sessionExecutor(
     const only = model?.welcomeOnly;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (!permission && request.maxAtomic !== '0')
-      await prepareChosen(manager, options, model?.sellerChoice, signal);
+    if (!permission && request.maxAtomic !== '0' && model?.sellerChoice)
+      await prepareChosen(model.sellerChoice, signal);
     const resends = Boolean(permission && context.dependencies.resendAfterSend);
     const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
@@ -267,6 +256,7 @@ export async function startSessionQuoteRuntime(
     sessionExecutor(context, options, manager, state, buyer, router, {
       answers,
       ended,
+      prepareChosen: preparing.prepareChosen,
     }),
   );
   return {
@@ -280,7 +270,7 @@ export async function startSessionQuoteRuntime(
     closeChannel: (nodeId, signal) =>
       router.activeRequests()
         ? sessionFail(SESSION_CODES.BUSY)
-        : manager.closeChannel(nodeId, signal),
+        : preparing.closeChannel(nodeId, signal),
     reconcilePool: () =>
       checkDesktopPool(manager, () => router.activeRequests() > 0),
     preparePaidChat:
