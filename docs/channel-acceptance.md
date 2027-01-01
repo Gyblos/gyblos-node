@@ -282,6 +282,8 @@ every charge and show isolation under failures before any rollout decision.
 | H209 | 1     | Resolved | C01  | Two local validators could target the same RPC. Isolate the second port range and fail before any RPC if either range is busy.                                                                                                       |
 | H210 | 4     | Resolved | G03  | Cleanup after an early browser exit assumed a public workspace. Use the signed-in workspace and require the temporary key to return 401 even when the invited flow exits early.                                                      |
 | H211 | 4     | Resolved | G03  | Assigning a different engine to each tariff could hide a pricing failure. Exchange the rates and independently recompute each charge and approval from measured usage.                                                               |
+| H212 | 4     | Resolved | G03  | Browser cleanup started before the visit had finished. Await shutdown, verify revocation and require no remaining profile on early return and on error.                                                                              |
+| H213 | 4     | Resolved | G03  | The rollout instructions omitted the Collector from the history count. Check all four databases by name and exercise preflight on the previous Collector history.                                                                    |
 
 ## Concurrency and cancellation
 
@@ -1207,14 +1209,17 @@ separately. H88 still applies.
       [operator rehearsal](../tests/lab/managed-channel-rehearsal.ts) with one
       key and two sellers. Verify
       [fallback revocation](../tests/lab/gateway-public-browser.ts) in the
-      invited workspace. Exchange the cache rate between CPU vLLM and Ollama.
-      Check eight distinct charges per run, JSON and streamed usage, per-key
-      coverage and every rendered Activity detail. Reopen both financial roles
-      and the seller listener. Recover each operation from the buyer store after
-      restarting the HTTP service. Cross-check the ordered ledger in
-      `managed-channel-audit.ts` and reject transposed lines. Require the same
-      two deposits across all four passes, both settlements and both refunds.
-      Use the
+      invited workspace. For H212, require 401 and zero browser profiles after
+      return and after an exception, before disposing the outer workspace. For
+      H213, require [all four histories](../tooling/gateway-acceptance.test.ts)
+      and [preflight](../tooling/d1-preflight.test.ts) for the Collector.
+      Exchange the cache rate between CPU vLLM and Ollama. Check eight distinct
+      charges per run, JSON and streamed usage, per-key coverage and every
+      rendered Activity detail. Reopen both financial roles and the seller
+      listener. Recover each operation from the buyer store after restarting the
+      HTTP service. Cross-check the ordered ledger in `managed-channel-audit.ts`
+      and reject transposed lines. Require the same two deposits across all four
+      passes, both settlements and both refunds. Use the
       [isolated procedure](managed-channel-lab.md#two-seller-preproduction-rehearsal).
       Keep the [priced installation](network-compatibility-cache.md#rollout)
       separate. Follow the

@@ -231,7 +231,7 @@ export async function browser<T>(
   run: (actor: BrowserActor) => Promise<T>,
 ) {
   await using profile = await mkdtempDisposable(join(root, 'browser-'));
-  return withPreviewPage(
+  return await withPreviewPage(
     profile.path,
     new URL('about:blank'),
     1280,

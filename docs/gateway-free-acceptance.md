@@ -583,10 +583,14 @@ measurements. They provide no public network or GPU throughput guarantee.
       with zero. A [Chromium check](../tests/lab/gateway-cache-view.ts) repeats
       all three states against the built console at 1,440 pixels.
 
-- [x] **CACHE07 · Preproduction rollout.** Compare all three migration histories
-      with [the supported prefixes](gateway.md#d1-upgrade-checks). Stop on
-      divergence. Obtain separate approval for any remote changes. Upgrade the
-      credit Worker and receipt readers first. Check
+- [x] **CACHE07 · Preproduction rollout.** Run the
+      [D1 preflight](gateway.md#d1-upgrade-checks) separately for
+      `apps/gateway`, `apps/free-credits`, `apps/discovery-index` and
+      `apps/metrics-collector`. Compare the
+      [Collector history](metrics-collector.md#storage) with its own migrations.
+      Check the optional private Analytics database separately if enabled. Stop
+      on divergence. Obtain separate approval for any remote changes. Upgrade
+      the credit Worker and receipt readers first. Check
       [mixed peer negotiation](network-compatibility-cache.md) and the
       [saved session profile](../tests/buyer-window-compatibility.test.ts). The
       signed cache option is independent of the channel window. Verify the

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempDisposable } from 'node:fs/promises';
+import { mkdtempDisposable, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 import { test } from 'node:test';
@@ -16,26 +16,49 @@ import { beginText, object } from './gateway-workerd-client';
 import { api, migrate, startWorker } from './gateway-workerd-runtime';
 import { stageKey } from './managed-channel-console';
 
-void test('an interrupted managed console rehearsal still revokes its test key', async () => {
-  await using dir = await mkdtempDisposable(pathJoin(tmpdir(), 'key-cleanup-'));
-  const id = 857;
-  const site = await startWorker(dir.path, {
-    invitees: [id],
-    buyers: [listing()],
-  });
-  try {
-    await migrate(site.edge, 'gateway', 'DB');
-    const key = await browser(dir.path, site, id, async (page) =>
-      stageKey(page, site.edge, id),
-    );
-    const denied = await key.models();
-    assert.equal(denied.status, 401);
-    await denied.body?.cancel();
-    site.github.check();
-  } finally {
-    await site.edge.dispose();
-  }
-});
+for (const fail of [false, true])
+  void test(
+    'an interrupted managed console rehearsal revokes its key and removes its profile on ' +
+      (fail ? 'error' : 'return'),
+    async () => {
+      await using dir = await mkdtempDisposable(
+        pathJoin(tmpdir(), 'key-cleanup-'),
+      );
+      const id = 857;
+      const site = await startWorker(dir.path, {
+        invitees: [id],
+        buyers: [listing()],
+      });
+      try {
+        await migrate(site.edge, 'gateway', 'DB');
+        const profiles = async () =>
+          (await readdir(dir.path)).filter((name) =>
+            name.startsWith('browser-'),
+          ).length;
+        const interrupted = new Error('interrupted rehearsal');
+        let key: Awaited<ReturnType<typeof stageKey>> | undefined;
+        const visit = browser(dir.path, site, id, async (page) => {
+          key = await stageKey(page, site.edge, id);
+          assert.equal(await profiles(), 1);
+          if (fail) throw interrupted;
+        });
+        if (fail) await assert.rejects(visit, (error) => error === interrupted);
+        else await visit;
+        assert.ok(key);
+        const denied = await key.models();
+        assert.equal(denied.status, 401);
+        await denied.body?.cancel();
+        assert.equal(
+          await profiles(),
+          0,
+          'browser profile survived browser shutdown',
+        );
+        site.github.check();
+      } finally {
+        await site.edge.dispose();
+      }
+    },
+  );
 
 type Pool = Awaited<ReturnType<typeof ollamaPool>>;
 type Expected = { id: string; counts?: Counts; playground?: boolean };

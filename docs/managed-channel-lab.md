@@ -341,7 +341,10 @@ Restart the delegated buyer before reading all approvals back. Check both
 receipt signatures and the entire cumulative range. Use the packaged readers
 before and after settlement as above. Require the original channel and no
 remaining holds. Revoke the key and check 401, then compare the ledger again.
-Check the [early exit](../tests/lab/gateway-public-browser.ts) separately.
+Check [early return and error cleanup](../tests/lab/gateway-public-browser.ts)
+separately. Both cases must revoke the key, confirm 401 and remove the dedicated
+browser profile after browser shutdown, before the outer temporary directory is
+removed.
 
 Keep only aggregate evidence. The operation-to-execution map belongs to the test
 process. A complete process loss, end-user Desktop UI, provider invoices and the

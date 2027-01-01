@@ -24,6 +24,7 @@ void test('D1 preflight lists only the remaining files for each supported histor
     ['gateway', '0004_gateway_cohorts.sql'],
     ['free-credits', '0002_welcome_expiry.sql'],
     ['discovery-index', '0015_open-registrations.sql'],
+    ['metrics-collector', '0020_chain_read_to.sql'],
   ] as const) {
     const all = history(app);
     const count = all.indexOf(last) + 1;

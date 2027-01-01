@@ -12,6 +12,7 @@ function entries(text: string) {
   return [...text.matchAll(cases)].map(([, mark, title, body]) => ({
     checked: mark === 'x',
     id: title!.split(' · ')[0]!.replace(/\.$/, ''),
+    instructions: body!,
     evidence: [...body!.matchAll(tests)].map((entry) => entry[1]!),
   }));
 }
@@ -45,6 +46,19 @@ void test('each Gateway code check has its own executable evidence, independent 
   const local = await readFile(software, 'utf8');
   const rollout = await readFile(release, 'utf8');
   await validate(local, rollout);
+});
+
+void test('CACHE07 identifies all four migration histories before the rollout', async () => {
+  const rollout = entries(await readFile(release, 'utf8'));
+  const cacheCheck = rollout.find((entry) => entry.id === 'CACHE07');
+  assert.ok(cacheCheck);
+  for (const app of [
+    'gateway',
+    'free-credits',
+    'discovery-index',
+    'metrics-collector',
+  ])
+    assert.ok(cacheCheck.instructions.includes('apps/' + app), app);
 });
 
 void test('CACHE07 keeps preproduction evidence separate from the priced installation decision', async () => {
