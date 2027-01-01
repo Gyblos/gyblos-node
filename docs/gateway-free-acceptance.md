@@ -623,6 +623,9 @@ measurements. They provide no public network or GPU throughput guarantee.
       **Local reconciliation.** Use the [packaged procedure](managed-channel-lab.md#packaged-readers-on-the-managed-channel).
       Four operations per deposit matched four Activity IDs, D1 captures,
       reopened approvals and [bilateral receipts](../tests/lab/managed-channel-receipts.ts).
+      Match the cumulative amount and deposit in each D1 row to the recovered
+      approval, signed upper bound and original channel terms. A one-unit
+      error in either field must fail even when the channel total is correct.
       For 265 input tokens with 256 cache reads and 32 output tokens, ordinary
       pricing captured 2,515 test micro-USD and approved 2,472 channel units.
       A lower cache rate captured 889 and approved 874. The serial checks used

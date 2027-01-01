@@ -27,6 +27,8 @@ import { nodeSigner } from '../support/free-receipts';
 interface Line {
   id: string;
   approved: bigint;
+  cumulativeAtomic: string;
+  depositAtomic: string;
   counts: { input: number; output: number; cachedInputTokens?: number };
 }
 
@@ -116,6 +118,8 @@ export function managedReceipts(
         assert.equal(record.owner, terms.owner);
         assert.equal(record.channel.channelId, channel);
         assert.equal(record.channel.payer, terms.buyer);
+        assert.equal(record.channel.cumulativeAtomic, line.cumulativeAtomic);
+        assert.equal(terms.depositAtomic, line.depositAtomic);
         assert.equal(record.outcome, RECEIPT_OUTCOMES.COMPLETED);
         assert.equal(record.amountAtomic, String(line.approved));
         assert.equal(record.pricing.network, terms.network);

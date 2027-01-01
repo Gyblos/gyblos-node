@@ -279,26 +279,14 @@ const reconcileManaged =
     assert.equal(state.channelId, channel);
     assert.equal(state.reservedAtomic, '0');
     const lines = [first, second, last, rollback];
-    const bilateral = await peer.reconcileReceipts(
-      channel,
-      grossPrices(price),
-      lines,
-    );
-    await assert.rejects(
-      peer.reconcileReceipts(channel, grossPrices(price), [
-        { ...first, id: second.id },
-        { ...second, id: first.id },
-        last,
-        rollback,
-      ]),
-      assert.AssertionError,
+    const recovered = [];
+    const lookup = db.prepare(
+      'SELECT approved,cumulative,deposit FROM managed_calls WHERE id=?',
     );
     for (const line of lines) {
-      const approved = await db
-        .prepare('SELECT approved FROM managed_calls WHERE id=?')
-        .bind(line.id)
-        .first('approved');
-      assert.equal(approved, String(line.approved));
+      const stored = await lookup.bind(line.id).first();
+      assert.ok(stored);
+      assert.equal(stored.approved, String(line.approved));
       const receipt = await readApproval(buyer, peer, price, line.id, t.signal);
       assert.equal(receipt.status, 200);
       const frame = await asMap(receipt);
@@ -308,8 +296,30 @@ const reconcileManaged =
       assert.equal(verified.output, line.counts.output);
       assert.equal(verified.cachedInputTokens, line.counts.cachedInputTokens);
       assert.equal(verified.costMicros, line.cost);
-      assert.equal(verified.approvedAtomic, approved);
+      assert.equal(verified.approvedAtomic, stored.approved);
+      const { cumulativeAtomic, depositAtomic } = verified;
+      assert.equal(cumulativeAtomic, stored.cumulative);
+      assert.equal(depositAtomic, stored.deposit);
+      recovered.push({ ...line, cumulativeAtomic, depositAtomic });
     }
+    const prices = grossPrices(price);
+    const bilateral = await peer.reconcileReceipts(channel, prices, recovered);
+    const [oneLine, twoLine, ...rest] = recovered;
+    assert.ok(oneLine && twoLine);
+    const cumulativeAtomic = String(BigInt(oneLine.cumulativeAtomic) + 1n);
+    const depositAtomic = String(BigInt(oneLine.depositAtomic) + 1n);
+    for (const mismatch of [
+      [
+        { ...oneLine, id: second.id },
+        { ...twoLine, id: first.id },
+      ],
+      [{ ...oneLine, cumulativeAtomic }, twoLine],
+      [{ ...oneLine, depositAtomic }, twoLine],
+    ])
+      await assert.rejects(
+        peer.reconcileReceipts(channel, prices, [...mismatch, ...rest]),
+        assert.AssertionError,
+      );
     assert.deepEqual(peer.snapshot(), state);
     const summary = JSON.stringify(await object(await b.call('summary')));
     for (const secret of [

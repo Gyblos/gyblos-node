@@ -166,7 +166,9 @@ load and recovery targets.
       legacy, measured and discounted invoices. Check the signed usage against
       measured cache reads and the final refund. For each tariff match four
       bilateral receipts to the delegated execution bindings, Activity, D1
-      captures and the reopened approval ledger. Require a positive read after
+      captures and the reopened approval ledger. Check each cumulative amount
+      against the signed receipt and the deposit against the channel terms.
+      Reject a one-unit change in either value. Require a positive read after
       restart, correct pricing when reporting is disabled again and continuous
       channel coverage even with interleaved ranges. Repeat with packaged
       readers on copies of the sequential pool before settlement and after the

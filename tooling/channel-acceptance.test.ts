@@ -312,7 +312,6 @@ const guardedEvidence = [
   'tests/support/channel-release-pool.ts',
   'tests/support/channel-reader-cli.ts',
   'tests/support/channel-reader-desktop.ts',
-  'tests/support/desktop-release-main.ts',
   'tests/lab/channel-cli-reader.ts',
   'tests/lab/channel-desktop-reader.ts',
   'tests/lab/gateway-engine-transports.ts',
@@ -325,6 +324,7 @@ const guardedEvidence = [
 ];
 
 void test('shared buyer, transport, protocol and managed ledger changes need channel evidence', () => {
+  assert.equal(new Set(guardedEvidence).size, guardedEvidence.length);
   for (const file of guardedEvidence) {
     assert.throws(
       () => checkChanges(documentText, documentText, [file]),

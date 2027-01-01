@@ -206,9 +206,12 @@ local test double.
    execution binding, record the managed request ID, execution ID and execution
    digest in test memory. Use this mapping to check the two on-disk receipt
    stores. Verify signatures, identities, digest, signed rates, token counts and
-   amounts. Swapping the first two Activity references must fail. The union of
-   the approved intervals must cover exactly the cumulative amount, starting at
-   zero with no overlaps or holes. Revoke the second key.
+   amounts. For each ID, match the recovered cumulative amount and deposit to
+   D1. Check the cumulative amount against the signed upper bound and the
+   deposit against the initial channel terms. Swapping the first two Activity
+   references or changing either value by one unit must fail. The union of the
+   approved intervals must cover exactly the cumulative amount, starting at zero
+   with no overlaps or holes. Revoke the second key.
 6. Require four generations, four captures, four approvals, four matching
    receipt pairs, zero holds and one settlement. Reconcile the seller total and
    buyer balance on the validator. Each deposit must return exactly 1,000,000

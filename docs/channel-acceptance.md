@@ -1190,7 +1190,9 @@ separately. H88 still applies.
       reservations and D1 approvals. For H207, verify the
       [countersigned receipts](managed-channel-lab.md#invited-worker) from both
       peers with the native signers. Match the execution ID and digest before
-      comparing amounts. Reject crossed account references and any gap or
+      comparing amounts. Match each recovered cumulative amount to its D1 row
+      and signed bound. Check each deposit against D1 and the initial terms.
+      Reject crossed account references, one-unit discrepancies and any gap or
       overlap in the combined authorization ranges. A replay keeps the original
       ID. Revoking one key must allow the other to finish on the original
       channel. Follow the
