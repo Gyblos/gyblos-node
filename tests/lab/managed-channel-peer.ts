@@ -70,6 +70,7 @@ export async function managedChannelPeer(t: TestContext) {
   const token = randomUUID();
   let calls = 0;
   let approvals = 0;
+  let cacheUsage = false;
   async function execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
@@ -82,6 +83,7 @@ export async function managedChannelPeer(t: TestContext) {
       ++calls,
       input.maxTokens,
       permission.ceiling(maxAtomic),
+      cacheUsage,
     );
     await reserveApiKey(permission, quote, signal);
     const id = quote.offer.requestId;
@@ -154,10 +156,11 @@ export async function managedChannelPeer(t: TestContext) {
       t.signal.addEventListener('abort', release, { once: true });
       return { paused: current.paused, release };
     },
-    async restart() {
+    async restart(options?: { cacheUsage: boolean }) {
       await host.close();
       await keys.close();
       keys = await openKeys();
+      cacheUsage = options?.cacheUsage ?? false;
       host = await start(Number(url.port));
       assert.equal(new URL(host.url).origin, url.origin);
     },

@@ -200,7 +200,7 @@ void test(
       account(edge, github, 213, true),
       account(edge, github, 318, true),
     ]);
-    const context = 'Context for the second example. '.repeat(12);
+    const context = 'Context for the second example. '.repeat(40);
     const ask = (owner: Owner, operation: string) =>
       owner.ask(
         {
@@ -244,6 +244,8 @@ void test(
     );
     const first = await charge(a, one, price);
     const second = await charge(b, two, price);
+    assert.equal(first.counts.cachedInputTokens, undefined);
+    assert.equal(second.counts.cachedInputTokens, undefined);
     assert.notEqual(first.id, second.id);
     assert.notEqual(first.counts.input, second.counts.input);
     assert.notEqual(first.approved, second.approved);
@@ -268,7 +270,7 @@ void test(
     await reconcile(b, 2 * ceiling, [second]);
     await object(await a.call('keys/revoke', { id: a.keyId }));
     assert.equal((await ask(a, 'revoked')).status, 401);
-    await peer.restart();
+    await peer.restart({ cacheUsage: true });
     const replay = await ask(b, 'same');
     assert.equal(replay.status, 409);
     assert.equal(replay.headers.get('x-request-id'), second.id);
@@ -278,6 +280,15 @@ void test(
       await usageReply(await ask(b, 'after-restart')),
       price,
     );
+    const reads = last.counts.cachedInputTokens;
+    assert.ok(
+      reads !== undefined && reads > 0 && reads <= last.counts.input,
+      'The repeated prefix must carry measured cache reads after the restart',
+    );
+    assert.equal(reads, peer.snapshot().lastEngineReads);
+    const ordinary = { input: last.counts.input, output: last.counts.output };
+    assert.equal(last.cost, priceFor(price, ordinary));
+    assert.equal(last.approved, channelCost(price, ordinary));
     await reconcile(a, ceiling, [first]);
     await reconcile(b, 2 * ceiling, [second, last]);
     const state = peer.snapshot();

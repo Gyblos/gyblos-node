@@ -19,6 +19,7 @@ import {
   openBatchBuyerPool,
   retiredLegacyTotal,
 } from '@gyblos/payments-upto/batch-session';
+import { CACHE_USAGE_OPTION } from '@gyblos/protocol/constants';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 
 import { batchOfferFixture } from '../support/batch-iroh-offer';
@@ -68,12 +69,13 @@ export async function managedChannelSession(
   offers.live.engine.supportsTools = engine.supportsTools;
   let active = 0;
   let peak = 0;
+  let lastEngineReads: number | undefined;
   offers.generate(async (input) => {
     active++;
     peak = Math.max(peak, active);
     let first = true;
     try {
-      return await engine.generate({
+      const result = await engine.generate({
         ...input,
         onText: async (text) => {
           if (first && text) {
@@ -83,6 +85,8 @@ export async function managedChannelSession(
           await input.onText?.(text);
         },
       });
+      lastEngineReads = result.usage.cachedInputTokens;
+      return result;
     } finally {
       active--;
     }
@@ -174,7 +178,12 @@ export async function managedChannelSession(
     permissions,
     selection: offers.base.selection,
     prices: offers.base.prices,
-    quote: (id: number, maxTokens: number, maxAtomic: string) =>
+    quote: (
+      id: number,
+      maxTokens: number,
+      maxAtomic: string,
+      cacheUsage: boolean,
+    ) =>
       offers.quote(id, {
         prices,
         model,
@@ -182,11 +191,13 @@ export async function managedChannelSession(
         maxTokens,
         maxAtomic,
         blockWindow: width,
+        ...(cacheUsage && { options: [CACHE_USAGE_OPTION] }),
       }),
     snapshot: () => ({
       ...(financial ?? f.seller()).snapshot(),
       generations: offers.generations(),
       peak,
+      lastEngineReads,
     }),
     async settle(approved: string) {
       assert.ok(financial);

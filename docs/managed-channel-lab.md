@@ -185,12 +185,15 @@ local test double.
    call leaves both credit balances intact.
 3. Revoke the first key. Restart the delegated HTTP endpoint and reopen its
    private key ledger with the channel still active. Replay the second key's
-   operation. Expect the original reference and no new generation. A new
-   operation must succeed on that channel. Read all three approvals from the
-   reopened buyer by request ID. Compare input, output, cached input, the credit
-   charge and channel amount to each original response and the D1 entries. The
-   lookups must leave the channel and generation counts unchanged. Revoke the
-   second key.
+   operation. Expect the original reference and no new generation. The first two
+   quotes omit cache usage. For the next operation, request `cache_usage_v1` on
+   the existing channel and repeat the longer prefix. Require a positive read
+   count equal to the engine's report and within total input. With the cache
+   rate omitted, the charge and approval must equal the ordinary input and
+   output amounts. Read all three approvals from the reopened buyer by request
+   ID. Compare input, output, cached input, the credit charge and channel amount
+   to each original response and the D1 entries. The lookups must leave the
+   channel and generation counts unchanged. Revoke the second key.
 4. Require three captures, three approvals and zero remaining holds. Verify the
    cumulative voucher signed by the buyer, one settlement and the exact refund
    against the validator. This Worker exercise does not collect signed seller
