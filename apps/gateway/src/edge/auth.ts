@@ -287,17 +287,23 @@ export async function identify(context: Scope): Promise<Principal> {
   });
   if (!valid || !key) return reject(ERRORS.KEY, STATUS.AUTH);
   const { results } = await context.env.DB.prepare(
-    'SELECT u.name, p.daily,p.external,p.managed FROM key_policy p JOIN apikey k ON k.id=p.id JOIN user u ON k.reference_id=u.id WHERE p.id=? AND u.id=? AND k.enabled=1 AND p.revoked IS NULL',
+    'SELECT u.id AS owner, k.id AS keyId, u.name, p.daily, p.external, p.managed FROM key_policy p JOIN apikey k ON k.id=p.id JOIN user u ON k.reference_id=u.id WHERE p.id=? AND u.id=? AND k.enabled=1 AND p.revoked IS NULL',
   )
     .bind(key.id, key.referenceId)
     .all();
   const policy = results[0];
   const account = currentMember(context.env, policy?.name);
-  if (!account || !policy || typeof policy.daily !== 'number')
+  if (
+    !account ||
+    !policy ||
+    policy.owner !== key.referenceId ||
+    policy.keyId !== key.id ||
+    typeof policy.daily !== 'number'
+  )
     return reject(ERRORS.KEY, STATUS.AUTH);
   return {
-    owner: key.referenceId,
-    keyId: key.id,
+    owner: policy.owner,
+    keyId: policy.keyId,
     external: policy.external === 1,
     managed: policy.managed === 1,
     daily: policy.daily,
