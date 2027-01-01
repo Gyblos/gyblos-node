@@ -158,7 +158,8 @@ void test('a payout without a time makes the sum a lower bound', () => {
 });
 
 void test('a small success rate is not written as none', () => {
-  assert.equal(figureLabel(rateFigure(0.0004)), '0.1%');
+  assert.equal(figureLabel(rateFigure(0.0004)), '< 0.1%');
+  assert.equal(figureLabel(rateFigure(0.001)), '0.1%');
   assert.equal(figureLabel(rateFigure(0)), '0%');
 });
 
