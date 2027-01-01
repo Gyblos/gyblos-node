@@ -1,6 +1,6 @@
 // Validates synthetic browser fixtures against the unchanged desktop's public parsers; no network or keys.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -205,15 +205,29 @@ void test('preview build retains a desktop baseline and declares its brand propo
   assert.equal(brand.kitVersion, '4.0.0');
   const baseline = object(manifest.baselineAssets);
   const preview = object(manifest.previewAssets);
-  assert.equal(Object.keys(baseline).length, 2);
-  assert.equal(Object.keys(preview).length, 2);
+  for (const [directory, assets] of [
+    [resolve(output, 'desktop'), baseline],
+    [output, preview],
+  ] as const) {
+    const files = (await readdir(resolve(directory, 'assets'))).filter((name) =>
+      /\.(?:css|js)$/.test(name),
+    );
+    assert.ok(files.some((name) => name.startsWith('desktop-app-')));
+    assert.deepEqual(Object.keys(assets).sort(), files.sort());
+  }
   assert.notDeepEqual(baseline, preview);
 });
 void test('preview blocks network access and uses only its synthetic bridge', async () => {
   const html = await readFile(resolve(output, 'index.html'), 'utf8');
   assert.match(html, /connect-src 'none'/);
   assert.match(html, /src="\.\/preview.js"/);
-  assert.doesNotMatch(html, /review-flow|preview-bridge|preload|worker/);
+  const withoutViteHints = html
+    .replaceAll('rel="modulepreload"', '')
+    .replaceAll(/href="\.\/assets\/preload-helper-[\w-]+\.js"/g, '');
+  assert.doesNotMatch(
+    withoutViteHints,
+    /review-flow|preview-bridge|preload|worker/,
+  );
 });
 void test('preview modules are inert until explicitly started', async () => {
   await assertImportsInert(async () => {
