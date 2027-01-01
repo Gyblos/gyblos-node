@@ -24,7 +24,12 @@ const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
 const BAR = '.chat-root:not([hidden]) .pk-composer-tab';
 
-const position = (selector: string, label: string, exact: boolean) => `(() => {
+const position = (
+  selector: string,
+  label: string,
+  exact: boolean,
+  expected?: string,
+) => `(() => {
   const names = (node) => [node.getAttribute('aria-label'), node.innerText, node.placeholder]
     .map((name) => (name || '').trim());
   const found = [...document.querySelectorAll(${JSON.stringify(selector)})]
@@ -36,12 +41,20 @@ const position = (selector: string, label: string, exact: boolean) => `(() => {
   found.scrollIntoView({ block: 'nearest' });
   const box = found.getBoundingClientRect();
   const y = Math.round(box.y + box.height / 2);
-  const x = Math.round(box.x + box.width / 2);
-  if (found.contains(document.elementFromPoint(x, y)))
-    return JSON.stringify([x, y]);
-  if (!found.hasAttribute('data-model-row')) return null;
-  const labelX = Math.round(box.x + box.width / 4);
-  return found.contains(document.elementFromPoint(labelX, y)) ? JSON.stringify([labelX, y]) : null;
+  let x = Math.round(box.x + box.width / 2);
+  if (!found.contains(document.elementFromPoint(x, y))) {
+    if (!found.hasAttribute('data-model-row')) return null;
+    x = Math.round(box.x + box.width / 4);
+    if (!found.contains(document.elementFromPoint(x, y))) return null;
+  }
+  const at = JSON.stringify([x, y]);
+  if (at === ${JSON.stringify(expected ?? null)}) {
+    window.journeyClickReceived = false;
+    document.addEventListener('click', (event) => {
+      window.journeyClickReceived = event.isTrusted && event.composedPath().includes(found);
+    }, { capture: true, once: true });
+  }
+  return at;
 })()`;
 
 const WATCH_CLICKS = `(() => {
@@ -129,21 +142,40 @@ export function journeyScreen(app: Pick<JourneyApp, 'evaluate' | 'send'>) {
     }
     return false;
   }
-  async function point(selector: string, label: string, exact: boolean) {
+  async function point(
+    selector: string,
+    label: string,
+    exact: boolean,
+    verify = false,
+  ) {
     const found: unknown = await app.evaluate(position(selector, label, exact));
     if (typeof found !== 'string') return false;
     const [x, y] = found.slice(1, -1).split(',').map(Number);
+    if (verify) {
+      await app.send({ kind: JOURNEY_COMMANDS.MOVE, x: x!, y: y! });
+      const current = await app.evaluate(
+        position(selector, label, exact, found),
+      );
+      if (current !== found) return false;
+    }
     await app.send({ kind: JOURNEY_COMMANDS.CLICK, x: x!, y: y! });
     await delay(JOURNEY_TIMES.clickMs);
+    if (verify && (await app.evaluate('window.journeyClickReceived')) !== true)
+      throw new Error(`"${label}" did not receive the click.`);
     return true;
   }
   async function click(
     label: string,
-    options: { selector?: string; exact?: boolean; ms?: number } = {},
+    options: {
+      selector?: string;
+      exact?: boolean;
+      ms?: number;
+      verify?: boolean;
+    } = {},
   ) {
-    const { selector = CLICKABLE, exact = true } = options;
+    const { selector = CLICKABLE, exact = true, verify = false } = options;
     const clicked = await until(
-      () => point(selector, label, exact),
+      () => point(selector, label, exact, verify),
       options.ms ?? JOURNEY_TIMES.findMs,
     );
     if (!clicked)

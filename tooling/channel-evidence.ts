@@ -26,7 +26,7 @@ const checks = [
     'tests/support/desktop-journey-steps.ts',
     'packages/transport-iroh/src/peer-connections.ts',
     /^packages\/(?:transport-https\/src\/|(?:node\/src\/peer|buyer\/src\/(?:discovery-route|session-destination)|protocol\/src\/https-route))/,
-    /^tests\/(?:support\/desktop-(?:release-main|journey-(?:screen|billing|endpoint|app))|(?:lab|support)\/(?:model-switch|peer-latency)|(?:support\/)?(?:https-|transport-auto-recovery))/,
+    /^tests\/(?:support\/desktop-(?:release-main|journey-(?:screen|billing|endpoint|app|chat|main|constants))|(?:lab|support)\/(?:model-switch|peer-latency)|(?:support\/)?(?:https-|transport-auto-recovery))/,
   ],
   [
     'C',

@@ -18,6 +18,7 @@ export interface JourneyRoutes {
 
 export const JOURNEY_COMMANDS = {
   EVALUATE: 'evaluate',
+  MOVE: 'move',
   CLICK: 'click',
   TYPE: 'type',
   KEY: 'key',
@@ -37,7 +38,11 @@ export interface JourneyDialogAnswer {
 
 export type JourneyCommand =
   | { kind: typeof JOURNEY_COMMANDS.EVALUATE; code: string }
-  | { kind: typeof JOURNEY_COMMANDS.CLICK; x: number; y: number }
+  | {
+      kind: typeof JOURNEY_COMMANDS.MOVE | typeof JOURNEY_COMMANDS.CLICK;
+      x: number;
+      y: number;
+    }
   | { kind: typeof JOURNEY_COMMANDS.TYPE; text: string }
   | { kind: typeof JOURNEY_COMMANDS.KEY; key: string; command?: boolean }
   | { kind: typeof JOURNEY_COMMANDS.HOLD_ENTER; ms: number }

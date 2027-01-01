@@ -91,7 +91,7 @@ export function journeyChat(
     report.timing(question, sent, network.arrived(model, sent), Date.now());
     if (!started) throw new Error(`"${question}" never began its answer.`);
     await report.capture(screen, 'half-an-answer');
-    await screen.click('Stop response');
+    await screen.click('Stop response', { verify: true });
     const began = Date.now();
     let first = '';
     await screen.until(async () => {

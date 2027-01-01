@@ -274,6 +274,7 @@ every charge and show isolation under failures before any rollout decision.
 | H201 | 3     | Resolved | T01  | A covered control could receive a click at the overlay coordinates. Verify that the pointer reaches the target before sending input, including Stop.                                                                                 |
 | H202 | 3     | Resolved | T01  | Local HTTP diagnostics lost the selection code for a refused turn. Preserve only recognized codes and exclude the seller, refusal detail and retry deadline.                                                                         |
 | H203 | 3     | Resolved | T01  | Selecting a seller while its owner close was still pending could race a fresh quote. Skip preparation and wait only for a live question to that seller.                                                                              |
+| H204 | 3     | Resolved | T01  | The journey could assume Stop was clicked after the control moved. Check its position after moving the pointer and confirm one trusted click on the intended control.                                                                |
 
 ## Concurrency and cancellation
 
@@ -1402,6 +1403,14 @@ separately. H88 still applies.
       [desktop journey](../tests/lab/desktop-journey.test.ts) when selecting the
       same seller after a restart. Check for one generation, the exact wallet
       and channel totals and no new buyer busy refusal during reselection. For
+      H204, move Stop by 120 pixels on pointer movement in the
+      [browser checks](../tests/lab/desktop-journey-checks.test.ts). Require a
+      single trusted click in the new position. Drop the click in a separate
+      case and require a failure without a second press. In Electron, verify
+      that the [free answer](../tests/lab/desktop-journey-answers.test.ts) stops
+      at zero cost and the next question is answered. Check the
+      [priced journey](../tests/lab/desktop-journey.test.ts) against the
+      simulated ledger after stopping a stream and reopening the channel. For
       H188, run the
       [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
       verify three price and usage combinations per stage. Check one deposit, 30
