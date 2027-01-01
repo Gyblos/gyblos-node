@@ -1,10 +1,5 @@
 // Durable delegated-key authority for local buyer APIs. It never constructs payments or keeps content.
-import {
-  createHash,
-  randomBytes,
-  randomUUID,
-  timingSafeEqual,
-} from 'node:crypto';
+import { hash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import {
   buyerKeyCeiling,
@@ -58,7 +53,7 @@ import {
   type ManagedOutcome,
 } from './managed-receipt';
 
-const digest = (value: string) => createHash('sha256').update(value).digest();
+const tokenFingerprint = (token: string) => hash('sha256', token, 'buffer');
 export {
   BuyerKeyLimitError,
   type BuyerApiKeyFiles,
@@ -139,7 +134,7 @@ export class BuyerApiKeys {
   authenticate(secret: string | undefined) {
     if (this.closed || !secret || !BUYER_API_KEYS.TOKEN_PATTERN.test(secret))
       return undefined;
-    const supplied = digest(secret);
+    const supplied = tokenFingerprint(secret);
     return this.state.keys.find(
       (key) =>
         !key.revoked &&
@@ -176,7 +171,7 @@ export class BuyerApiKeys {
         ...this.state,
         keys: [
           ...this.state.keys,
-          { ...summary, digest: digest(secret).toString('hex') },
+          { ...summary, digest: tokenFingerprint(secret).toString('hex') },
         ],
       });
       return { id, secret };

@@ -53,6 +53,32 @@ void test('a key keeps only the last four secret characters as its hint, and an 
   );
   await restored.close();
 });
+void test('a version one buyer key still authenticates from its original fingerprint until revoked', async (t) => {
+  const files = storage();
+  const token =
+    BUYER_API_KEYS.TOKEN_PREFIX + Buffer.alloc(32, 73).toString('base64url');
+  const id = '00000000-0000-4000-8000-000000000001';
+  const key = {
+    id,
+    name: 'Synthetic',
+    limitAtomic: '100',
+    spentAtomic: '0',
+    settledAtomic: '0',
+    approvedAtomic: '0',
+    reservedAtomic: '0',
+    revoked: false,
+    digest: '55e39067e7350e220d1901626057e82b16de0b152616a1eb5b4571d39c0634d4',
+  };
+  const saved = JSON.stringify({ version: 1, scope, keys: [key], pending: [] });
+  files.replace(saved);
+  const keys = await createBuyerApiKeys({ files, scope });
+  t.after(() => keys.close());
+  assert.equal(keys.authenticate(token), id);
+  assert.equal(keys.authenticate(token.slice(0, -1) + 'A'), undefined);
+  assert.equal(files.value(), saved);
+  await keys.revoke(id);
+  assert.equal(keys.authenticate(token), undefined);
+});
 void test('the key snapshot carries an optional four-character hint and refuses any other hint', () => {
   const key = {
     id: '00000000-0000-4000-8000-000000000001',
