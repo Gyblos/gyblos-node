@@ -51,6 +51,7 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
   BUYER_HTTP_DIAGNOSTICS,
+  BUYER_SELECTION_CODES,
   ERROR_DIAGNOSTICS,
   FREE_BUYER_CODES,
   PAID_BUYER_CODES,
@@ -62,7 +63,10 @@ import { FreeSelectionFailure } from './free-execution';
 import { QUESTION_LINE } from './question-line';
 import { FreeSellerAwayError } from './usable-channel-choice';
 
-const SELECTION_CODES = Object.values(SELLER_SELECTION_CODES);
+const SELECTION_CODES = [
+  ...Object.values(SELLER_SELECTION_CODES),
+  BUYER_SELECTION_CODES.NO_OFFER,
+];
 const CODES = [
   ...Object.values(PROTOCOL_ERROR_CODES),
   ...Object.values(ERROR_DIAGNOSTICS),

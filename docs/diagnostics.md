@@ -79,11 +79,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   emits at most one terminal failure. A question refused because the network did
   not answer the seller's identity check records
   `SELLER_VERIFICATION_UNAVAILABLE`. Other selection failures retain their
-  catalog code, including `NO_SELLER_CANDIDATES`, `PINNED_SELLER_REJECTED` and
-  `SELLER_RATE_LIMITED`. These records omit the seller, retry time and refusal
-  text. At level `debug` the buyer also records successful chat and count-token
-  completions, without content. Each chat record carries the request's `timing`
-  block; see [request-timing.md](request-timing.md).
+  catalog code, including `NO_SELLER_CANDIDATES`, `PINNED_SELLER_REJECTED`,
+  `SELLER_RATE_LIMITED` and `NO_ACCEPTABLE_CONTROL_OFFER`. These records omit
+  the seller, retry time and refusal text. At level `debug` the buyer also
+  records successful chat and count-token completions, without content. Each
+  chat record carries the request's `timing` block; see
+  [request-timing.md](request-timing.md).
 - **Desktop buyer start.** Component `buyer`, operation `start`, phase `start`,
   level `warn`: when a start of the desktop app's buyer fails with an error, the
   record names its startup code, such as `BUYER_RUNTIME_UNAVAILABLE` when
