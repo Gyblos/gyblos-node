@@ -11,7 +11,7 @@ import {
   type JourneyStrategy,
 } from './desktop-journey-constants';
 import type { JourneyNetwork } from './desktop-journey-network';
-import type { JourneyReport } from './desktop-journey-report';
+import { unservedEvidence, type JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 import { CONTRACT_TEXT } from './engine-contract';
 
@@ -137,7 +137,7 @@ export function journeyChat(
       received: network.receivers(sent),
       shown,
     });
-    return { shown, generated, composer };
+    return { shown, generated, composer, sent };
   }
   async function choose(
     model: string,
@@ -202,10 +202,14 @@ export function journeyChat(
       const shown = result.shown.replace(/ \d+ tokens /, ' ');
       const arrived = result.shown.startsWith(ANSWER) && result.generated === 1;
       if (arrived) network.charge(network.cost(model));
+      const evidence =
+        result.generated === 0
+          ? await unservedEvidence(network, model, result.sent)
+          : '';
       report.expect(
         `the answer to "${question}"`,
         arrived && shown === `${ANSWER} ${modelTitle(model)} ${cost} USDC`,
-        `${result.shown || 'nothing'} (${result.generated} generated)`,
+        `${result.shown || 'nothing'} (${result.generated} generated)${evidence ? ' ' + evidence : ''}`,
         `${ANSWER} ${modelTitle(model)} ${cost} USDC (1 generated)`,
       );
       report.expect(

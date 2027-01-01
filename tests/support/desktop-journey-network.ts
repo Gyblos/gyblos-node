@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { LOCALHOST } from '@gyblos/config';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E_ENV } from './cli-e2e-constants';
 import { engineQuestions } from './cli-e2e-engine';
@@ -18,6 +18,7 @@ import {
 import { cliE2eSellerSummary } from './cli-e2e-seller-channel';
 import { CLI_E2E_SLOW, cliE2eSlow } from './cli-e2e-slow';
 import { cliE2eUntil } from './cli-e2e-wait';
+import { diagnosticCodes } from './concurrency-load/diagnostic-codes';
 import {
   buildJourneyApp,
   launchJourneyApp,
@@ -183,6 +184,7 @@ async function journeyWorld(
     JOURNEY_TIMES.slotMs,
   );
   let app: JourneyApp | undefined;
+  let activeComputer: string | undefined;
   const opened: JourneyApp[] = [];
   let closing: Promise<void> | undefined;
   let funded = 0n;
@@ -210,6 +212,7 @@ async function journeyWorld(
         clock: host.child[CLI_E2E_ENV.clock],
       });
       opened.push(app);
+      activeComputer = computer;
       return app;
     },
     holdCheck: (computer: string) =>
@@ -258,6 +261,21 @@ async function journeyWorld(
     home: (computer: string) => ({
       GYBLOS_HOME: join(directory, computer, HOME),
     }),
+    async failureCounts(model: string) {
+      const seller = sellers.get(model);
+      const homes = [];
+      if (activeComputer)
+        homes.push({
+          environment: this.home(activeComputer),
+          role: P2P_ROLES.BUYER,
+        });
+      if (seller)
+        homes.push({
+          environment: seller.home.environment,
+          role: P2P_ROLES.SELLER,
+        });
+      return diagnosticCodes(homes);
+    },
     blocked: async () =>
       (await Promise.all(opened.map((entry) => entry.blocked()))).join(''),
     async fund(address: string) {

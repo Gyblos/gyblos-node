@@ -11,7 +11,10 @@ import {
   rowsMatch,
 } from '../support/desktop-journey-billing';
 import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
-import { missedScreen } from '../support/desktop-journey-report';
+import {
+  missedScreen,
+  unservedEvidence,
+} from '../support/desktop-journey-report';
 import {
   isBlankBar,
   journeyScreen,
@@ -91,6 +94,35 @@ void test('closing the last channel hides the action column but still verifies t
   assert.ok(!settled(BACK.replace('0.999992', '0.999991')));
   assert.ok(!settled(''));
   assert.ok(!settled(BACK + BACK));
+});
+
+void test('an unsent journey reports listing, local phase counts and timing without changing a failed result', async () => {
+  const canary = 'fixture-only-detail';
+  const network = {
+    async listed(model: string) {
+      return model === 'first';
+    },
+    async failureCounts() {
+      return { 'buyer prepare declined': 2, 'seller close delayed': 1 };
+    },
+    split: (from: number) => `from ${from}`,
+  };
+  const line = await unservedEvidence(network, 'first', 42);
+  assert.match(line, /listed=true/);
+  assert.match(line, /buyer prepare declined.*2/);
+  assert.match(line, /seller close delayed.*1/);
+  assert.match(line, /from 42/);
+  const fault = async () => {
+    throw new Error(canary);
+  };
+  const missing = await unservedEvidence(
+    { ...network, listed: fault, failureCounts: fault },
+    'other',
+    44,
+  );
+  assert.match(missing, /listed=unknown/);
+  assert.match(missing, /from 44/);
+  assert.ok(!missing.includes(canary));
 });
 
 void test('a refusal counts only when the text says that nothing was charged', () => {

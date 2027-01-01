@@ -30,6 +30,22 @@ interface Span {
 }
 
 const load = () => Math.round(loadavg()[0]!);
+export async function unservedEvidence(
+  network: Pick<JourneyNetwork, 'listed' | 'failureCounts' | 'split'>,
+  model: string,
+  sent: number,
+) {
+  const end = Date.now();
+  const [listed, counts, timing] = await Promise.all([
+    network.listed(model).catch(() => 'unknown'),
+    network.failureCounts(model).catch(() => null),
+    Promise.resolve()
+      .then(() => network.split(sent, end))
+      .catch(() => 'unknown'),
+  ]);
+  return `listed=${listed} run totals=${JSON.stringify(counts)} timing=${timing}`;
+}
+
 const shownTruth = ({ total, available, held }: Truth) =>
   [total, available, held].map((value) => usdcAmount(value)).join(' | ');
 
