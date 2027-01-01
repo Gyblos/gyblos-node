@@ -104,6 +104,16 @@ export function sellerTotals(days: readonly SellerDay[]) {
   };
 }
 
+function allModelsListed(
+  days: readonly SellerDay[],
+  models: readonly ModelStat[],
+) {
+  const { free, paid } = sellerTotals(days);
+  const listed = (side: PaymentSide) =>
+    sideFigures(models.map((model) => model[side])).requests;
+  return listed('free') >= free.requests && listed('paid') >= paid.requests;
+}
+
 export function modelRequestsFigure(
   {
     days,
@@ -116,7 +126,7 @@ export function modelRequestsFigure(
   return requestsFigure(
     stat?.paid?.requests.headline ?? 0,
     stat?.free?.requests.headline ?? 0,
-    requestsKnown(days),
+    requestsKnown(days) && allModelsListed(days, models),
   );
 }
 

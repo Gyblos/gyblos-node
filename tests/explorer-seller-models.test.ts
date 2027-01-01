@@ -70,3 +70,24 @@ void test('a seller without statistics has no request count, never a zero', () =
     null,
   );
 });
+
+void test('a model missing from an incomplete list has an unknown count, never a zero', () => {
+  const stats = parseSellerWindow(
+    { models: [{ ...identity('model-a'), free: null, paid: side(9) }] },
+    [
+      {
+        start: Date.parse(DAY),
+        end: Date.parse(DAY) + 86_400_000,
+        coverage: 'final',
+        free: null,
+        paid: side(10),
+      },
+    ],
+    [{ day: DAY }],
+  );
+  assert.equal(modelRequestsFigure(stats, identity('model-b')), null);
+  assert.deepEqual(modelRequestsFigure(stats, identity('model-a')), {
+    paid: counted(9),
+    free: null,
+  });
+});
