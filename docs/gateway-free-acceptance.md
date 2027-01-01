@@ -590,6 +590,26 @@ measurements. They provide no public network or GPU throughput guarantee.
       environment before enabling a seller. Keep billing and Stripe off during
       this check.
 
+      **Verified.** The hosted database histories and schemas match Gateway
+      `0009`, Credits `0004`, Discovery `0017` and Collector `0021`. All four
+      had recovery points. The two approved additions left no outstanding
+      credit reservations. Both HEAD and GET on the mainnet collector's
+      `/v1/health` returned 200 with `Gyblos-Receipt-Version: 3`.
+      On macOS arm64, four [CLI](../tests/lab/channel-cli-reader.ts) and six
+      [Desktop](../tests/lab/channel-desktop-reader.ts) offline reader cases
+      passed for each pairing of beta 21 with published beta 22 and with the
+      candidate. Separately, the source matrix on a
+      local validator covered all nine buyer/seller pairings and a return to
+      beta 21. Thirty generations settled 1,140 synthetic units and returned
+      998,860. On the [local Worker](../tests/lab/gateway-managed-workerd.ts),
+      the two initial responses omitted cache counts. After the delegated
+      endpoint restarted, vLLM reported 256 cached tokens out of 265 input
+      tokens on the repeated request. The response, Activity and recovered
+      approval agreed. With 32 output tokens and no separate cache price,
+      the two long requests each cost 2,515 test micro-USD and approved 2,472
+      synthetic channel units. The remaining proof is to reconcile the mixed packaged
+      clients' signed usage, balances and Activity on the target installation.
+
 ## Hosted models and seller earnings
 
 Follow [ADR 0105](adr/0105-hosted-model-economics.md), the private
@@ -868,8 +888,16 @@ operator must authorize any change to the credits service separately.
       three expected flags and the same sole free Qwen listing. The pinned Iroh
       seller's signed catalog and presence matched the configured model and
       zero prices. Repeat the [installation checks](#private-pilot) after a
-      change to the seller, slot identities or funding policy. Campaign supply
-      remains unverified.
+      change to the seller, slot identities or funding policy.
+
+      **Shared pool evidence.** Two authenticated operator profiles retained
+      their distinct identities and volumes through a one-at-a-time update.
+      Each returned the pinned free Qwen model and the same three priced
+      campaign offers. Direct Iroh checks verified the four signed catalogs
+      and live presence records. The discovery policies advertised one slot
+      per model. One check stopped on an empty free listing before a restart.
+      Both profiles subsequently returned the full set. Recheck a missing
+      listing against its live seller before attributing it to capacity.
 
 - [ ] **Live customer journey.** With billing and Stripe off, use two previously
       uninvited GitHub identities in separate clean browsers. Where free offers
@@ -882,6 +910,17 @@ operator must authorize any change to the credits service separately.
       entry. Keep only sanitized evidence and record approval before opening
       traffic.
 
+      **Verified.** Public signup is open. At 390 and 1,440 pixels, fresh
+      Brave profiles showed the GitHub button and free access. The browser
+      reached GitHub. The authorization request used PKCE and the exact
+      `app.gyblos.tech` callback. Health returned 200. Anonymous catalog
+      and account requests each returned 401. The
+      [local browser test](../tests/lab/gateway-public-browser.ts) used two
+      simulated identities, two Iroh buyers and Ollama. It matched seven
+      requests, six completions, one cancellation and two revoked keys.
+      Real GitHub callbacks and the two public workspaces still need the
+      complete journey above.
+
 - [ ] **Live campaign.** After approval, verify reader compatibility, check each
       database history, apply only approved missing migrations and provision the
       separate issuer and authorized operator buyers. Confirm the exact live
@@ -889,6 +928,19 @@ operator must authorize any change to the credits service separately.
       through two GitHub accounts. Include a free offer only if the pool
       provides one. Verify the final balance and signed reports. Keep billing,
       Stripe and automatic fallback off.
+
+      **Verified.** The Gateway has a dedicated issuer and a service binding
+      to Credits. Both operator nodes are configured. The campaign digest,
+      five designated seller/model pairs, prices and budgets are unchanged.
+      Only the three verified priced models are configured on the shared
+      slots. The private claim list remains closed pending the two consenting
+      users. No promotional request or reservation was made in production
+      during setup. In the [local vLLM test](../tests/lab/gateway-credits-local.ts),
+      seven free calls preserved both grants. The two priced calls each
+      reported 128 cached input tokens and debited 117 and 94 micro-USD
+      respectively. Each synthetic grant started at 5,000,000 micro-USD.
+      The campaign-only variant also required independent confirmation.
+      The two private approvals, live reports and balance checks remain open.
 
 The [managed cases G01–G04](channel-acceptance.md#managed-gateway) have separate
 local evidence for the concurrent channel, recovery, BYOK and privacy. They do

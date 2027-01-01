@@ -163,7 +163,11 @@ load and recovery targets.
       [`gateway-cache-view`](../tests/lab/gateway-cache-view.ts).
 - [x] **CACHE07** Check historical migrations and packaged readers offline.
       Reopen a local deposit across mixed source builds and rollback with
-      legacy, measured and discounted invoices.
+      legacy, measured and discounted invoices. Check the signed usage against
+      measured cache reads and the final refund. Match a positive read after
+      restarting the delegated endpoint to the engine report and Activity.
+      [`gateway-managed-workerd`](../tests/lab/gateway-managed-workerd.ts),
+      [`cache-policy-local`](../tests/lab/cache-policy-local.ts),
       [`gateway-cache-rollout`](../tests/lab/gateway-cache-rollout.ts),
       [`channel-cli-reader`](../tests/lab/channel-cli-reader.ts),
       [`channel-desktop-reader`](../tests/lab/channel-desktop-reader.ts),
@@ -209,11 +213,13 @@ load and recovery targets.
       [`gateway-credits-local`](../tests/lab/gateway-credits-local.ts).
 - [x] **Live customer journey** Use two fresh browser profiles, the built UI, a
       synthetic GitHub issuer and an actual local engine. Verify seven separate
-      requests, one cancellation, per-key totals and both revocations.
+      requests on two shared Iroh buyers, one cancellation, per-key totals and
+      both revocations.
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **Live campaign** Require confirmation in a mixed pool and in a
       campaign-only pool. Verify separate grants, signed reports and final
-      balances with local vLLM.
+      balances with local vLLM. Check that a free request after a claim leaves
+      both balances unchanged.
       [`gateway-credits-local`](../tests/lab/gateway-credits-local.ts).
 
 ## Verification procedure

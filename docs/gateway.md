@@ -10,8 +10,11 @@ zero-price offers. An approved operator can also enable
 [ADR 0098](adr/0098-hosted-gateway.md) for the original dedicated setup and the
 [app layout](../apps/gateway/README.md).
 
-Access defaults to invitation only. The operator handles requests in transit and
-can decrypt connected provider credentials. Review the
+New installations default to invitation only. The
+[hosted console](https://app.gyblos.tech) accepts GitHub signups for free
+offers. The welcome campaign has a separate
+[access list](free-credits.md#pilot-access). The operator handles requests in
+transit and can decrypt connected provider credentials. Review the
 [privacy disclosure](../apps/docs/content/docs/reference/data-and-privacy.mdx#gateway)
 and run a small trusted installation first. The existing desktop and CLI buyers
 continue to run locally and have separate identities, keys and histories.
@@ -233,6 +236,16 @@ the account to a shared buyer node. The grant follows the GitHub account across
 web invitation changes, API keys and Playground. Other users on the same node
 have separate balances. A claim elsewhere cannot be moved to this gateway. Check
 that signing in and refreshing the catalog never claim a place.
+
+For a restricted trial, collect only the public GitHub usernames of consenting
+participants. Check account age, prior claims and remaining places before
+changing the credit service's private list. Preserve existing authorizations.
+Keep participants out of `ACCOUNTS` to exercise the public path. A participant
+who signed in before the issuer was configured can sign in again to record the
+verified account creation time. Each participant reviews and confirms the offer
+in their own session. Never collect their API keys, OAuth codes or cookies. Use
+the [installation checklist](gateway-free-acceptance.md#checks-before-promotion)
+to verify free traffic, balance changes and revocation separately.
 
 For a `welcome` model, confirm the assigned buyer and a signed, eligible offer.
 The credits Worker reserves the buyer's signed maximum against the customer's
