@@ -152,6 +152,28 @@ function useLoginState() {
   return state;
 }
 
+export function WorkspaceStatus({ failed = false }: { failed?: boolean }) {
+  const light = prefersLightTheme();
+  return (
+    <main
+      style={themeStyle(light)}
+      className={'app desktop-frame buyer-welcome' + (light ? ' light' : '')}
+    >
+      <div className="buyer-welcome-body">
+        <img src="./assets/brand/vortex.png" alt="" />
+        {failed ? (
+          <>
+            <p role="alert">Could not load your workspace.</p>
+            <Button onClick={() => window.location.reload()}>Retry</Button>
+          </>
+        ) : (
+          <p role="status">Please wait…</p>
+        )}
+      </div>
+    </main>
+  );
+}
+
 export function BuyerWelcome({ children }: { children: ReactNode }) {
   const [light] = useState(prefersLightTheme);
   const state = useLoginState();

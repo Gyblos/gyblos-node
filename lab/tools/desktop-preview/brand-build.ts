@@ -120,10 +120,10 @@ function brandSource(source: string, id: string, desktop: string) {
         '<UsdcApiKeys guide={agentGuide} refreshSession={x402.refresh}',
       ],
       [
-        '  if (marker === undefined) return null;',
+        '  if (marker === undefined) return <WorkspaceStatus />;',
         `  const [destination, setDestination] = useState<View>();
   const entry = new URLSearchParams(location.search);
-  if (marker === undefined) return null;
+  if (marker === undefined) return <WorkspaceStatus />;
   if (onboarding && !marker && !destination && entry.get('onboarding') === 'new' && !entry.has('access'))
     return <PreviewWelcome light={light} style={frameStyle} start={setDestination} />;`,
       ],

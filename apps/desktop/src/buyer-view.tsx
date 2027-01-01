@@ -1,23 +1,39 @@
-import { lazy, Suspense } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 
-import { BuyerWelcome } from './ui/BuyerWelcome';
+import { BuyerWelcome, WorkspaceStatus } from './ui/BuyerWelcome';
 import { DesktopNetworkProvider } from './ui/DesktopNetworkState';
 import { DesktopWalletProvider } from './ui/WalletState';
 
-const DesktopApp = lazy(async () => ({
-  default: (await import('./desktop-app')).DesktopApp,
-}));
+function Workspace() {
+  const [App, setApp] = useState<ComponentType | null>();
+  useEffect(() => {
+    let active = true;
+    void import('./desktop-app').then(
+      ({ DesktopApp }) => {
+        if (active) setApp(() => DesktopApp);
+      },
+      () => {
+        if (active) setApp(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (!App) return <WorkspaceStatus failed={App === null} />;
+  return (
+    <DesktopWalletProvider>
+      <DesktopNetworkProvider>
+        <App />
+      </DesktopNetworkProvider>
+    </DesktopWalletProvider>
+  );
+}
 
 export function BuyerView() {
   return (
     <BuyerWelcome>
-      <Suspense fallback={null}>
-        <DesktopWalletProvider>
-          <DesktopNetworkProvider>
-            <DesktopApp />
-          </DesktopNetworkProvider>
-        </DesktopWalletProvider>
-      </Suspense>
+      <Workspace />
     </BuyerWelcome>
   );
 }

@@ -29,6 +29,7 @@ import { Applications } from './ui/Applications';
 import { readAutoFunding } from './ui/buyer-funding-reads';
 import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
+import { WorkspaceStatus } from './ui/BuyerWelcome';
 import { Chat, type ChatHandle } from './ui/Chat';
 import { ChatController } from './ui/chat-controller';
 import { ChatPaymentSelector } from './ui/ChatPaymentSelector';
@@ -518,7 +519,7 @@ export function DesktopApp() {
   function paymentSelector() {
     return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
   }
-  if (marker === undefined) return null;
+  if (marker === undefined) return <WorkspaceStatus />;
   if (onboarding)
     return (
       <WalletOnboarding
