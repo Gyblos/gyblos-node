@@ -129,3 +129,26 @@ void test('a seller the network could not verify is recorded with its own code a
   assert.equal(record.code, SELLER_SELECTION_CODES.UNVERIFIED);
   assert.doesNotMatch(JSON.stringify(record), /PRIVATE_SENTINEL/);
 });
+
+void test('an unsent selection has its own code without the seller, deadline or refusal text', () => {
+  for (const code of [
+    SELLER_SELECTION_CODES.NO_CANDIDATES,
+    SELLER_SELECTION_CODES.PINNED_REJECTED,
+    SELLER_SELECTION_CODES.RATE_LIMITED,
+  ] as const) {
+    const decision = { ok: false, code } as const;
+    const error = new FreeSelectionFailure(
+      decision,
+      123456789,
+      'PRIVATE_SENTINEL',
+    );
+    const record = failed(error);
+    assert.equal(record.code, code);
+    assert.doesNotMatch(JSON.stringify(record), /PRIVATE_SENTINEL|123456789/);
+    assert.equal(failed({ decision }).code, ERROR_DIAGNOSTICS.UNKNOWN);
+    Object.defineProperty(error, 'decision', {
+      value: { code: 'PRIVATE_SENTINEL' },
+    });
+    assert.equal(failed(error).code, ERROR_DIAGNOSTICS.UNKNOWN);
+  }
+});
