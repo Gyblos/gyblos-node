@@ -90,7 +90,28 @@ export function isBlankBar(bar: string) {
   return bar !== '' && [total, available, held].includes(null);
 }
 
-export function journeyScreen(app: JourneyApp) {
+const CHANNEL_ACTIONS = `[...document.querySelectorAll('tr')].map((row) => [
+  row.querySelector('.channel-model-cell')?.getAttribute('title'),
+  row.querySelector("button[aria-label^='Close channel with']:enabled")?.getAttribute('aria-label'),
+])`;
+
+function closeAction(rows: unknown, model: string) {
+  if (!Array.isArray(rows)) return '';
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue;
+    const [names, label] = row;
+    if (
+      typeof names === 'string' &&
+      names.split(', ').includes(model) &&
+      typeof label === 'string' &&
+      label.startsWith('Close channel with ')
+    )
+      return label;
+  }
+  return '';
+}
+
+export function journeyScreen(app: Pick<JourneyApp, 'evaluate' | 'send'>) {
   const read = async (code: string) => String(await app.evaluate(code));
   const text = () => read('document.body.innerText');
   const dialog = () =>
@@ -257,11 +278,10 @@ export function journeyScreen(app: JourneyApp) {
     async rowAction(model: string) {
       let label = '';
       await until(async () => {
-        label = await read(
-          `[...document.querySelectorAll('tr')].find((row) => row.innerText.includes(${JSON.stringify(model)}))?.querySelector("button[aria-label^='Close channel with']")?.getAttribute('aria-label') ?? ''`,
-        );
+        label = closeAction(await app.evaluate(CHANNEL_ACTIONS), model);
         return label !== '';
       }, JOURNEY_TIMES.findMs);
+      if (!label) throw new Error('The requested channel has no close action.');
       return label;
     },
     rows: () =>

@@ -270,6 +270,7 @@ every charge and show isolation under failures before any rollout decision.
 | H197 | 3     | Resolved | T01  | Desktop Iroh and journey bundle tests imported the definition of the CommonJS build from a private path. Load the same definition through an explicit desktop package export.                                                        |
 | H198 | 3     | Resolved | T01  | Seller rate parsing pulled Node networking into the browser bundle. Keep exact conversion separate from the TOML reader and verify the spending control and streaming chat in a browser.                                             |
 | H199 | 1     | Resolved | C06  | Advertising Stop on the native fixture turned an interrupted stream into a coordinated finish. Test both negotiated outcomes and retain every settlement, replay and seller isolation assertion.                                     |
+| H200 | 3     | Resolved | T01  | The desktop journey could target a similarly named model or miss the last refund when Billing hid its action column. Match the enabled action by exact model and check every returned row.                                           |
 
 ## Concurrency and cancellation
 
@@ -1377,7 +1378,13 @@ separately. H88 still applies.
       the [spending limit](../tests/lab/desktop-continue-limit.test.ts) and
       [streaming chat](../tests/lab/desktop-chat-stream.test.ts) in a browser.
       Check the same rates with
-      [seller costs](../tests/seller-offer-cost.test.ts). For H188, run the
+      [seller costs](../tests/seller-offer-cost.test.ts). For H200, run the
+      [Billing checks](../tests/lab/desktop-journey-checks.test.ts) with
+      overlapping names, a closed row and a table with no actionable channels.
+      Reject missing or duplicate rows and a difference of one atomic unit. In
+      the [desktop journey](../tests/lab/desktop-journey.test.ts), verify the
+      refund before selecting the seller again and require exactly one new
+      generation with the expected charge. For H188, run the
       [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
       verify three price and usage combinations per stage. Check one deposit, 30
       approved calls and a 998,860 refund.

@@ -61,7 +61,7 @@ const openRow = (model: string, { charged, deposit }: JourneyChannel) =>
 
 export function journeyRows(text: string) {
   const table =
-    /\tAction\n([\s\S]*?)\n(?:Scroll to see|Returned channels|See all channels)/.exec(
+    /\tState(?:\tAction)?\n([\s\S]*?)\n(?:Scroll to see|Returned channels|See all channels)/.exec(
       text,
     )?.[1];
   const line = (table ?? '').replace(/[\t\n]+/g, ' ').trim() + ' ';

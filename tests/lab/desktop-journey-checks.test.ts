@@ -14,12 +14,13 @@ import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
 import { missedScreen } from '../support/desktop-journey-report';
 import {
   isBlankBar,
+  journeyScreen,
   parseJourneyFunding,
 } from '../support/desktop-journey-screen';
 import { journeySplit } from '../support/desktop-journey-split';
 
-const table = (rows: string) =>
-  `Seller\tModel\tAction\n${rows}Returned channels stay here for 24 hours.`;
+const table = (rows: string, actionable = true) =>
+  `Seller\tModel\tUsed / deposit\tEnds\tState${actionable ? '\tAction' : ''}\n${rows}Returned channels stay here for 24 hours.`;
 const open = (model: string, money: string) =>
   `7bdc…9f1c\t\n${model}\n\t${money} USDC\tin 23 h\tOpen\tClose\n`;
 const returned = (model: string, money: string, back: string) =>
@@ -37,6 +38,32 @@ const BACK = returned('first', '0.000008 / 1.00', '0.999992');
 const UNUSED = open('—', '0.00 / 1.00');
 const matches = (rows: string) => rowsMatch(journeyRows(table(rows)), ledger());
 
+void test('the billing journey closes only the actionable row for the exact model without evaluating model text', async () => {
+  const model = 'example "model"';
+  const queries: string[] = [];
+  const screen = journeyScreen({
+    async evaluate(query) {
+      queries.push(query);
+      return [
+        [model + '-large', 'Close channel with first'],
+        [model, null],
+        ['other, ' + model, 'Close channel with second'],
+      ];
+    },
+    async send() {
+      assert.fail('The lookup must not click a row');
+    },
+  });
+  assert.equal(await screen.rowAction(model), 'Close channel with second');
+  assert.equal(
+    await screen.rowAction(model + '-large'),
+    'Close channel with first',
+  );
+  assert.equal(queries.length, 2);
+  assert.equal(queries[0], queries[1]);
+  assert.ok(!queries[0]?.includes('example'));
+});
+
 void test('the channel list matches only the channels, charges and returned money of the run', () => {
   assert.ok(matches(BACK + UNUSED + UNUSED));
   const wrong = {
@@ -52,6 +79,18 @@ void test('the channel list matches only the channels, charges and returned mone
   };
   for (const [name, rows] of Object.entries(wrong))
     assert.equal(matches(rows), false, name);
+});
+
+void test('closing the last channel hides the action column but still verifies the exact refund', () => {
+  const known = journeyLedger();
+  chargeLedger(known, 'first', 8n);
+  closeLedger(known, 'first');
+  const settled = (row: string) =>
+    rowsMatch(journeyRows(table(row, false)), known);
+  assert.ok(settled(BACK));
+  assert.ok(!settled(BACK.replace('0.999992', '0.999991')));
+  assert.ok(!settled(''));
+  assert.ok(!settled(BACK + BACK));
 });
 
 void test('a refusal counts only when the text says that nothing was charged', () => {
