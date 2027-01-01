@@ -25,6 +25,7 @@ import {
   parseJourneyFunding,
 } from '../support/desktop-journey-screen';
 import { journeySplit } from '../support/desktop-journey-split';
+import { buyerBusyCount } from '../support/desktop-journey-steps';
 import { evaluate } from '../support/desktop-transcript-scroll-browser';
 
 const table = (rows: string, actionable = true) =>
@@ -134,6 +135,13 @@ void test('closing the last channel hides the action column but still verifies t
   assert.ok(!settled(BACK.replace('0.999992', '0.999991')));
   assert.ok(!settled(''));
   assert.ok(!settled(BACK + BACK));
+});
+
+void test('unreadable buyer evidence cannot certify a clean channel reselection', async () => {
+  const read = (counts: Record<string, number>) =>
+    buyerBusyCount({ failureCounts: async () => counts });
+  assert.equal(await read({}), 0);
+  await assert.rejects(read({ 'buyer unreadable': 1 }), /buyer diagnostics/i);
 });
 
 void test('an unsent journey reports listing, local phase counts and timing without changing a failed result', async () => {

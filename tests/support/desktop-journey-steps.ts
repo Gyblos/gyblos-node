@@ -282,7 +282,9 @@ export async function stoppedAnswerJourney(
   return journey.app;
 }
 
-async function buyerBusyCount(network: JourneyNetwork) {
+export async function buyerBusyCount(
+  network: Pick<JourneyNetwork, 'failureCounts'>,
+) {
   const failures = await network.failureCounts(FIRST);
   return Object.entries(failures).reduce((total, [key, count]) => {
     const [role, , , , code] = key.split(' ');

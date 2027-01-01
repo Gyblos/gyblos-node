@@ -63,6 +63,7 @@ mockSelectionOnly();
 async function choiceRuntime(
   t: TestContext,
   pool?: BuyerStartupOptions['pool'],
+  required?: () => Promise<boolean>,
 ) {
   const previous = process.env.GYBLOS_HOME;
   const home = await mkdtemp(join(tmpdir(), 'gyb-choice-meter-wait-'));
@@ -129,6 +130,7 @@ async function choiceRuntime(
         throw new Error('unexpected pool backend');
       }),
   })({
+    sessionAccess: required && { welcome: { required } },
     prepared: {
       stats: {},
       config: {
@@ -197,62 +199,83 @@ async function choiceRuntime(
 }
 
 void test('a listing that expires during tokenizer preparation is requoted instead of refused', async (t) => {
-  const { ask, started, release, advance, loads, selections, sellerChoice } =
-    await choiceRuntime(t);
-  const pending = ask();
+  const rig = await choiceRuntime(t);
+  const { runtime, sellerChoice } = rig;
+  const pending = rig.ask();
   try {
-    await started.promise;
-    advance();
-    release.resolve();
+    await rig.started.promise;
+    await assert.rejects(
+      async () => runtime.closeChannel!(sellerChoice.nodeId, t.signal),
+      { code: SESSION_CODES.BUSY },
+    );
+    rig.advance();
+    rig.release.resolve();
     const result = await pending;
     assert.equal(result.text, 'chosen');
-    assert.equal(selections(), 1);
-    assert.deepEqual(loads, [sellerChoice.modelId]);
+    assert.equal(rig.selections(), 1);
+    assert.deepEqual(rig.loads, [sellerChoice.modelId]);
   } finally {
-    release.resolve();
+    rig.release.resolve();
     await pending.catch(() => undefined);
   }
 });
 
-void test(
-  'a question overlapping a failed owner close cannot select or pay the seller',
-  { timeout: 10000 },
-  async (t) => {
-    const entered = batchDeferred<void>();
-    const finish = batchDeferred<void>();
-    const failure = new Error('synthetic close interrupted');
-    const { runtime, ask, release, sellerChoice, selections } =
-      await choiceRuntime(t, async () => {
-        entered.resolve();
-        await finish.promise;
-        throw failure;
-      });
-    release.resolve();
-    assert.ok(runtime.closeChannel);
-    const closing = runtime.closeChannel(
-      sellerChoice.nodeId,
-      AbortSignal.timeout(8000),
-    );
-    const refused = assert.rejects(closing, failure);
-    try {
-      await entered.promise;
-      const pending = ask();
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      finish.resolve();
-      await assert.rejects(
-        pending,
-        (error: unknown) =>
-          error instanceof UnsentSellerChoiceError &&
-          error.code === SESSION_CODES.UNVERIFIED &&
-          error.nodeId === sellerChoice.nodeId,
+for (const slow of [false, true])
+  void test(
+    'a failed owner close stops selection with a ' +
+      (slow ? 'delayed' : 'ready') +
+      ' profile',
+    { timeout: 10000 },
+    async (t) => {
+      const entered = batchDeferred<void>();
+      const finish = batchDeferred<void>();
+      const reading = batchDeferred<void>();
+      const profile = batchDeferred<boolean>();
+      const failure = new Error('synthetic close interrupted');
+      const { runtime, ask, release, sellerChoice, selections } =
+        await choiceRuntime(
+          t,
+          async () => {
+            entered.resolve();
+            await finish.promise;
+            throw failure;
+          },
+          async () => {
+            reading.resolve();
+            return profile.promise;
+          },
+        );
+      release.resolve();
+      assert.ok(runtime.closeChannel);
+      const closing = runtime.closeChannel(
+        sellerChoice.nodeId,
+        AbortSignal.timeout(8000),
       );
-      assert.equal(selections(), 0);
-    } finally {
-      finish.resolve();
-      await refused;
-    }
-  },
-);
+      const refused = assert.rejects(closing, failure);
+      try {
+        await entered.promise;
+        if (!slow) profile.resolve(false);
+        const pending = ask();
+        await reading.promise;
+        if (!slow) await new Promise<void>((resolve) => setImmediate(resolve));
+        finish.resolve();
+        if (slow) await refused;
+        profile.resolve(false);
+        await assert.rejects(
+          pending,
+          (error: unknown) =>
+            error instanceof UnsentSellerChoiceError &&
+            error.code === SESSION_CODES.UNVERIFIED &&
+            error.nodeId === sellerChoice.nodeId,
+        );
+        assert.equal(selections(), 0);
+      } finally {
+        profile.resolve(false);
+        finish.resolve();
+        await refused;
+      }
+    },
+  );
 
 function delayedSettlement(refundedAtomic: string | null = '99') {
   const entered = batchDeferred<void>();
@@ -286,17 +309,9 @@ void test(
   { timeout: 10000 },
   async (t) => {
     const { entered, finish, pool } = delayedSettlement();
-    const {
-      runtime,
-      ask,
-      release,
-      loads,
-      sellerChoice,
-      selections,
-      advance,
-      preparations,
-    } = await choiceRuntime(t, pool);
-    release.resolve();
+    const rig = await choiceRuntime(t, pool);
+    const { runtime, sellerChoice } = rig;
+    rig.release.resolve();
     assert.ok(runtime.closeChannel);
     assert.ok(runtime.prepareChannel);
     const controller = new AbortController();
@@ -304,26 +319,26 @@ void test(
     try {
       await entered.promise;
       runtime.prepareChannel(sellerChoice);
-      const pending = ask();
-      const cancelled = ask(controller.signal);
+      const pending = rig.ask();
+      const cancelled = rig.ask(controller.signal);
       await new Promise<void>((resolve) => setImmediate(resolve));
       controller.abort();
       await assert.rejects(cancelled, controller.signal.reason);
-      assert.equal(preparations(), 0);
-      assert.deepEqual(loads, []);
-      assert.equal(selections(), 0);
+      assert.equal(rig.preparations(), 0);
+      assert.deepEqual(rig.loads, []);
+      assert.equal(rig.selections(), 0);
       await assert.rejects(
         async () => runtime.closeChannel!(sellerChoice.nodeId, t.signal),
         { code: SESSION_CODES.BUSY },
       );
-      advance();
+      rig.advance();
       finish.resolve();
       assert.equal((await pending).text, 'chosen');
-      assert.equal(selections(), 1);
+      assert.equal(rig.selections(), 1);
       assert.equal((await closing).settlement?.refundedAtomic, '99');
-      assert.equal(preparations(), 0);
+      assert.equal(rig.preparations(), 0);
       runtime.prepareChannel(sellerChoice);
-      assert.equal(preparations(), 1);
+      assert.equal(rig.preparations(), 1);
     } finally {
       finish.resolve();
       await closing;
