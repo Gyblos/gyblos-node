@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { NETWORK_STATE, startupPending } from '@gyblos/desktop/startup-state';
+import {
+  ONBOARDING_PROGRESS,
+  ONBOARDING_STAGE,
+  onboardingStage,
+} from '@gyblos/desktop/onboarding-state';
 import { parseWalletSummary, WALLET_STATUS } from '@gyblos/desktop/wallet';
 
 function state(status: (typeof WALLET_STATUS)[keyof typeof WALLET_STATUS]) {
@@ -17,27 +21,38 @@ function state(status: (typeof WALLET_STATUS)[keyof typeof WALLET_STATUS]) {
   });
 }
 
-void test('desktop startup waits for wallet preparation or the preview network', () => {
+void test('first run distinguishes a loading wallet from an unavailable one', () => {
   assert.equal(
-    startupPending(state(WALLET_STATUS.LOADING), NETWORK_STATE.CONNECTED),
-    true,
+    onboardingStage(
+      state(WALLET_STATUS.LOADING),
+      null,
+      ONBOARDING_PROGRESS.NONE,
+    ),
+    ONBOARDING_STAGE.LOADING,
   );
   assert.equal(
-    startupPending(state(WALLET_STATUS.UNAVAILABLE), NETWORK_STATE.CONNECTING),
-    true,
+    onboardingStage(
+      state(WALLET_STATUS.UNAVAILABLE),
+      null,
+      ONBOARDING_PROGRESS.NONE,
+    ),
+    ONBOARDING_STAGE.UNAVAILABLE,
   );
 });
-void test('desktop startup permits preview after a storage error without enabling funding', () => {
+
+void test('recovery leaves funding and backup verification disabled', () => {
   const wallet = state(WALLET_STATUS.RECOVERY_REQUIRED);
-  assert.equal(startupPending(wallet, NETWORK_STATE.CONNECTED), false);
-  assert.equal(startupPending(wallet, NETWORK_STATE.PAUSED), false);
+  assert.equal(
+    onboardingStage(wallet, null, ONBOARDING_PROGRESS.NONE),
+    ONBOARDING_STAGE.UNAVAILABLE,
+  );
   assert.equal(wallet.fundingEnabled, false);
   assert.equal(wallet.backupVerified, false);
 });
 
-void test('desktop startup completes when protected storage and the simulation are ready', () => {
+void test('a ready first-run wallet with no verified backup still needs backup', () => {
   assert.equal(
-    startupPending(state(WALLET_STATUS.READY), NETWORK_STATE.CONNECTED),
-    false,
+    onboardingStage(state(WALLET_STATUS.READY), null, ONBOARDING_PROGRESS.NONE),
+    ONBOARDING_STAGE.BACKUP,
   );
 });

@@ -1,7 +1,6 @@
 // Owns simulated UI catalogs and precomputed brand morph paths; never live network state.
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { AGENT_CLIENT } from '../constants';
 import { LOCAL_NODE_STATE } from '../node-status';
 import type { CatalogModel } from './model-types';
 
@@ -57,13 +56,6 @@ export const SLIDE_SURFACE = {
   WORKSPACE: 'workspace',
   AGENT_OUTPUT: 'agent-output',
 } as const;
-
-export const CONNECTION_TOOLS = [
-  AGENT_CLIENT.CLAUDE_CODE,
-  AGENT_CLIENT.CODEX,
-  AGENT_CLIENT.PI,
-  AGENT_CLIENT.OTHER,
-] as const;
 
 export const CHAT_ROLE = { USER: 'user', ASSISTANT: 'assistant' } as const;
 export const BUTTON_VARIANT = {
@@ -133,7 +125,6 @@ export const MENU_GEOMETRY = {
 } as const;
 export const MOTION_CLEANUP_MS = 450;
 export const CONTEXT_FILTER = { ANY: 'Any context', THOUSAND: 1000 } as const;
-export const CONNECTION_BUDGET = { MAX_DAILY: 10000, CENTS: 100 } as const;
 
 export const USDC_DISPLAY = {
   CENTS_PER_USDC: 100n,
@@ -257,12 +248,6 @@ export const ROUTE_ORDER = [
   UI_VIEW.SETTINGS,
 ] as const;
 export const SIDEBAR_MOTION_MS = 300;
-
-export const NETWORK_STATE = {
-  CONNECTING: 'connecting',
-  CONNECTED: 'connected',
-  PAUSED: 'paused',
-} as const;
 
 export const LOCAL_NODE_LABELS = {
   [LOCAL_NODE_STATE.STARTING]: 'Starting node',
