@@ -48,7 +48,10 @@ load and recovery targets.
       [`gateway-open`](../tests/gateway-open.test.ts),
       [`gateway-web-auth`](../tests/gateway-web-auth.test.ts).
 - [x] **OPEN03** Scope keys, limits and history to their account. Confirm
-      revocation takes effect on subsequent authenticated calls.
+      revocation takes effect on subsequent authenticated calls. Check both IDs
+      against the active policy and preserve version one buyer keys.
+      [Policy isolation](../tests/gateway-mask-isolation.test.ts),
+      [buyer key compatibility](../tests/buyer-api-key-hint.test.ts),
       [`gateway-open`](../tests/gateway-open.test.ts),
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **OPEN04** Accept configured sellers and models only. Keep catalogs

@@ -200,6 +200,10 @@ leaves OPEN07 open.
       and retain independent Playground and API usage. Revocation blocks the
       next call. Public calls create no managed entries, charges or holds.
       Provider and managed requests with a free-only key fail before dispatch.
+      [Policy isolation](../tests/gateway-mask-isolation.test.ts) rejects a
+      mismatched account or key before contacting the buyer.
+      [Buyer key compatibility](../tests/buyer-api-key-hint.test.ts) checks
+      authentication and revocation against an existing version one fingerprint.
 - [x] **OPEN04 · Buyer ownership and free offers.**
       [Shared host](../tests/gateway-shared-host.test.ts) checks the slot
       marker, operator identity, key presence, renewal, policy drift, signed
