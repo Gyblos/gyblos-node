@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,9 +7,7 @@ import { setImmediate } from 'node:timers/promises';
 
 import { Response as EdgeResponse } from 'miniflare';
 
-import { managedBuyer } from '@gyblos/gateway/host';
 import {
-  approvalFor,
   channelCost,
   grossPrices,
   priceFor,
@@ -19,11 +16,15 @@ import {
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import { batchDeferred } from '../support/batch-deferred';
-import { asMap } from '../support/gateway';
 import { freshSecret } from '../support/gateway-open';
 import { within } from '../support/test-deadline';
-import { account, connect, object } from './gateway-workerd-client';
+import { account, object } from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
+import {
+  attachBuyer,
+  checkApprovals,
+  fundLabAccount,
+} from './managed-channel-audit';
 import {
   charge,
   reconcile,
@@ -33,7 +34,6 @@ import {
 } from './managed-channel-invoice';
 import { packagedSession } from './managed-channel-packaged';
 import { managedChannelPeer } from './managed-channel-peer';
-import { readApproval } from './managed-channel-worker';
 
 async function paired(
   requests: [Promise<Reply>, Promise<Reply>],
@@ -133,23 +133,7 @@ const reconcileManaged =
     cleanup.defer(() => edge.dispose());
     await migrate(edge, 'gateway', 'DB');
     const db = await edge.getD1Database('DB');
-    const buyer = managedBuyer(
-      {
-        GATEWAY_ACCOUNT: slot.id,
-        GATEWAY_TOKEN: slot.secret,
-        GATEWAY_MANAGED_BUYER_PORT: new URL(peer.url).port,
-        GATEWAY_MANAGED_BUYER_KEY: peer.key,
-        GATEWAY_MANAGED_MODELS: JSON.stringify([peer.model]),
-        GATEWAY_MANAGED_CAPACITY: String(slot.nativeCapacity),
-      },
-      async (request) => {
-        assert.equal(new URL(request.url).origin, peer.url);
-        return fetch(request);
-      },
-    );
-    cleanup.defer(() => buyer.close());
-    const pipe = await connect(edge, slot, buyer.run);
-    cleanup.defer(() => pipe.close());
+    const buyer = await attachBuyer(edge, slot, peer, cleanup);
     const [a, b] = await Promise.all([
       account(edge, github, 213, true),
       account(edge, github, 318, true),
@@ -175,15 +159,11 @@ const reconcileManaged =
     assert.equal(peer.snapshot().generations, 0);
     const ceiling = ratesFor(price).maxChargeMicros;
     for (const owner of [a, b]) {
-      const ref = randomUUID();
-      const initial = owner === a ? ceiling : 3 * ceiling;
-      const seed = await db
-        .prepare(
-          "INSERT INTO credit_ledger (operation,owner,kind,ref,amount,available,held,created) SELECT ?,reference_id,'topup',?,?,?,0,? FROM apikey WHERE id=?",
-        )
-        .bind('topup/' + ref, ref, initial, initial, Date.now(), owner.keyId)
-        .run();
-      assert.equal(seed.meta.changes, 1);
+      await fundLabAccount(
+        db,
+        owner.keyId,
+        owner === a ? ceiling : 3 * ceiling,
+      );
     }
     const simultaneous = async () => {
       const barrier = peer.pauseNext(2);
@@ -279,29 +259,14 @@ const reconcileManaged =
     assert.equal(state.channelId, channel);
     assert.equal(state.reservedAtomic, '0');
     const lines = [first, second, last, rollback];
-    const recovered = [];
-    const lookup = db.prepare(
-      'SELECT approved,cumulative,deposit FROM managed_calls WHERE id=?',
+    const recovered = await checkApprovals(
+      db,
+      buyer,
+      peer,
+      price,
+      lines,
+      t.signal,
     );
-    for (const line of lines) {
-      const stored = await lookup.bind(line.id).first();
-      assert.ok(stored);
-      assert.equal(stored.approved, String(line.approved));
-      const receipt = await readApproval(buyer, peer, price, line.id, t.signal);
-      assert.equal(receipt.status, 200);
-      const frame = await asMap(receipt);
-      assert.equal(frame.lineId, line.id);
-      const verified = approvalFor(frame, price, price.maxOutputTokens);
-      assert.equal(verified.input, line.counts.input);
-      assert.equal(verified.output, line.counts.output);
-      assert.equal(verified.cachedInputTokens, line.counts.cachedInputTokens);
-      assert.equal(verified.costMicros, line.cost);
-      assert.equal(verified.approvedAtomic, stored.approved);
-      const { cumulativeAtomic, depositAtomic } = verified;
-      assert.equal(cumulativeAtomic, stored.cumulative);
-      assert.equal(depositAtomic, stored.deposit);
-      recovered.push({ ...line, cumulativeAtomic, depositAtomic });
-    }
     const prices = grossPrices(price);
     const bilateral = await peer.reconcileReceipts(channel, prices, recovered);
     const [oneLine, twoLine, ...rest] = recovered;

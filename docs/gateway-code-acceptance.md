@@ -173,7 +173,13 @@ load and recovery targets.
       channel coverage even with interleaved ranges. Repeat with packaged
       readers on copies of the sequential pool before settlement and after the
       first observed closure. Verify the refund, stable closure time and
-      permission to lower the deposit only once the channel has closed.
+      permission to lower the deposit only once the channel has closed. Use a
+      single browser key across two sellers. Exchange their tariffs and compare
+      every signed amount, reservation, capture, Activity detail and refund
+      after reopening the buyer and seller journals. Require HTTP 401 after
+      revocation, including the early exit path.
+      [Operator rehearsal](../tests/lab/managed-channel-rehearsal.ts),
+      [browser cleanup](../tests/lab/gateway-public-browser.ts),
       [`gateway-managed-workerd`](../tests/lab/gateway-managed-workerd.ts),
       [`cache-policy-local`](../tests/lab/cache-policy-local.ts),
       [`gateway-cache-rollout`](../tests/lab/gateway-cache-rollout.ts),

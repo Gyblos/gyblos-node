@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 const release = new URL('../docs/gateway-free-acceptance.md', import.meta.url);
 const software = new URL('gateway-code-acceptance.md', release);
+const cache = new URL('network-compatibility-cache.md', release);
 const cases = /^- \[([ x])\] \*\*([^*]+)\*\*([^\n]*(?:\n {6}[^\n]+)*)/gm;
 const tests = /\]\(\.\.\/((?:tests|tooling)\/[\w/-]+(?:\.test)?\.ts)\)/g;
 
@@ -44,6 +45,36 @@ void test('each Gateway code check has its own executable evidence, independent 
   const local = await readFile(software, 'utf8');
   const rollout = await readFile(release, 'utf8');
   await validate(local, rollout);
+});
+
+void test('CACHE07 keeps preproduction evidence separate from the priced installation decision', async () => {
+  const rehearsal = 'tests/lab/managed-channel-rehearsal.ts';
+  for (const guide of [software, release]) {
+    const active = entries(await readFile(guide, 'utf8')).find(
+      (entry) => entry.id === 'CACHE07',
+    );
+    assert.ok(
+      active?.evidence.includes(rehearsal),
+      'missing operator rehearsal',
+    );
+  }
+  const rollout = await readFile(release, 'utf8');
+  assert.ok(
+    rollout.includes(
+      '[priced production check](network-compatibility-cache.md#rollout)',
+    ),
+  );
+  const network = await readFile(cache, 'utf8');
+  assert.ok(
+    /^- \[ \] \*\*Priced installation\.\*\*/m.test(network),
+    'a local validator cannot authorize production',
+  );
+  const lab = await readFile(
+    new URL('managed-channel-lab.md', release),
+    'utf8',
+  );
+  assert.ok(lab.includes("gh api --hostname github.com user --jq '.id' |"));
+  assert.ok(lab.includes('node --import tsx ' + rehearsal));
 });
 
 void test('a duplicate or an unevidenced Gateway case cannot stand in for a missing proof', async () => {

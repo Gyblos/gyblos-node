@@ -253,8 +253,10 @@ export async function browser<T>(
       } finally {
         try {
           if (seen.key && !seen.revoked) {
+            const workspace = seen.summary?.workspace;
+            assert.ok(workspace === String(id) || workspace === 'public-' + id);
             await ui.run(
-              `fetch('/api/console/keys/revoke',{method:'POST',headers:{'content-type':'application/json','x-gyblos-console':'1','x-gyblos-workspace':'public-${id}'},body:JSON.stringify({id:${JSON.stringify(seen.key.keyId)}})}).then(r=>r.ok)`,
+              `fetch('/api/console/keys/revoke',{method:'POST',headers:{'content-type':'application/json','x-gyblos-console':'1','x-gyblos-workspace':${JSON.stringify(workspace)}},body:JSON.stringify({id:${JSON.stringify(seen.key.keyId)}})}).then(r=>r.ok)`,
             );
             assert.ok(seen.revoked, 'browser key cleanup failed');
           }

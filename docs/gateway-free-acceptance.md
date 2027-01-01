@@ -13,6 +13,12 @@ cases. Update both lists and run the
 [index test](../tooling/gateway-acceptance.test.ts) with the affected proofs.
 The installation decisions below require their own evidence.
 
+**Production billing remains blocked.** CACHE07 records the isolated
+preproduction decision. Its
+[priced production check](network-compatibility-cache.md#rollout) remains
+independently required before enabling any priced seller. A completed
+preproduction check alone cannot authorize a launch, a paid request or Stripe.
+
 ## Gateway integration
 
 The following workstreams describe local readiness. The release checks below
@@ -577,18 +583,19 @@ measurements. They provide no public network or GPU throughput guarantee.
       with zero. A [Chromium check](../tests/lab/gateway-cache-view.ts) repeats
       all three states against the built console at 1,440 pixels.
 
-- [ ] **CACHE07 · Rollout.** Compare all three migration histories with
-      [the supported prefixes](gateway.md#d1-upgrade-checks). Stop on
+- [x] **CACHE07 · Preproduction rollout.** Compare all three migration histories
+      with [the supported prefixes](gateway.md#d1-upgrade-checks). Stop on
       divergence. Obtain separate approval for any remote changes. Upgrade the
       credit Worker and receipt readers first. Check
       [mixed peer negotiation](network-compatibility-cache.md) and the
       [saved session profile](../tests/buyer-window-compatibility.test.ts). The
       signed cache option is independent of the channel window. Verify the
       [local restart matrix](../tests/lab/gateway-cache-rollout.ts) on one
-      synthetic deposit. Legacy catalogs keep the two public prices. Test mixed
-      **packaged** clients, signed charges, balances and Activity in the target
-      environment before enabling a seller. Keep billing and Stripe off during
-      this check.
+      synthetic deposit. Legacy catalogs keep the two public prices. Run the
+      [two-seller rehearsal](../tests/lab/managed-channel-rehearsal.ts) with
+      each pair of packaged readers, real local inference, signed charges,
+      balances and Activity. Swap the tariff assignments and require both
+      directions. Keep production billing and Stripe off throughout.
 
       **Verified.** The hosted database histories and schemas match Gateway
       `0009`, Credits `0004`, Discovery `0017` and Collector `0021`. All four
@@ -653,12 +660,45 @@ measurements. They provide no public network or GPU throughput guarantee.
       lifetime of the key. Revocation disabled the key and a subsequent models
       request returned 401. The isolated web session signed out.
 
+      **Preproduction evidence.** The [isolated procedure](managed-channel-lab.md#two-seller-preproduction-rehearsal)
+      used the operator's GitHub account number from the authenticated CLI,
+      a simulated issuer, Better Auth, a disposable D1 and a new Brave
+      profile per case. Separate signed catalog and presence reads covered all four
+      designated sellers with one slot each. Only the two local Qwen3 0.6B
+      replicas generated here. No hosted provider received a priced request.
+      CPU vLLM and Ollama each served one alias. Both engines kept their
+      caches during recovery. Local peers signed each charge. Packaged readers
+      used copies, pairing beta 21 with published beta 22, then beta 21 with
+      the candidate. Both CLIs agreed on refunds. Desktop buyer utilities
+      checked the deposit rule in both orders before and after settlement.
+
+      Each of four fresh workspaces started empty. A 402 preceded the single
+      100 USD test credit. One restricted key alternated sellers across four
+      passes. Two replays returned 409 with the original IDs after reopening
+      both roles. Each key returned 401 after revocation. All 32 successful
+      requests, including 16 streams, matched Activity details, the per-key
+      and per-model totals, an ordered hold and capture, a recovered approval
+      and a signed receipt pair. No holds remained. Of 8,480 input tokens,
+      6,360 had cache evidence on 24 requests and 5,712 were reads.
+      The other eight requests intentionally omitted the counter. Calculating
+      each bill from usage and the assigned tariff reproduced all debits,
+      totaling 57,416 test micro-USD across 1,024 output tokens.
+
+      Eight separate local deposits of 1,000,000 units settled
+      56,432 and returned 7,943,568 on solana-test-validator. Finalized
+      balances accounted for 54,262 to sellers, 2,162 in protocol fees and
+      8 units of rounding in the program treasury. Each seller retained
+      its own channel ID through restart. The operation mapping lived in
+      the test process. A restart of that whole process is outside this proof.
+
       **Scope.** The eight direct receipts and two Gateway rows refer to
       separate requests. The hosted proof covers signed zero-price usage and
       unchanged balances. Only the isolated validator exercised nonzero rates.
-      Keep the priced rollout open until mixed packaged clients reconcile
-      signed charges, balances and Activity on the target installation.
-      Do not enable billing to fill the evidence gap.
+      Keep the [priced production check](network-compatibility-cache.md#rollout)
+      open until mixed packaged clients reconcile signed charges, balances
+      and Activity on the intended installation. Retain the private request
+      binding during the reservation. Require restart, rollback and both
+      tariffs. Do not enable billing to fill the evidence gap.
 
 ## Hosted models and seller earnings
 

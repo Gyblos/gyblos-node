@@ -25,16 +25,29 @@ export async function usageReply(reply: Reply) {
 
 export async function charge(
   owner: Owner,
+  line: Awaited<ReturnType<typeof usageReply>>,
+  price: ManagedPrice,
+) {
+  return activityCharge(
+    await object(await owner.call('summary')),
+    owner.keyId,
+    line,
+    price,
+  );
+}
+
+export function activityCharge(
+  { recent }: Record<string, unknown>,
+  keyId: string,
   { id, counts }: Awaited<ReturnType<typeof usageReply>>,
   price: ManagedPrice,
 ) {
   const cost = priceFor(price, counts);
-  const { recent } = await object(await owner.call('summary'));
   assert.ok(Array.isArray(recent));
   const rows = recent.filter(record).filter((event) => event.id === id);
   assert.equal(rows.length, 1);
   const event = rows[0]!;
-  assert.equal(event.keyId, owner.keyId);
+  assert.ok(event.keyId === keyId);
   assert.equal(event.status, 'ok');
   assert.equal(event.input, counts.input);
   assert.equal(event.output, counts.output);
@@ -44,13 +57,20 @@ export async function charge(
   return { id, cost, approved: channelCost(price, counts), counts };
 }
 
-type Charge = Awaited<ReturnType<typeof charge>>;
+export type Charge = Awaited<ReturnType<typeof charge>>;
 export async function reconcile(
   owner: Owner,
   initial: number,
   charges: Charge[],
 ) {
-  const balance = await object(await owner.call('credits'));
+  reconcileCredits(await object(await owner.call('credits')), initial, charges);
+}
+
+export function reconcileCredits(
+  balance: Record<string, unknown>,
+  initial: number,
+  charges: Charge[],
+) {
   const spent = charges.reduce((total, line) => total + line.cost, 0);
   assert.equal(balance.availableMicros, initial - spent);
   assert.equal(balance.heldMicros, 0);

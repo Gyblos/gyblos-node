@@ -257,6 +257,97 @@ after each copy and on the original. Only the local Gateway and seller execute
 the synthetic transactions. Keep the
 [live seller check](network-compatibility-cache.md#rollout) separate.
 
+### Two-seller preproduction rehearsal
+
+Use the [operator test](../tests/lab/managed-channel-rehearsal.ts) on macOS
+arm64. The databases, credentials, two one-slot sellers and their payment
+channels belong to the test. Preserve the real installation and its signup,
+credit, pricing, checkout and Stripe settings.
+
+1. Verify the authorized operator with GitHub CLI. Pass only the numeric account
+   ID to the local fixture. Keep that ID out of arguments, evidence and logs.
+   The test issuer uses a synthetic login for the same account number. It
+   exercises the built console and Better Auth in an isolated browser. It does
+   not authenticate a new hosted OAuth session. Do not copy session cookies,
+   OAuth credentials or existing API keys.
+2. Check the operator's designated public catalogs and presence separately as
+   described in the [rollout guide](network-compatibility-cache.md#rollout).
+   Require the pinned owner, node and selection and compare both public prices.
+   Skip priced requests on those nodes. Run two local Qwen3 0.6B replicas with
+   different aliases and fresh identities. The Ollama manifest and layers must
+   match the pinned Q4_K_M lineage. vLLM uses the CPU snapshot above. The lab
+   sets synthetic prices. No commercial provider is involved.
+3. Follow the [packaged reader setup](#packaged-readers-on-the-managed-channel)
+   and build the console. Supply the published beta 21 CLI and app as the
+   previous versions. Run once with published beta 22, then with local candidate
+   artifacts. The Desktop reader checks exact manifests. Package the local
+   candidate with `GYBLOS_RELEASE_VERSION=0.1.0-beta.22`. Keep that build
+   separate from the downloaded archive and never distribute it.
+4. Use the isolated subshell above and the absolute paths below. Reserve
+   single-user loopback ports 18570 for Ollama and 18858–18860 and 28858–28860
+   for validator startup, RPC and WebSocket. The two validators also need
+   disjoint dynamic, gossip and faucet ports. Test the
+   [busy-port cases](../tests/lab/channel-validator-busy.ts) before starting
+   either one. Set `OLLAMA_MODELS` to the pinned source model directory. The
+   test copies just the verified files. Start vLLM separately. Use a standalone
+   Node process so the test can read standard input.
+
+```sh
+lab_test tests/lab/channel-validator-busy.ts tests/lab/channel-validator-cleanup.test.ts
+gh api --hostname github.com user --jq '.id' | env -i \
+  PATH="$PATH" HOME="$root" TMPDIR="$root" COPYFILE_DISABLE=1 \
+  GYBLOS_HOME="$root/user" GYBLOS_LAB_HOME="$root/lab" \
+  GYBLOS_LAB_TOKEN="$GYBLOS_LAB_TOKEN" CHROME_BIN="$CHROME_BIN" \
+  OLLAMA_MODELS="$OLLAMA_MODELS" GYBLOS_LAB_GATEWAY_READERS=1 \
+  GYBLOS_LAB_QWEN3_TOKENIZER="$GYBLOS_LAB_QWEN3_TOKENIZER" \
+  GYBLOS_LAB_VLLM_PORT="$GYBLOS_LAB_VLLM_PORT" \
+  GYBLOS_LAB_BETA21_CLI="$GYBLOS_LAB_BETA21_CLI" \
+  GYBLOS_LAB_BETA21_DESKTOP="$GYBLOS_LAB_BETA21_DESKTOP" \
+  GYBLOS_LAB_CANDIDATE_CLI="$GYBLOS_LAB_CANDIDATE_CLI" \
+  GYBLOS_LAB_CANDIDATE_DESKTOP="$GYBLOS_LAB_CANDIDATE_DESKTOP" \
+  node --import tsx tests/lab/managed-channel-rehearsal.ts
+```
+
+Expect two cases per pairing. In the first case, only Ollama discounts cache
+reads. In the second, only vLLM does. Every case starts with a new workerd
+instance, local D1, one invited account and one ten-request key. External
+providers are disabled. Require 402 and zero generations before inserting the
+single 100,000,000 micro-USD test credit into the disposable ledger. The top-up
+methods must stay empty. The local validator fixture uses mainnet-shaped terms
+to exercise the native policy, checks the actual local genesis and keeps all
+transactions on loopback. Each seller has a separate ledger, a buyer funded with
+2,000,000 test units and one deposit of 1,000,000.
+
+| Pass      | Response | Required observation                                                                                                                                                                   |
+| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Original  | JSON     | One channel per seller. Omit unnegotiated reads. Preserve reported zero.                                                                                                               |
+| Metered   | Stream   | Enable reporting at the ordinary price. Compare a positive read on both engines with terminal usage.                                                                                   |
+| Recovered | JSON     | Reopen the buyer pool, key store, seller journal and Iroh listener. Require the same seller, deposit and channel. A replay returns 409 and the original ID without another generation. |
+| Rollback  | Stream   | Turn reporting off where optional. Keep the discounted counts and price.                                                                                                               |
+
+Alternate sellers on every pass. Require four generations per seller. Use actual
+token counts, including variable output. The fixture rates are eight units per
+input or output token and two per discounted input token. Compute
+`net = 8 × (input + output) − 6 × discounted reads`. Round up
+`net × 10000 / 9450` for the retail debit and `net × 104 / 100` for the channel
+approval independently on each line. Full-rate cached tokens are already in the
+input total. Do not subtract them or add them again.
+
+Check the [rendered details](../tests/lab/managed-channel-console.ts) and
+per-key denominators. Preserve execution IDs and digests in private lab memory
+while calls are reserved. Check one ordered hold and capture per success in
+[the ledger](../tests/lab/managed-channel-audit.ts). Reject swapped references.
+Restart the delegated buyer before reading all approvals back. Check both
+receipt signatures and the entire cumulative range. Use the packaged readers
+before and after settlement as above. Require the original channel and no
+remaining holds. Revoke the key and check 401, then compare the ledger again.
+Check the [early exit](../tests/lab/gateway-public-browser.ts) separately.
+
+Keep only aggregate evidence. The operation-to-execution map belongs to the test
+process. A complete process loss, end-user Desktop UI, provider invoices and the
+[priced production check](network-compatibility-cache.md#rollout) require
+separate evidence. Stop on a mismatch. Do not reset journals to retry.
+
 ## Verify a cancelled native request
 
 Also run the [timeout recovery test](../tests/buyer-managed-timeout.test.ts).

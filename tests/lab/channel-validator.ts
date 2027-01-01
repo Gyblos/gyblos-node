@@ -43,6 +43,7 @@ export async function validatorChannel(
   maxInFlight = 2,
   setup?: {
     cold?: boolean;
+    alternate?: boolean;
     timeoutMs?: number;
     signers?: NonNullable<
       Parameters<typeof batchNativeFinancial>[2]
@@ -52,7 +53,7 @@ export async function validatorChannel(
   const { path: root } = homes.use(
     await mkdtempDisposable(join(tmpdir(), 'gyb-validator-')),
   );
-  await using startup = await validatorStartup();
+  await using startup = await validatorStartup(setup?.alternate);
   const ledger = join(root, 'ledger');
   const f = await batchNativeFinancial(
     () => Math.floor(Date.now() / 1000) * 1000,
@@ -89,11 +90,11 @@ export async function validatorChannel(
     '--rpc-port',
     startup.port,
     '--gossip-port',
-    '18661',
+    startup.gossip,
     '--dynamic-port-range',
-    '18290-18490',
+    startup.dynamic,
     '--faucet-port',
-    '18918',
+    startup.faucet,
     '--bpf-program',
     UPTO_PROGRAM.id,
     'tests/fixtures/payment-channels-native.so',
@@ -293,7 +294,7 @@ export async function validatorChannel(
       return observer.settlement(id);
     },
   };
-  const seller = await createBatchSeller(sellerOptions);
+  let seller = await createBatchSeller(sellerOptions);
   t.after(() => seller.dispose());
   assert.equal(await rpc.getGenesisHash().send(), genesis);
   if (!setup?.cold) {
@@ -309,6 +310,10 @@ export async function validatorChannel(
     sellerOptions,
     buyer,
     seller: () => seller,
+    async reopenSeller() {
+      await seller.dispose();
+      seller = await createBatchSeller(sellerOptions);
+    },
     terms,
     root,
     facilitator: batchFacilitatorFor(signer, terms),

@@ -279,6 +279,9 @@ every charge and show isolation under failures before any rollout decision.
 | H206 | 4     | Resolved | G03  | The workerd client sent an invalid capacity header for one native slot. Omit it for a single slot and require a successful WebSocket upgrade with both tariffs.                                                                      |
 | H207 | 4     | Resolved | G03  | A matching channel total could hide a misattributed charge. Bind each managed ID to its signed execution, compare both journals and reject swapped owners.                                                                           |
 | H208 | 3     | Resolved | T01  | The first closed listing records when the buyer observed settlement. Check the timestamp before taking a copy, then require stable timestamps and unchanged journals through both readers.                                           |
+| H209 | 1     | Resolved | C01  | Two local validators could target the same RPC. Isolate the second port range and fail before any RPC if either range is busy.                                                                                                       |
+| H210 | 4     | Resolved | G03  | Cleanup after an early browser exit assumed a public workspace. Use the signed-in workspace and require the temporary key to return 401 even when the invited flow exits early.                                                      |
+| H211 | 4     | Resolved | G03  | Assigning a different engine to each tariff could hide a pricing failure. Exchange the rates and independently recompute each charge and approval from measured usage.                                                               |
 
 ## Concurrency and cancellation
 
@@ -301,7 +304,12 @@ every charge and show isolation under failures before any rollout decision.
       a setup failure and preserves a sibling directory. The
       [port conflict test](../tests/lab/channel-validator-busy.ts) verifies both
       validator fixtures reject startup, RPC or WebSocket port conflicts without
-      contacting a sibling process. Verify both schedules under
+      contacting a sibling process. For H209 cover all three guarded ports on
+      the second ledger too. The
+      [two-seller rehearsal](../tests/lab/managed-channel-rehearsal.ts) holds
+      both validators concurrently. Require a different channel for each seller
+      and the original balance on each after restart. Verify both schedules
+      under
       [isolated temporary storage](channel-concurrency-lab.md#local-validator-and-real-inference).
       Wait for the validator to close before removing its ledger. Keep client
       state through recovery and release the test homes at file teardown.
@@ -1195,7 +1203,21 @@ separately. H88 still applies.
       Reject crossed account references, one-unit discrepancies and any gap or
       overlap in the combined authorization ranges. A replay keeps the original
       ID. Revoking one key must allow the other to finish on the original
-      channel. Follow the
+      channel. For H210 and H211, run the
+      [operator rehearsal](../tests/lab/managed-channel-rehearsal.ts) with one
+      key and two sellers. Verify
+      [fallback revocation](../tests/lab/gateway-public-browser.ts) in the
+      invited workspace. Exchange the cache rate between CPU vLLM and Ollama.
+      Check eight distinct charges per run, JSON and streamed usage, per-key
+      coverage and every rendered Activity detail. Reopen both financial roles
+      and the seller listener. Recover each operation from the buyer store after
+      restarting the HTTP service. Cross-check the ordered ledger in
+      `managed-channel-audit.ts` and reject transposed lines. Require the same
+      two deposits across all four passes, both settlements and both refunds.
+      Use the
+      [isolated procedure](managed-channel-lab.md#two-seller-preproduction-rehearsal).
+      Keep the [priced installation](network-compatibility-cache.md#rollout)
+      separate. Follow the
       [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket

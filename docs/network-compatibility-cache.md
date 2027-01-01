@@ -109,15 +109,23 @@ settlement and after the first closed-channel observation.
       synthetic grants. Both reject a second report with 409 and refund only
       once. Live claims remain a separate
       [installation check](gateway-free-acceptance.md#checks-before-promotion).
-- [ ] Upgrade receipt consumers before sending extended receipts. Exercise mixed
-      packaged peers and rollback with both price shapes. The collector
-      advertises v3. The published CLI and Desktop buyer utilities and the
-      candidate completed the pinned free route, including a return to beta 21.
-      The
+- [ ] **Priced installation.** Upgrade receipt consumers before sending extended
+      receipts. Exercise mixed packaged peers and rollback with both price
+      shapes. The collector advertises v3. The published CLI and Desktop buyer
+      utilities and the candidate completed the pinned free route, including a
+      return to beta 21. The
       [operator's Activity check](gateway-free-acceptance.md#cache-read-pricing)
       covers the separate hosted requests. Keep this release check open for
       signed charges on the intended priced installation. Never infer that a
       zero-price receipt approved a channel payment.
+
+The
+[two-seller rehearsal](managed-channel-lab.md#two-seller-preproduction-rehearsal)
+can complete CACHE07 for preproduction only. The local issuer, synthetic
+deposits and read-only packaged checks cannot clear the priced installation
+above. Preserve the request binding during a reservation and obtain separate
+authorization before a production trial. Do not change production funding
+settings to finish the local checklist.
 
 For the [installation check](gateway-free-acceptance.md), keep the shared buyers
 running. Sign in normally on a dedicated operator profile with no wallet funds,

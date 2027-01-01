@@ -57,6 +57,7 @@ export async function managedChannelPeer(
   t: TestContext,
   cachedInputAtomicPerMtok?: string,
   width: 1 | 2 = 2,
+  engine?: Parameters<typeof managedChannelSession>[5],
 ) {
   const resources = new AsyncDisposableStack();
   t.after(() => resources.disposeAsync());
@@ -67,6 +68,7 @@ export async function managedChannelPeer(
     async (signal) => barrier?.entering(signal),
     cachedInputAtomicPerMtok,
     width,
+    engine,
   );
   const { terms, selection, permissions } = channel;
   const { buyer: payer, network, mint, sellerNodeId, depositAtomic } = terms;
@@ -166,9 +168,10 @@ export async function managedChannelPeer(
       t.signal.addEventListener('abort', release, { once: true });
       return { paused: current.paused, release };
     },
-    async restart(options?: { cacheUsage: boolean }) {
+    async restart(options?: { cacheUsage: boolean; reopenChannel?: boolean }) {
       await host.close();
       await keys.close();
+      if (options?.reopenChannel) await channel.reopen();
       keys = await openKeys();
       cacheUsage =
         cachedInputAtomicPerMtok !== undefined ||

@@ -250,6 +250,8 @@ const guardedEvidence = [
   'apps/gateway/src/edge/inference.ts',
   'apps/gateway/src/managed-pricing.ts',
   'apps/gateway/src/host/managed.ts',
+  'tests/lab/channel-validator-ports.ts',
+  'tests/lab/gateway-browser-fixture.ts',
   'tests/lab/managed-channel-session.ts',
   'tests/lab/gateway-managed-workerd.ts',
   'tests/lab/managed-channel-invoice.ts',

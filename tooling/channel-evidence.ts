@@ -52,7 +52,7 @@ const checks = [
     'tests/support/free-receipts.ts',
     /^apps\/gateway\/src\/(?:.*\/)?(?:holds|pool|shared|broker|receipts|buyer|channels?|inference|recheck|store|managed|usage)\b/,
     /^packages\/(?:buyer\/src\/(?:api-key-execution|managed-|paid-execution)|node\/src\/managed-(?:receipt|delivery))/,
-    /^tests\/(?:lab\/(?:managed-channel-|gateway-cache-view|gateway-credits-local|gateway-workerd)|support\/gateway-seller\.ts|gateway-(?:channel-|native\b|stream-disconnect\b|managed-|cache-)|buyer-managed-(?:receipt|release|undelivered))/,
+    /^tests\/(?:lab\/(?:managed-channel-|gateway-(?:browser-fixture|public-browser|managed-workerd|cache-view|credits-local|workerd))|support\/gateway-seller\.ts|gateway-(?:channel-|native\b|stream-disconnect\b|managed-|cache-)|buyer-managed-(?:receipt|release|undelivered))/,
   ],
   [
     'T',

@@ -265,7 +265,12 @@ open for packaged peers and deployed services.
       settlement. Verify [separate tariffs](../tests/gateway-managed.test.ts)
       with simulated approvals. Follow the
       [lab procedure](managed-channel-lab.md#invited-worker). Public
-      registration keeps its separate funding policy.
+      registration keeps its separate funding policy. In the
+      [two-seller exercise](managed-channel-lab.md#two-seller-preproduction-rehearsal),
+      reuse one key across both local channels. Compare each engine with and
+      without a discounted cache rate. Verify the signed amounts and Activity
+      after restart. This evidence applies to preproduction. Retain the
+      [priced installation check](network-compatibility-cache.md#rollout).
 - [x] Compare
       [three approval profiles](managed-channel-lab.md#cpu-profile-comparison)
       on a single local CPU buyer. Reconcile each signed increment, settlement

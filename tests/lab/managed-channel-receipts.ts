@@ -12,10 +12,10 @@ import {
   type BuyerReceiptEvidence,
 } from '@gyblos/node/receipts';
 import {
-  ENGINE_KINDS,
   P2P_ROLES,
   RECEIPT_OUTCOMES,
   RECEIPT_VERDICTS,
+  type EngineKind,
 } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
@@ -36,9 +36,10 @@ export function managedReceipts(
   resources: AsyncDisposableStack,
   root: string,
   terms: PaymentSessionTerms,
-  seller: Endpoint,
+  seller: () => Endpoint,
   caller: Endpoint,
   slots: number,
+  engineKind: EngineKind,
 ) {
   const environment = { GYBLOS_HOME: join(root, 'bilateral') };
   const sellerHome = {
@@ -54,7 +55,7 @@ export function managedReceipts(
   const sales = createSellerReceiptRuntime({
     nodeId: terms.sellerNodeId,
     store: openReceiptStore(sellerHome),
-    signer: nodeSigner(seller),
+    signer: (bytes) => nodeSigner(seller())(bytes),
     slots,
   });
   resources.defer(() => sales.close());
@@ -65,6 +66,10 @@ export function managedReceipts(
     slots,
   });
   resources.defer(() => purchases.close());
+  async function drained() {
+    await purchases.settled();
+    await sales.settled();
+  }
   const executions = new Map<string, { id: string; digest: string }>();
   return {
     bind(line: string, id: string, digest: string) {
@@ -72,19 +77,19 @@ export function managedReceipts(
       executions.set(line, { id, digest });
     },
     service: sales.service,
+    drained,
     selling: () => ({
-      engineKind: ENGINE_KINDS.OPENAI,
+      engineKind,
       publisher: sales.paidPublisher,
     }),
     buying: (input: BuyerReceiptEvidence) =>
-      purchases.exchange(seller.addr(), input),
+      purchases.exchange(seller().addr(), input),
     async reconcile(
       channel: string,
       prices: TokenPricesV2,
       lines: readonly Line[],
     ) {
-      await purchases.settled();
-      await sales.settled();
+      await drained();
       const [left, right] = await Promise.all([
         listReceipts(buyerHome),
         listReceipts(sellerHome),
@@ -113,6 +118,7 @@ export function managedReceipts(
         const record = signed.record;
         assert.ok('channel' in record && buyer);
         assert.equal(record.requestDigest, link.digest);
+        assert.equal(record.engineKind, engineKind);
         assert.equal(record.sellerNodeId, terms.sellerNodeId);
         assert.equal(record.buyerNodeId, terms.buyerNodeId);
         assert.equal(record.owner, terms.owner);
