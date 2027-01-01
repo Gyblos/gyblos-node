@@ -237,9 +237,11 @@ function ownerChannelActions(
   run: (target: ChannelTarget) => void,
 ) {
   const closing = new Map<string, Promise<boolean>>();
+  const choosing = new Map<string, Set<AbortSignal>>();
   return {
     async closeChannel(nodeId: string, signal: AbortSignal) {
-      if (closing.has(nodeId)) return sessionFail(SESSION_CODES.BUSY);
+      if (closing.has(nodeId) || choosing.has(nodeId))
+        return sessionFail(SESSION_CODES.BUSY);
       const close = manager.closeChannel(nodeId, signal);
       closing.set(
         nodeId,
@@ -258,15 +260,26 @@ function ownerChannelActions(
     prepareChannel(choice: BuyerSellerChoice) {
       if (!closing.has(choice.nodeId)) run({ nodeId: choice.nodeId, choice });
     },
-    async prepareChosen(choice: BuyerSellerChoice, signal: AbortSignal) {
-      const pending = closing.get(choice.nodeId);
-      if (pending && !(await bounded(pending, signal)))
-        throw new UnsentSellerChoiceError(
-          SESSION_CODES.UNVERIFIED,
-          choice.nodeId,
-        );
-      await manager.prepareChoice(signal, choice.modelId);
-      recordChosenListing(options.recordListing, choice);
+    beginChoice(choice: BuyerSellerChoice, ended: AbortSignal) {
+      const { nodeId } = choice;
+      const pending = closing.get(nodeId);
+      const questions = choosing.get(nodeId) ?? new Set<AbortSignal>();
+      choosing.set(nodeId, questions);
+      questions.add(ended);
+      ended.addEventListener(
+        'abort',
+        () => {
+          questions.delete(ended);
+          if (!questions.size) choosing.delete(nodeId);
+        },
+        { once: true },
+      );
+      return async (signal: AbortSignal) => {
+        if (pending && !(await bounded(pending, signal)))
+          throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, nodeId);
+        await manager.prepareChoice(signal, choice.modelId);
+        recordChosenListing(options.recordListing, choice);
+      };
     },
   };
 }

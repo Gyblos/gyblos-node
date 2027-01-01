@@ -1394,12 +1394,15 @@ separately. H88 still applies.
       [typed refusals](../tests/buyer-http-payment-diagnostics.test.ts) and
       [failure isolation](../tests/buyer-http-diagnostics.test.ts). For H203,
       hold an [owner close](../tests/buyer-seller-choice-meter-wait.test.ts)
-      before requesting a fresh quote. Refuse a failed close or a missing refund
-      amount, cancel one waiter without affecting another and let other sellers
-      proceed. In the [desktop journey](../tests/lab/desktop-journey.test.ts),
-      reopen the same seller after a restart. Check for one generation, the
-      exact wallet and channel totals and no new buyer busy refusal during
-      reselection. For H188, run the
+      across a delayed profile read before requesting a fresh quote. Refuse a
+      failed close or a missing refund amount, cancel one waiter without
+      affecting another and let other sellers proceed. Reject a competing close
+      during tokenizer preparation. Require
+      [readable evidence](../tests/lab/desktop-journey-checks.test.ts) in the
+      [desktop journey](../tests/lab/desktop-journey.test.ts) when selecting the
+      same seller after a restart. Check for one generation, the exact wallet
+      and channel totals and no new buyer busy refusal during reselection. For
+      H188, run the
       [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
       verify three price and usage combinations per stage. Check one deposit, 30
       approved calls and a 998,860 refund.

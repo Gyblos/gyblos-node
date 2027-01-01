@@ -65,7 +65,10 @@ type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 interface Asking {
   answers: ReturnType<typeof answeredSellers>;
   ended: AbortSignal;
-  prepareChosen: ReturnType<typeof startChannelPreparation>['prepareChosen'];
+  state: SessionState;
+  buyer: string;
+  router: ReturnType<typeof sessionRouter>;
+  beginChoice: ReturnType<typeof startChannelPreparation>['beginChoice'];
 }
 function untilAnswered(
   context: Context,
@@ -84,10 +87,7 @@ function sessionExecutor(
   context: Context,
   options: BuyerStartupOptions,
   manager: ReturnType<typeof makeManager>,
-  state: SessionState,
-  buyer: string,
-  router: ReturnType<typeof sessionRouter>,
-  { answers, ended, prepareChosen }: Asking,
+  { answers, ended, state, buyer, router, beginChoice }: Asking,
 ): Execute {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
@@ -96,10 +96,13 @@ function sessionExecutor(
     const config = context.prepared.config;
     const base = routedRequest(config.request, model);
     const only = model?.welcomeOnly;
+    const prepare =
+      !permission && !only && base.maxAtomic !== '0' && model?.sellerChoice
+        ? beginChoice(model.sellerChoice, ended)
+        : undefined;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (!permission && request.maxAtomic !== '0' && model?.sellerChoice)
-      await prepareChosen(model.sellerChoice, signal);
+    if (prepare && request.maxAtomic !== '0') await prepare(signal);
     const resends = Boolean(permission && context.dependencies.resendAfterSend);
     const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
@@ -253,10 +256,13 @@ export async function startSessionQuoteRuntime(
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) =>
     router.activeRequests() ? sessionFail(SESSION_CODES.BUSY) : run();
   const execute = untilAnswered(context, (context, ended) =>
-    sessionExecutor(context, options, manager, state, buyer, router, {
+    sessionExecutor(context, options, manager, {
       answers,
       ended,
-      prepareChosen: preparing.prepareChosen,
+      state,
+      buyer,
+      router,
+      beginChoice: preparing.beginChoice,
     }),
   );
   return {

@@ -286,6 +286,8 @@ export async function buyerBusyCount(
   network: Pick<JourneyNetwork, 'failureCounts'>,
 ) {
   const failures = await network.failureCounts(FIRST);
+  if (failures[`${P2P_ROLES.BUYER} unreadable`])
+    throw new Error('Buyer diagnostics unavailable during channel reselection');
   return Object.entries(failures).reduce((total, [key, count]) => {
     const [role, , , , code] = key.split(' ');
     return role === P2P_ROLES.BUYER && code === SESSION_CODES.BUSY

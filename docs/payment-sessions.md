@@ -487,12 +487,14 @@ taken and the buyer frees that one for another seller, a key can open a new
 channel with the first seller without waiting for the owner.
 
 When the owner selects the same seller in Desktop while **Close** is still
-running, the selection alone schedules no new deposit. A new question waits for
-that seller's close before requesting a fresh quote. A failed close, missing
-refund amount or lost refund stops the waiting question before it is sent.
-Cancelling the question leaves the close and other waiters alone. This wait
-neither blocks a different seller nor authorizes a delegated key to replace a
-channel. Normal identity, price and deposit checks still apply.
+running, the selection alone schedules no new deposit. A new question tracks
+that seller's close even while reading the profile, then waits for its result
+before requesting a fresh quote. If the question starts first, the buyer rejects
+a competing close for that seller with `PAYMENT_SESSION_BUSY`. A failed close,
+missing refund amount or lost refund stops the waiting question before it is
+sent. Cancelling the question leaves the close and other waiters alone. This
+wait neither blocks a different seller nor authorizes a delegated key to replace
+a channel. Normal identity, price and deposit checks still apply.
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change
