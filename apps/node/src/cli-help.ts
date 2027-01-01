@@ -37,20 +37,24 @@ function commandWords(line: string): string[] {
 }
 
 export function helpUsage(usage: string, path: readonly string[]): string {
-  const lines = usage.split('\n');
-  for (let length = path.length; length > 0; length--) {
-    const prefix = path.slice(0, length);
-    const matched = lines.filter((line) => {
-      const words = commandWords(line);
-      return prefix.every((word, index) => words[index] === word);
-    });
-    if (matched.length === 0) continue;
-    if (length === 1 && matched.length > 1) return usage;
-    const body = matched.map((line, index) => {
-      const start = index === 0 ? 'Usage: ' : CONTINUATION;
-      return `${start}${line.trim().replace(USAGE_PREFIX, '')}`;
-    });
-    return `${body.join('\n')}\n`;
+  if (!path.length) return usage;
+  const matched: string[] = [];
+  let longest = 0;
+  for (const line of usage.split('\n')) {
+    const words = commandWords(line);
+    let length = 0;
+    while (length < words.length && words[length] === path[length]) length++;
+    if (!length || length < longest) continue;
+    if (length > longest) {
+      longest = length;
+      matched.length = 0;
+    }
+    matched.push(line);
   }
-  return usage;
+  if (!longest || (longest === 1 && matched.length > 1)) return usage;
+  const body = matched.map((line, index) => {
+    const start = index === 0 ? 'Usage: ' : CONTINUATION;
+    return `${start}${line.trim().replace(USAGE_PREFIX, '')}`;
+  });
+  return `${body.join('\n')}\n`;
 }

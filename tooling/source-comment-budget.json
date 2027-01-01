@@ -360,7 +360,7 @@
   "apps/node/src/cli-doctor.ts": 4,
   "apps/node/src/cli-format.ts": 3,
   "apps/node/src/cli-hints.ts": 6,
-  "apps/node/src/cli-init.ts": 12,
+  "apps/node/src/cli-init.ts": 10,
   "apps/node/src/cli-logs.ts": 1,
   "apps/node/src/cli-next.ts": 6,
   "apps/node/src/cli-register-identity.ts": 5,
