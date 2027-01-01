@@ -311,6 +311,9 @@ const guardedEvidence = [
   'tests/lab/channel-desktop-reader.ts',
   'tests/lab/gateway-engine-transports.ts',
   'tests/support/desktop-journey-screen.ts',
+  'tests/support/desktop-journey-chat.ts',
+  'tests/support/desktop-journey-main.ts',
+  'tests/support/desktop-journey-constants.ts',
   'tests/support/desktop-journey-steps.ts',
   'packages/node/src/receipt-seller.ts',
 ];

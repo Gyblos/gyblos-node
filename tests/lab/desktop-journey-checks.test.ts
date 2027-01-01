@@ -14,7 +14,10 @@ import {
   journeyRows,
   rowsMatch,
 } from '../support/desktop-journey-billing';
-import { JOURNEY_TEXT } from '../support/desktop-journey-constants';
+import {
+  JOURNEY_COMMANDS,
+  JOURNEY_TEXT,
+} from '../support/desktop-journey-constants';
 import {
   missedScreen,
   unservedEvidence,
@@ -26,7 +29,10 @@ import {
 } from '../support/desktop-journey-screen';
 import { journeySplit } from '../support/desktop-journey-split';
 import { buyerBusyCount } from '../support/desktop-journey-steps';
-import { evaluate } from '../support/desktop-transcript-scroll-browser';
+import {
+  command,
+  evaluate,
+} from '../support/desktop-transcript-scroll-browser';
 
 const table = (rows: string, actionable = true) =>
   `Seller\tModel\tUsed / deposit\tEnds\tState${actionable ? '\tAction' : ''}\n${rows}Returned channels stay here for 24 hours.`;
@@ -81,6 +87,66 @@ void test('a covered Stop control sends no pointer input until it is reachable',
     },
   );
 });
+
+for (const lost of [false, true]) {
+  void test(
+    lost
+      ? 'a missed Stop click fails without repeating the action'
+      : 'a moving Stop control receives one trusted click at its new position',
+    async (context) => {
+      const root = await mkdtemp(join(tmpdir(), 'journey-stop-'));
+      context.after(() =>
+        rm(root, { recursive: true, force: true, maxRetries: 5 }),
+      );
+      await withPreviewPage(
+        root,
+        new URL('about:blank'),
+        900,
+        true,
+        async (browser, session) => {
+          const read = (query: string) =>
+            evaluate<unknown>(browser, session, query);
+          await read(`
+            document.body.innerHTML = '<button aria-label="Stop response"><span>Stop</span></button>';
+            const button = document.querySelector('button');
+            window.received = 0;
+            button.addEventListener('pointermove', () => {
+              button.style.transform = 'translateY(120px)';
+            }, { once: true });
+            button.addEventListener('click', e => { if (e.isTrusted) window.received++; });
+          `);
+          let clicks = 0;
+          const screen = journeyScreen({
+            evaluate: read,
+            async send(input) {
+              if (!('x' in input)) assert.fail('Expected pointer input');
+              const at = { x: input.x, y: input.y };
+              const mouse = (type: string) =>
+                command(browser, session, 'Input.dispatchMouseEvent', {
+                  ...at,
+                  type,
+                  button: 'left',
+                  clickCount: 1,
+                });
+              await mouse('mouseMoved');
+              if (input.kind !== JOURNEY_COMMANDS.CLICK) return;
+              clicks++;
+              if (lost) return;
+              await mouse('mousePressed');
+              await mouse('mouseReleased');
+            },
+          });
+          const options = { exact: true, verify: true };
+          const action = screen.click('Stop response', options);
+          if (lost) await assert.rejects(action, /did not receive/);
+          else await action;
+          assert.equal(clicks, 1);
+          assert.equal(await read('window.received'), lost ? 0 : 1);
+        },
+      );
+    },
+  );
+}
 
 void test('the billing journey closes only the actionable row for the exact model without evaluating model text', async () => {
   const model = 'example "model"';
