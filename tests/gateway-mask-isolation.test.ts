@@ -161,6 +161,38 @@ void test('Gateway derives distinct private buyer scopes for keys and Playground
   assert.equal(scopes[1], scopes[7]);
 });
 
+void test('Gateway rejects an active policy returned for a different owner or key before calling the buyer', async (t) => {
+  const f = await openGateway(t);
+  const member = await f.join(643);
+  const prepare = f.db.prepare.bind(f.db);
+  for (const column of ['owner', 'keyId']) {
+    f.db.prepare = (sql) => {
+      const query = prepare(sql);
+      if (!sql.includes('FROM key_policy p JOIN apikey')) return query;
+      return {
+        ...query,
+        bind(...values) {
+          const bound = query.bind(...values);
+          return {
+            ...bound,
+            async all() {
+              const { results } = await bound.all();
+              return {
+                results: results.map((row) => ({
+                  ...row,
+                  [column]: crypto.randomUUID(),
+                })),
+              };
+            },
+          };
+        },
+      };
+    };
+    assert.equal((await member.chat()).status, 401, column);
+  }
+  assert.deepEqual(f.calls, []);
+});
+
 void test('a native bridge carries mask scope only to the delegated loopback POST', async () => {
   const id = scope();
   const requests: Request[] = [];
