@@ -1,9 +1,8 @@
-import { Suspense } from 'react';
+import { cache, Suspense } from 'react';
 
 import { sellerOwners } from '../lib/chain-txs-shape';
 import { DISPLAY, IDENTITY } from '../lib/constants';
 import type { DiscoverySnapshot, OfferedModel, Seller } from '../lib/discovery';
-import { requestsFigure } from '../lib/figures';
 import { count, type ZoneFormat } from '../lib/format';
 import { modelKey, uptimeRatio } from '../lib/offers';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
@@ -21,9 +20,8 @@ import {
   SELLERS_EMPTY,
   verifiedOnly,
 } from '../lib/seller-identity';
-import { sellerTotals } from '../lib/seller-profile';
+import { modelRequestsFigure } from '../lib/seller-profile';
 import { getSellerStats } from '../lib/seller-stats';
-import { requestsKnown } from '../lib/usage';
 import { Flow } from './board/animated-number';
 import { Sides } from './board/figure-strip';
 import { DataTable, type Column, type EntryRow } from './data-table';
@@ -70,49 +68,50 @@ const SORTS = {
   since: ({ seller }: Offer) => since(seller) ?? undefined,
 };
 
-async function SellerRequests({
-  nodeId,
-  days,
-}: {
-  nodeId: string;
-  days: RangeDays;
-}) {
+const sellerStats = cache(async (nodeId: string, days: RangeDays) => {
   const [{ window }, { network }] = await Promise.all([
     requestWindow(days),
     requestNetwork(),
   ]);
-  const stats = await getSellerStats(
-    nodeId,
-    window,
-    WHOLE_RANGE,
-    false,
-    network,
-  );
-  const { paid, free } = sellerTotals(stats.days);
+  return getSellerStats(nodeId, window, WHOLE_RANGE, false, network);
+});
+
+async function ModelRequests({
+  nodeId,
+  model,
+  days,
+}: {
+  nodeId: string;
+  model: OfferedModel;
+  days: RangeDays;
+}) {
   return (
     <Sides
-      value={requestsFigure(
-        paid.requests,
-        free.requests,
-        requestsKnown(stats.days),
-      )}
+      value={modelRequestsFigure(await sellerStats(nodeId, days), model)}
     />
   );
 }
 
 async function SellerReceived({
   owner,
+  several,
   days,
 }: {
   owner: string | null;
+  several: boolean;
   days: RangeDays;
 }) {
   const figure = receivedFigure(await readReceived(days), owner);
   if (!figure) return NONE;
   return (
-    <span className={Number(figure.value) ? 'text-money' : 'text-dim'}>
-      <Flow figure={figure} />
-    </span>
+    <>
+      <span className={Number(figure.value) ? 'text-money' : 'text-dim'}>
+        <Flow figure={figure} />
+      </span>
+      {several ? (
+        <span className="ml-1.5 text-xs text-dim">all models</span>
+      ) : null}
+    </>
   );
 }
 
@@ -155,14 +154,16 @@ function offerRow({
       />,
       ...priceCells(offerPrices(model)),
       count(model.contextTokens),
-      first ? (
-        <Suspense key="requests" fallback={null}>
-          <SellerRequests nodeId={nodeId} days={query.days} />
-        </Suspense>
-      ) : null,
+      <Suspense key="requests" fallback={null}>
+        <ModelRequests nodeId={nodeId} model={model} days={query.days} />
+      </Suspense>,
       first ? (
         <Suspense key="received" fallback={null}>
-          <SellerReceived owner={owner} days={query.days} />
+          <SellerReceived
+            owner={owner}
+            several={seller.models.length > 1}
+            days={query.days}
+          />
         </Suspense>
       ) : null,
       <UptimeMeter key="uptime" ratio={weekUptime(seller)} />,

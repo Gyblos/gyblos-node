@@ -40,7 +40,7 @@ The **Network** selector in the header chooses which Solana network every page s
 
 Paid and free usage always appear side by side, paid in blue and free in violet, and are never added into one figure.
 
-- **Requests** and **tokens** come from signed receipts. In the Sellers list, **Requests** and **Received** cover the whole seller over the range, including models it no longer offers. A seller with several offers shows them only on its first row of each page.
+- **Requests** and **tokens** come from signed receipts. In the Sellers list, **Requests** counts the requests each row's model served at that seller over the range. **Received** covers the whole seller, including models it no longer offers: a seller with several offers shows it once, on its first row of each page, marked "all models".
 - **Success** is completed requests divided by completed plus failed ones. Requests the buyer cancelled do not count.
 - **First token** is the median time to the first token, measured by the seller. On seller and model pages, a chart groups the requests by that time and gives the time that 95% of them stayed under (**p95**). `≥ 60 s` means the longest time measured or more.
 - **Buyer wait**, on a seller page, is the median time from sending a question to seeing the first text of a streamed answer, reported by its buyers. It includes choosing the seller, opening the payment channel and the seller's own first token, so it is usually longer than **First token**. Nobody verifies it (see [data and privacy](/en/reference/data-and-privacy)). A dash means that no buyer reported it.
