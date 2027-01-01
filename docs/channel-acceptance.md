@@ -1408,10 +1408,12 @@ separately. H88 still applies.
       single trusted click in the new position. Drop the click in a separate
       case and require a failure without a second press. In Electron, verify
       that the [free answer](../tests/lab/desktop-journey-answers.test.ts) stops
-      at zero cost and the next question is answered. Check the
-      [priced journey](../tests/lab/desktop-journey.test.ts) against the
-      simulated ledger after stopping a stream and reopening the channel. For
-      H188, run the
+      at zero cost and the next question is answered. For a
+      [stopped priced answer](../tests/lab/desktop-journey-deposit.test.ts),
+      check the partial charge and the next answer from the same seller against
+      the simulated ledger. Separately, verify
+      [channel reopening](../tests/lab/desktop-journey.test.ts) after an owner
+      close as described for H203. For H188, run the
       [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
       verify three price and usage combinations per stage. Check one deposit, 30
       approved calls and a 998,860 refund.

@@ -100,6 +100,9 @@ function validateEvidence(text: string) {
 }
 void test('the repository tracks all 26 channel acceptance cases with executable evidence', () => {
   validateEvidence(documentText);
+  const linked = evidence(cases(documentText).get('T01')!);
+  for (const suffix of ['-answers', '-deposit', ''])
+    assert.ok(linked.includes(`tests/lab/desktop-journey${suffix}.test.ts`));
 });
 void test('checking a case requires an explicitly named test', () => {
   const unproven = documentText.replace(
