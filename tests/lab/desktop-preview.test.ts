@@ -1,9 +1,17 @@
 // Validates synthetic browser fixtures against the unchanged desktop's public parsers; no network or keys.
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { parseChatArchiveLoad } from '@gyblos/desktop/chat-archive-model';
 import { ONBOARDING_MARKER } from '@gyblos/desktop/onboarding-state';
@@ -16,6 +24,7 @@ import { parseWalletCollection } from '@gyblos/desktop/wallet-settings-model';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { CATALOG_STATE, parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
+import { render } from '../../lab/tools/desktop-preview/preview-render';
 import { object, previewFixture } from '../support/desktop-preview-fixture';
 import { assertImportsInert } from '../support/inertness';
 
@@ -372,4 +381,59 @@ void test('starting an unconfigured preview makes a free chat session available'
   assert.equal(started.summary.active, true);
   assert.equal(started.policy?.maxAtomic, '0');
   assert.equal(started.summary.policy?.policyId, started.policy?.policyId);
+});
+
+async function startupPage(broken: boolean) {
+  const folder = await mkdtemp(resolve(temporary, 'startup-'));
+  await cp(resolve(output, 'desktop'), folder, { recursive: true });
+  const index = resolve(folder, 'index.html');
+  const html = await readFile(index, 'utf8');
+  await cp(bridge, resolve(folder, 'preview.js'));
+  await writeFile(
+    index,
+    html.replace(
+      '</body>',
+      '<script src="./preview.js"></script><script src="./probe.js"></script></body>',
+    ),
+  );
+  await writeFile(
+    resolve(folder, 'probe.js'),
+    `
+    const root = document.getElementById('root');
+    const page = document.documentElement.dataset;
+    const watch = new MutationObserver(() => {
+      if (!root.childElementCount) page.blank = 'yes';
+      if (root.querySelector('#app-workspace') || root.textContent.includes('Retry') || page.failed) {
+        page.probePassed = 'done';
+        watch.disconnect();
+      }
+    });
+    watch.observe(root, {childList:true, subtree:true});
+    window.addEventListener('error', () => { page.failed = 'yes'; root.append(document.createElement('aside')); });
+  `,
+  );
+  if (broken) {
+    const assets = resolve(folder, 'assets');
+    const chunk = (await readdir(assets)).find((name) =>
+      /^desktop-app-.*\.js$/.test(name),
+    );
+    assert.ok(chunk);
+    await rm(resolve(assets, chunk));
+  }
+  return render(resolve(folder, 'browser'), pathToFileURL(index), 1024);
+}
+
+void test('signed-in startup keeps content visible until the workspace mounts', async () => {
+  const html = await startupPage(false);
+  assert.ok(html.includes('id="app-workspace"'));
+  assert.ok(
+    !html.includes('data-blank="yes"'),
+    'the signed-in window went blank',
+  );
+});
+
+void test('signed-in startup offers recovery when the workspace is unavailable', async () => {
+  const html = await startupPage(true);
+  assert.ok(html.includes('Retry'));
+  assert.ok(!html.includes('data-blank="yes"'));
 });
