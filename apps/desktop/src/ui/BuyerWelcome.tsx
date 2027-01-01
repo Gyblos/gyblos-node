@@ -164,7 +164,9 @@ export function WorkspaceStatus({ failed = false }: { failed?: boolean }) {
         {failed ? (
           <>
             <p role="alert">Could not load your workspace.</p>
-            <Button onClick={() => window.location.reload()}>Retry</Button>
+            <Button onClick={() => window.desktopLogin?.retryWorkspace()}>
+              Retry
+            </Button>
           </>
         ) : (
           <p role="status">Please wait…</p>
