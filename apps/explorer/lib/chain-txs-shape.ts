@@ -306,8 +306,9 @@ const SPLIT_PARTS = [
 ] as const;
 
 const ratio = (part: bigint, whole: bigint) =>
-  whole
-    ? Number((part * BigInt(UNITS.ratioScale)) / whole) / UNITS.ratioScale
+  whole && part
+    ? Math.max(1, Number((part * BigInt(UNITS.ratioScale)) / whole)) /
+      UNITS.ratioScale
     : 0;
 
 export function depositSplit({

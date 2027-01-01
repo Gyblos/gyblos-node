@@ -16,6 +16,7 @@ import {
   type ChainTx,
 } from '@gyblos/explorer/chain-txs-shape';
 import { CHAIN_TXS, RANGE, TX_TYPE } from '@gyblos/explorer/constants';
+import { figureLabel, rateFigure } from '@gyblos/explorer/figures';
 import { queryHref, rangeHref, readQuery } from '@gyblos/explorer/paging';
 import {
   CHAIN_INSTRUCTIONS,
@@ -476,6 +477,21 @@ void test('where a deposit went: shares of what was spent, and what came back of
     ),
     [0, 0, 0, 1],
   );
+  const shares = (paidOut: string, gyblosFees: string) =>
+    depositSplit(
+      payout('distribute', paidOut, {
+        ...split,
+        paidOut,
+        gyblosFees,
+        programTreasury: '1',
+      }),
+    )?.parts.map(({ share }) => figureLabel(rateFigure(share)));
+  assert.deepEqual(shares('3841', '153')?.slice(0, 3), [
+    '96.1%',
+    '3.8%',
+    '< 0.1%',
+  ]);
+  assert.equal(shares('4808000', '192000')?.[2], '< 0.1%');
   const none = (over: object) =>
     depositSplit({ ...payout('distribute', '900', split), ...over });
   assert.equal(none({ batched: true }), null);

@@ -40,6 +40,7 @@ export const rateFigure = (ratio: number | null): Figure | null =>
             ? Math.max(ABOVE_NONE, Math.min(ratio, BELOW_COMPLETE))
             : ratio,
         kind: 'percent',
+        ...(ratio > 0 && ratio < ABOVE_NONE && { prefix: '< ' }),
       };
 
 export function latencyFigure(bound: LatencyBound): Figure | null {
