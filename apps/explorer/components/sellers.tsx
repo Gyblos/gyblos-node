@@ -109,7 +109,7 @@ async function SellerReceived({
         <Flow figure={figure} />
       </span>
       {several ? (
-        <span className="ml-1.5 text-xs text-dim">all models</span>
+        <span className="block text-xs leading-none text-dim">all models</span>
       ) : null}
     </>
   );
