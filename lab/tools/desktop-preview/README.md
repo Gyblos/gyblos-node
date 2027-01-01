@@ -366,8 +366,9 @@ Generated output stays in ignored `dist/`. `source-manifest.json` records the
 Git revision, unchanged renderer baseline assets, proposed preview assets and
 brand provenance. `dist/desktop` preserves the unchanged renderer build for
 comparison; it has no synthetic host and is not a second review app. Old
-generated assets may remain after a rebuild; the manifest hashes only the assets
-referenced by HTML.
+generated assets may remain after a rebuild; the manifest hashes the JavaScript
+and CSS emitted by each current renderer build, including dynamically imported
+chunks.
 
 Tests build into a unique temporary directory and remove only that directory.
 The build disables Vite configuration-file discovery and environment-file
