@@ -203,9 +203,10 @@ export async function connect(
       upgrade: 'websocket',
       'x-gyblos-account': slot.id,
       'x-gyblos-mask-scopes': '1',
-      ...(slot.nativeCapacity && {
-        'x-gyblos-capacity': 'native:' + slot.nativeCapacity,
-      }),
+      ...(slot.nativeCapacity !== undefined &&
+        slot.nativeCapacity !== 1 && {
+          'x-gyblos-capacity': 'native:' + slot.nativeCapacity,
+        }),
       authorization: 'Bearer ' + slot.secret,
     },
   });

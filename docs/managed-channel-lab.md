@@ -50,6 +50,11 @@ dedicated engine after the run.
       GYBLOS_LAB_VLLM_PORT="$GYBLOS_LAB_VLLM_PORT" \
       GYBLOS_LAB_GATEWAY_ACCESS="${GYBLOS_LAB_GATEWAY_ACCESS:-open}" \
       GYBLOS_LAB_GATEWAY_BROWSER="${GYBLOS_LAB_GATEWAY_BROWSER:-0}" \
+      GYBLOS_LAB_GATEWAY_READERS="${GYBLOS_LAB_GATEWAY_READERS:-0}" \
+      GYBLOS_LAB_BETA21_CLI="${GYBLOS_LAB_BETA21_CLI:-}" \
+      GYBLOS_LAB_CANDIDATE_CLI="${GYBLOS_LAB_CANDIDATE_CLI:-}" \
+      GYBLOS_LAB_BETA21_DESKTOP="${GYBLOS_LAB_BETA21_DESKTOP:-}" \
+      GYBLOS_LAB_CANDIDATE_DESKTOP="${GYBLOS_LAB_CANDIDATE_DESKTOP:-}" \
       GYBLOS_LAB_PAID_PROFILE="${GYBLOS_LAB_PAID_PROFILE:-whole}" \
       node --import tsx --test --test-concurrency=1 "$@"
   }
@@ -185,22 +190,69 @@ local test double.
    call leaves both credit balances intact.
 3. Revoke the first key. Restart the delegated HTTP endpoint and reopen its
    private key ledger with the channel still active. Replay the second key's
-   operation. Expect the original reference and no new generation. The first two
-   quotes omit cache usage. For the next operation, request `cache_usage_v1` on
-   the existing channel and repeat the longer prefix. Require a positive read
-   count equal to the engine's report and within total input. With the cache
-   rate omitted, the charge and approval must equal the ordinary input and
-   output amounts. Read all three approvals from the reopened buyer by request
-   ID. Compare input, output, cached input, the credit charge and channel amount
-   to each original response and the D1 entries. The lookups must leave the
-   channel and generation counts unchanged. Revoke the second key.
-4. Require three captures, three approvals and zero remaining holds. Verify the
-   cumulative voucher signed by the buyer, one settlement and the exact refund
-   against the validator. This Worker exercise does not collect signed seller
-   receipts. In the separate [tariff fixture](../tests/gateway-managed.test.ts),
-   identical usage on two sellers reserves 502,000 and 1,004,000 micro-USD and
-   captures 200 and 400. Neither exercise authorizes checkout or a production
-   rollout.
+   operation. Expect the original reference and no new generation. Repeat the
+   longer prefix with `cache_usage_v1`. Require a positive read count equal to
+   vLLM's report and bounded by total input. Restart again and submit one more
+   operation on the same channel.
+4. Exercise two tariffs on separate deposits. Both set input and output to
+   8,000,000 atomic units per million tokens. Without a read rate, reporting
+   follows off, off, on, off. All four calls pay the ordinary rate. With a read
+   rate of 2,000,000, every call reports cache usage, including measured zero.
+   Compare the warm request to ordinary pricing at the same lengths. Both the
+   Gateway capture and the channel approval must decrease.
+5. Read all four approvals by request ID. Compare the original response, the
+   owner's Activity row, the D1 capture and the approved amount. Check the
+   [signed receipts](../tests/lab/managed-channel-receipts.ts) independently. At
+   execution binding, record the managed request ID, execution ID and execution
+   digest in test memory. Use this mapping to check the two on-disk receipt
+   stores. Verify signatures, identities, digest, signed rates, token counts and
+   amounts. Swapping the first two Activity references must fail. The union of
+   the approved intervals must cover exactly the cumulative amount, starting at
+   zero with no overlaps or holes. Revoke the second key.
+6. Require four generations, four captures, four approvals, four matching
+   receipt pairs, zero holds and one settlement. Reconcile the seller total and
+   buyer balance on the validator. Each deposit must return exactly 1,000,000
+   minus the approved total. Recompute from observed lengths on each run as the
+   engine may stop early.
+
+### Packaged readers on the managed channel
+
+Use macOS arm64, the
+[verified packages](network-compatibility.md#packaged-cli-readers) and the
+temporary directories described above. Also verify both application signatures
+according to the Desktop reader instructions. Run these commands inside the
+isolated subshell above after defining `lab_test`. Set the package paths to
+absolute paths outside any working profile. Pair beta 21 first with published
+beta 22 and then with the local candidate.
+
+```sh
+export GYBLOS_LAB_BETA21_CLI="$BETA21"
+export GYBLOS_LAB_BETA21_DESKTOP="$PREVIOUS_APP"
+export GYBLOS_LAB_CANDIDATE_CLI="$CANDIDATE"
+export GYBLOS_LAB_CANDIDATE_DESKTOP="$CANDIDATE_APP"
+GYBLOS_LAB_GATEWAY_READERS=1 lab_test tests/lab/gateway-managed-workerd.ts
+```
+
+Expect five passing cases, including two whose names start with `packaged`. For
+a repeat limited to those two, add `--test-name-pattern='^packaged'` before the
+file. The two additional cases use sequential `session/6`. The single native
+slot omits the capacity header. The concurrent cases use `session/7` with two
+slots. Do not ask an older client to resume a windowed session.
+
+The [reader check](../tests/lab/managed-channel-packaged.ts) runs after all four
+signed approvals and before settlement. Each CLI reads its own isolated copy
+with networking denied. Require one open channel, the approved total and the
+precise refundable remainder. In each direction, launch both packaged Desktop
+buyer utilities under the Electron test host. Require the new channel limit to
+persist and a lower deposit to be refused. After settlement, wait for the buyer
+pool to stop. The first closed listing records when the buyer saw the closure.
+Require its `closedAt` to match the observation time before taking the final
+copy. Require both CLI versions to show the same closed channel, that timestamp,
+the original deposit, the signed amount and the exact refund. Both Desktop
+readers must now allow the lower deposit. Compare the pool digest before and
+after each copy and on the original. Only the local Gateway and seller execute
+the synthetic transactions. Keep the
+[live seller check](network-compatibility-cache.md#rollout) separate.
 
 ## Verify a cancelled native request
 

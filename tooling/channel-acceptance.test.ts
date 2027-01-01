@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { channelScope } from './channel-evidence';
+import { channelScope, evidence, findingIds } from './channel-evidence';
 
 const path = 'docs/channel-acceptance.md';
 const groups = { C: 7, F: 7, R: 5, G: 4, T: 3 };
@@ -47,12 +47,6 @@ function cases(text: string) {
   }
   assert.deepEqual([...rows.keys()], expected);
   return rows;
-}
-
-function evidence(row: string) {
-  return [...row.matchAll(/\]\(\.\.\/(tests\/[\w/-]+(?:\.test)?\.ts)\)/g)].map(
-    (match) => match[1]!,
-  );
 }
 
 function checkChanges(before: string, after: string, files: string[]) {
@@ -257,6 +251,11 @@ const guardedEvidence = [
   'apps/gateway/src/managed-pricing.ts',
   'apps/gateway/src/host/managed.ts',
   'tests/lab/managed-channel-session.ts',
+  'tests/lab/gateway-managed-workerd.ts',
+  'tests/lab/managed-channel-invoice.ts',
+  'tests/lab/managed-channel-packaged.ts',
+  'tests/lab/managed-channel-receipts.ts',
+  'tests/support/free-receipts.ts',
   'tests/gateway-channel-routing.test.ts',
   'tests/session-blocks-cache.test.ts',
   'tests/lab/multiplychain-local.ts',
@@ -311,6 +310,10 @@ const guardedEvidence = [
   'tests/session-pool-handoff.test.ts',
   'tests/support/desktop-release-main.ts',
   'tests/support/channel-release-pool.ts',
+  'tests/support/channel-reader-cli.ts',
+  'tests/support/channel-reader-desktop.ts',
+  'tests/support/desktop-release-main.ts',
+  'tests/lab/channel-cli-reader.ts',
   'tests/lab/channel-desktop-reader.ts',
   'tests/lab/gateway-engine-transports.ts',
   'tests/support/desktop-journey-screen.ts',
@@ -330,10 +333,6 @@ void test('shared buyer, transport, protocol and managed ledger changes need cha
     );
   }
 });
-
-function findingIds(text: string) {
-  return [...text.matchAll(/^\|\s*(H\d{2,})\s*\|/gm)].map((entry) => entry[1]!);
-}
 
 function phaseReview(text: string) {
   const findings = [

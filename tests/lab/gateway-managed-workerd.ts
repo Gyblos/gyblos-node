@@ -3,21 +3,20 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 
 import { Response as EdgeResponse } from 'miniflare';
 
-import { record } from '@gyblos/gateway/contract';
 import { managedBuyer } from '@gyblos/gateway/host';
 import {
   approvalFor,
   channelCost,
+  grossPrices,
   priceFor,
   ratesFor,
-  type ManagedPrice,
 } from '@gyblos/gateway/managed-pricing';
-import { usage } from '@gyblos/gateway/usage';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { asMap } from '../support/gateway';
@@ -25,21 +24,16 @@ import { freshSecret } from '../support/gateway-open';
 import { within } from '../support/test-deadline';
 import { account, connect, object } from './gateway-workerd-client';
 import { migrate, startWorker } from './gateway-workerd-runtime';
+import {
+  charge,
+  reconcile,
+  usageReply,
+  type Owner,
+  type Reply,
+} from './managed-channel-invoice';
+import { packagedSession } from './managed-channel-packaged';
 import { managedChannelPeer } from './managed-channel-peer';
 import { readApproval } from './managed-channel-worker';
-
-type Owner = Awaited<ReturnType<typeof account>>;
-type Reply = Awaited<ReturnType<Owner['ask']>>;
-
-async function usageReply(reply: Reply) {
-  const id = reply.headers.get('x-request-id');
-  assert.ok(id);
-  const body = await object(reply);
-  assert.ok(!('gyblos_payment' in body));
-  const counts = usage(body);
-  assert.ok(counts && counts.input > 0 && counts.output > 0);
-  return { id, counts };
-}
 
 async function paired(
   requests: [Promise<Reply>, Promise<Reply>],
@@ -91,55 +85,15 @@ void test('each invited reply is consumed before a slower sibling finishes', asy
   }
 });
 
-async function charge(
-  owner: Owner,
-  { id, counts }: Awaited<ReturnType<typeof usageReply>>,
-  price: ManagedPrice,
-) {
-  const cost = priceFor(price, counts);
-  const { recent } = await object(await owner.call('summary'));
-  assert.ok(Array.isArray(recent));
-  const rows = recent.filter(record).filter((event) => event.id === id);
-  assert.equal(rows.length, 1);
-  const event = rows[0]!;
-  assert.equal(event.keyId, owner.keyId);
-  assert.equal(event.status, 'ok');
-  assert.equal(event.input, counts.input);
-  assert.equal(event.output, counts.output);
-  assert.equal(event.cachedInputTokens, counts.cachedInputTokens ?? null);
-  assert.equal(event.costMicros, cost);
-  assert.equal(event.heldMicros, 0);
-  return { id, cost, approved: channelCost(price, counts), counts };
-}
-
-type Charge = Awaited<ReturnType<typeof charge>>;
-async function reconcile(owner: Owner, initial: number, charges: Charge[]) {
-  const balance = await object(await owner.call('credits'));
-  const spent = charges.reduce((total, line) => total + line.cost, 0);
-  assert.equal(balance.availableMicros, initial - spent);
-  assert.equal(balance.heldMicros, 0);
-  assert.deepEqual(balance.methods, []);
-  assert.ok(Array.isArray(balance.entries));
-  const captures = balance.entries
-    .filter(record)
-    .filter((row) => row.kind === 'capture');
-  assert.equal(captures.length, charges.length);
-  for (const line of charges) {
-    const matching = captures.filter((row) => row.ref === line.id);
-    assert.equal(matching.length, 1);
-    assert.equal(matching[0]!.amountMicros, line.cost);
-  }
-}
-
-void test(
-  'two invited OAuth accounts reconcile one native channel on workerd across key revocation and a local buyer restart',
-  { timeout: 360000 },
-  async (t) => {
+const reconcileManaged =
+  (cachedInputAtomicPerMtok?: string, packaged = false) =>
+  async (t: TestContext) => {
     await using dir = await mkdtempDisposable(
       join(tmpdir(), 'invited-native-'),
     );
     await using cleanup = new AsyncDisposableStack();
-    const peer = await managedChannelPeer(t);
+    const width = packaged ? 1 : 2;
+    const peer = await managedChannelPeer(t, cachedInputAtomicPerMtok, width);
     const price = {
       ...peer.prices,
       alias: 'shared',
@@ -150,7 +104,7 @@ void test(
     const slot = {
       id: 'managed-' + peer.seller,
       secret: freshSecret(),
-      nativeCapacity: 2,
+      nativeCapacity: width,
     };
     const provider = freshSecret();
     let external = 0;
@@ -222,7 +176,7 @@ void test(
     const ceiling = ratesFor(price).maxChargeMicros;
     for (const owner of [a, b]) {
       const ref = randomUUID();
-      const initial = owner === a ? ceiling : 2 * ceiling;
+      const initial = owner === a ? ceiling : 3 * ceiling;
       const seed = await db
         .prepare(
           "INSERT INTO credit_ledger (operation,owner,kind,ref,amount,available,held,created) SELECT ?,reference_id,'topup',?,?,?,0,? FROM apikey WHERE id=?",
@@ -231,27 +185,36 @@ void test(
         .run();
       assert.equal(seed.meta.changes, 1);
     }
-    const barrier = peer.pauseNext(2);
-    const [one, two] = await paired(
-      [ask(a, 'same'), ask(b, 'same')],
-      barrier,
-      async () => {
+    const simultaneous = async () => {
+      const barrier = peer.pauseNext(2);
+      return paired([ask(a, 'same'), ask(b, 'same')], barrier, async () => {
         for (const owner of [a, b]) {
           const balance = await object(await owner.call('credits'));
           assert.equal(balance.heldMicros, ceiling);
         }
-      },
-    );
+      });
+    };
+    const [one, two] = packaged
+      ? [
+          await usageReply(await ask(a, 'same')),
+          await usageReply(await ask(b, 'same')),
+        ]
+      : await simultaneous();
     const first = await charge(a, one, price);
     const second = await charge(b, two, price);
-    assert.equal(first.counts.cachedInputTokens, undefined);
-    assert.equal(second.counts.cachedInputTokens, undefined);
+    if (cachedInputAtomicPerMtok === undefined) {
+      assert.equal(first.counts.cachedInputTokens, undefined);
+      assert.equal(second.counts.cachedInputTokens, undefined);
+    } else {
+      assert.ok(first.counts.cachedInputTokens !== undefined);
+      assert.ok(second.counts.cachedInputTokens !== undefined);
+    }
     assert.notEqual(first.id, second.id);
     assert.notEqual(first.counts.input, second.counts.input);
     assert.notEqual(first.approved, second.approved);
     const channel = peer.snapshot().channelId;
     assert.ok(channel);
-    assert.equal(peer.snapshot().peak, 2);
+    assert.equal(peer.snapshot().peak, width);
     await object(
       await a.call('connections', {
         provider: 'openai',
@@ -267,7 +230,7 @@ void test(
     assert.equal((await b.ask(byok, 'own-provider')).status, 404);
     assert.equal(external, 1);
     await reconcile(a, ceiling, [first]);
-    await reconcile(b, 2 * ceiling, [second]);
+    await reconcile(b, 3 * ceiling, [second]);
     await object(await a.call('keys/revoke', { id: a.keyId }));
     assert.equal((await ask(a, 'revoked')).status, 401);
     await peer.restart({ cacheUsage: true });
@@ -287,16 +250,49 @@ void test(
     );
     assert.equal(reads, peer.snapshot().lastEngineReads);
     const ordinary = { input: last.counts.input, output: last.counts.output };
-    assert.equal(last.cost, priceFor(price, ordinary));
-    assert.equal(last.approved, channelCost(price, ordinary));
+    if (cachedInputAtomicPerMtok === undefined) {
+      assert.equal(last.cost, priceFor(price, ordinary));
+      assert.equal(last.approved, channelCost(price, ordinary));
+    } else {
+      assert.ok(last.cost < priceFor(price, ordinary));
+      assert.ok(last.approved < channelCost(price, ordinary));
+    }
+    await reconcile(b, 3 * ceiling, [second, last]);
+    await peer.restart();
+    const rollback = await charge(
+      b,
+      await usageReply(await ask(b, 'rollback')),
+      price,
+    );
+    assert.ok((peer.snapshot().lastEngineReads ?? 0) > 0);
+    assert.equal(
+      rollback.counts.cachedInputTokens,
+      cachedInputAtomicPerMtok === undefined
+        ? undefined
+        : peer.snapshot().lastEngineReads,
+    );
     await reconcile(a, ceiling, [first]);
-    await reconcile(b, 2 * ceiling, [second, last]);
+    await reconcile(b, 3 * ceiling, [second, last, rollback]);
     const state = peer.snapshot();
-    assert.equal(state.generations, 3);
-    assert.equal(state.approvals, 3);
+    assert.equal(state.generations, 4);
+    assert.equal(state.approvals, 4);
     assert.equal(state.channelId, channel);
     assert.equal(state.reservedAtomic, '0');
-    const lines = [first, second, last];
+    const lines = [first, second, last, rollback];
+    const bilateral = await peer.reconcileReceipts(
+      channel,
+      grossPrices(price),
+      lines,
+    );
+    await assert.rejects(
+      peer.reconcileReceipts(channel, grossPrices(price), [
+        { ...first, id: second.id },
+        { ...second, id: first.id },
+        last,
+        rollback,
+      ]),
+      assert.AssertionError,
+    );
     for (const line of lines) {
       const approved = await db
         .prepare('SELECT approved FROM managed_calls WHERE id=?')
@@ -330,14 +326,31 @@ void test(
     assert.equal((await ask(b, 'revoked')).status, 401);
     assert.equal(external, 1);
     github.check();
-    const settled = await peer.settle();
     const approved = lines.reduce((sum, line) => sum + line.approved, 0n);
+    if (packaged)
+      await packagedSession(
+        peer.portfolio,
+        channel,
+        approved,
+        BUYER_CHANNEL_STATES.OPEN,
+      );
+    const settled = await peer.settle();
     assert.equal(settled.chargedAtomic, String(approved));
     assert.equal(settled.refundedAtomic, String(1000000n - approved));
+    if (packaged)
+      await packagedSession(
+        peer.portfolio,
+        channel,
+        approved,
+        BUYER_CHANNEL_STATES.CLOSED,
+      );
     t.diagnostic(
       JSON.stringify({
+        cachedInputAtomicPerMtok: cachedInputAtomicPerMtok ?? null,
         spending: lines.reduce((sum, line) => sum + line.cost, 0),
         approved: settled.chargedAtomic,
+        bilateral,
+        packaged,
         lines: lines.map((line) => ({
           input: line.counts.input,
           output: line.counts.output,
@@ -350,5 +363,27 @@ void test(
         external,
       }),
     );
-  },
+  };
+
+void test(
+  'two invited OAuth accounts reconcile one native channel on workerd across key revocation and a local buyer restart',
+  { timeout: 360000 },
+  reconcileManaged(),
 );
+
+void test(
+  'a signed cache rate survives endpoint restarts and reduces both the approval and the Activity charge',
+  { timeout: 360000 },
+  reconcileManaged('2000000'),
+);
+
+if (process.env.GYBLOS_LAB_GATEWAY_READERS === '1') {
+  for (const rate of [undefined, '2000000'])
+    void test(
+      'packaged buyers check a copy of the managed session/6 with ' +
+        (rate ? 'discounted' : 'ordinary') +
+        ' cache pricing',
+      { timeout: 360000 },
+      reconcileManaged(rate, true),
+    );
+}

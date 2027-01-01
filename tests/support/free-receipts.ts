@@ -32,13 +32,14 @@ import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 import { freeSellerFixture } from './free-seller';
 import { endpoint } from './native-fixture';
 
-const nodeSigner = (node: Endpoint) => async (bytes: Uint8Array<ArrayBuffer>) =>
-  Uint8Array.from(
-    node
-      .secretKey()
-      .sign([...bytes])
-      .toBytes(),
-  );
+export const nodeSigner =
+  (node: Endpoint) => async (bytes: Uint8Array<ArrayBuffer>) =>
+    Uint8Array.from(
+      node
+        .secretKey()
+        .sign([...bytes])
+        .toBytes(),
+    );
 async function nativeReceiptSeller(seller: Endpoint, buyer: Endpoint) {
   const f = await freeSellerFixture();
   f.options.nodeId = seller.id().toString();

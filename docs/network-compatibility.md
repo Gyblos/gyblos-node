@@ -256,12 +256,14 @@ open for packaged peers and deployed services.
       [invited Worker](../tests/lab/gateway-managed-workerd.ts) uses a local
       OAuth issuer, two accounts, two keys and a single native buyer over Iroh.
       Check an empty balance, two simultaneous reservations, BYOK isolation, key
-      revocation and replay after a delegated buyer restart. Match three
-      captures to individual approvals read back by request ID, including the
-      distinct charges for two concurrent owners. Reconcile the buyer-signed
-      cumulative amount on the local validator. Verify
-      [separate tariffs](../tests/gateway-managed.test.ts) with simulated
-      approvals. Follow the
+      revocation and replay after a delegated buyer restart. For each price,
+      match four captures to individual approvals read back by request ID and
+      four bilateral receipts from the local peers. Reconcile the buyer-signed
+      cumulative amount on the local validator. The
+      [packaged procedure](managed-channel-lab.md#packaged-readers-on-the-managed-channel)
+      adds two sequential cases using journal copies before and after
+      settlement. Verify [separate tariffs](../tests/gateway-managed.test.ts)
+      with simulated approvals. Follow the
       [lab procedure](managed-channel-lab.md#invited-worker). Public
       registration keeps its separate funding policy.
 - [x] Compare
@@ -393,6 +395,11 @@ Use both writers and three states for six comparisons. A restarted buyer must
 read the three-channel limit saved by the previous process. A lower deposit is
 accepted for an empty pool. With an open or uncertain channel both versions must
 refuse it, preserve the original deposit and leave every pool file unchanged.
-Together with the four CLI comparisons this covers ten offline transitions.
-Launching the complete signed apps, exercising an active stream through restart
-and reconciling on the supported platforms remain release checks.
+Together with the four CLI comparisons this covers ten offline transitions. For
+a settled channel, follow the
+[managed channel test](managed-channel-lab.md#packaged-readers-on-the-managed-channel).
+Record the first observation of closure, recheck the exact used and returned
+amounts with the CLI pair, and require both Desktop versions to accept a smaller
+deposit without changing that recorded history. Launching the complete signed
+apps, exercising an active stream through restart and reconciling on the
+supported platforms remain release checks.

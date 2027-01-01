@@ -53,12 +53,20 @@ function streamingBarrier(count: number) {
 
 const maxTokens = 32;
 const maxAtomic = '20000';
-export async function managedChannelPeer(t: TestContext) {
+export async function managedChannelPeer(
+  t: TestContext,
+  cachedInputAtomicPerMtok?: string,
+  width: 1 | 2 = 2,
+) {
   const resources = new AsyncDisposableStack();
   t.after(() => resources.disposeAsync());
   let barrier: ReturnType<typeof streamingBarrier> | undefined;
-  const channel = await managedChannelSession(t, resources, async (signal) =>
-    barrier?.entering(signal),
+  const channel = await managedChannelSession(
+    t,
+    resources,
+    async (signal) => barrier?.entering(signal),
+    cachedInputAtomicPerMtok,
+    width,
   );
   const { terms, selection, permissions } = channel;
   const { buyer: payer, network, mint, sellerNodeId, depositAtomic } = terms;
@@ -70,7 +78,7 @@ export async function managedChannelPeer(t: TestContext) {
   const token = randomUUID();
   let calls = 0;
   let approvals = 0;
-  let cacheUsage = false;
+  let cacheUsage = cachedInputAtomicPerMtok !== undefined;
   async function execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
@@ -115,7 +123,7 @@ export async function managedChannelPeer(t: TestContext) {
         maxTokens,
         paidAnswers: true,
         pinnedNodeId: sellerNodeId,
-        parallel: 2,
+        parallel: width,
       },
       {
         port,
@@ -138,7 +146,9 @@ export async function managedChannelPeer(t: TestContext) {
     key: key.secret,
     model: selection.modelId,
     seller: sellerNodeId,
+    portfolio: channel.portfolio,
     prices: channel.prices,
+    reconcileReceipts: channel.reconcileReceipts,
     maxAtomic,
     maxTokens,
     snapshot: () => ({ ...channel.snapshot(), calls, approvals }),
@@ -160,7 +170,9 @@ export async function managedChannelPeer(t: TestContext) {
       await host.close();
       await keys.close();
       keys = await openKeys();
-      cacheUsage = options?.cacheUsage ?? false;
+      cacheUsage =
+        cachedInputAtomicPerMtok !== undefined ||
+        (options?.cacheUsage ?? false);
       host = await start(Number(url.port));
       assert.equal(new URL(host.url).origin, url.origin);
     },

@@ -54,12 +54,41 @@ void test('docs: both release checklists distinguish the invited Worker from pub
   assert.ok(lab.includes('lab_test tests/lab/gateway-managed-workerd.ts'));
   assert.match(lab, /invited accounts/i);
   assert.match(lab.replace(/\s+/g, ' '), /different input counts/);
-  assert.match(lab.replace(/\s+/g, ' '), /read all three approvals/i);
+  const steps = lab
+    .split('### Invited Worker')[1]
+    ?.split('## Verify a cancelled native request')[0]
+    ?.replace(/\s+/g, ' ');
+  assert.ok(steps);
+  assert.match(steps, /read all four approvals/i);
+  assert.match(steps, /four matching receipt pairs/i);
+  assert.match(steps, /GYBLOS_LAB_GATEWAY_READERS=1 lab_test/);
+  assert.match(steps, /before settlement/i);
+  assert.match(steps, /after settlement/i);
+  assert.match(steps, /allow the lower deposit/i);
   const network = await read('docs/network-compatibility.md');
   const invited = network.split('[invited Worker]')[1]?.split('- [')[0];
   assert.ok(invited);
   assert.match(invited.replace(/\s+/g, ' '), /buyer-signed cumulative amount/);
+  assert.match(invited.replace(/\s+/g, ' '), /four captures/i);
+  assert.match(invited.replace(/\s+/g, ' '), /bilateral receipts/i);
+  assert.match(invited.replace(/\s+/g, ' '), /local validator/i);
   assert.doesNotMatch(invited, /signed seller usage/);
+});
+
+void test('docs: the live cache check separates free client routes and hosted Activity', async () => {
+  const guide = await read('docs/network-compatibility-cache.md');
+  const steps = guide.split('## Rollout')[1]?.replace(/\s+/g, ' ');
+  assert.ok(steps);
+  assert.ok(steps.includes('buyer free --seller'));
+  assert.ok(steps.includes('--no-auto-channel'));
+  assert.ok(steps.includes('/v1/chat/completions'));
+  assert.ok(steps.includes('/v1/gyblos/status'));
+  assert.ok(steps.includes('/v1/gyblos/channel-chat'));
+  assert.ok(steps.includes('gyblos_free_only'));
+  assert.ok(steps.includes('gyblos-explicit-free: free'));
+  assert.ok(steps.includes('If-Match'));
+  assert.ok(steps.includes('Keep direct and Gateway request IDs separate'));
+  assert.ok(steps.includes('confirm HTTP 401'));
 });
 
 void test('docs: private buyer history explains command refusals and conversation boundaries in both languages', async () => {

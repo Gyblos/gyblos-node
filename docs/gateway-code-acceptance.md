@@ -164,13 +164,20 @@ load and recovery targets.
 - [x] **CACHE07** Check historical migrations and packaged readers offline.
       Reopen a local deposit across mixed source builds and rollback with
       legacy, measured and discounted invoices. Check the signed usage against
-      measured cache reads and the final refund. Match a positive read after
-      restarting the delegated endpoint to the engine report and Activity.
+      measured cache reads and the final refund. For each tariff match four
+      bilateral receipts to the delegated execution bindings, Activity, D1
+      captures and the reopened approval ledger. Require a positive read after
+      restart, correct pricing when reporting is disabled again and continuous
+      channel coverage even with interleaved ranges. Repeat with packaged
+      readers on copies of the sequential pool before settlement and after the
+      first observed closure. Verify the refund, stable closure time and
+      permission to lower the deposit only once the channel has closed.
       [`gateway-managed-workerd`](../tests/lab/gateway-managed-workerd.ts),
       [`cache-policy-local`](../tests/lab/cache-policy-local.ts),
       [`gateway-cache-rollout`](../tests/lab/gateway-cache-rollout.ts),
       [`channel-cli-reader`](../tests/lab/channel-cli-reader.ts),
       [`channel-desktop-reader`](../tests/lab/channel-desktop-reader.ts),
+      [`buyer-channel-usage`](../tests/buyer-channel-usage.test.ts),
       [`d1-preflight`](../tooling/d1-preflight.test.ts).
 
 ## Hosted models and seller estimates

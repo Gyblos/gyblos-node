@@ -54,7 +54,9 @@ async function compare() {
     depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
   });
   const expected =
-    state === 'empty' ? 0 : BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT;
+    state === 'empty' || state === 'closed'
+      ? 0
+      : BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT;
   await run(left, [BUYER_SIDECAR.SET_MAX_CHANNELS, '3']);
   const options: unknown = JSON.parse(
     await run(right, [BUYER_SIDECAR.CHANNEL_SETTINGS]),

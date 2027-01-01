@@ -56,8 +56,8 @@ load and crash targets.
       [invited Worker](../tests/lab/gateway-managed-workerd.ts), require two
       OAuth sign-ins from the local issuer and two API keys issued by the
       console. Disable public signup and checkout. Require a hold per key, one
-      native channel and three approvals across revocation and the delegated
-      buyer restart. Give the accounts different input lengths and require
+      native channel and four approvals across revocation and two delegated
+      endpoint restarts. Give the accounts different input lengths and require
       different approved amounts. Consume each response on arrival even if the
       other account is still generating. Read each approval from the reopened
       buyer and match the tokens and amounts to the right key. A repeated
@@ -598,17 +598,64 @@ measurements. They provide no public network or GPU throughput guarantee.
       On macOS arm64, four [CLI](../tests/lab/channel-cli-reader.ts) and six
       [Desktop](../tests/lab/channel-desktop-reader.ts) offline reader cases
       passed for each pairing of beta 21 with published beta 22 and with the
-      candidate. Separately, the source matrix on a
-      local validator covered all nine buyer/seller pairings and a return to
+      candidate. The source matrix on a local validator covered all nine
+      buyer/seller pairings and a return to
       beta 21. Thirty generations settled 1,140 synthetic units and returned
-      998,860. On the [local Worker](../tests/lab/gateway-managed-workerd.ts),
-      the two initial responses omitted cache counts. After the delegated
-      endpoint restarted, vLLM reported 256 cached tokens out of 265 input
-      tokens on the repeated request. The response, Activity and recovered
-      approval agreed. With 32 output tokens and no separate cache price,
-      the two long requests each cost 2,515 test micro-USD and approved 2,472
-      synthetic channel units. The remaining proof is to reconcile the mixed packaged
-      clients' signed usage, balances and Activity on the target installation.
+      998,860. Each packaged CLI and the return to beta 21 matched all four
+      live signed Iroh catalogs and presence records. The 16 comparisons
+      preserved the owner, node and two public prices. Qwen had zero input and
+      output prices. Three designated credit offers retained nonzero prices.
+      Discovery opened no payment channels.
+
+      **Authenticated direct clients.** An isolated operator ran the published
+      beta 21 and beta 22 CLI and Desktop buyer services, the candidate, then
+      both beta 21 clients again. Each completed one live request to the
+      pinned zero-price Qwen seller. Eight distinct receipts passed signature,
+      identity and usage checks on both sides. All reported 130 input tokens
+      and one output token. The first reported three cached tokens and the
+      next seven reported 129 each. Both amounts and fees stayed zero, the
+      channel list stayed empty and the temporary device signed out.
+      One catalog check lacked the pinned offer. A separate rollback attempt
+      returned HTTP 503 with `PINNED_SELLER_REJECTED`. Neither added a receipt.
+      The completed rollback used a fresh check of the same seller with
+      failover off. These successes do not establish uninterrupted availability.
+
+      **Local reconciliation.** Use the [packaged procedure](managed-channel-lab.md#packaged-readers-on-the-managed-channel).
+      Four operations per deposit matched four Activity IDs, D1 captures,
+      reopened approvals and [bilateral receipts](../tests/lab/managed-channel-receipts.ts).
+      For 265 input tokens with 256 cache reads and 32 output tokens, ordinary
+      pricing captured 2,515 test micro-USD and approved 2,472 channel units.
+      A lower cache rate captured 889 and approved 874. The serial checks used
+      copies of those Gateway pools. The CLI versions agreed on the estimated
+      refund before settlement, then on the actual refund and stable closure
+      time. In both directions, Desktop rejected a lower deposit on the open
+      channel and accepted it on the closed channel. The separate run with
+      two simultaneous requests checked interval coverage.
+      Both roles signed locally. The packaged readers made no payment. In
+      six local deposits, 24 requests accounted for 31,935 retail micro-USD.
+      The channels settled 31,391 test units and returned 5,968,609 out of
+      6,000,000. No holds remained. These totals used 4,920 input tokens and
+      579 output tokens. Recompute both ledgers from each actual response.
+      Output lengths vary and the two ledgers use different prices.
+
+      **Hosted Gateway.** The [installation procedure](network-compatibility-cache.md#rollout)
+      used one temporary key with a two-request cap and no external or
+      purchased-credit permissions. Before each call the shared buyer catalog
+      showed the pinned Qwen offer as free. JSON and streaming both returned
+      200. Each response ID matched exactly one successful Activity row, the
+      corresponding detail panel and one D1 record for the test key and owner.
+      Each showed 130 input tokens, 129 cached and one output. The two calls
+      accounted for 260 inputs, 258 reads and two outputs. There were no
+      managed calls, external operations or credit ledger entries during the
+      lifetime of the key. Revocation disabled the key and a subsequent models
+      request returned 401. The isolated web session signed out.
+
+      **Scope.** The eight direct receipts and two Gateway rows refer to
+      separate requests. The hosted proof covers signed zero-price usage and
+      unchanged balances. Only the isolated validator exercised nonzero rates.
+      Keep the priced rollout open until mixed packaged clients reconcile
+      signed charges, balances and Activity on the target installation.
+      Do not enable billing to fill the evidence gap.
 
 ## Hosted models and seller earnings
 
@@ -918,8 +965,10 @@ operator must authorize any change to the credits service separately.
       [local browser test](../tests/lab/gateway-public-browser.ts) used two
       simulated identities, two Iroh buyers and Ollama. It matched seven
       requests, six completions, one cancellation and two revoked keys.
-      Real GitHub callbacks and the two public workspaces still need the
-      complete journey above.
+      An existing operator completed GitHub sign-in in an isolated Brave
+      profile and verified two successful free API requests and revocation.
+      Both previously uninvited workspaces still need the complete journey
+      above, including their own GitHub callbacks.
 
 - [ ] **Live campaign.** After approval, verify reader compatibility, check each
       database history, apply only approved missing migrations and provision the

@@ -276,6 +276,9 @@ every charge and show isolation under failures before any rollout decision.
 | H203 | 3     | Resolved | T01  | Selecting a seller while its owner close was still pending could race a fresh quote. Skip preparation and wait only for a live question to that seller.                                                                              |
 | H204 | 3     | Resolved | T01  | The journey could assume Stop was clicked after the control moved. Check its position after moving the pointer and confirm one trusted click on the intended control.                                                                |
 | H205 | 4     | Resolved | G03  | The Worker restart test could pass without measuring any cache reads. Negotiate reporting after restart and match a positive count to vLLM, Activity and the recovered approval at ordinary rates.                                   |
+| H206 | 4     | Resolved | G03  | The workerd client sent an invalid capacity header for one native slot. Omit it for a single slot and require a successful WebSocket upgrade with both tariffs.                                                                      |
+| H207 | 4     | Resolved | G03  | A matching channel total could hide a misattributed charge. Bind each managed ID to its signed execution, compare both journals and reject swapped owners.                                                                           |
+| H208 | 3     | Resolved | T01  | The first closed listing records when the buyer observed settlement. Check the timestamp before taking a copy, then require stable timestamps and unchanged journals through both readers.                                           |
 
 ## Concurrency and cancellation
 
@@ -1177,15 +1180,20 @@ separately. H88 still applies.
       buyer-signed channel total. Require a distinct request and capture for
       each owner of the same operation name. Vary the input counts to require
       different charges. Read each response as soon as it arrives. Test both
-      arrival orders and preserve the request-to-owner association. Both initial
-      replies must omit cached input. Restart the delegated endpoint and repeat
-      the longer prefix with `cache_usage_v1` on the same channel. Require
-      positive cache reads within the input count. Match them to vLLM, the
-      response, Activity and the recovered approval. With no cache price, verify
-      the ordinary input and output rates for both the charge and approval.
-      Compare all three approvals in the reopened ledger to each owner's usage
-      and D1 amounts by request ID. A replay keeps the original ID. Revoking one
-      key must allow the other to finish on the original channel. Follow the
+      arrival orders and preserve the request-to-owner association. At ordinary
+      rates omit the first two cache counts, enable `cache_usage_v1` across a
+      restart and turn reporting off after a second restart. At the discounted
+      rate retain reporting throughout. Match a positive read on the repeated
+      prefix to vLLM, Activity and the recovered approval. Compare the charge
+      and approval with ordinary rates for the same measured lengths. Only the
+      discount reduces either amount. Match all four captures to their keys,
+      reservations and D1 approvals. For H207, verify the
+      [countersigned receipts](managed-channel-lab.md#invited-worker) from both
+      peers with the native signers. Match the execution ID and digest before
+      comparing amounts. Reject crossed account references and any gap or
+      overlap in the combined authorization ranges. A replay keeps the original
+      ID. Revoking one key must allow the other to finish on the original
+      channel. Follow the
       [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket
@@ -1315,8 +1323,10 @@ separately. H88 still applies.
       changed totals. Keep the
       [selected request](../tests/lab/gateway-cache-view.ts) current even when a
       filter hides the row. Require the
-      [complete reporting histories](../tests/docs-gateway-channels.test.ts).
-      Check [funding](../tests/gateway-analytics-funding.test.ts) and
+      [complete reporting histories](../tests/docs-gateway-channels.test.ts) to
+      cover four signed approvals and four matching receipt pairs per tariff,
+      including the repeated request after the buyer restarts. Check
+      [funding](../tests/gateway-analytics-funding.test.ts) and
       [per-key timing](../tests/gateway-analytics-shared.test.ts) with open and
       invited accounts. Separate missing cache coverage, zero and positive
       reads. [Reconciliation](../tests/analytics-cache-reconciliation.test.ts)
@@ -1469,8 +1479,18 @@ separately. H88 still applies.
       is pending. Reading the pool cannot modify the journal.
       [Packaged Desktop buyers](../tests/lab/channel-desktop-reader.ts) use
       separate utility processes from each app archive. In both directions carry
-      the channel count across restart, allow a smaller deposit only on an empty
-      pool and preserve open or pending files byte for byte.
+      the channel count across restart, allow a smaller deposit on an empty pool
+      and preserve open or pending files byte for byte. For H206, repeat the
+      [packaged checks](../tests/lab/gateway-managed-workerd.ts) with separate
+      copies of an open sequential pool after the Gateway's four approvals,
+      before settlement. The CLI pair must match the seller, channel, exact
+      usage and refund estimate. The Desktop pair must preserve that deposit in
+      both directions. For H208, wait for the pool to stop and record the
+      [first observed closure](../tests/buyer-channel-usage.test.ts). Repeat
+      with the closed channel. The CLI must show the settled refund and original
+      closure time. Desktop must allow a lower deposit. Compare all journal
+      files before and after the packaged reads. Repeat with both price shapes.
+      Keep readers separate from the peers that signed the approvals.
 - [x] **T02** Verified. Interrupt Iroh and query through HTTPS, reverse
       direction and repeat with each transport alone. Preserve identity,
       receipts and terms. Never execute twice or take an unauthorized route.
