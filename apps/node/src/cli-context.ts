@@ -1,3 +1,5 @@
+import { createInterface, type Interface } from 'node:readline/promises';
+
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { GenesisReader } from '@gyblos/node/chain-payments';
@@ -26,4 +28,24 @@ export interface CliContext {
   genesis?: GenesisReader;
   verify?: VerifyOptions;
   json?: boolean;
+}
+
+export function terminalPrompt() {
+  let terminal: Interface | undefined;
+  const cancel = new AbortController();
+  return {
+    prompt: (question: string) => {
+      if (!terminal) {
+        terminal = createInterface({
+          input: process.stdin,
+          output: process.stdout,
+        });
+        terminal.on('SIGINT', () => cancel.abort());
+        terminal.on('close', () => cancel.abort());
+      }
+      return terminal.question(question, { signal: cancel.signal });
+    },
+    close: () => terminal?.close(),
+    signal: cancel.signal,
+  };
 }

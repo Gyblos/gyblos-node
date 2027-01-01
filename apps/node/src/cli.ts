@@ -1,29 +1,14 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { DiscoveryFetch } from '@gyblos/discovery-http';
-import type { GenesisReader } from '@gyblos/node/chain-payments';
 import {
   NODE_CONFIG_FILENAME,
   SELLER_TRANSPORT_MODES,
 } from '@gyblos/node/constants';
-import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
-import type { CliContext } from './cli-context';
-import { doctor } from './cli-doctor';
-import { initCommand, terminalPrompt, type Prompt } from './cli-init';
+import { terminalPrompt, type CliContext } from './cli-context';
 import { jsonFailure, jsonRequested } from './cli-json';
-import { logsCommand } from './cli-logs';
-import { promoCommand, writeStdout } from './cli-promo';
-import { registerCommand, type FundsWait } from './cli-register';
-import { rpcCommand } from './cli-rpc';
-import { updateCommand } from './cli-self-update';
-import { nameCommand } from './cli-seller-name';
-import { serviceCommand, type ServiceSystem } from './cli-service';
-import { statusCommand } from './cli-status';
-import { validate } from './cli-validate';
-import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
   CLI_COMMANDS,
   CONFIG_COMMANDS,
@@ -34,7 +19,6 @@ import {
   SELLER_UPDATE,
 } from './constants';
 import { ENTRY_COMMANDS } from './entry';
-import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
 
@@ -95,8 +79,8 @@ const usesServiceFlags = (values: CommandValues) =>
 const usesInitFlags = (values: CommandValues) =>
   INIT_FLAG_NAMES.some((flag) => values[flag] !== undefined);
 
-function runInit(values: CommandValues, context: CliContext) {
-  return initCommand(
+async function runInit(values: CommandValues, context: CliContext) {
+  return (await import('./cli-init')).initCommand(
     {
       engine: values.engine,
       url: values.url,
@@ -127,12 +111,12 @@ function runInit(values: CommandValues, context: CliContext) {
   );
 }
 
-function runService(
+async function runService(
   command: string | undefined,
   values: CommandValues,
   context: CliContext,
 ) {
-  return serviceCommand(
+  return (await import('./cli-service')).serviceCommand(
     command,
     {
       memory: values.memory,
@@ -151,11 +135,11 @@ function runService(
   );
 }
 
-function runStatus(
+async function runStatus(
   options: { online: boolean; json: boolean },
   context: CliContext,
 ) {
-  return statusCommand(
+  return (await import('./cli-status')).statusCommand(
     options,
     {
       env: context.env,
@@ -177,8 +161,8 @@ const isBareRegister = ({
     ([key, value]) => key === 'json' || value === undefined,
   );
 
-function runRegister(context: CliContext, json: boolean) {
-  return registerCommand(
+async function runRegister(context: CliContext, json: boolean) {
+  return (await import('./cli-register')).registerCommand(
     {
       env: context.env,
       cwd: context.cwd ?? process.cwd(),
@@ -213,29 +197,40 @@ function usageFailure(context: CliContext, json: boolean) {
   );
 }
 
-function sellerRoute(args: readonly string[], context: CliContext) {
+async function sellerRoute(args: readonly string[], context: CliContext) {
   if (args[0] !== ENTRY_COMMANDS.SELLER) return undefined;
   if (args[1] === SELLER_COMMANDS.RPC)
-    return rpcCommand(args.slice(2), {
+    return (await import('./cli-rpc')).rpcCommand(args.slice(2), {
       ...context,
       platform: context.service?.platform,
     });
   if (args[1] === SELLER_COMMANDS.VERIFY)
-    return verifyCommand(args.slice(2), context);
+    return (await import('./cli-verify-github')).verifyCommand(
+      args.slice(2),
+      context,
+    );
   if (args[1] === SELLER_COMMANDS.NAME)
-    return nameCommand(args.slice(2), context);
-  if (args[1] === SELLER_PROMO) return promoCommand(args.slice(2), context);
+    return (await import('./cli-seller-name')).nameCommand(
+      args.slice(2),
+      context,
+    );
+  if (args[1] === SELLER_PROMO)
+    return (await import('./cli-promo')).promoCommand(args.slice(2), context);
   if (args[1] === SELLER_UPDATE)
-    return updateCommand('seller', args.slice(2), {
-      env: context.env,
-      cwd: context.cwd ?? process.cwd(),
-      stdout: context.stdout,
-      stderr: context.stderr,
-    });
+    return (await import('./cli-self-update')).updateCommand(
+      'seller',
+      args.slice(2),
+      {
+        env: context.env,
+        cwd: context.cwd ?? process.cwd(),
+        stdout: context.stdout,
+        stderr: context.stderr,
+      },
+    );
   return undefined;
 }
 
-function configValidateRoute(
+async function configValidateRoute(
   parsed: NonNullable<ReturnType<typeof parseCommand>>,
   group: string | undefined,
   command: string | undefined,
@@ -252,7 +247,7 @@ function configValidateRoute(
   )
     return undefined;
   // validate checks the file it is given (--config, else ./config.toml), not GYBLOS_CONFIG: doctor does that.
-  return validate(
+  return (await import('./cli-validate')).validate(
     resolve(
       context.cwd ?? process.cwd(),
       parsed.values.config ?? NODE_CONFIG_FILENAME,
@@ -266,13 +261,14 @@ export async function runCli(
   args: readonly string[],
   context: CliContext,
 ): Promise<number> {
-  if (args[0] === CLI_COMMANDS.LOGS) return logsCommand(args.slice(1), context);
+  if (args[0] === CLI_COMMANDS.LOGS)
+    return (await import('./cli-logs')).logsCommand(args.slice(1), context);
   const json = jsonRequested(args);
   const active: CliContext = json
     ? { ...context, json, prompt: undefined }
     : { ...context, json };
-  const routed = sellerRoute(args, active);
-  if (routed) return routed;
+  const routed = await sellerRoute(args, active);
+  if (routed !== undefined) return routed;
   const parsed = parseCommand(args);
   const [group, command, ...rest] = parsed?.positionals ?? [];
   if (parsed && isBareRegister(parsed)) return runRegister(active, json);
@@ -319,6 +315,7 @@ export async function runCli(
     parsed.values.config === undefined &&
     !usesServiceFlags(parsed.values)
   ) {
+    const { doctor } = await import('./cli-doctor');
     const ready = await doctor(
       {
         env: context.env,
@@ -332,7 +329,7 @@ export async function runCli(
     return ready ? EXIT.ok : EXIT.failure;
   }
   const validated = parsed
-    ? configValidateRoute(parsed, group, command, rest, active, json)
+    ? await configValidateRoute(parsed, group, command, rest, active, json)
     : undefined;
   return validated ?? usageFailure(context, json);
 }
@@ -344,7 +341,7 @@ export async function main(args = process.argv.slice(2)) {
     process.exitCode = await runCli(args, {
       env: process.env,
       stdout: (text) => process.stdout.write(text),
-      writeAll: writeStdout,
+      writeAll: async (text) => (await import('./cli-promo')).writeStdout(text),
       stderr: (text) => process.stderr.write(text),
       prompt: terminal?.prompt,
       interrupt: terminal?.signal,

@@ -1,6 +1,5 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { createInterface, type Interface } from 'node:readline/promises';
 
 import { FILE_MODES, ROLE_FILES, RUN_MODES, runMode } from '@gyblos/config';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -454,26 +453,4 @@ export async function initCommand(
       EXIT.failure,
     );
   }
-}
-
-// Questions on the controlling terminal; Ctrl-C or end of input cancels the pending one.
-export function terminalPrompt() {
-  let terminal: Interface | undefined;
-  const cancel = new AbortController();
-  return {
-    prompt: (question: string) => {
-      if (!terminal) {
-        terminal = createInterface({
-          input: process.stdin,
-          output: process.stdout,
-        });
-        terminal.on('SIGINT', () => cancel.abort());
-        terminal.on('close', () => cancel.abort());
-      }
-      return terminal.question(question, { signal: cancel.signal });
-    },
-    close: () => terminal?.close(),
-    // Aborted by Ctrl+C or end of input once a question has been asked.
-    signal: cancel.signal,
-  };
 }

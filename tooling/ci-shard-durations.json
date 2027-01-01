@@ -219,7 +219,6 @@
   "tests/desktop-chat-state.test.ts": 344390500,
   "tests/desktop-clipboard.test.ts": 310155500,
   "tests/desktop-code-fences.test.ts": 294326500,
-  "tests/desktop-connection-state.test.ts": 232359500,
   "tests/desktop-context-filters.test.ts": 316875500,
   "tests/desktop-design-tokens.test.ts": 261079500,
   "tests/desktop-key-review-check.test.ts": 434003500,
