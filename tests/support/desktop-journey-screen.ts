@@ -37,8 +37,9 @@ const position = (selector: string, label: string, exact: boolean) => `(() => {
   const box = found.getBoundingClientRect();
   const y = Math.round(box.y + box.height / 2);
   const x = Math.round(box.x + box.width / 2);
-  if (!found.hasAttribute('data-model-row') || found.contains(document.elementFromPoint(x, y)))
+  if (found.contains(document.elementFromPoint(x, y)))
     return JSON.stringify([x, y]);
+  if (!found.hasAttribute('data-model-row')) return null;
   const labelX = Math.round(box.x + box.width / 4);
   return found.contains(document.elementFromPoint(labelX, y)) ? JSON.stringify([labelX, y]) : null;
 })()`;

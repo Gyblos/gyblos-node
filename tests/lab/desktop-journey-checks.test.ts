@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { MONEY_COPY } from '@gyblos/desktop/money-copy';
 
+import { withPreviewPage } from '../../lab/tools/desktop-preview/preview-render';
 import {
   chargeLedger,
   closeLedger,
@@ -21,6 +25,7 @@ import {
   parseJourneyFunding,
 } from '../support/desktop-journey-screen';
 import { journeySplit } from '../support/desktop-journey-split';
+import { evaluate } from '../support/desktop-transcript-scroll-browser';
 
 const table = (rows: string, actionable = true) =>
   `Seller\tModel\tUsed / deposit\tEnds\tState${actionable ? '\tAction' : ''}\n${rows}Returned channels stay here for 24 hours.`;
@@ -40,6 +45,41 @@ function ledger() {
 const BACK = returned('first', '0.000008 / 1.00', '0.999992');
 const UNUSED = open('—', '0.00 / 1.00');
 const matches = (rows: string) => rowsMatch(journeyRows(table(rows)), ledger());
+
+void test('a covered Stop control sends no pointer input until it is reachable', async (context) => {
+  const root = await mkdtemp(join(tmpdir(), 'journey-hit-'));
+  context.after(() =>
+    rm(root, { recursive: true, force: true, maxRetries: 5 }),
+  );
+  await withPreviewPage(
+    root,
+    new URL('about:blank'),
+    900,
+    true,
+    async (browser, session) => {
+      const read = (query: string) =>
+        evaluate<unknown>(browser, session, query);
+      await read(
+        `document.body.innerHTML = '<button aria-label="Stop response"><span>Stop</span></button><div style="position:fixed;inset:0"></div>'`,
+      );
+      let checks = 0;
+      let clicks = 0;
+      const screen = journeyScreen({
+        async evaluate(query) {
+          if (++checks === 2)
+            await read('document.querySelector("div").remove()');
+          return read(query);
+        },
+        async send() {
+          assert.ok(checks >= 2, 'The first click would hit the overlay');
+          clicks++;
+        },
+      });
+      await screen.click('Stop response');
+      assert.equal(clicks, 1);
+    },
+  );
+});
 
 void test('the billing journey closes only the actionable row for the exact model without evaluating model text', async () => {
   const model = 'example "model"';

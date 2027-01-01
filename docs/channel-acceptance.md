@@ -271,6 +271,8 @@ every charge and show isolation under failures before any rollout decision.
 | H198 | 3     | Resolved | T01  | Seller rate parsing pulled Node networking into the browser bundle. Keep exact conversion separate from the TOML reader and verify the spending control and streaming chat in a browser.                                             |
 | H199 | 1     | Resolved | C06  | Advertising Stop on the native fixture turned an interrupted stream into a coordinated finish. Test both negotiated outcomes and retain every settlement, replay and seller isolation assertion.                                     |
 | H200 | 3     | Resolved | T01  | The desktop journey could target a similarly named model or miss the last refund when Billing hid its action column. Match the enabled action by exact model and check every returned row.                                           |
+| H201 | 3     | Resolved | T01  | A covered control could receive a click at the overlay coordinates. Verify that the pointer reaches the target before sending input, including Stop.                                                                                 |
+| H202 | 3     | Resolved | T01  | Local HTTP diagnostics lost the selection code for a refused turn. Preserve only recognized codes and exclude the seller, refusal detail and retry deadline.                                                                         |
 
 ## Concurrency and cancellation
 
@@ -1384,10 +1386,15 @@ separately. H88 still applies.
       Reject missing or duplicate rows and a difference of one atomic unit. In
       the [desktop journey](../tests/lab/desktop-journey.test.ts), verify the
       refund before selecting the seller again and require exactly one new
-      generation with the expected charge. For H188, run the
-      [local validator rollback](../tests/lab/gateway-cache-rollout.ts) and
-      verify three price and usage combinations per stage. Check one deposit, 30
-      approved calls and a 998,860 refund.
+      generation with the expected charge. For H201, cover Stop in the browser,
+      require zero clicks while covered and one when reachable, then run
+      [free stop and recovery](../tests/lab/desktop-journey-answers.test.ts).
+      For H202, check
+      [typed refusals](../tests/buyer-http-payment-diagnostics.test.ts) and
+      [failure isolation](../tests/buyer-http-diagnostics.test.ts). For H188,
+      run the [local validator rollback](../tests/lab/gateway-cache-rollout.ts)
+      and verify three price and usage combinations per stage. Check one
+      deposit, 30 approved calls and a 998,860 refund.
       [Protocol advertisement](../tests/batch-endpoint.test.ts) checks that both
       window and sequential profiles advertise top-ups and stops alongside the
       accepted execution protocols.
