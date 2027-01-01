@@ -6,16 +6,6 @@ export interface ReachabilityExemption {
 
 export const REACHABILITY_EXEMPTIONS: readonly ReachabilityExemption[] = [
   {
-    source: 'apps/desktop/src/ui/connection-state.ts',
-    reason: 'test-only hook left after the unused Connections screen',
-    date: '2026-12-14',
-  },
-  {
-    source: 'apps/desktop/src/ui/startup-state.ts',
-    reason: 'test-only startup state, deletion queued with its test',
-    date: '2026-12-14',
-  },
-  {
     source: 'apps/desktop/src/wallet/index.ts',
     reason:
       'barrel only tests and tooling import; removal re-points 37 imports',
