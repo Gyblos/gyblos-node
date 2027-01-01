@@ -149,9 +149,8 @@ export async function routeContext(
   signal: AbortSignal,
 ) {
   const now = options.now ?? Date.now;
-  const { verifyIdentity, verifyIdentities } = buyerIdentityVerification(
-    prepared.identity,
-  );
+  const { unanswered, verifyIdentity, verifyIdentities } =
+    buyerIdentityVerification(prepared.identity);
   const request = {
     ...routedRequest(prepared.config.request, model),
     reasoning: REASONING_LEVELS.HIGH,
@@ -171,6 +170,7 @@ export async function routeContext(
       fetch: options.fetch ?? globalThis.fetch,
       now,
       signal,
+      unanswered,
       verifyIdentity,
       verifyIdentities,
     },

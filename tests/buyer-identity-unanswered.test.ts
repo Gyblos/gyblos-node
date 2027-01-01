@@ -3,9 +3,11 @@ import { realpath } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import type { Endpoint } from '@number0/iroh';
 import { getAddressEncoder } from '@solana/kit';
 
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
+import { freeBuyerDependencies } from '@gyblos/buyer/free-selection';
 import { buyerIdentityVerification } from '@gyblos/buyer/identity';
 import { IDENTITY_POLICY_CODES } from '@gyblos/core/identity-policy';
 import { openBuyerIdentityVerifier } from '@gyblos/node/identity-verifier';
@@ -143,4 +145,61 @@ for (const answered of [true, false])
     await discover();
     await discover();
     assert.equal(lookups, answered ? 1 : 2);
+  });
+
+for (const answered of [true, false])
+  void test(`listing models ${answered ? 'keeps a denied seller out of' : 'does not hide a seller from'} the next question after ${answered ? 'a denied' : 'an unanswered'} identity read`, async (t) => {
+    const home = await discoveryHome();
+    t.after(home.close);
+    const run = await discoveryRun();
+    t.after(() => run.wire.close());
+    const { now } = run.context;
+    const fetch = async () => discoveryResponse([run.entry]);
+    const config = {
+      ...run.config,
+      sellers: [],
+      identity: { rpcUrl: 'https://rpc.test' },
+      discovery: {
+        ...run.config.discovery,
+        open: true as const,
+        paidAuto: true as const,
+      },
+    };
+    let lookups = 0;
+    const listing = freeBuyerDependencies(
+      {
+        config,
+        stats: { rows: new Map(), save: async () => {} },
+        discovery: home.state,
+        identity: {
+          verify: async () => {
+            lookups++;
+            return {
+              ok: false,
+              code: answered
+                ? IDENTITY_POLICY_CODES.OWNER_MISMATCH
+                : IDENTITY_POLICY_CODES.UNAVAILABLE,
+            };
+          },
+        },
+      },
+      {
+        endpoint: {} as Endpoint,
+        buyer: run.request.params.buyer,
+        relayOnly: true,
+        now,
+        fetch,
+      },
+    );
+    const { selection, maxTokens } = config.request;
+    const signal = new AbortController().signal;
+    await listing.contextTokens!({ selection, maxTokens }, signal);
+    assert.equal(lookups, 1);
+    const question = await discoverBuyerSellers(config, home.state, {
+      fetch,
+      now,
+      openRelay: primaryRelayUrl(),
+      verifyIdentity: async () => true,
+    });
+    assert.equal(question.sellers.length, answered ? 0 : 1);
   });
