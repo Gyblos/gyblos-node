@@ -66,9 +66,10 @@ sustained load and recovery targets.
       [`gateway-ollama-pool`](../tests/lab/gateway-ollama-pool.ts),
       [`gateway-free-pool`](../tests/gateway-free-pool.test.ts).
 - [x] **OPEN06** Follow the English and Spanish guides. Open Playground from
-      Overview on first sign-in, receive a reply before creating any key, then
-      exercise key management and Activity. Check consent withdrawal and browser
-      privacy controls.
+      Overview on first sign-in, require visible text and final usage without an
+      error and check the Activity ID before creating any key. Then exercise key
+      management and Activity. Check consent withdrawal and browser privacy
+      controls.
       [`docs-gateway-channels`](../tests/docs-gateway-channels.test.ts),
       [`gateway-shared-ui`](../tests/gateway-shared-ui.test.ts),
       [`gateway-privacy`](../tests/lab/gateway-privacy.test.ts),

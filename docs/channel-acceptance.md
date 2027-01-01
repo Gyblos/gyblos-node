@@ -285,6 +285,8 @@ every charge and show isolation under failures before any rollout decision.
 | H212 | 4     | Resolved | G03  | Browser cleanup started before the visit had finished. Await shutdown, verify revocation and require no remaining profile on early return and on error.                                                                              |
 | H213 | 4     | Resolved | G03  | The rollout instructions omitted the Collector from the history count. Check all four databases by name and exercise preflight on the previous Collector history.                                                                    |
 | H214 | 4     | Resolved | G03  | A browser profile could still report a nonempty directory after shutdown. Retry removal only for transient locks and verify that both profiles disappear before removing the test home.                                              |
+| H215 | 4     | Resolved | G03  | A hidden or incomplete Playground reply could satisfy the browser check. Require visible text, final token usage and no error. Check the first Activity row before key creation.                                                     |
+| H216 | 4     | Resolved | G04  | A translation link could match the locale check on a guide written in another language. Match the document language on the root element.                                                                                             |
 
 ## Concurrency and cancellation
 
@@ -1217,11 +1219,13 @@ separately. H88 still applies.
       [fallback revocation](../tests/lab/gateway-public-browser.ts) in the
       invited workspace. For H212, require 401 and zero browser profiles after
       return and after an exception, before disposing the outer workspace. For
-      H214, repeat with two public workspaces. Require both first replies before
-      key creation, a completed peer after cancellation, two HTTP 401 responses
-      on revoked keys and zero remaining profiles. The
-      [cleanup test](../tests/remove-tree.test.ts) checks transient directory
-      locks, bounded retries and propagation of other errors. For H213, require
+      H214 and H215, repeat with two public workspaces. Require both first
+      replies and their Activity IDs before key creation. Reject hidden replies,
+      partial streams and composer errors. Verify one completed peer after
+      cancellation, two HTTP 401 responses on revoked keys and zero remaining
+      profiles. The [cleanup test](../tests/remove-tree.test.ts) checks
+      transient directory locks, bounded retries and propagation of other
+      errors. For H213, require
       [all four histories](../tooling/gateway-acceptance.test.ts) and
       [preflight](../tooling/d1-preflight.test.ts) for the Collector. Exchange
       the cache rate between CPU vLLM and Ollama. Check eight distinct charges
@@ -1365,7 +1369,10 @@ separately. H88 still applies.
       filter hides the row. Check that the
       [English and Spanish guides](../tests/docs-gateway-channels.test.ts) take
       a new account from the docs home page to a free Playground request and
-      Activity before API key setup. Require the
+      Activity before API key setup. For H216, verify that the
+      [exported pages](../apps/docs/test/redirects.test.ts) use the requested
+      language on the root element even when alternate translations are linked.
+      Require the
       [complete reporting histories](../tests/docs-gateway-channels.test.ts) to
       cover four signed approvals and four matching receipt pairs per tariff,
       including the repeated request after the buyer restarts. Check

@@ -156,16 +156,50 @@ async function createKey(pool: Pool, { page, expected }: Member) {
 }
 type Owner = Awaited<ReturnType<typeof createKey>>;
 
+const completedReply = `(()=>{
+  const pane=document.querySelector('[aria-label="Conversation"]');
+  const content=pane?.querySelector('article:nth-of-type(2) > div:last-child');
+  const usage=pane?.querySelector('[role="status"]');
+  const visible=node=>node?.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  return !!(visible(content) && content.innerText.trim() &&
+    visible(usage) && usage.innerText.endsWith('output tokens') &&
+    !document.querySelector('form [role="alert"],[aria-label="Stop response"]'));
+})()`;
+
+async function rejectIncomplete(page: BrowserActor) {
+  const results = await page.run(`(()=>{
+    const complete=()=>${completedReply};
+    const pane=document.querySelector('[aria-label="Conversation"]');
+    const content=pane.querySelector('article:nth-of-type(2) > div:last-child');
+    const status=pane.querySelector('[role="status"]');
+    const alert=document.createElement('span');
+    alert.setAttribute('role','alert');
+    content.style.visibility='hidden';
+    const hidden=complete();
+    content.style.removeProperty('visibility');
+    status.removeAttribute('role');
+    const partial=complete();
+    status.setAttribute('role','status');
+    document.querySelector('textarea').form.append(alert);
+    const failed=complete();
+    alert.remove();
+    return {hidden,partial,failed,restored:complete()};
+  })()`);
+  assert.deepEqual(results, {
+    hidden: false,
+    partial: false,
+    failed: false,
+    restored: true,
+  });
+}
+
 async function play(pool: Pool, user: Member) {
   const { page, expected } = user;
   assert.ok(!page.seen.key, 'Playground must work before creating a key');
   await page.click('Open Playground');
   await page.input('textarea', 'Reply with just the number 1.');
   await page.click('Send message');
-  await page.target(
-    'completed Playground message',
-    `!!document.querySelector('[aria-label="Conversation"] article:nth-of-type(2) > div:last-child')?.textContent.trim() && !document.querySelector('[aria-label="Stop response"]')`,
-  );
+  await page.target('completed Playground message', completedReply);
   const id = page.seen.playground;
   const counts = pool.measured.at(-1);
   assert.ok(id && counts && counts.output > 0);
@@ -206,6 +240,13 @@ async function checkActivity(user: Owner) {
     stats?.output,
     calls.reduce((n, row) => n + (row.counts?.output ?? 0), 0),
   );
+  await viewRequests(user);
+}
+
+async function viewRequests({
+  page,
+  expected,
+}: Pick<Member, 'page' | 'expected'>) {
   await page.view('activity');
   await page.target(
     'isolated Activity request IDs',
@@ -267,6 +308,8 @@ void test(
         );
         await play(pool, two);
         assert.equal(pool.measured.length, 2);
+        await rejectIncomplete(two.page);
+        await both(viewRequests(one), viewRequests(two));
         const [a, b] = await both(createKey(pool, one), createKey(pool, two));
         assert.ok(a && b);
         assert.ok(a.key.keyId !== b.key.keyId);

@@ -259,11 +259,14 @@ leaves OPEN07 open.
       [private login](../tests/gateway-login-ui.test.ts) cover method selection,
       key permissions, empty catalogs and stale paid or welcome state. The
       [browser exercise](../tests/lab/gateway-public-browser.ts) requires a
-      visible Playground reply for each account before either issues an API key.
-      Follow the [localized links](../tests/docs-gateway-channels.test.ts) from
-      the documentation home and the coding guide. The
+      visible Playground reply and its Activity ID for each account before
+      either issues an API key. Follow the
+      [localized links](../tests/docs-gateway-channels.test.ts) from the
+      documentation home and the coding guide. The
       [local Worker check](../apps/docs/test/redirects.test.ts) verifies the
-      public paths against the build. Verify the live site separately.
+      public paths and the root document language against the build. A link to a
+      translation cannot establish the current language. Verify the live site
+      separately.
 - [x] **OPEN07 · Native inference and usage.**
       [Native Gateway](../tests/gateway-native.test.ts) runs two public
       identities through one wallet-free buyer and one local Iroh seller.
@@ -835,9 +838,11 @@ Build the console first. Run the
 model store as described in the
 [software checks](gateway-code-acceptance.md#verification-procedure). Require
 two new workspaces with empty key lists. Follow **Open Playground** on the
-initial Overview without a manual refresh. Require a rendered answer in both
-profiles before creating the two scoped keys. The elapsed time for the first
-reply includes both simulated sign-ins and the full buffered response. It
+initial Overview without a manual refresh. Require visible text, final token
+usage and no composer error in both profiles. Check that hiding the answer,
+removing the usage indicator or showing an error invalidates the result. Match
+the first Activity IDs before creating either key. The elapsed time for the
+first reply includes both simulated sign-ins and the full buffered response. It
 excludes human authorization and public network latency. Measure those
 separately with the two participants. Send three JSON calls in total and two
 overlapping streams. Cancel one, let the other finish and send a replacement.

@@ -3,6 +3,17 @@ import test from 'node:test';
 
 import { createTestHarness } from 'wrangler';
 
+function pageInLanguage(html: string, locale: string) {
+  return /<html\b[^>]*\slang="([^"]+)"/i.exec(html)?.[1] === locale;
+}
+
+void test('a translation link cannot substitute for the page language', () => {
+  const page =
+    '<html lang="en"><head><link rel="alternate" hreflang="es"></head></html>';
+  assert.ok(pageInLanguage(page, 'en'));
+  assert.equal(pageInLanguage(page, 'es'), false);
+});
+
 void test('Cloudflare permanently redirects locale entry points to their exported pages', async (t) => {
   const server = createTestHarness({
     workers: [{ configPath: new URL('../wrangler.jsonc', import.meta.url) }],
@@ -27,10 +38,7 @@ void test('Cloudflare permanently redirects locale entry points to their exporte
       redirect: 'manual',
     });
     assert.equal(page.status, 200);
-    assert.match(
-      await page.text(),
-      new RegExp('<html[^>]*lang="' + locale + '"'),
-    );
+    assert.ok(pageInLanguage(await page.text(), locale), path);
   }
 });
 
@@ -45,7 +53,7 @@ void test('both Gateway guides serve the Playground and API setup at their publi
     const response = await fetch(new URL(path, url), { redirect: 'manual' });
     assert.equal(response.status, 200, path);
     const html = await response.text();
-    assert.ok(html.includes('lang="' + locale + '"'), path);
+    assert.ok(pageInLanguage(html, locale), path);
     assert.ok(html.includes('href="https://app.gyblos.tech"'), path);
     for (const anchor of ['sign-in', 'first-request', 'connect'])
       assert.ok(html.includes('id="' + anchor + '"'), path + '#' + anchor);
