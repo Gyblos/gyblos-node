@@ -111,6 +111,7 @@ export interface DiscoverOptions extends OpenOptions {
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
   unlisted?: () => void;
+  staleRoute?: (nodeId: string) => void;
   known?: KnownAnswers;
   lookAgain?: () => boolean;
   pageSize?: number;
@@ -243,7 +244,7 @@ export async function discoverBuyerSellers(
     kept: new Set(),
     now: now(),
   };
-  const remembered = discoveryBatch();
+  const remembered = discoveryBatch(options.staleRoute);
   const flush = async () => {
     if (!remembered.sellers.length) return;
     await state.observeMany(remembered.sellers.splice(0), {

@@ -227,6 +227,12 @@ leaves OPEN07 open.
       [Identity checks](../tests/buyer-identity-unanswered.test.ts) distinguish
       a missing reply during model listing from a denied identity. Verify the
       seller again on the next question when the original read was unanswered.
+      [Queued discovery](../tests/buyer-queued-discovery.test.ts) checks catalog
+      renewal while waiting for a busy seller. The next poll fetches a fresh
+      listing before using the new Iroh or HTTPS route. A replay stays
+      ineligible. The [CLI](../tests/lab/cli-e2e-wait-for-turn.test.ts) holds
+      one channel through a 20-second wait and sends the request once. This
+      local check does not increase live capacity.
 - [x] **OPEN05 · Capacity and cancellation.**
       [Pool tests](../tests/gateway-free-pool.test.ts) and
       [Durable Object tests](../tests/gateway-merchant-bridge.test.ts) cover a

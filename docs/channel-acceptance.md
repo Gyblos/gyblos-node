@@ -288,6 +288,7 @@ every charge and show isolation under failures before any rollout decision.
 | H215 | 4     | Resolved | G03  | A hidden or incomplete Playground reply could satisfy the browser check. Require visible text, final token usage and no error. Check the first Activity row before key creation.                                                     |
 | H216 | 4     | Resolved | G04  | A translation link could match the locale check on a guide written in another language. Match the document language on the root element.                                                                                             |
 | H217 | 4     | Resolved | G03  | The browser check accepted a repeated Activity ID in place of a missing request. Match each expected ID once, in any order.                                                                                                          |
+| H218 | 3     | Resolved | T02  | A busy seller renewed its catalog during a wait. The buyer exhausted its polls on a superseded route and returned 503. Refresh the listing on the next poll for that seller and keep the original deadline.                          |
 
 ## Concurrency and cancellation
 
@@ -1193,6 +1194,10 @@ separately. H88 still applies.
 - [x] **G03** Verified. Check the
       [hosted buyer socket](../tooling/gateway-dependencies.test.ts) and install
       from the frozen lockfile in a fresh checkout before testing the bridge.
+      For H218, distinguish the
+      [buyer's wait for a fresh route](../tests/buyer-queued-discovery.test.ts)
+      from [Gateway admission](../tests/gateway-free-pool.test.ts). A saturated
+      free pool still refuses extra work without dispatching another request.
       Check [two tariffs](../tests/gateway-managed.test.ts) against the same
       synthetic usage. Reconcile the
       [invited Worker](../tests/lab/gateway-managed-workerd.ts) with the
@@ -1545,7 +1550,15 @@ separately. H88 still applies.
       Keep readers separate from the peers that signed the approvals.
 - [x] **T02** Verified. Interrupt Iroh and query through HTTPS, reverse
       direction and repeat with each transport alone. Preserve identity,
-      receipts and terms. Never execute twice or take an unauthorized route.
+      receipts and terms. Never execute twice or take an unauthorized route. For
+      H218, [replace the catalog](../tests/buyer-queued-discovery.test.ts) after
+      a busy quote, while the previous listing is cached. Reject the old route,
+      read the alternate page size on the next poll and check the signed Iroh or
+      HTTPS destination. Replaying the old listing cannot reset the wait. An
+      unrelated busy seller cannot trigger this read. In the
+      [CLI queue](../tests/lab/cli-e2e-wait-for-turn.test.ts), hold a single
+      slot for 20 seconds. Verify unchanged funds and one existing channel while
+      waiting, then exactly one generation for the waiting buyer.
       [Both protocol directions](../tests/https-channel-switch.test.ts) cover
       interrupted output, lost acknowledgements and checkpoints, session/7
       negotiation and H45. For H193, resolve the test endpoint once per

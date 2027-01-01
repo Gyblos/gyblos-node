@@ -46,7 +46,7 @@ function withRelay(seller: StaticControlSeller) {
   return seller;
 }
 
-export function discoveryBatch() {
+export function discoveryBatch(staleRoute?: (nodeId: string) => void) {
   const sellers: KnownSeller[] = [];
   const routes = new Map<string, DiscoveredSeller>();
   return {
@@ -88,10 +88,13 @@ export function discoveryBatch() {
           !route ||
           route.catalog.owner !== seller.owner ||
           route.catalog.expiresAt <= now ||
-          route.presence.expiresAt <= now ||
-          !state.currentRoute(route, now)
+          route.presence.expiresAt <= now
         )
           continue;
+        if (!state.currentRoute(route, now)) {
+          staleRoute?.(seller.nodeId);
+          continue;
+        }
         if (!route.httpsOrigin) {
           if (
             mode !== MODE.HTTPS &&

@@ -191,6 +191,7 @@ export function busyWait(
     extend: (ms: number) => sellers.extend(ms),
     limited: (waitMs: number | undefined) => sellers.limited(waitMs),
     refusal: () => last,
+    queuedFor: (nodeId: string) => last !== undefined && seen.has(nodeId),
     saw: (nodeId: string, since = 0) => (seen.get(nodeId) ?? -1) >= since,
     busyNow: () => busyIn(latest),
     awayNow: () => [...latest.values()].some((code) => !UNSERVED.has(code)),

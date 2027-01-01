@@ -168,6 +168,14 @@ each distinct answer for 10 seconds and could otherwise return the same gap. If
 another buyer already asked for that page during the gap, it can still return
 the gap. If the second read fails, the first refusal stands.
 
+A seller can also report a newer catalog directly while the index still returns
+the previous one. The buyer rejects the superseded route. If it has already
+waited for that seller after a busy quote, the next scheduled poll uses the same
+bounded second read described above. The buyer checks the signed route again
+before requesting a quote. This adds no extra pause, extends no deadline and
+never resends a prompt. A listing that is still out of date cannot authorize a
+connection.
+
 The same gap can hide the name of a model from the list of models that the buyer
 serves, before any seller is chosen. A request that names a model the last
 reading of that list lacks, or shows only with offers the caller may not use,

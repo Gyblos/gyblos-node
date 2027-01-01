@@ -441,6 +441,8 @@ Un vendedor experimental puede acordar con el comprador más solicitudes simult�
 
 La espera no consume el tiempo de la respuesta. Una solicitud espera diez minutos como máximo; después termina con un error de tiempo agotado y no se cobra nada. Al cancelar una solicitud en fila, se retira antes de contactar al vendedor. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
 
+Si un vendedor ocupado cambia su catálogo mientras esperas, tu comprador busca la actualización en la siguiente consulta. Mantén abierta la solicitud original. El comprador verifica la ruta y el precio antes de enviar tu mensaje.
+
 Con una clave de API, el reenvío automático tras un corte de conexión o al agotarse la espera local por la primera respuesta se limita a ofertas gratuitas verificadas y termina en cuanto tu herramienta recibe contenido. Una petición pagada se reenvía solo si el vendedor prueba que no cobró nada, y pagas una sola vez. Si la conexión se corta o el motor del vendedor falla antes de recibir contenido, tu comprador vuelve a preguntar al mismo vendedor, hasta 3 veces en total. Tras una falla del motor, como un 429 del proveedor del vendedor, espera 2, 5 y 15 segundos antes de cada intento. Si el vendedor rechaza una opción como `temperature`, tu comprador puede preguntar otra vez sin ella o a otro vendedor (mira [Muestreo](#muestreo)). Sin esa prueba, un posible envío pagado termina los reintentos automáticos.
 
 Una conexión cortada puede no entregar ninguna cabecera de respuesta, así que desactiva los reintentos

@@ -57,7 +57,10 @@ sustained load and recovery targets.
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **OPEN04** Accept configured sellers and models only. Keep catalogs
       isolated across buyer connections and generations. Recheck an unanswered
-      identity lookup on the next question. Preserve an explicit denial.
+      identity lookup on the next question. Preserve an explicit denial. Refresh
+      a superseded listing for the busy seller on the next poll. Reject a replay
+      without extending the wait.
+      [Queued discovery](../tests/buyer-queued-discovery.test.ts),
       [`buyer-identity-unanswered`](../tests/buyer-identity-unanswered.test.ts),
       [`gateway-shared-host`](../tests/gateway-shared-host.test.ts),
       [`gateway-catalog-read`](../tests/gateway-catalog-read.test.ts).
