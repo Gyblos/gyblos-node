@@ -439,6 +439,12 @@ journey for each enabled funding mode before announcing signup.
 - Open the console in a browser. Its HTML requests `no-transform` to prevent
   proxy-injected scripts. Verify that no third-party scripts appear on the
   sign-in page and that the script policy still allows only the same origin.
+- Check the public guides before sharing their links. Build the static site with
+  `pnpm docs:build` and run `pnpm docs:test`. Open the guides in
+  [English](https://docs.gyblos.com/en/buyers/gateway) and
+  [Spanish](https://docs.gyblos.com/es/buyers/gateway) in a fresh browser.
+  Require HTTP 200, the matching language and a link to the intended console. A
+  successful local export cannot establish which version is deployed.
 - Listing models is free and does not use a chat request. `GET /v1/models`
   requires a Gyblos API key to select the account and its allowed models. Verify
   that a request without a key returns HTTP 401.

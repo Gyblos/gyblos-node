@@ -83,8 +83,11 @@ load and crash targets.
       20 complete approvals without another generation. Reconcile all 1,000
       usage rows with the ledger. With 31 input and eight output tokens per
       request require 8,000 micro-USD captured, 7,000 seller-channel units
-      approved, 993,000 test units returned and no pending balance. Include the
-      20 verified charges on cancelled deliveries in spending. Exclude these
+      approved, 993,000 test units returned and no pending balance. Match the
+      [validator balances](managed-channel-lab.md#shared-workload-and-signed-settlement)
+      to 6,731 seller units, 268 treasury units and one unit of rounding. The
+      100 outstanding requests in each wave share eight llama.cpp slots. Include
+      the 20 verified charges on cancelled deliveries in spending. Exclude these
       deliveries from the 980 successes. The
       [controlled replay](../tests/lab/gateway-scale.ts) partitions those
       successes into 400 and 580 on consecutive UTC days. Deduplicate 64
@@ -221,6 +224,9 @@ leaves OPEN07 open.
       bridge. [Worker admission](../tests/gateway-open.test.ts) excludes
       unconfigured models and prevents a free-only slot from advertising welcome
       entries. A slot credential cannot authorize a claim.
+      [Identity checks](../tests/buyer-identity-unanswered.test.ts) distinguish
+      a missing reply during model listing from a denied identity. Verify the
+      seller again on the next question when the original read was unanswered.
 - [x] **OPEN05 · Capacity and cancellation.**
       [Pool tests](../tests/gateway-free-pool.test.ts) and
       [Durable Object tests](../tests/gateway-merchant-bridge.test.ts) cover a
@@ -228,6 +234,13 @@ leaves OPEN07 open.
       cancellation and reuse, 429 on saturation and 503 on outage. A failed send
       produces a cancellation frame without a second inference. Losing the
       operator login never asks a customer to renew it.
+      [Ollama over Iroh](../tests/lab/gateway-ollama-pool.ts) verifies that a
+      second buyer cannot exceed a seller's single slot. Expect 429 with
+      `limit_reached` under both failover policies. Cancel the first request and
+      complete a new one. At two slots the other stream finishes without
+      interruption. The
+      [channel opening queue](channel-acceptance.md#concurrency-and-cancellation)
+      is separate and does not queue a rejected free request.
       [Overlapping catalog reads](../tests/gateway-catalog-read.test.ts) must
       send one list request for 100 concurrent readers, leave the chat slot
       independent, discard stale replies after reconnect and remove the read on
@@ -245,7 +258,12 @@ leaves OPEN07 open.
 - [x] **OPEN06 · Console.** [Shared UI](../tests/gateway-shared-ui.test.ts) and
       [private login](../tests/gateway-login-ui.test.ts) cover method selection,
       key permissions, empty catalogs and stale paid or welcome state. The
-      customer can use the Playground before issuing an API key.
+      [browser exercise](../tests/lab/gateway-public-browser.ts) requires a
+      visible Playground reply for each account before either issues an API key.
+      Follow the [localized links](../tests/docs-gateway-channels.test.ts) from
+      the documentation home and the coding guide. The
+      [local Worker check](../apps/docs/test/redirects.test.ts) verifies the
+      public paths against the build. Verify the live site separately.
 - [x] **OPEN07 · Native inference and usage.**
       [Native Gateway](../tests/gateway-native.test.ts) runs two public
       identities through one wallet-free buyer and one local Iroh seller.
@@ -427,13 +445,18 @@ node --import tsx --test --test-concurrency=2 \
       identity changes, invitations and independent balances across keys. The
       credit Worker receives synthetic seller signatures for accounting.
       Spending 5 microdollars leaves 4,999,995 for one account and 5,000,000 for
-      the other. Free requests leave both unchanged, including when the issuer
-      is unavailable. The [campaign lab](../tests/lab/gateway-credits-local.ts)
-      uses one issuer for claims, reservations and signed reports. Run public
-      mixed and campaign-only pools and the private mixed pool. Require two HTTP
-      402 responses before confirmation without any reservation, a separate
-      grant per account, matching Activity IDs and HTTP 401 after key
-      revocation.
+      the other. The
+      [reservation test](../tests/free-credits-usage-atomicity.test.ts) checks a
+      single D1 batch for the reservation and debit, rollback on failure and
+      exactly one debit after a lost reply. The
+      [race test](../tests/free-credits-usage-races.test.ts) checks duplicate
+      use IDs and competing requests against the remaining balance. Free
+      requests leave both unchanged, including when the issuer is unavailable.
+      The [campaign lab](../tests/lab/gateway-credits-local.ts) uses one issuer
+      for claims, reservations and signed reports. Run public mixed and
+      campaign-only pools and the private mixed pool. Require two HTTP 402
+      responses before confirmation without any reservation, a separate grant
+      per account, matching Activity IDs and HTTP 401 after key revocation.
 - [x] **MODEL05 · Dispatch and console.**
       [Dispatch](../tests/gateway-promotions.test.ts),
       [native JSON and streaming](../tests/gateway-native.test.ts) and
@@ -811,11 +834,16 @@ Build the console first. Run the
 `CHROME_BIN` pointing at a Chromium-compatible binary and an isolated Ollama
 model store as described in the
 [software checks](gateway-code-acceptance.md#verification-procedure). Require
-two new workspaces, two scoped keys, two Playground calls, three JSON calls and
-two overlapping streams. Cancel one, let the other finish and send a
-replacement. Compare every request ID and key total in Activity. Expect 401
-after each revocation and empty financial tables. The separate
-[pool test](../tests/lab/gateway-workerd-pool.ts) requires reuse of the
+two new workspaces with empty key lists. Follow **Open Playground** on the
+initial Overview without a manual refresh. Require a rendered answer in both
+profiles before creating the two scoped keys. The elapsed time for the first
+reply includes both simulated sign-ins and the full buffered response. It
+excludes human authorization and public network latency. Measure those
+separately with the two participants. Send three JSON calls in total and two
+overlapping streams. Cancel one, let the other finish and send a replacement.
+Compare every request ID and key total in Activity. Expect 401 after each
+revocation, empty financial tables and zero browser profiles after teardown. The
+separate [pool test](../tests/lab/gateway-workerd-pool.ts) requires reuse of the
 cancelled slot while the other stream is still active.
 
 Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the
@@ -1024,8 +1052,9 @@ operator must authorize any change to the credits service separately.
       `app.gyblos.tech` callback. Health returned 200. Anonymous catalog
       and account requests each returned 401. The
       [local browser test](../tests/lab/gateway-public-browser.ts) used two
-      simulated identities, two Iroh buyers and Ollama. It matched seven
-      requests, six completions, one cancellation and two revoked keys.
+      simulated identities, two Iroh buyers and Ollama. Both received a first
+      answer before key creation. It matched seven requests, six completions,
+      one cancellation and two revoked keys.
       An existing operator completed GitHub sign-in in an isolated Brave
       profile and verified two successful free API requests and revocation.
       Both previously uninvited workspaces still need the complete journey

@@ -195,6 +195,28 @@ void test('docs: managed native admission has a matched host capacity and a sepa
   );
 });
 
+void test('docs: both home pages lead to a first Playground response before creating a key', async () => {
+  for (const [suffix, locale] of [
+    ['', 'en'],
+    ['.es', 'es'],
+  ] as const) {
+    const route = '/' + locale + '/buyers/gateway';
+    const home = await page('index', suffix);
+    assert.ok(home.includes('](' + route + ')'), route);
+    const guide = await page('buyers/gateway', suffix);
+    const start = guide.split('[#first-request]')[0]!;
+    assert.ok(start.includes('](https://app.gyblos.tech)'));
+    assert.ok(start.includes('**Continue with GitHub**'));
+    const first = guide.split('[#first-request]')[1]?.split('\n## ')[0];
+    assert.ok(first);
+    for (const label of ['Open Playground', 'Free', 'Activity'])
+      assert.ok(first.includes('**' + label + '**'), label);
+    assert.ok(guide.indexOf('[#first-request]') < guide.indexOf('[#connect]'));
+    const coding = await page('buyers/use-from-code', suffix);
+    assert.ok(coding.includes('](' + route + '#connect)'), route + '#connect');
+  }
+});
+
 void test('docs: gateway client examples cover the stateless routes and retry rules in both languages', async () => {
   for (const suffix of ['', '.es']) {
     const guide = await page('buyers/gateway', suffix);

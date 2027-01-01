@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempDisposable } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -8,6 +8,7 @@ import { record } from '@gyblos/gateway/contract';
 import type { DevToolsSocket } from '../../lab/tools/desktop-preview/devtools-socket';
 import { withPreviewPage } from '../../lab/tools/desktop-preview/preview-render';
 import { evaluate } from '../support/desktop-transcript-scroll-browser';
+import { removeTree } from '../support/remove-tree';
 import { consoleOrigin, type startWorker } from './gateway-workerd-runtime';
 
 type Site = Pick<Awaited<ReturnType<typeof startWorker>>, 'edge' | 'github'>;
@@ -206,9 +207,14 @@ function controls(devtools: DevToolsSocket, session: string, seen: Captured) {
     return true;
   })()`,
     );
-  const refresh = async () => {
+  const workspace = async () => {
     await target('workspace', '!!document.querySelector(\'a[href="#keys"]\')');
-    const previous = seen.summary;
+    const result = seen.summary;
+    assert.ok(result);
+    return result;
+  };
+  const refresh = async () => {
+    const previous = await workspace();
     await click('Refresh data');
     const until = Date.now() + 15_000;
     while (seen.summary === previous && Date.now() < until) await delay(40);
@@ -217,7 +223,7 @@ function controls(devtools: DevToolsSocket, session: string, seen: Captured) {
     assert.ok(result);
     return result;
   };
-  return { run, click, input, target, view, refresh };
+  return { run, click, input, target, view, workspace, refresh };
 }
 
 export type BrowserActor = ReturnType<typeof controls> & {
@@ -230,9 +236,13 @@ export async function browser<T>(
   id: number,
   run: (actor: BrowserActor) => Promise<T>,
 ) {
-  await using profile = await mkdtempDisposable(join(root, 'browser-'));
+  await using cleanup = new AsyncDisposableStack();
+  const profile = cleanup.adopt(
+    await mkdtemp(join(root, 'browser-')),
+    removeTree,
+  );
   return await withPreviewPage(
-    profile.path,
+    profile,
     new URL('about:blank'),
     1280,
     true,

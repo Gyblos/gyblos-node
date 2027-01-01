@@ -56,15 +56,20 @@ sustained load and recovery targets.
       [`gateway-open`](../tests/gateway-open.test.ts),
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **OPEN04** Accept configured sellers and models only. Keep catalogs
-      isolated across buyer connections and generations.
+      isolated across buyer connections and generations. Recheck an unanswered
+      identity lookup on the next question. Preserve an explicit denial.
+      [`buyer-identity-unanswered`](../tests/buyer-identity-unanswered.test.ts),
       [`gateway-shared-host`](../tests/gateway-shared-host.test.ts),
       [`gateway-catalog-read`](../tests/gateway-catalog-read.test.ts).
 - [x] **OPEN05** Cancel a stream without blocking the other caller. At capacity
       return a temporary refusal, then reuse the released slot.
       [`gateway-ollama-pool`](../tests/lab/gateway-ollama-pool.ts),
       [`gateway-free-pool`](../tests/gateway-free-pool.test.ts).
-- [x] **OPEN06** Exercise login, key management, Playground and the Activity
-      view. Check consent withdrawal and browser privacy controls.
+- [x] **OPEN06** Follow the English and Spanish guides. Open Playground from
+      Overview on first sign-in, receive a reply before creating any key, then
+      exercise key management and Activity. Check consent withdrawal and browser
+      privacy controls.
+      [`docs-gateway-channels`](../tests/docs-gateway-channels.test.ts),
       [`gateway-shared-ui`](../tests/gateway-shared-ui.test.ts),
       [`gateway-privacy`](../tests/lab/gateway-privacy.test.ts),
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
@@ -112,7 +117,10 @@ sustained load and recovery targets.
       [`seller-offer-catalog`](../tests/seller-offer-catalog.test.ts),
       [`seller-policy-vector`](../tests/seller-policy-vector.test.ts).
 - [x] **MODEL04** Keep claims separate across accounts and consistent across
-      keys for one account. Tie each charge to one grant.
+      keys for one account. Tie each charge to one grant. Verify one atomic
+      reservation and debit even if the caller loses the reply or retries.
+      [`free-credits-usage-atomicity`](../tests/free-credits-usage-atomicity.test.ts),
+      [`free-credits-usage-races`](../tests/free-credits-usage-races.test.ts),
       [`gateway-promotion-isolation`](../tests/gateway-promotion-isolation.test.ts),
       [`gateway-credits-local`](../tests/lab/gateway-credits-local.ts).
 - [x] **MODEL05** Honor the seller's opt-in and the key scope. Display the
@@ -234,7 +242,9 @@ sustained load and recovery targets.
 - [x] **Live customer journey** Use two fresh browser profiles, the built UI, a
       synthetic GitHub issuer and an actual local engine. Verify seven separate
       requests on two shared Iroh buyers, one cancellation, per-key totals and
-      both revocations.
+      both revocations. Verify profile removal after each visit, including
+      interrupted setup. Check bounded retries for a busy directory.
+      [`remove-tree`](../tests/remove-tree.test.ts),
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **Live campaign** Require confirmation in a mixed pool and in a
       campaign-only pool. Verify separate grants, signed reports and final

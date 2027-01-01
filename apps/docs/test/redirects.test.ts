@@ -33,3 +33,21 @@ void test('Cloudflare permanently redirects locale entry points to their exporte
     );
   }
 });
+
+void test('both Gateway guides serve the Playground and API setup at their public paths', async (t) => {
+  const server = createTestHarness({
+    workers: [{ configPath: new URL('../wrangler.jsonc', import.meta.url) }],
+  });
+  t.after(() => server.close());
+  const { url } = await server.listen();
+  for (const locale of ['en', 'es']) {
+    const path = '/' + locale + '/buyers/gateway';
+    const response = await fetch(new URL(path, url), { redirect: 'manual' });
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    assert.ok(html.includes('lang="' + locale + '"'), path);
+    assert.ok(html.includes('href="https://app.gyblos.tech"'), path);
+    for (const anchor of ['sign-in', 'first-request', 'connect'])
+      assert.ok(html.includes('id="' + anchor + '"'), path + '#' + anchor);
+  }
+});

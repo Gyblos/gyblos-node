@@ -16,6 +16,11 @@ import { beginText, object } from './gateway-workerd-client';
 import { api, migrate, startWorker } from './gateway-workerd-runtime';
 import { stageKey } from './managed-channel-console';
 
+async function profiles(root: string) {
+  return (await readdir(root)).filter((name) => name.startsWith('browser-'))
+    .length;
+}
+
 for (const fail of [false, true])
   void test(
     'an interrupted managed console rehearsal revokes its key and removes its profile on ' +
@@ -31,15 +36,11 @@ for (const fail of [false, true])
       });
       try {
         await migrate(site.edge, 'gateway', 'DB');
-        const profiles = async () =>
-          (await readdir(dir.path)).filter((name) =>
-            name.startsWith('browser-'),
-          ).length;
         const interrupted = new Error('interrupted rehearsal');
         let key: Awaited<ReturnType<typeof stageKey>> | undefined;
         const visit = browser(dir.path, site, id, async (page) => {
           key = await stageKey(page, site.edge, id);
-          assert.equal(await profiles(), 1);
+          assert.equal(await profiles(dir.path), 1);
           if (fail) throw interrupted;
         });
         if (fail) await assert.rejects(visit, (error) => error === interrupted);
@@ -49,7 +50,7 @@ for (const fail of [false, true])
         assert.equal(denied.status, 401);
         await denied.body?.cancel();
         assert.equal(
-          await profiles(),
+          await profiles(dir.path),
           0,
           'browser profile survived browser shutdown',
         );
@@ -71,15 +72,23 @@ async function both<T>(a: Promise<T>, b: Promise<T>) {
   });
 }
 
-async function join(pool: Pool, page: BrowserActor, id: number) {
+async function join(page: BrowserActor, id: number) {
+  const started = performance.now();
   await page.click('Continue with GitHub');
-  const before = await page.refresh();
+  const before = await page.workspace();
   assert.equal(before.workspace, 'public-' + id);
   assert.equal(before.shared, true);
   assert.equal(before.creditsEnabled, false);
   assert.equal(before.promotions, undefined);
   assert.ok(Array.isArray(before.recent) && !before.recent.length);
+  assert.ok(Array.isArray(before.keys) && !before.keys.length);
   assert.equal(page.seen.authorizations, 1);
+  const expected: Expected[] = [];
+  return { page, started, expected };
+}
+type Member = Awaited<ReturnType<typeof join>>;
+
+async function createKey(pool: Pool, { page, expected }: Member) {
   await page.view('keys');
   await page.click('Create API key');
   await page.input('#key-name', page.name);
@@ -110,7 +119,6 @@ async function join(pool: Pool, page: BrowserActor, id: number) {
     listed.data.filter(record).map(({ id, funding }) => [id, funding]),
     [[modelId, 'free']],
   );
-  const expected: Expected[] = [];
   const ask = async () => {
     const response = await pool.edge.dispatchFetch(api + 'chat/completions', {
       method: 'POST',
@@ -146,16 +154,17 @@ async function join(pool: Pool, page: BrowserActor, id: number) {
   };
   return { key, page, models, expected, ask, revoke };
 }
-type Owner = Awaited<ReturnType<typeof join>>;
+type Owner = Awaited<ReturnType<typeof createKey>>;
 
-async function play(pool: Pool, user: Owner) {
+async function play(pool: Pool, user: Member) {
   const { page, expected } = user;
-  await page.view('playground');
+  assert.ok(!page.seen.key, 'Playground must work before creating a key');
+  await page.click('Open Playground');
   await page.input('textarea', 'Reply with just the number 1.');
   await page.click('Send message');
   await page.target(
     'completed Playground message',
-    `document.querySelectorAll('[aria-label="Conversation"] article').length===2 && !document.querySelector('[aria-label="Stop response"]')`,
+    `!!document.querySelector('[aria-label="Conversation"] article:nth-of-type(2) > div:last-child')?.textContent.trim() && !document.querySelector('[aria-label="Stop response"]')`,
   );
   const id = page.seen.playground;
   const counts = pool.measured.at(-1);
@@ -249,16 +258,20 @@ void test(
     const pool = await ollamaPool(t, resources, 2);
     await browser(pool.root, pool, 437, async (first) => {
       await browser(pool.root, pool, 641, async (second) => {
-        const [a, b] = await both(
-          join(pool, first, 437),
-          join(pool, second, 641),
+        const [one, two] = await both(join(first, 437), join(second, 641));
+        assert.ok(one && two);
+        await play(pool, one);
+        const elapsed = Math.round(performance.now() - one.started);
+        t.diagnostic(
+          'Local sign-in start to first Playground reply: ' + elapsed + ' ms',
         );
+        await play(pool, two);
+        assert.equal(pool.measured.length, 2);
+        const [a, b] = await both(createKey(pool, one), createKey(pool, two));
         assert.ok(a && b);
         assert.ok(a.key.keyId !== b.key.keyId);
-        for (const owner of [a, b]) {
-          await play(pool, owner);
-          await owner.ask();
-        }
+        await a.ask();
+        await b.ask();
         await overlap(pool, a, b, resources);
         assert.equal(
           new Set([...a.expected, ...b.expected].map((r) => r.id)).size,
@@ -273,6 +286,7 @@ void test(
         await b.revoke();
       });
     });
+    assert.equal(await profiles(pool.root), 0);
     pool.github.check();
     const db = await pool.edge.getD1Database('DB');
     for (const table of [

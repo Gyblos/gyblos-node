@@ -284,6 +284,7 @@ every charge and show isolation under failures before any rollout decision.
 | H211 | 4     | Resolved | G03  | Assigning a different engine to each tariff could hide a pricing failure. Exchange the rates and independently recompute each charge and approval from measured usage.                                                               |
 | H212 | 4     | Resolved | G03  | Browser cleanup started before the visit had finished. Await shutdown, verify revocation and require no remaining profile on early return and on error.                                                                              |
 | H213 | 4     | Resolved | G03  | The rollout instructions omitted the Collector from the history count. Check all four databases by name and exercise preflight on the previous Collector history.                                                                    |
+| H214 | 4     | Resolved | G03  | A browser profile could still report a nonempty directory after shutdown. Retry removal only for transient locks and verify that both profiles disappear before removing the test home.                                              |
 
 ## Concurrency and cancellation
 
@@ -1091,7 +1092,8 @@ separately. H88 still applies.
       [llama.cpp streams](../tests/lab/gateway-scale-engine.test.ts) and
       `GYBLOS_LAB_SCALE_VALIDATOR=1` in the shared workload. At 31 inputs and
       eight outputs per request verify 8,000 micro-USD captured, 7,000 approved,
-      993,000 returned and zero held. Follow the
+      993,000 returned and zero held. Reconcile the approved 7,000 with 6,731
+      seller units, 268 treasury units and one program unit. Follow the
       [balance checks](managed-channel-lab.md#shared-workload-and-signed-settlement).
       [Economics](../tests/analytics-economy.test.ts) excludes zero amounts from
       paid cohorts and flags one-sided approvals and charges. Separate
@@ -1215,14 +1217,19 @@ separately. H88 still applies.
       [fallback revocation](../tests/lab/gateway-public-browser.ts) in the
       invited workspace. For H212, require 401 and zero browser profiles after
       return and after an exception, before disposing the outer workspace. For
-      H213, require [all four histories](../tooling/gateway-acceptance.test.ts)
-      and [preflight](../tooling/d1-preflight.test.ts) for the Collector.
-      Exchange the cache rate between CPU vLLM and Ollama. Check eight distinct
-      charges per run, JSON and streamed usage, per-key coverage and every
-      rendered Activity detail. Reopen both financial roles and the seller
-      listener. Recover each operation from the buyer store after restarting the
-      HTTP service. Cross-check the ordered ledger in `managed-channel-audit.ts`
-      and reject transposed lines. Require the same two deposits across all four
+      H214, repeat with two public workspaces. Require both first replies before
+      key creation, a completed peer after cancellation, two HTTP 401 responses
+      on revoked keys and zero remaining profiles. The
+      [cleanup test](../tests/remove-tree.test.ts) checks transient directory
+      locks, bounded retries and propagation of other errors. For H213, require
+      [all four histories](../tooling/gateway-acceptance.test.ts) and
+      [preflight](../tooling/d1-preflight.test.ts) for the Collector. Exchange
+      the cache rate between CPU vLLM and Ollama. Check eight distinct charges
+      per run, JSON and streamed usage, per-key coverage and every rendered
+      Activity detail. Reopen both financial roles and the seller listener.
+      Recover each operation from the buyer store after restarting the HTTP
+      service. Cross-check the ordered ledger in `managed-channel-audit.ts` and
+      reject transposed lines. Require the same two deposits across all four
       passes, both settlements and both refunds. Use the
       [isolated procedure](managed-channel-lab.md#two-seller-preproduction-rehearsal).
       Keep the [priced installation](network-compatibility-cache.md#rollout)
@@ -1355,7 +1362,10 @@ separately. H88 still applies.
       [Playground](../tests/gateway-client-timing.test.ts) after duplicate or
       changed totals. Keep the
       [selected request](../tests/lab/gateway-cache-view.ts) current even when a
-      filter hides the row. Require the
+      filter hides the row. Check that the
+      [English and Spanish guides](../tests/docs-gateway-channels.test.ts) take
+      a new account from the docs home page to a free Playground request and
+      Activity before API key setup. Require the
       [complete reporting histories](../tests/docs-gateway-channels.test.ts) to
       cover four signed approvals and four matching receipt pairs per tariff,
       including the repeated request after the buyer restarts. Check
