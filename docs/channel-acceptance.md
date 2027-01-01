@@ -275,6 +275,7 @@ every charge and show isolation under failures before any rollout decision.
 | H202 | 3     | Resolved | T01  | Local HTTP diagnostics lost the selection code for a refused turn. Preserve only recognized codes and exclude the seller, refusal detail and retry deadline.                                                                         |
 | H203 | 3     | Resolved | T01  | Selecting a seller while its owner close was still pending could race a fresh quote. Skip preparation and wait only for a live question to that seller.                                                                              |
 | H204 | 3     | Resolved | T01  | The journey could assume Stop was clicked after the control moved. Check its position after moving the pointer and confirm one trusted click on the intended control.                                                                |
+| H205 | 4     | Resolved | G03  | The Worker restart test could pass without measuring any cache reads. Negotiate reporting after restart and match a positive count to vLLM, Activity and the recovered approval at ordinary rates.                                   |
 
 ## Concurrency and cancellation
 
@@ -1176,11 +1177,15 @@ separately. H88 still applies.
       buyer-signed channel total. Require a distinct request and capture for
       each owner of the same operation name. Vary the input counts to require
       different charges. Read each response as soon as it arrives. Test both
-      arrival orders and preserve the request-to-owner association. After
-      reopening the delegated key ledger, compare all three approvals to each
-      owner's usage and D1 amounts by request ID. A replay keeps the original
-      ID. Revoking one key must allow the other to finish on the original
-      channel. Follow the
+      arrival orders and preserve the request-to-owner association. Both initial
+      replies must omit cached input. Restart the delegated endpoint and repeat
+      the longer prefix with `cache_usage_v1` on the same channel. Require
+      positive cache reads within the input count. Match them to vLLM, the
+      response, Activity and the recovered approval. With no cache price, verify
+      the ordinary input and output rates for both the charge and approval.
+      Compare all three approvals in the reopened ledger to each owner's usage
+      and D1 amounts by request ID. A replay keeps the original ID. Revoking one
+      key must allow the other to finish on the original channel. Follow the
       [native masking rollout](gateway.md#shared-buyer-masking) and
       [account and key isolation](../tests/gateway-mask-isolation.test.ts)
       checks. An upgraded [Worker](../tests/lab/gateway-workerd.ts) and socket

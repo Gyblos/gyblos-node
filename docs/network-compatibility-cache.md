@@ -94,11 +94,18 @@ isolated copies. The source builds perform the debits in the lab.
 
 ## Rollout
 
-- [ ] Apply the
+- [x] Apply the
       [credit migration and dual reader](free-credits.md#upgrade-an-existing-credit-service-for-cache-reads)
       before upgrading designated sellers. Keep support for pending old and new
       reports until the service reconciles all reservations. Never retry a
-      credit failure against a wallet.
+      credit failure against a wallet. The hosted service had the cache column
+      before the reader upgrade and zero outstanding reservations on both sides
+      of the update. The
+      [v2 restart](../tests/free-credit-compatibility.test.ts) and
+      [negotiated report](../tests/free-credits-cache.test.ts) tests use
+      synthetic grants. Both reject a second report with 409 and refund only
+      once. Live claims remain a separate
+      [installation check](gateway-free-acceptance.md#checks-before-promotion).
 - [ ] Upgrade receipt consumers before sending extended receipts. Exercise mixed
       packaged peers and rollback with both price shapes. Keep this release
       check open until deployment is authorized and verified.
