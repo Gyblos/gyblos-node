@@ -48,6 +48,33 @@ void test('each Gateway code check has its own executable evidence, independent 
   await validate(local, rollout);
 });
 
+void test('the Gateway release count matches the checked rows', async () => {
+  const rollout = await readFile(release, 'utf8');
+  const rows = entries(rollout);
+  const completed = rows.filter((row) => row.checked).length;
+  assert.equal(
+    rollout.match(/^\*\*(\d+\/\d+) release checks complete\.\*\*/m)?.[1],
+    completed + '/' + rows.length,
+  );
+});
+
+void test('HOST07 checks seller costs independently of optional provider invoices', async () => {
+  for (const guide of [release, software]) {
+    const host = entries(await readFile(guide, 'utf8')).find(
+      (entry) => entry.id === 'HOST07',
+    );
+    assert.ok(host);
+    for (const proof of [
+      'tests/seller-offer-cost.test.ts',
+      'tests/offer-profit.test.ts',
+      'tests/lab/gateway-hosted-reconciliation.ts',
+    ])
+      assert.ok(host.evidence.includes(proof), 'HOST07 needs ' + proof);
+  }
+  const rollout = await readFile(release, 'utf8');
+  assert.match(rollout, /^### Optional internal invoice reconciliation$/m);
+});
+
 void test('CACHE07 identifies all four migration histories before the rollout', async () => {
   const rollout = entries(await readFile(release, 'utf8'));
   const cacheCheck = rollout.find((entry) => entry.id === 'CACHE07');
