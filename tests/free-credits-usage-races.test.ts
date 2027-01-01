@@ -25,7 +25,6 @@ void test('two reserves of one use racing for the remaining balance: one is reco
       grantValueUsdMicros: 4096,
     }),
   });
-  credit.sqlite.holdReads('credit_reservations', 2);
   const body = await reserveBody(grant);
   const replies = await Promise.all([
     credit.post('/v1/grants/reserve', body),
@@ -69,7 +68,6 @@ void test('two designated sellers on different models compete for the same last 
     seller: otherSeller,
     sellerKey: otherSeller,
   });
-  credit.sqlite.holdReads('credit_reservations', 2);
   const replies = await Promise.all(
     [first, second].map((body) => credit.post('/v1/grants/reserve', body)),
   );

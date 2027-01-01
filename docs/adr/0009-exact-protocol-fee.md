@@ -1,6 +1,6 @@
 # ADR 0009: Exact protocol fee collection requires a quantized charge and splitter
 
-- Status: Proposed; founder approval is required before implementation
+- Status: Proposed, not scheduled; the approximate split is accepted on mainnet
 - Date: 2026-12-11
 - Owners: Gyblos maintainers
 
@@ -28,14 +28,13 @@ treasury owners are `DEVNET_TREASURY_OWNER`
 (`Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP`), distinct from the Gyblos fee
 treasury.
 
-Issue #1111 says exact collection remains unmet before mainnet. The founder's
-2026-11-15 decision accepted the 9616/384 approximation for the devnet beta only
-and kept exact collection unmet before mainnet. The
-[public seller documentation](../../apps/docs/content/docs/sellers/get-paid.mdx)
-now describes paid mainnet channels, but no later decision reviewed for this ADR
-accepts the approximation on mainnet or retires the exact-collection gate. This
-ADR does not resolve that launch-policy conflict; it records the technical
-migration proposal and the decision points that need explicit approval.
+The founder's 2026-11-15 decision accepted the 9616/384 approximation for the
+devnet beta only and kept exact collection as a condition for mainnet. On
+2026-12-31 the founder accepted the same 9616/384 split on mainnet, including
+the rounding dust that stays in the payment program's own treasury, and retired
+that condition. The active split is therefore the decided rule on both networks.
+This ADR keeps the exact migration as a technical proposal that is not
+scheduled, with the decision points that would need explicit approval.
 
 ## Proposed decision
 
@@ -179,10 +178,9 @@ payment, devnet or mainnet transaction.
 - The splitter is new on-chain custody and needs independent review before real
   funds. Funded-wallet, deployment and migration execution remain separate
   operational decisions.
-- Exact atomic rounding, exact collection, the mainnet gate, promotion fee
-  treatment and the final treasury/custody design remain unapproved until the
-  founder records those decisions. This ADR must be updated to Accepted only
-  with that approval.
+- Exact atomic rounding, exact collection, promotion fee treatment and the final
+  treasury/custody design remain unapproved until the founder records those
+  decisions. This ADR must be updated to Accepted only with that approval.
 
 ## References
 

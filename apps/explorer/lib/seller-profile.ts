@@ -2,6 +2,7 @@ import type { Figure } from '../components/board/constants';
 import type { ModelStat, PaymentSide, SellerDay } from './collector-shape';
 import { DISPLAY, NODE_STATE, SELLER_STATUS } from './constants';
 import type { DiscoverySnapshot, OfferedModel } from './discovery';
+import type { ModelIdentity } from './discovery-shape';
 import {
   latencyFigure,
   rateFigure,
@@ -11,7 +12,7 @@ import {
 } from './figures';
 import { mergedLatency } from './latency';
 import type { GithubAccount, NodeState } from './network-status';
-import { uptimeRatio } from './offers';
+import { modelKey, uptimeRatio } from './offers';
 import { sellerDisplayName } from './seller-identity';
 import { requestsKnown, sideFigures } from './usage';
 
@@ -101,6 +102,32 @@ export function sellerTotals(days: readonly SellerDay[]) {
     free: sideFigures(active.map((day) => day.free)),
     paid: sideFigures(active.map((day) => day.paid)),
   };
+}
+
+function allModelsListed(
+  days: readonly SellerDay[],
+  models: readonly ModelStat[],
+) {
+  const { free, paid } = sellerTotals(days);
+  const listed = (side: PaymentSide) =>
+    sideFigures(models.map((model) => model[side])).requests;
+  return listed('free') >= free.requests && listed('paid') >= paid.requests;
+}
+
+export function modelRequestsFigure(
+  {
+    days,
+    models,
+  }: { days: readonly SellerDay[]; models: readonly ModelStat[] },
+  model: ModelIdentity,
+) {
+  const key = modelKey(model);
+  const stat = models.find((entry) => modelKey(entry) === key);
+  return requestsFigure(
+    stat?.paid?.requests.headline ?? 0,
+    stat?.free?.requests.headline ?? 0,
+    requestsKnown(days) && allModelsListed(days, models),
+  );
 }
 
 export function sellerFigures({

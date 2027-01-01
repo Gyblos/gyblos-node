@@ -24,6 +24,7 @@ interface InjectedFault {
 
 export interface SqliteCreditsD1 extends D1Database {
   raw: Sqlite;
+  calls: string[][];
   failNext(fault: InjectedFault): void;
   holdReads(marker: string, arrivals: number): void;
 }
@@ -39,6 +40,10 @@ class Statement implements D1PreparedStatement {
     return new Statement(this.database, this.query, values);
   }
 
+  text(): string {
+    return this.query;
+  }
+
   matches(marker: string): boolean {
     return this.query.includes(marker);
   }
@@ -48,18 +53,21 @@ class Statement implements D1PreparedStatement {
   }
 
   async all(): Promise<{ results: D1Row[] }> {
+    this.database.calls.push([this.query]);
     await this.database.arrive(this.query);
     const result = await this.database.serial(() => this.step());
     return { results: result.results ?? [] };
   }
 
   async run(): Promise<D1Result> {
+    this.database.calls.push([this.query]);
     await this.database.arrive(this.query);
     return this.database.serial(() => this.step());
   }
 }
 
 interface SqliteCreditsD1Core {
+  calls: string[][];
   run(query: string, values: D1Value[]): D1Result;
   serial<T>(task: () => T | Promise<T>): Promise<T>;
   arrive(query: string): Promise<void>;
@@ -87,6 +95,7 @@ export function createSqliteCreditsD1(
   for (const sql of migrationFiles(directory)) raw.exec(sql);
   const pending: InjectedFault[] = [];
   let hold: ReadHold | null = null;
+  const calls: string[][] = [];
   let tail: Promise<unknown> = Promise.resolve();
 
   function serial<T>(task: () => T | Promise<T>): Promise<T> {
@@ -129,10 +138,11 @@ export function createSqliteCreditsD1(
     return result;
   }
 
-  const core: SqliteCreditsD1Core = { run, serial, arrive };
+  const core: SqliteCreditsD1Core = { calls, run, serial, arrive };
 
   return {
     raw,
+    calls,
     failNext(fault: InjectedFault) {
       pending.push(fault);
     },
@@ -146,6 +156,11 @@ export function createSqliteCreditsD1(
     prepare: (query: string) => new Statement(core, query),
     batch: (statements: D1PreparedStatement[]) =>
       serial(() => {
+        calls.push(
+          statements.map((statement) =>
+            statement instanceof Statement ? statement.text() : '',
+          ),
+        );
         raw.exec('BEGIN');
         let results: D1Result[];
         try {

@@ -85,7 +85,8 @@ on top of the seller's net price, not taken out of it:
   shifts a small share from Gyblos to the seller. The program also floors each
   payout, and at most one atom of rounding dust goes to the payment program's
   own treasury. The fee Gyblos collects is therefore approximate, not exactly 4%
-  of the seller's net amount.
+  of the seller's net amount. This split is the accepted rule on devnet and
+  mainnet.
 
 [ADR 0009](adr/0009-exact-protocol-fee.md) records a proposed exact-collection
 migration, not an approved or active rule: quantize a canonical charge to a
