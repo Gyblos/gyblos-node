@@ -74,8 +74,6 @@ export const DEVNET_GYBLOS_TREASURY =
 export const MAINNET_GYBLOS_TREASURY =
   '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
 
-// The surcharge is added to seller net prices. Collection uses the protocol's rounded split:
-// each payout is floored and residual goes to the payment program treasury (ADR 0009).
 export const PROTOCOL_FEE = {
   // 4% (founder, 2026-11-10; was 3%).
   bps: 400,
