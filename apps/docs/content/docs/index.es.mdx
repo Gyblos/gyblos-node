@@ -1,11 +1,16 @@
 ---
 title: Documentación de Gyblos
-description: Gyblos es una red entre pares para inferencia de IA. Usa modelos como comprador u ofrece uno como vendedor.
+description: Gyblos es un mercado abierto de inferencia de IA. Crea una API key para usar modelos desde tus herramientas, o vende el modelo que ejecutas.
 ---
 
-Gyblos es una red entre pares para inferencia de IA. Los **vendedores** ejecutan un modelo en su propio
-equipo y lo ofrecen a la red. Los **compradores** conversan con esos modelos en la app de escritorio, o los
-llaman desde sus propios programas con APIs compatibles con OpenAI y Anthropic.
+Gyblos es un mercado abierto de inferencia de IA. Los **vendedores** ejecutan un modelo en su propio equipo y
+lo ofrecen gratis o al precio que fijan. Los **compradores** crean una API key en la app de escritorio y usan
+esos modelos desde sus propias herramientas con APIs compatibles con OpenAI y Anthropic, o conversan con ellos
+en la app.
+
+La app de escritorio y la línea de comandos conectan tu equipo con el vendedor de igual a igual (P2P), con
+cifrado de extremo a extremo. Cuando no es posible una conexión directa, un relay transporta el tráfico
+cifrado. Consulta [Conexiones y relays](/es/getting-started/how-it-works#conexiones-y-relays).
 
 Gyblos funciona en mainnet de Solana, con USDC y SOL reales, y el registro de vendedores está abierto. Las
 ofertas gratuitas no necesitan billetera. Las ofertas con precio se pagan en USDC. Devnet es una red de prueba
