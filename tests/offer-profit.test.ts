@@ -25,18 +25,22 @@ import { chunk, finish, sse } from './support/fake-openai';
 import { BASE, FAKE_SECRET, offer } from './support/node-config-fixtures';
 import { welcomeFixture } from './support/welcome-spending';
 
+const baseCosts = 'input_per_mtok="1", output_per_mtok="2"';
+const cacheCosts =
+  baseCosts + ', cached_input_per_mtok="0.25", cache_write_per_mtok="1.25"';
+
 async function hosted(
   earnings: EarningsRecorder,
   kind: EngineKind = ENGINE_KINDS.OPENAI,
   send?: (body: unknown) => string,
+  cost = cacheCosts + ', target_margin_bps=0',
 ) {
   const file = parseNodeConfig(
     BASE +
       offer({
         model: 'hosted-sample',
         engine: `{ kind="${kind}", url="https://example.com${kind === ENGINE_KINDS.OPENAI ? '/v1' : ''}", context_tokens=4096, prompt_cache=true, ${kind === ENGINE_KINDS.OPENAI ? 'stream_options=false, ' : ''}api_key_env="HOSTED_KEY" }`,
-        extra:
-          'custom = true\nreasoning = ["off"]\ncost = { input_per_mtok="1", output_per_mtok="2", cached_input_per_mtok="0.25", cache_write_per_mtok="1.25", target_margin_bps=0 }',
+        extra: `custom = true\nreasoning = ["off"]\ncost = { ${cost} }`,
       }),
   );
   assert.ok(file.ok);
@@ -63,6 +67,49 @@ async function hosted(
   const { ready } = await prepareSellerOffers(settings, options);
   return liveSellerOffer(ready[0]!, options);
 }
+
+void test('two sellers can estimate different costs for the same model, price and usage', async () => {
+  const seller = async (cost: string) => {
+    const samples: (EarningsSample | undefined)[] = [];
+    const live = await hosted(
+      { record: (_model, sample) => samples.push(sample) },
+      ENGINE_KINDS.OPENAI,
+      undefined,
+      cost,
+    );
+    return { live, samples };
+  };
+  const a = await seller(baseCosts);
+  const b = await seller(cacheCosts);
+  assert.deepEqual(a.live.offer, b.live.offer);
+  for (const { live } of [a, b]) {
+    assert.ok(live.upstream?.record);
+    live.upstream.record(
+      {
+        inputTokens: 5,
+        cachedInputTokens: 2,
+        cacheWriteInputTokens: 1,
+        outputTokens: 2,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+      8n,
+    );
+  }
+  assert.deepEqual(a.samples, [
+    { costPicoUsd: '9000000', savingsPicoUsd: '0', revenuePicoUsd: '8000000' },
+  ]);
+  assert.deepEqual(b.samples, [
+    {
+      costPicoUsd: '7750000',
+      savingsPicoUsd: '1250000',
+      revenuePicoUsd: '8000000',
+    },
+  ]);
+});
+
 void test('model pricing floors stay private and cache keys isolate peers and live offers', async () => {
   const recorder = { record: () => {} };
   const a = await hosted(recorder);

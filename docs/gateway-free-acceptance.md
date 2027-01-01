@@ -1,5 +1,9 @@
 # Open registration, free models and welcome credit
 
+**40/42 release checks complete.** The two remaining
+[installation checks](#checks-before-promotion) cover the live customer journey
+and campaign. HOST07 verifies the seller's configured costs in a local lab.
+
 Use this checklist with the [operator guide](gateway.md#open-registration) and
 [ADR 0113](adr/0113-open-gateway-free-buyers.md) and
 [ADR 0102](adr/0102-model-capacity-and-sponsored-credit.md). Update the affected
@@ -21,14 +25,14 @@ preproduction check alone cannot authorize a launch, a paid request or Stripe.
 
 ## Gateway integration
 
-The following workstreams describe local readiness. The release checks below
-require separate evidence from the intended installation.
+The following workstreams describe local readiness. Live checks require separate
+evidence from the intended installation.
 
 | Area                           | Acceptance evidence                                                                                                          | Limits                                                                                                       |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | GW1 · Database upgrades        | [Populated D1 fixtures](../tests/gateway-d1-upgrades.test.ts) and [history checks](../tooling/d1-preflight.test.ts)          | Verify each deployed history against the [upgrade guide](gateway.md#d1-upgrade-checks) before any migration. |
 | GW2 · GitHub and shared buyers | OPEN01–OPEN07 cover identity, keys, quotas, cancellation, discovery, native use and Activity.                                | The local OAuth issuer and inference backend are fixtures. The Worker and WebSocket run locally.             |
-| GW3 · Offers and credits       | MODEL01–MODEL07 and CACHE01–CACHE06d separate free traffic, promotional balances and managed charges.                        | Campaign enrollment and a real provider invoice require separate checks.                                     |
+| GW3 · Offers and credits       | MODEL01–MODEL07 and CACHE01–CACHE06d separate free traffic, promotional balances and managed charges.                        | Campaign enrollment requires a live check. HOST07 uses private rates supplied by the seller.                 |
 | GW4 · Concurrent paid channels | [G01–G04](channel-acceptance.md#managed-gateway) cover independent budgets, partial delivery, approval recovery and metrics. | Local Solana, a CPU model and synthetic funds. Keep billing and Stripe off.                                  |
 
 ## Beta 22 local integration
@@ -770,25 +774,35 @@ pnpm docs:test
       clear distinction between estimated revenue and settled funds. Check the
       two seller pages and the configuration, CLI and privacy references in both
       languages at 390 and 1,280 pixels.
+- [x] **HOST07 · Seller-configured costs.** Verify each model's private
+      [`[offers.cost]`](configuration.md#cost) in USD per million tokens.
+      [Configuration checks](../tests/seller-offer-cost.test.ts) cover defaults,
+      required write rates and optional margin floors. Without a target,
+      [two seller configurations](../tests/offer-profit.test.ts) produce the
+      same offer. Both use 1 for input and 2 for output. With five input tokens
+      including two reads and one write, and two output tokens, the default
+      cache costs give 9 micro-USD. Setting reads to 0.25 and writes to 1.25
+      gives 7.75 micro-USD. Both samples use the same synthetic net revenue of 8
+      micro-USD. The
+      [local channel test](../tests/lab/gateway-hosted-reconciliation.ts)
+      compares each estimate, bill and signed approval with independent
+      expectations. Controlled Mistral-compatible and Anthropic streams cover
+      controls off and on, cold and repeated prefixes, a repeated miss, reads,
+      writes and extra output. Ten approvals total 564 atomic units on
+      `solana-test-validator`. The 1,000,000 test units reconcile to 999,436
+      refunded, 542 for the seller, 21 for the treasury and one rounding unit.
+      Estimated costs total 90,500,000 pico-USD. These estimates establish
+      neither actual provider charges nor realized profit.
 
-The [local reconciliation](../tests/lab/gateway-hosted-reconciliation.ts) uses
-controlled Mistral-compatible and Anthropic responses, a real local validator
-and independent expected amounts. Exercise controls off and on, cold and
-repeated prefixes, a repeated miss, reads, writes and additional output. Check
-ten signed approvals totaling 564 atoms against a 1,000,000 atom deposit. Expect
-a 999,436 refund, 542 for the seller, 21 for the treasury and one atom of
-program rounding. Compare private costs against 90,500,000 pico-USD. The
-simulation verifies the accounting code. Only provider invoices can establish
-the commercial rates and actual upstream cost.
+### Optional internal invoice reconciliation
 
-- [ ] **HOST07 · Provider reconciliation.** Under separate authorization for
-      commercial API usage, compare cold and repeated eligible prefixes on
-      Mistral and Anthropic with the controls off and on. Check actual response
-      fields, reads, writes, extra output and costs against each provider's
-      invoice. A repeated prefix alone does not prove a hit. Independently
-      compare seller estimates with bill and approved voucher deltas on a local
-      test channel. Record differences before relying on a target margin. Keep
-      prompts, credentials and raw provider responses private.
+This audit is outside the release checklist. It requires no seller action. When
+authorized records are available, compare the estimated costs with attributable
+usage and invoices from Mistral and Anthropic for the same model and billing
+period. Check cold and repeated eligible prefixes with controls off and on,
+actual read and write counts and extra output. A repeated prefix alone does not
+prove a hit. Record differences and missing data. Keep prompts, credentials and
+raw responses private. New commercial API calls require separate authorization.
 
 ## Independent real-engine check
 

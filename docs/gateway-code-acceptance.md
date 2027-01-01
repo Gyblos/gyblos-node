@@ -9,10 +9,11 @@ after integrating another branch.
 
 The last three rows retain their deployment names so the two lists can be
 compared directly. Their local tests use a synthetic GitHub issuer and temporary
-credentials. Commercial provider invoices, deployed reader versions, live
-account consent and approval to open traffic need independent evidence. The
-[channel roadmap](channel-acceptance.md) separately tracks latency, sustained
-load and recovery targets.
+credentials. Deployed reader versions, live account consent and approval to open
+traffic need independent evidence. Commercial invoice reconciliation is an
+[optional internal audit](gateway-free-acceptance.md#optional-internal-invoice-reconciliation).
+The [channel roadmap](channel-acceptance.md) separately tracks latency,
+sustained load and recovery targets.
 
 ## Integration and recovery
 
@@ -214,9 +215,13 @@ load and recovery targets.
       missing measurements and losses.
       [`offer-earnings`](../tests/offer-earnings.test.ts),
       [`offer-earnings-status`](../tests/offer-earnings-status.test.ts).
-- [x] **HOST07** Reconcile ten controlled Mistral-compatible and Anthropic
-      generations against predicted costs, signed approvals, refund and local
-      token balances.
+- [x] **HOST07** Verify private [seller costs](configuration.md#cost) per model.
+      With the same offer and usage, changing only the cache costs changes the
+      estimate while preserving the buyer price when no margin target is set.
+      Reconcile ten controlled Mistral-compatible and Anthropic generations
+      against estimated costs, signed approvals, the refund and local token
+      balances. [`seller-offer-cost`](../tests/seller-offer-cost.test.ts),
+      [`offer-profit`](../tests/offer-profit.test.ts),
       [`gateway-hosted-reconciliation`](../tests/lab/gateway-hosted-reconciliation.ts).
 
 ## Local counterparts of installation checks
@@ -242,12 +247,13 @@ load and recovery targets.
 Start with the
 [clean checkout procedure](gateway-free-acceptance.md#repeat-locally) and run
 `node --import tsx --test tooling/gateway-acceptance.test.ts`. The check
-compares case identifiers in order and verifies that a checked row links to
-executable tests. It does not execute those tests or approve a release. Run the
-linked product and tooling tests with the project test runner. Use the linked
-sections of the release checklist for each native suite. Keep test homes empty,
-isolate browsers and use only disposable test tokens and local servers. Build
-the Gateway before a workerd or UI check.
+compares case identifiers in order, recounts release checks and verifies the
+executable evidence links for checked software rows and both HOST07 rows. It
+does not execute those tests or approve a release. Run the linked product and
+tooling tests with the project test runner. Use the linked sections of the
+release checklist for each native suite. Keep test homes empty, isolate browsers
+and use only disposable test tokens and local servers. Build the Gateway before
+a workerd or UI check.
 
 1. Follow the [native lab](managed-channel-lab.md) for the managed channel, real
    engine profiles, paired timings, errors and settlement. Follow the

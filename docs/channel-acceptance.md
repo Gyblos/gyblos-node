@@ -822,7 +822,11 @@ every charge and show isolation under failures before any rollout decision.
       seller share when checkpoints interleave. For H185, require complete
       [hosted stream usage](../tests/engine-prompt-cache.test.ts). For H186,
       [two consecutive bills](../tests/offer-profit.test.ts) for 34 atoms each
-      contribute 32 and 33 to the seller. In the
+      contribute 32 and 33 to the seller. With no margin target, vary only the
+      private cache costs across two seller configurations. Require identical
+      offers and net revenue with different estimates for the same usage
+      [in HOST07](gateway-free-acceptance.md#hosted-models-and-seller-earnings).
+      In the
       [local validator reconciliation](../tests/lab/gateway-hosted-reconciliation.ts),
       check 564 approved, 542 for the seller, 21 for the treasury and one
       rounding atom. Repeat block, receipt, reservation, START and ACK.
