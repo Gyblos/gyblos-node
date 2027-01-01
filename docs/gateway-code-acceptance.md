@@ -243,8 +243,9 @@ sustained load and recovery targets.
 - [x] **Live customer journey** Use two fresh browser profiles, the built UI, a
       synthetic GitHub issuer and an actual local engine. Verify seven separate
       requests on two shared Iroh buyers, one cancellation, per-key totals and
-      both revocations. Verify profile removal after each visit, including
-      interrupted setup. Check bounded retries for a busy directory.
+      both revocations. Match every Activity ID exactly once per workspace.
+      Verify profile removal after each visit, including interrupted setup.
+      Check bounded retries for a busy directory.
       [`remove-tree`](../tests/remove-tree.test.ts),
       [`gateway-public-browser`](../tests/lab/gateway-public-browser.ts).
 - [x] **Live campaign** Require confirmation in a mixed pool and in a

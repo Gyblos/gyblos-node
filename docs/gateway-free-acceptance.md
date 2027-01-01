@@ -846,9 +846,10 @@ first reply includes both simulated sign-ins and the full buffered response. It
 excludes human authorization and public network latency. Measure those
 separately with the two participants. Send three JSON calls in total and two
 overlapping streams. Cancel one, let the other finish and send a replacement.
-Compare every request ID and key total in Activity. Expect 401 after each
-revocation, empty financial tables and zero browser profiles after teardown. The
-separate [pool test](../tests/lab/gateway-workerd-pool.ts) requires reuse of the
+Compare key totals and require one Activity row per expected request ID in each
+workspace, independent of display order. Expect 401 after each revocation, empty
+financial tables and zero browser profiles after teardown. The separate
+[pool test](../tests/lab/gateway-workerd-pool.ts) requires reuse of the
 cancelled slot while the other stream is still active.
 
 Run the [two-account lab](../tests/lab/gateway-credits-local.ts) using the

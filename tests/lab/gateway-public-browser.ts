@@ -252,7 +252,9 @@ async function viewRequests({
     'isolated Activity request IDs',
     `(()=>{
     const rows=[...document.querySelectorAll('[aria-label^="View request "]')];
-    return rows.length===${expected.length} && rows.every(e=>${JSON.stringify(expected.map((row) => row.id))}.includes(e.getAttribute('aria-label').slice(13)));
+    const missing=new Set(${JSON.stringify(expected.map((row) => row.id))});
+    return rows.length===${expected.length} &&
+      rows.every(e=>missing.delete(e.getAttribute('aria-label').slice(13))) && !missing.size;
   })()`,
   );
 }

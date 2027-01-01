@@ -287,6 +287,7 @@ every charge and show isolation under failures before any rollout decision.
 | H214 | 4     | Resolved | G03  | A browser profile could still report a nonempty directory after shutdown. Retry removal only for transient locks and verify that both profiles disappear before removing the test home.                                              |
 | H215 | 4     | Resolved | G03  | A hidden or incomplete Playground reply could satisfy the browser check. Require visible text, final token usage and no error. Check the first Activity row before key creation.                                                     |
 | H216 | 4     | Resolved | G04  | A translation link could match the locale check on a guide written in another language. Match the document language on the root element.                                                                                             |
+| H217 | 4     | Resolved | G03  | The browser check accepted a repeated Activity ID in place of a missing request. Match each expected ID once, in any order.                                                                                                          |
 
 ## Concurrency and cancellation
 
@@ -1223,9 +1224,10 @@ separately. H88 still applies.
       replies and their Activity IDs before key creation. Reject hidden replies,
       partial streams and composer errors. Verify one completed peer after
       cancellation, two HTTP 401 responses on revoked keys and zero remaining
-      profiles. The [cleanup test](../tests/remove-tree.test.ts) checks
-      transient directory locks, bounded retries and propagation of other
-      errors. For H213, require
+      profiles. For H217, compare every visible Activity ID exactly once with
+      the owner's expected requests, independent of row order. The
+      [cleanup test](../tests/remove-tree.test.ts) checks transient directory
+      locks, bounded retries and propagation of other errors. For H213, require
       [all four histories](../tooling/gateway-acceptance.test.ts) and
       [preflight](../tooling/d1-preflight.test.ts) for the Collector. Exchange
       the cache rate between CPU vLLM and Ollama. Check eight distinct charges
