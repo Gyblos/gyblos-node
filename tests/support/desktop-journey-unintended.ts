@@ -12,7 +12,7 @@ const SEARCH = 'Search quick actions';
 const CHEAPEST = '[data-strategy]';
 const GONE_MS = 120_000;
 
-async function heldEnter({ screen, report, network }: Journey) {
+async function heldEnter({ screen, report, network, address }: Journey) {
   const chat = journeyChat(screen, report, network);
   if (!(await chat.pick(WAITED)))
     throw new Error(`${WAITED} could not be chosen.`);
@@ -46,7 +46,8 @@ async function heldEnter({ screen, report, network }: Journey) {
     `"${DRAFT}" (0 generated)`,
   );
   if ((await screen.dialog()) !== '') await screen.press('Escape');
-  await chat.answered(WAITED, 'one press of Enter');
+  if (await chat.answered(WAITED, 'one press of Enter'))
+    await report.money(screen, address, 'after the deliberate send');
 }
 
 async function heldOnTheModelButton({ screen, report }: Journey) {

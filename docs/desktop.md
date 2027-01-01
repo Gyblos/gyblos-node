@@ -1066,7 +1066,10 @@ Billing, and the wallet restored from its file on a second computer. A second
 case gives a wallet only one deposit and asks two sellers in turn: the first
 channel closes on its own to pay for the second, and that money may count only
 once. A third stops an answer halfway and asks the same seller again. A fourth
-checks that the app never sends a draft or picks a paid offer by itself.
+checks that the app never sends a draft or picks a paid offer by itself. Holding
+Enter in quick actions must leave the draft untouched. After the buyer sends it
+once, the journey waits for the exact balance and channel amount before checking
+that the same funds appear only once.
 
 The other files walk one situation each, with a wallet that holds about one
 deposit: three models in turn with Auto, and with sellers chosen by hand; two

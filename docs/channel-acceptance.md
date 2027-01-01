@@ -289,6 +289,7 @@ every charge and show isolation under failures before any rollout decision.
 | H216 | 4     | Resolved | G04  | A translation link could match the locale check on a guide written in another language. Match the document language on the root element.                                                                                             |
 | H217 | 4     | Resolved | G03  | The browser check accepted a repeated Activity ID in place of a missing request. Match each expected ID once, in any order.                                                                                                          |
 | H218 | 3     | Resolved | T02  | A busy seller renewed its catalog during a wait. The buyer exhausted its polls on a superseded route and returned 503. Refresh the listing on the next poll for that seller and keep the original deadline.                          |
+| H219 | 3     | Resolved | T01  | The draft journey compared balances while the deposit still showed as opening. Keep the single-send assertion and wait for the exact figures before the end-of-step checks.                                                          |
 
 ## Concurrency and cancellation
 
@@ -1460,8 +1461,15 @@ separately. H88 still applies.
       Reject missing or duplicate rows and a difference of one atomic unit. In
       the [desktop journey](../tests/lab/desktop-journey.test.ts), verify the
       refund before selecting the seller again and require exactly one new
-      generation with the expected charge. For H201, cover Stop in the browser,
-      require zero clicks while covered and one when reachable, then run
+      generation with the expected charge. For H219, run the
+      [draft journey](../tests/lab/desktop-journey-draft.test.ts). Holding Enter
+      in quick actions must preserve the draft and generate nothing. A
+      deliberate send must generate once. Starting from 10 simulated USDC,
+      require 9.999992 total, 9 available and 0.999992 in the channel after
+      spending eight atomic units. One stale opening reading can recover within
+      25 seconds. A persistent mismatch must fail the comparison and the
+      end-of-step checks. For H201, cover Stop in the browser, require zero
+      clicks while covered and one when reachable, then run
       [free stop and recovery](../tests/lab/desktop-journey-answers.test.ts).
       For H202, check
       [typed refusals](../tests/buyer-http-payment-diagnostics.test.ts) and
