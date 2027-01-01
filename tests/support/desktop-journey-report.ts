@@ -49,12 +49,18 @@ export async function unservedEvidence(
 const shownTruth = ({ total, available, held }: Truth) =>
   [total, available, held].map((value) => usdcAmount(value)).join(' | ');
 
-export function fundingMatches(shown: JourneyFunding, truth: Truth) {
+export function fundingMatches(
+  shown: JourneyFunding,
+  truth: Truth,
+  settledHeld?: bigint,
+) {
   return (
     shown.total === truth.total &&
     shown.available === truth.available &&
     shown.held !== null &&
     shown.held + shown.opening === truth.held &&
+    (settledHeld === undefined ||
+      (shown.opening === 0n && shown.held === settledHeld)) &&
     shown.status === `${usdcAmount(truth.available, true)} USDC`
   );
 }
@@ -280,12 +286,17 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         shownTruth(after),
       );
     },
-    async money(screen: JourneyScreen, address: string, what: string) {
+    async money(
+      screen: JourneyScreen,
+      address: string,
+      what: string,
+      settledHeld?: bigint,
+    ) {
       const began = Date.now();
       let shown = await screen.funding();
       const met = await screen.until(async () => {
         shown = await screen.funding();
-        return fundingMatches(shown, await network.truth(address));
+        return fundingMatches(shown, await network.truth(address), settledHeld);
       }, JOURNEY_TIMES.settleMs);
       const truth = shownTruth(await network.truth(address));
       steps.push({
@@ -298,7 +309,9 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         add(
           `${what}: Total | Available | In open channels`,
           shown.shown,
-          truth,
+          settledHeld === undefined
+            ? truth
+            : `${truth} (${usdcAmount(settledHeld)} open, nothing opening)`,
         );
     },
     async step(

@@ -19,6 +19,7 @@ import {
   JOURNEY_TEXT,
 } from '../support/desktop-journey-constants';
 import {
+  fundingMatches,
   missedScreen,
   unservedEvidence,
 } from '../support/desktop-journey-report';
@@ -318,6 +319,29 @@ void test('money that is opening is read apart, alone or beside an open channel'
   assert.deepEqual(read('1.00 opening'), [0n, 1_000_000n]);
   assert.deepEqual(read('0.99 + 0.50 opening'), [990_000n, 500_000n]);
   assert.deepEqual(read('Unknown'), [null, 0n]);
+});
+
+void test('the deliberate send requires the open balance with nothing still opening', () => {
+  const truth = { total: 9_999_992n, available: 9_000_000n, held: 999_992n };
+  const read = (held: string) =>
+    parseJourneyFunding(
+      `Total USDC\n9.999992\nAvailable USDC\n9.00\nUSDC in open channels\n${held}\n9.00 USDC\nGyblos test`,
+    );
+  assert.ok(fundingMatches(read('0.999992'), truth, truth.held));
+  for (const held of ['0.999992 opening', '0.999991 + 0.000001 opening']) {
+    const pending = read(held);
+    assert.ok(fundingMatches(pending, truth));
+    assert.equal(fundingMatches(pending, truth, truth.held), false);
+  }
+});
+
+void test('the deliberate send rejects an oversized deposit even when the chain agrees', () => {
+  const truth = { total: 9_999_992n, available: 8_000_000n, held: 1_999_992n };
+  const shown = parseJourneyFunding(
+    'Total USDC\n9.999992\nAvailable USDC\n8.00\nUSDC in open channels\n1.999992\n8.00 USDC\nGyblos test',
+  );
+  assert.ok(fundingMatches(shown, truth));
+  assert.equal(fundingMatches(shown, truth, 999_992n), false);
 });
 
 void test('a screenshot that fails is named and never stops the step', async () => {

@@ -95,7 +95,7 @@ function validateEvidence(text: string) {
 void test('the repository tracks all 26 channel acceptance cases with executable evidence', () => {
   validateEvidence(documentText);
   const linked = evidence(cases(documentText).get('T01')!);
-  for (const suffix of ['-answers', '-deposit', ''])
+  for (const suffix of ['-answers', '-deposit', '-draft', ''])
     assert.ok(linked.includes(`tests/lab/desktop-journey${suffix}.test.ts`));
 });
 void test('checking a case requires an explicitly named test', () => {
@@ -317,11 +317,10 @@ const guardedEvidence = [
   'tests/lab/channel-cli-reader.ts',
   'tests/lab/channel-desktop-reader.ts',
   'tests/lab/gateway-engine-transports.ts',
-  'tests/support/desktop-journey-screen.ts',
-  'tests/support/desktop-journey-chat.ts',
-  'tests/support/desktop-journey-main.ts',
   'tests/support/desktop-journey-constants.ts',
-  'tests/support/desktop-journey-steps.ts',
+  ...['screen', 'chat', 'main', 'steps', 'unintended', 'report'].map(
+    (part) => `tests/support/desktop-journey-${part}.ts`,
+  ),
   'packages/node/src/receipt-seller.ts',
 ];
 

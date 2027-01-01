@@ -1,7 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { journeyChat } from './desktop-journey-chat';
-import { JOURNEY_TEXT, JOURNEY_TIMES } from './desktop-journey-constants';
+import {
+  JOURNEY_DEPOSIT,
+  JOURNEY_TEXT,
+  JOURNEY_TIMES,
+} from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import { begin, type Journey } from './desktop-journey-setup';
@@ -47,7 +51,12 @@ async function heldEnter({ screen, report, network, address }: Journey) {
   );
   if ((await screen.dialog()) !== '') await screen.press('Escape');
   if (await chat.answered(WAITED, 'one press of Enter'))
-    await report.money(screen, address, 'after the deliberate send');
+    await report.money(
+      screen,
+      address,
+      'after the deliberate send',
+      JOURNEY_DEPOSIT - network.cost(WAITED),
+    );
 }
 
 async function heldOnTheModelButton({ screen, report }: Journey) {

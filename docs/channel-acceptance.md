@@ -1463,13 +1463,16 @@ separately. H88 still applies.
       refund before selecting the seller again and require exactly one new
       generation with the expected charge. For H219, run the
       [draft journey](../tests/lab/desktop-journey-draft.test.ts). Holding Enter
-      in quick actions must preserve the draft and generate nothing. A
-      deliberate send must generate once. Starting from 10 simulated USDC,
+      in quick actions must preserve the draft and generate nothing. Replacing
+      it and sending a new question must generate once. From 10 simulated USDC,
       require 9.999992 total, 9 available and 0.999992 in the channel after
-      spending eight atomic units. One stale opening reading can recover within
-      25 seconds. A persistent mismatch must fail the comparison and the
-      end-of-step checks. For H201, cover Stop in the browser, require zero
-      clicks while covered and one when reachable, then run
+      spending eight atomic units. Allow up to 25 seconds for the balance to
+      settle, then require zero still opening. In the
+      [balance checks](../tests/lab/desktop-journey-checks.test.ts), reject a
+      pending amount of even one atomic unit and a larger deposit even if the
+      chain and display agree. Keep the end-of-step checks for double counting.
+      For H201, cover Stop in the browser, require zero clicks while covered and
+      one when reachable, then run
       [free stop and recovery](../tests/lab/desktop-journey-answers.test.ts).
       For H202, check
       [typed refusals](../tests/buyer-http-payment-diagnostics.test.ts) and
