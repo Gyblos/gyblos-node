@@ -1,7 +1,7 @@
 import { Wallet01Icon } from '@hugeicons/core-free-icons';
 import { useRef, useState } from 'react';
 
-import { CREDITS, type Method } from '../constants';
+import { CREDITS, METHODS, type Method } from '../constants';
 import { Icon, Notice } from './common';
 import { Button } from './components/ui/button';
 import { DialogFooter } from './components/ui/dialog';
@@ -22,8 +22,9 @@ import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
 import { PAYMENT_NAMES } from './constants';
 import { useInteractions } from './interactions';
 import {
-  creditAmount,
-  topupCents,
+  cardHint,
+  dollars,
+  orderCents,
   topupMethod,
   type PaymentOrder,
 } from './view';
@@ -70,12 +71,15 @@ function AmountInput({
   text,
   change,
   busy,
+  invalid,
+  hint,
 }: {
   text: string;
   change: (text: string) => void;
   busy: boolean;
+  invalid: boolean;
+  hint: string | null;
 }) {
-  const invalid = !!text && topupCents(text) === null;
   return (
     <Field data-invalid={invalid} data-disabled={busy}>
       <FieldLabel htmlFor="topup-amount">Amount (USD)</FieldLabel>
@@ -98,21 +102,23 @@ function AmountInput({
         </InputGroupAddon>
       </InputGroup>
       <FieldDescription id="amount-hint">
-        Enter {creditAmount(CREDITS.minCents * CREDITS.microsPerCent)} to{' '}
-        {creditAmount(CREDITS.maxCents * CREDITS.microsPerCent)} with up to two
-        decimal places.
+        Enter {dollars(CREDITS.minCents)} to {dollars(CREDITS.maxCents)} with up
+        to two decimal places.
+        {hint && ' ' + hint}
       </FieldDescription>
     </Field>
   );
 }
 export function TopupForm({
   methods,
+  cardCents,
   busy,
   send,
   dismiss,
   error,
 }: {
   methods: Method[];
+  cardCents: number | null;
   busy: boolean;
   send: (value: PaymentOrder) => void;
   dismiss: () => void;
@@ -121,9 +127,9 @@ export function TopupForm({
   const [amount, setAmount] = useState('');
   const [selected, select] = useState<Method>();
   const method = topupMethod(methods, selected);
-  const cents = topupCents(amount);
   const activity = useInteractions();
   const previous = useRef<PaymentOrder>(undefined);
+  const cents = orderCents(amount, method, cardCents, previous.current);
   function submit() {
     if (!method || !cents || busy) return;
     activity?.order(method, cents);
@@ -147,7 +153,13 @@ export function TopupForm({
           select={select}
           disabled={busy}
         />
-        <AmountInput text={amount} change={setAmount} busy={busy} />
+        <AmountInput
+          text={amount}
+          change={setAmount}
+          busy={busy}
+          invalid={!!amount && cents === null}
+          hint={method === METHODS.CARD ? cardHint(cardCents) : null}
+        />
       </FieldGroup>
       <Notice text={error} />
       <DialogFooter>

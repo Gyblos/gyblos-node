@@ -195,6 +195,30 @@ export function creditAmount(micros: number) {
   return '$' + dollars.toLocaleString('en-US') + '.' + fractional;
 }
 export type PaymentOrder = Pick<Topup, 'id' | 'method' | 'cents'>;
+export function orderCents(
+  text: string,
+  method: Method | undefined,
+  left: number | null,
+  sent?: PaymentOrder,
+) {
+  const cents = topupCents(text);
+  if (cents === null || method !== METHODS.CARD || left === null) return cents;
+  const repeated = sent?.method === method && sent.cents === cents;
+  return repeated || cents <= left ? cents : null;
+}
+export function dollars(cents: number) {
+  return creditAmount(cents * CREDITS.microsPerCent);
+}
+export function cardHint(left: number | null) {
+  if (left === null) return null;
+  const limit = `New accounts can add up to ${dollars(CREDITS.newCardCents)} a day by card for ${CREDITS.newDays} days.`;
+  return left < CREDITS.minCents
+    ? limit + ' You have reached this limit for now.'
+    : limit + ` You can add ${dollars(left)} now.`;
+}
+export function reopenable(method: Method, created: number, now = Date.now()) {
+  return method === METHODS.USDC || now - created < CREDITS.checkoutLife;
+}
 function nativeLink(url: URL, cents: number) {
   const query = url.searchParams;
   const reference = query.get('reference');

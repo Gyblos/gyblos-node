@@ -64,7 +64,8 @@ export async function checkout(
 ) {
   const sessions = client(bindings, ports).checkout.sessions;
   const back = bindings.ORIGIN + '/#credits';
-  if (Date.now() - order.created >= LIMITS.day) return reject();
+  const limit = order.checkout ? LIMITS.day : CREDITS.checkoutStart;
+  if (Date.now() - order.created >= limit) return reject();
   const session = order.checkout
     ? await sessions.retrieve(order.checkout)
     : await sessions.create(
@@ -73,6 +74,9 @@ export async function checkout(
           allowed_payment_method_types: [METHODS.CARD],
           adaptive_pricing: { enabled: false },
           client_reference_id: order.id,
+          expires_at: Math.floor(
+            (order.created + CREDITS.checkoutLife) / CREDITS.millis,
+          ),
           line_items: [
             {
               quantity: 1,

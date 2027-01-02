@@ -285,3 +285,24 @@ void test('a top-up cannot select a method removed on a workspace refresh', () =
   assert.equal(view.topupMethod(['usdc'], 'card'), 'usdc');
   assert.equal(view.topupMethod([], 'usdc'), undefined);
 });
+
+void test('the card limit never stops the retry of an order that already uses it', () => {
+  const sent = { id: randomUUID(), method: 'card', cents: 1500 } as const;
+  assert.equal(view.orderCents('15', 'card', 500), null);
+  assert.equal(view.orderCents('5', 'card', 500), 500);
+  assert.equal(view.orderCents('15', 'card', 500, sent), 1500);
+  assert.equal(view.orderCents('16', 'card', 500, sent), null);
+  assert.equal(view.orderCents('15', 'usdc', 500), 1500);
+  assert.equal(view.orderCents('15', 'card', null), 1500);
+  assert.match(view.cardHint(500) ?? '', /\$5\.00 now/);
+  assert.match(view.cardHint(99) ?? '', /reached/);
+  assert.equal(view.cardHint(null), null);
+});
+
+void test('a card order can be reopened while its checkout is still open', () => {
+  const now = Date.now();
+  const hour = 3_600_000;
+  assert.equal(view.reopenable('card', now - hour + 1, now), true);
+  assert.equal(view.reopenable('card', now - hour, now), false);
+  assert.equal(view.reopenable('usdc', now - 48 * hour, now), true);
+});
