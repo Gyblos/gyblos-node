@@ -82,6 +82,7 @@ export function startPreview() {
       reportBug: () => Promise.resolve(false),
     },
     desktopLogin: {
+      retryWorkspace: () => window.location.reload(),
       read: async (): Promise<LoginState> =>
         access === 'github' ? { phase: LOGIN_STATE.CODE, code } : active(),
       subscribe: (listener: (state: LoginState) => void) => {

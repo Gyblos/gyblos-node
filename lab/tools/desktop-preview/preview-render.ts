@@ -219,6 +219,7 @@ function statusExpression() {
         document.fonts.status !== 'loading' &&
         Boolean(document.getElementById('root')?.childElementCount) &&
         !document.querySelector('.preview-new-chat[disabled]') &&
+        !document.querySelector('.buyer-welcome-body > [role="status"]:not(.pk-notice)') &&
         !document.querySelector(':active-view-transition'),
       mutations: window.__gyblosPreviewMutations || 0,
       probe: Boolean(document.querySelector('script[src*="probe"]')),
