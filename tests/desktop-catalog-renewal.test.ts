@@ -11,8 +11,9 @@ import { PUBLISH_MODES } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 import { NETWORK_CATALOG } from '@gyblos/node/catalog-model';
 import { createOfferResolver } from '@gyblos/node/catalog-session';
+import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
-import { signPublicV2 } from '@gyblos/protocol/public-v2';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { devnetCatalogSession } from './support/desktop-network';
 import { DISCOVERY_NOW, discoverySeller } from './support/discovery-fixture';
@@ -47,6 +48,20 @@ async function renewingSeller(modelId = MODEL) {
         presence: await source.presenceFor(catalog, sequence + 1, issuedAt),
       };
     },
+    withdrawal: async ({ record }: SignedPublicV2, sequence: number) =>
+      signPublicV2(
+        {
+          schemaVersion: record.schemaVersion,
+          owner: record.owner,
+          nodeId: record.nodeId,
+          kind: PUBLIC_RECORD_KINDS.WITHDRAWAL,
+          sequence,
+          issuedAt: record.issuedAt,
+          expiresAt: record.expiresAt,
+          catalogDigest: await catalogDigestV2(record),
+        },
+        source.signer,
+      ),
   };
 }
 
@@ -100,9 +115,11 @@ async function listedPair(age: number, otherModel = MODEL) {
       fetch,
       timeoutMs: NETWORK_CATALOG.REQUEST_MS,
     });
+  let chosenCatalog: SignedPublicV2 | undefined;
   const renew = async (seller: typeof chosen, sequence: number) => {
     const { catalog, presence } = await seller.records(sequence, clock);
     await publish(catalog);
+    if (seller === chosen) chosenCatalog = catalog;
     return () => publish(presence);
   };
   const chosenFirst = otherModel === MODEL;
@@ -133,6 +150,11 @@ async function listedPair(age: number, otherModel = MODEL) {
     stop,
     nodeId: chosen.nodeId,
     renew: (sequence: number) => renew(chosen, sequence),
+    async leaveAndRenew(sequence: number) {
+      assert.ok(chosenCatalog);
+      await publish(await chosen.withdrawal(chosenCatalog, sequence));
+      return renew(chosen, sequence + 1);
+    },
     otherNodeId: other.nodeId,
     renewOther: (sequence: number) => renew(other, sequence),
     find: async () => (await resolve(id))?.nodeId,
@@ -154,7 +176,7 @@ void test('a list read between a renewed catalog and its presence does not lose 
   const listed = await listedPair(10_000);
   try {
     listed.wait(NETWORK_CATALOG.REFRESH_MS);
-    const announce = await listed.renew(3);
+    const announce = await listed.leaveAndRenew(3);
     assert.equal((await listed.browse.browse()).models.length, 1);
     assert.ok((await listed.browse.sellers())?.has(listed.nodeId));
     assert.equal(await listed.find(), listed.nodeId);
@@ -268,7 +290,7 @@ void test('opening the app while a seller renews never calls it gone', async () 
     const listed = await listedPair(10_000, OTHER);
     try {
       listed.wait(30_000);
-      const announce = await listed.renew(3);
+      const announce = await listed.leaveAndRenew(3);
       const opened = listed.relaunched();
       let answers = 0;
       for (let second = 0; second < 50; second++) {
@@ -289,7 +311,7 @@ void test('a model missing from the first list read after opening is listed agai
   const listed = await listedPair(10_000, OTHER);
   try {
     listed.wait(30_000);
-    const announce = await listed.renew(3);
+    const announce = await listed.leaveAndRenew(3);
     const opened = listed.relaunched();
     const names = async () =>
       (await opened.browse()).models.map((row) => row.modelId);
@@ -327,7 +349,7 @@ void test('a search that finds nobody looks once more before saying so', async (
   const listed = await listedPair(10_000, OTHER);
   try {
     listed.wait(30_000);
-    const announce = await listed.renew(3);
+    const announce = await listed.leaveAndRenew(3);
     const search = listed.relaunched().lookup(MODEL);
     await delay(200);
     await announce();

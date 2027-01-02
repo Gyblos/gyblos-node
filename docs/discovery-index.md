@@ -229,6 +229,13 @@ signed a record; clients re-verify everything.
   non-withdrawn catalog under `referenceV2` rules, else `UNKNOWN_CATALOG`. A
   withdrawal hides the seller until a higher catalog arrives. An expired
   withdrawal stays effective until its catalog expires or is replaced.
+- **Renewal.** When a seller that is online publishes a new catalog, the index
+  stores it apart (`discovery_waiting_catalogs`) and keeps listing the previous
+  catalog and presence, with their own expiry. The new catalog is already the
+  current one for references. Its presence makes it the listed one, in the same
+  atomic write; its withdrawal takes the seller off the list at once. Until the
+  presence arrives, a changed model or price shows the previous value; the price
+  a buyer pays comes from the seller's signed quote.
 - **Capacity.** At most 10,000 tracked NodeIds; a new NodeId beyond that is
   `429`. Capacity and the current catalog are checked in the same atomic write
   as the high-water update. Expired rows are pruned when a new NodeId publishes,
@@ -626,11 +633,12 @@ past prices stay traceable after it republishes, withdraws or leaves.
   other catalog closes it with `endReason: "replaced"` at the index's clock and
   opens a new one; a catalog that arrives after the open one expired closes it
   with `"expired"` at its expiry. A withdrawal closes it with `"withdrawn"`. A
-  presence never touches the history: accepting a catalog clears the presence,
-  but the period stays open. Times follow the index's clock but never move
-  backwards for one NodeId: a period ends no earlier than its last renewal, and
-  the next one starts no earlier than that end, and neither passes the signed
-  `expiresAt`.
+  presence never touches the history: a catalog counts from the moment it is
+  accepted, so during a [renewal](#security-model-and-limits) the history can
+  already show a price that the list does not. Times follow the index's clock
+  but never move backwards for one NodeId: a period ends no earlier than its
+  last renewal, and the next one starts no earlier than that end, and neither
+  passes the signed `expiresAt`.
 - **Writes.** The period and its offers are written in the publish batch, under
   the same high-water guard as the record, so a replayed or rejected record
   writes nothing, and neither does a second copy of an accepted record. Offers
@@ -963,14 +971,14 @@ stored or logged.
   constraint, including registrations and uptime. Schema changes start there,
   and the migration is generated from it (see the migrations below); tests check
   its metadata against the migrations.
-- `storage-queries.ts`, `storage-writes.ts`, `registration-queries.ts`,
-  `uptime-d1.ts`, `github-claim-store-d1.ts`, `profile-store-d1.ts` and
-  `model-registry-d1.ts` build every query through Drizzle. `d1-client.ts` binds
-  the index schema to the shared Worker D1 client (`packages/worker/src/d1.ts`),
-  which runs only ORM-generated statements and native transactional batches. The
-  admin script uses the same schema and mutation builders, rendered through
-  Drizzle's SQLite dialect because the Wrangler CLI takes SQL rather than bind
-  parameters.
+- `storage-queries.ts`, `storage-writes.ts`, `storage-renewals.ts`,
+  `registration-queries.ts`, `uptime-d1.ts`, `github-claim-store-d1.ts`,
+  `profile-store-d1.ts` and `model-registry-d1.ts` build every query through
+  Drizzle. `d1-client.ts` binds the index schema to the shared Worker D1 client
+  (`packages/worker/src/d1.ts`), which runs only ORM-generated statements and
+  native transactional batches. The admin script uses the same schema and
+  mutation builders, rendered through Drizzle's SQLite dialect because the
+  Wrangler CLI takes SQL rather than bind parameters.
 - A publish is one D1 batch (one transaction) that admits the high-water mark
   and NodeId quota together before writing the record. A failed batch rolls both
   back.
@@ -989,49 +997,52 @@ stored or logged.
   blobs. The cursor is the last NodeId of the page.
 - Writes update in place: catalog, presence and withdrawal rows are upserted
   under the high-water guard, and a catalog republish writes only the model ids
-  that changed. Model insertion binds at most 68 parameters for 64 models, below
+  that changed. The model ids are one bound JSON value, so their number does not
+  count toward
   [D1's limit of 100](https://developers.cloudflare.com/d1/platform/limits/).
   Offer history rows come from the catalog JSON through `json_each`, one bound
   value for up to 64 offers.
 
 The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
-| Expression                | Why Drizzle can't express it                                                                                                                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `excluded.seller_policy`  | No builder for the incoming row. The upsert reuses the single bound proof or clears it with the incoming `NULL` on a legacy publication.                                                           |
-| `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                    |
-| `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                          |
-| Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                       |
-| `coalesce`                | No builder; an inconclusive GitHub check moves `checked_at` forward from `NULL`, and a new offer period starts after the last.                                                                     |
-| `CASE`                    | No conditional builder; quota resets, uptime admission and closing an expired offer period use it atomically.                                                                                      |
-| `length`                  | No scalar builder; the schema keeps the database text-length checks.                                                                                                                               |
-| Bitwise OR                | No bitwise builder; concurrent uptime observations combine slot bits in one write.                                                                                                                 |
-| `json_each`               | No builder; the network read matches names to the NodeIds it lists, the catalog reads registry rows for up to 500 ids in one bound value, and offer history rows come from one catalog JSON value. |
-| `json_valid`, `json_type` | No builder; the registry checks that its stored categories are a JSON array.                                                                                                                       |
-| `json_extract`, `cast`    | No builder; each offer row's fields and position are read from that catalog JSON value inside the guarded insert.                                                                                  |
-| `NULL` select item        | The insert-select of a new offer period must name its still-empty end columns.                                                                                                                     |
-| Scalar subquery           | No correlated subquery in a SELECT list; the network read takes each NodeId's newest uptime row by primary key.                                                                                    |
+| Expression                | Why Drizzle can't express it                                                                                                                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `excluded.seller_policy`  | No builder for the incoming row. The upsert reuses the single bound proof or clears it with the incoming `NULL` on a legacy publication.                                                                                                       |
+| `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                                                                |
+| `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                                                                      |
+| Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                                                                   |
+| `coalesce`                | No builder; an inconclusive GitHub check moves `checked_at` forward from `NULL`, and a new offer period starts after the last.                                                                                                                 |
+| `CASE`                    | No conditional builder; quota resets, uptime admission and closing an expired offer period use it atomically.                                                                                                                                  |
+| `length`                  | No scalar builder; the schema keeps the database text-length checks.                                                                                                                                                                           |
+| Bitwise OR                | No bitwise builder; concurrent uptime observations combine slot bits in one write.                                                                                                                                                             |
+| `json_each`               | No builder; the network read matches names to the NodeIds it lists, the catalog reads registry rows for up to 500 ids in one bound value, offer history rows come from one catalog JSON value, and a renewed catalog's model ids from another. |
+| `json_valid`, `json_type` | No builder; the registry checks that its stored categories are a JSON array.                                                                                                                                                                   |
+| `json_extract`, `cast`    | No builder; each offer row's fields and position are read from that catalog JSON value inside the guarded insert.                                                                                                                              |
+| `NULL` select item        | The insert-select of a new offer period must name its still-empty end columns.                                                                                                                                                                 |
+| Scalar subquery           | No correlated subquery in a SELECT list; the network read takes each NodeId's newest uptime row by primary key.                                                                                                                                |
 
 Migrations, applied in order:
 
-| Migration                     | Change                                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `0001_discovery_index.sql`    | Record tables and their indexes.                                                                           |
-| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).                                 |
-| `0003_registrations.sql`      | Registration tables.                                                                                       |
-| `0004_uptime.sql`             | Uptime tables.                                                                                             |
-| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).                               |
-| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.                    |
-| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.                        |
-| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                                          |
-| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                                           |
-| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.                            |
-| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history.                   |
-| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                                   |
-| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                                  |
-| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
-| `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
-| `0016_seller_policy.sql`      | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
+| Migration                      | Change                                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `0001_discovery_index.sql`     | Record tables and their indexes.                                                                           |
+| `0002_listing_indexes.sql`     | Covering listing indexes (index-only; listing answers `503` without them).                                 |
+| `0003_registrations.sql`       | Registration tables.                                                                                       |
+| `0004_uptime.sql`              | Uptime tables.                                                                                             |
+| `0005_node_publish_quota.sql`  | The NodeId publish window and counter (publishing answers `503` without it).                               |
+| `0006_presence_version.sql`    | Current presence release and attested sequence. Apply before rolling out the new index.                    |
+| `0007_github_claims.sql`       | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.                        |
+| `0008_claim_signature.sql`     | The node signature of each GitHub claim, served by its GET route.                                          |
+| `0009_seller_profiles.sql`     | Seller display names. Apply before deploying the profile routes.                                           |
+| `0010_offer_history.sql`       | Offer history. Apply before deploying it, or catalog publishes fail with `503`.                            |
+| `0011_network_history.sql`     | The index heartbeat and daily network summaries. Apply before deploying network history.                   |
+| `0012_model_registry.sql`      | The model registry. Without it the catalog answers from the rules alone.                                   |
+| `0013_network_hours.sql`       | Hourly network summaries. Apply before deploying network history windows.                                  |
+| `0014_drop_network_days.sql`   | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
+| `0015_open-registrations.sql`  | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
+| `0016_seller_policy.sql`       | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
+| `0017_seller_https_routes.sql` | Seller HTTPS routes. Apply before deploying the updated index.                                             |
+| `0018_catalog_renewals.sql`    | Catalogs that wait for their presence. Apply before deploying the updated index, or every publish fails.   |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1120,8 +1131,8 @@ bound parameters in one statement (D1 refuses more than 100) and full scans:
 ```text
 operation           statements  round trips  batches  max params  full scans
 ------------------  ----------  -----------  -------  ----------  ----------
-publish.catalog1    11          3            1        18          3
-publish.catalog64   11          3            1        68          3
+publish.catalog1    13          3            1        18          4
+publish.catalog64   13          3            1        18          4
 read.network        7           5            2        5           7
 read.models         1           1            0        5           1
 read.offerHistory   2           2            0        4           1
@@ -1132,7 +1143,7 @@ cron.rollupHours    99          4            1        14          0
 `publish.catalog1` and `publish.catalog64` are a registered NodeId publishing
 its first catalog, of 1 and of 64 models (the most a record allows); the
 64-model catalog still writes in one batch. The prune of expired rows adds one
-batch of 7 statements to the first new NodeId per minute per instance and is not
+batch of 8 statements to the first new NodeId per minute per instance and is not
 counted above. `read.network` lists two online sellers. The read rows bypass the
 response cache, `read.offerHistory` asks for the longest window of one node and
 `read.networkWindow` for 90 one-day buckets. `cron.rollupHours` is a catch-up
