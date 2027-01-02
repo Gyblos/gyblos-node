@@ -128,13 +128,14 @@ function limitSize(
   input: Chat,
   implicitLimit: boolean,
 ) {
-  for (const route of routes) {
-    const chat = JSON.stringify(
-      sellerChat(route, output, input, implicitLimit),
-    );
-    if (new TextEncoder().encode(chat).length > LIMITS.body)
-      reject(ERRORS.TOO_LARGE, STATUS.SIZE);
-  }
+  const longest = routes.reduce((known, route) =>
+    route.price.model.length > known.price.model.length ? route : known,
+  );
+  const chat = JSON.stringify(
+    sellerChat(longest, output, input, implicitLimit),
+  );
+  if (new TextEncoder().encode(chat).length > LIMITS.body)
+    reject(ERRORS.TOO_LARGE, STATUS.SIZE);
 }
 export async function managedPlan(
   context: Scope,

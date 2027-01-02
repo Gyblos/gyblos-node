@@ -19,7 +19,7 @@ import {
   merchantModel,
   paidInput,
 } from './support/gateway-managed';
-import { options, seller } from './support/gateway-managed-buyer';
+import { ask, fixture, options, seller } from './support/gateway-managed-buyer';
 import { connect } from './support/gateway-recheck';
 
 const model = merchantModel.model;
@@ -318,4 +318,25 @@ void test('the native host and Worker refuse ambiguous zero proofs and unknown o
     ['hold', 'topup'],
   );
   assert.equal(f.calls.length, 1);
+});
+
+void test('two overlapping calls with one request ID never leave proof of no charge', async (t) => {
+  const f = await fixture(t);
+  const hold = batchDeferred<void>();
+  let first = true;
+  const service = managedBuyer(f.settingsHost, async (request) => {
+    if (!first) return fetch(request);
+    first = false;
+    await hold.promise;
+    return new Response(null, { status: 503 });
+  });
+  const { chat, ...line } = ask();
+  const early = service.run('chat', { ...line, chat }, t.signal);
+  const paid = await service.run('chat', { ...line, chat }, t.signal);
+  assert.equal(paid.status, 200);
+  await paid.text();
+  hold.resolve();
+  assert.equal((await early).status, 503);
+  const lookup = { ...line, model: chat.model };
+  assert.equal((await service.run('receipt', lookup, t.signal)).status, 200);
 });

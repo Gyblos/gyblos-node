@@ -23,10 +23,10 @@ answer, within the amount held. The merchant connector already worked this way
 once the seller started.
 
 A request cancelled before that point is not sent and costs nothing. Both
-connectors remember in memory the last 4,096 requests that they or the buyer
-refused without charge. A receipt lookup with the same terms then returns that
-proof, and the Worker releases the hold. A request ID that reaches a connector
-more than once never has this proof.
+connectors remember in memory, for the last 4,096 requests, which ones they or
+the buyer refused without charge. A receipt lookup with the same terms then
+returns that proof, and the Worker releases the hold. A request ID that reaches
+a connector more than once never has this proof.
 
 A customer cancellation is not a payment in doubt while the answer can still be
 running. The hold keeps its place in the capacity of the seller and does not
