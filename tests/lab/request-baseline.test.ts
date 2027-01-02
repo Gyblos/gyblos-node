@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -103,9 +104,13 @@ void test(
     const command = spawn(
       process.execPath,
       ['--import', import.meta.resolve('tsx'), CLI, '--rounds', '5'],
-      { env: { ...process.env, TMPDIR: base }, stdio: 'ignore' },
+      {
+        env: { ...process.env, TMPDIR: base },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      },
     );
     const exited = once(command, 'exit');
+    const errors = text(command.stderr);
     try {
       await cliE2eUntil(
         async () =>
@@ -116,9 +121,13 @@ void test(
       command.kill('SIGTERM');
       const [code] = (await exited) as [number | null];
       assert.equal(code, 1);
+      assert.match(await errors, /^Stopped; no result\.$/m);
       assert.deepEqual(await homes(), []);
     } finally {
-      if (command.exitCode === null) command.kill('SIGKILL');
+      if (command.exitCode === null) {
+        command.kill('SIGTERM');
+        await exited;
+      }
       await rm(base, { recursive: true, force: true });
     }
   },

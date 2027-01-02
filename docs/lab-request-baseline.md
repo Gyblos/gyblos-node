@@ -113,8 +113,10 @@ not in `Reads inside the request`. The wait also keeps the buyer's own limit on
 messages to one seller from slowing later answers. Requests sent faster than
 this, as an agent can send them, meet that limit and are not measured here.
 
-The seller's 15-second channel poll and the buyer's matching background refresh
-are set past the whole run, so neither adds reads.
+The seller's 15-second channel poll is set past the whole run, so it adds no
+reads. The buyer's own background refresh still runs: on a channel in use for
+more than about 15 seconds, one answer in each such period shows a few more
+`Chain reads`. They are not part of the request's time.
 
 ## Read the result
 

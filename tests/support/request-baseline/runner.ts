@@ -311,6 +311,12 @@ export function baselineOptions(argv: readonly string[]) {
   return { options, json: values.json ?? false };
 }
 
+export function onlyStopped(error: unknown, signal: AbortSignal) {
+  return (
+    signal.aborted && error instanceof Error && error.name === 'AbortError'
+  );
+}
+
 async function main() {
   const { options, json } = baselineOptions(process.argv.slice(2));
   const stop = new AbortController();
@@ -318,7 +324,7 @@ async function main() {
     process.on(name, () => stop.abort());
   const result = await runBaseline(options, stop.signal).catch(
     (error: unknown) => {
-      if (!stop.signal.aborted) throw error;
+      if (!onlyStopped(error, stop.signal)) throw error;
       return null;
     },
   );

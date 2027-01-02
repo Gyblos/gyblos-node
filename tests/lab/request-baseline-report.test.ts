@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { BUYER_HTTP_DIAGNOSTICS } from '@gyblos/buyer/constants';
 import {
@@ -33,7 +34,10 @@ import {
   spread,
   type BaselineSample,
 } from '../support/request-baseline/report';
-import { baselineOptions } from '../support/request-baseline/runner';
+import {
+  baselineOptions,
+  onlyStopped,
+} from '../support/request-baseline/runner';
 import { steady } from '../support/request-baseline/steady';
 import { baselineTable } from '../support/request-baseline/table';
 
@@ -273,6 +277,18 @@ void test('counts are taken once two readings agree, so a read in flight is not 
   const read = async () => readings[at++];
   assert.deepEqual(await steady(read, 1, 1_000), [1, 1]);
   assert.equal(at, 3);
+});
+
+void test('a stop hides its own abort, never a failed cleanup', async () => {
+  const stop = new AbortController();
+  const wait = delay(60_000, undefined, { signal: stop.signal });
+  stop.abort();
+  const aborted = await wait.catch((error: unknown) => error);
+  const failedClose = new assert.AssertionError({ message: 'left open' });
+  assert.equal(onlyStopped(aborted, stop.signal), true);
+  assert.equal(onlyStopped(stop.signal.reason, stop.signal), true);
+  assert.equal(onlyStopped(failedClose, stop.signal), false);
+  assert.equal(onlyStopped(aborted, new AbortController().signal), false);
 });
 
 void test('options outside their range are refused', () => {

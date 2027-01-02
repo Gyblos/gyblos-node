@@ -123,12 +123,12 @@ buyer or a seller logged. While a channel is open, the seller polls it with 8
 reads every 15 s (its closing read and the account cache refresh after it); an
 idle seller makes none. Whether a poll landed inside a measured chat depended on
 when the chat ran relative to the poll timer, which starts when the channel
-opens. The test sets the poll interval past its whole run, which also stretches
-the buyer's background refresh that a one-request chat never uses, so the counts
-are exact: 36 for the cold answer (15 buyer, one of them after the answer, and
-21 seller) and 8 for the warm one (all buyer, none from the seller). The buyer's
-timing counts only its own reads. Seller reads are not on the seller's timing
-yet, so the seller cannot report them as a request timing.
+opens. The test sets the seller's poll interval past its whole run, and a
+one-request chat never uses the buyer's own 15 s background refresh, so the
+counts are exact: 36 for the cold answer (15 buyer, one of them after the
+answer, and 21 seller) and 8 for the warm one (all buyer, none from the seller).
+The buyer's timing counts only its own reads. Seller reads are not on the
+seller's timing yet, so the seller cannot report them as a request timing.
 
 `gyblos buyer chat` is a new process for each answer, so the warm answer here
 also pays for the channel checks a fresh buyer makes. `pnpm lab:baseline`
