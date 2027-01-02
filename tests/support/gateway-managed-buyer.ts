@@ -66,6 +66,7 @@ export async function fixture(
   t: TestContext,
   pinnedNodeId: string | undefined = seller,
   devnet = false,
+  finishing?: Promise<void>,
 ) {
   const scope = {
     network: devnet ? DEVNET : MAINNET,
@@ -154,6 +155,10 @@ export async function fixture(
     stream: async (input, signal, emit, routed, permission) => {
       const result = await run(input, signal, undefined, routed, permission);
       await emit(result.text);
+      if (finishing) {
+        await finishing;
+        signal.throwIfAborted();
+      }
       return result;
     },
   });

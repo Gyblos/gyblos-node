@@ -78,6 +78,7 @@ export function Review({
         <>
           <p>
             The full conversation will be sent to <strong>{offer.id}</strong>.
+            If you stop the answer after it starts, you still pay for all of it.
           </p>
           <Rates model={offer} />
           <span className="text-xs text-muted-foreground">

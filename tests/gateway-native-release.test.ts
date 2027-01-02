@@ -19,7 +19,7 @@ import {
   merchantModel,
   paidInput,
 } from './support/gateway-managed';
-import { options, seller } from './support/gateway-managed-buyer';
+import { ask, fixture, options, seller } from './support/gateway-managed-buyer';
 import { connect } from './support/gateway-recheck';
 
 const model = merchantModel.model;
@@ -105,12 +105,20 @@ async function delegated(t: TestContext) {
       },
     );
     t.after(() => server.close());
-    const connector = managedBuyer({
-      ...options(),
-      GATEWAY_MANAGED_MODELS: JSON.stringify([model]),
-      GATEWAY_MANAGED_BUYER_PORT: new URL(server.url).port,
-      GATEWAY_MANAGED_BUYER_KEY: key.secret,
-    });
+    const connector = managedBuyer(
+      {
+        ...options(),
+        GATEWAY_MANAGED_MODELS: JSON.stringify([model]),
+        GATEWAY_MANAGED_BUYER_PORT: new URL(server.url).port,
+        GATEWAY_MANAGED_BUYER_KEY: key.secret,
+      },
+      (request) =>
+        fetch(
+          request.method === 'POST'
+            ? new Request(request, { signal: controller.signal })
+            : request,
+        ),
+    );
     return { connector, server };
   }
   const first = await host(keys);
@@ -134,7 +142,7 @@ async function delegated(t: TestContext) {
 }
 
 void test(
-  'a cancelled native request recovers only its execution-bound zero after buyer restart',
+  'a native request cut from its buyer recovers only its execution-bound zero after buyer restart',
   { timeout: 15000 },
   async (t) => {
     const buyer = await delegated(t);
@@ -154,7 +162,6 @@ void test(
           'content-type': 'application/json',
         },
         body: JSON.stringify(paidInput),
-        signal: buyer.controller.signal,
       },
       f.env,
     );
@@ -207,7 +214,7 @@ void test(
         'SELECT r.status,m.cost,m.approved,m.cumulative FROM requests r JOIN managed_calls m USING(id) WHERE r.id=?',
       )
       .get(id);
-    assert.equal(activity?.status, 'cancelled');
+    assert.equal(activity?.status, 'error');
     assert.equal(activity?.cost, 0);
     assert.equal(activity?.approved, null);
     assert.equal(activity?.cumulative, null);
@@ -311,4 +318,25 @@ void test('the native host and Worker refuse ambiguous zero proofs and unknown o
     ['hold', 'topup'],
   );
   assert.equal(f.calls.length, 1);
+});
+
+void test('two overlapping calls with one request ID never leave proof of no charge', async (t) => {
+  const f = await fixture(t);
+  const hold = batchDeferred<void>();
+  let first = true;
+  const service = managedBuyer(f.settingsHost, async (request) => {
+    if (!first) return fetch(request);
+    first = false;
+    await hold.promise;
+    return new Response(null, { status: 503 });
+  });
+  const { chat, ...line } = ask();
+  const early = service.run('chat', { ...line, chat }, t.signal);
+  const paid = await service.run('chat', { ...line, chat }, t.signal);
+  assert.equal(paid.status, 200);
+  await paid.text();
+  hold.resolve();
+  assert.equal((await early).status, 503);
+  const lookup = { ...line, model: chat.model };
+  assert.equal((await service.run('receipt', lookup, t.signal)).status, 200);
 });

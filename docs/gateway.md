@@ -550,9 +550,15 @@ journey for each enabled funding mode before announcing signup.
   before response headers. The timer does not limit engine latency.
 - When the Worker observes a disconnected stream, it cancels the reader and
   records the delivery outcome even if the client never reads the next chunk. A
-  managed charge already being recorded can still complete once. Without a
-  verified outcome the reservation stays in review. Look up the original request
-  before choosing whether to submit a new one.
+  managed charge already being recorded can still complete once. A paid answer
+  that reached the buyer finishes there and is charged in full. One cancelled
+  earlier is released without charge. The Worker asks for its receipt during the
+  next 15 seconds and the sweep continues after that. The seller stays open to
+  other customers until the 225-second deadline. Without a verified outcome by
+  then the reservation stays in review and blocks the seller. An account can
+  have two unresolved paid requests before their deadline. See
+  [ADR 0118](adr/0118-cancelled-paid-answers-finish.md). Look up the original
+  request before choosing whether to submit a new one.
 - The Worker stores no conversation content in D1. It stores Better Auth session
   data, key records, encrypted connections, key and model usage, request IDs,
   HTTP outcomes, duration and time to first token. Unknown counts stay null. The
@@ -1204,7 +1210,8 @@ The [merchant connector](managed-merchant.md) can recover an observed cache
 subset from an acknowledged line. Older rows without this measurement retain
 unknown coverage. This observation does not change the merchant price.
 
-After a cancellation or a remote timeout the buyer may have committed a
+After a lost connection to the connector or a remote timeout the buyer may have
+committed a
 [verified zero-charge record](managed-channel-lab.md#verify-a-cancelled-native-request)
 with the release of the original reservation. A seller can confirm zero usage
 after receiving the request. A timeout alone does not establish the outcome.

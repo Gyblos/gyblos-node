@@ -25,6 +25,7 @@ import { limitedText, parseJson, record, selectModel } from '../contract';
 import { managedChat } from '../managed-chat';
 import { nativeReceipt, nativeRelease } from '../managed-pricing';
 import { fault } from '../native-log';
+import { provenReleases } from '../proven-release';
 import { nativeCapacity, responseCode, uuid } from '../wire';
 
 type Send = (request: Request) => Promise<Response>;
@@ -113,8 +114,8 @@ function binding(
 const required = ['requestId', 'seller', 'maxAtomic', 'prices'];
 function prepare(endpoint: Endpoint, body: unknown) {
   const input = controlObject(body, [...required, 'chat']);
-  const chat = managedChat(input.chat);
-  return { ...binding(endpoint, input, chat.model), chat };
+  const { chat } = input;
+  return { ...binding(endpoint, input, record(chat) && chat.model), chat };
 }
 function unsent(status: number) {
   return Response.json(
@@ -171,10 +172,24 @@ async function lookupReceipt(
   body: unknown,
   signal: AbortSignal,
   send: Send,
+  releases: ReturnType<typeof provenReleases>,
 ) {
   try {
     const input = controlObject(body, [...required, 'model']);
     const lookup = binding(endpoint, input, input.model);
+    const { requestId, seller, model, prices, maxAtomic } = lookup;
+    if (releases.has(requestId, JSON.stringify(lookup.headers)))
+      return Response.json(
+        {
+          lineId: requestId,
+          seller,
+          model,
+          prices,
+          maxAtomic,
+          error: { [BUYER_API.UNCHARGED_FIELD]: true },
+        },
+        { status: STATUS.UNPROCESSABLE },
+      );
     const result = await send(
       new Request(endpoint.url, {
         headers: { ...lookup.headers, [fields.receipt]: '1' },
@@ -204,6 +219,32 @@ async function lookupReceipt(
     return unknownOutcome();
   }
 }
+function unread(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = body.getReader();
+  let left = false;
+  async function finish() {
+    if (left) return;
+    left = true;
+    while (!(await reader.read()).done);
+  }
+  return new ReadableStream<Uint8Array>({
+    start(out) {
+      const leave = () => {
+        if (!left) out.error(Error(ERRORS.UPSTREAM));
+        void finish().catch(() => {});
+      };
+      if (signal.aborted) leave();
+      else signal.addEventListener('abort', leave, { once: true });
+    },
+    async pull(out) {
+      const { done, value } = await reader.read();
+      if (left) return;
+      if (done) out.close();
+      else out.enqueue(value);
+    },
+    cancel: () => void finish().catch(() => {}),
+  });
+}
 async function forward(
   endpoint: Endpoint,
   data: ReturnType<typeof prepare>,
@@ -211,9 +252,10 @@ async function forward(
   send: Send,
   maskScope?: string,
 ) {
-  const { headers, requestId, chat } = data;
+  const { headers, requestId } = data;
   let submitted = false;
   try {
+    const chat = managedChat(data.chat);
     const check = await send(
       new Request(endpoint.url, {
         headers,
@@ -244,7 +286,7 @@ async function forward(
         ...(maskScope && { [fields.maskScope]: maskScope }),
       },
       body: JSON.stringify(chat),
-      signal,
+      signal: AbortSignal.timeout(LIMITS.cliTimeout),
       redirect: 'error',
     });
     signal.throwIfAborted();
@@ -264,7 +306,9 @@ async function forward(
       await result.body?.cancel();
       return unknownOutcome();
     }
-    return new Response(result.body, { headers: { 'content-type': media } });
+    return new Response(unread(result.body, signal), {
+      headers: { 'content-type': media },
+    });
   } catch {
     if (!signal.aborted) fault(DIAG.phase.REQUEST);
     return submitted ? unknownOutcome() : unsent(STATUS.DOWN);
@@ -277,6 +321,7 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
   } catch {
     throw Error(ERRORS.CONFIG);
   }
+  const releases = provenReleases();
   return {
     nativeCapacity: nativeCapacity(settings.GATEWAY_MANAGED_CAPACITY),
     async run(
@@ -286,7 +331,7 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
       maskScope?: string,
     ) {
       if (command === COMMANDS.RECEIPT)
-        return lookupReceipt(endpoint, body, signal, send);
+        return lookupReceipt(endpoint, body, signal, send, releases);
       if (command !== COMMANDS.CHAT) return unsent(STATUS.MISSING);
       let data: ReturnType<typeof prepare>;
       try {
@@ -294,7 +339,11 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
       } catch {
         return unsent(STATUS.BAD);
       }
-      return forward(endpoint, data, signal, send, maskScope);
+      return releases.watch(
+        data.requestId,
+        () => forward(endpoint, data, signal, send, maskScope),
+        JSON.stringify(data.headers),
+      );
     },
     close: async () => {},
   };

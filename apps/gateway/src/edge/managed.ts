@@ -22,7 +22,7 @@ import {
   resolveHold,
   type Evidence,
 } from './holds';
-import { problem } from './http';
+import { problem, reject } from './http';
 import { managedQuote, type ManagedQuote, type ManagedRoute } from './pool';
 import { choiceSignal } from './signals';
 import type { Entry } from './store';
@@ -97,6 +97,18 @@ function approval(
     throw Error(ERRORS.REVIEW);
   return evidence;
 }
+function sellerChat(
+  { price }: ManagedRoute,
+  output: number,
+  input: Chat,
+  implicitLimit: boolean,
+) {
+  return {
+    ...input,
+    model: price.model,
+    ...(implicitLimit ? { max_tokens: output } : {}),
+  };
+}
 function purchase(
   { entry, route }: ActiveCall,
   { prices, maxAtomic, output }: ManagedQuote,
@@ -108,12 +120,22 @@ function purchase(
     seller: route.seller,
     prices,
     maxAtomic,
-    chat: {
-      ...input,
-      model: route.price.model,
-      ...(implicitLimit ? { max_tokens: output } : {}),
-    },
+    chat: sellerChat(route, output, input, implicitLimit),
   };
+}
+function limitSize(
+  { routes, output }: ManagedQuote,
+  input: Chat,
+  implicitLimit: boolean,
+) {
+  const longest = routes.reduce((known, route) =>
+    route.price.model.length > known.price.model.length ? route : known,
+  );
+  const chat = JSON.stringify(
+    sellerChat(longest, output, input, implicitLimit),
+  );
+  if (new TextEncoder().encode(chat).length > LIMITS.body)
+    reject(ERRORS.TOO_LARGE, STATUS.SIZE);
 }
 export async function managedPlan(
   context: Scope,
@@ -133,6 +155,7 @@ export async function managedPlan(
     implicitLimit,
   );
   validateManagedChat(input);
+  limitSize(quote, input, implicitLimit);
   const operation = await operationId(body, actor);
   let active: ActiveCall | undefined;
   let result: Evidence | undefined;
@@ -170,7 +193,7 @@ export async function managedPlan(
       active = undefined;
       return rejected(reply.status);
     }
-    await uncertain();
+    if (!body.signal.aborted) await uncertain();
     return problem(ERRORS.REVIEW, STATUS.PROVIDER);
   }
   function filter(frame: Record<string, unknown>) {

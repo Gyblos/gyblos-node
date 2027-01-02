@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import * as bridge from '@gyblos/gateway/broker';
 import * as host from '@gyblos/gateway/host';
@@ -98,7 +99,7 @@ function local(profile: {
   );
   return { pipe, sent, invocations };
 }
-void test('the operator receiver enforces 200 merchant, 16 free, one default and 16 configured native turns with isolated cancellation', () => {
+void test('the operator receiver enforces 200 merchant, 16 free, one default and 16 configured native turns with isolated cancellation', async () => {
   for (const [profile, limit] of [
     [identity, 200],
     [{ account: '7' }, 16],
@@ -112,8 +113,10 @@ void test('the operator receiver enforces 200 merchant, 16 free, one default and
     for (let n = 1; n < limit; n++) pipe.receive(call(randomUUID()));
     const excess = randomUUID();
     pipe.receive(call(excess));
+    await setImmediate();
     assert.equal(invocations.length, limit);
-    assert.deepEqual(sent, [JSON.stringify({ id: excess, type: 'fail' })]);
+    const type = profile.account === '7' ? 'fail' : 'head';
+    assert.match(sent[0] ?? '', RegExp(excess + '","type":"' + type));
     pipe.receive(JSON.stringify({ id: first, type: 'cancel' }));
     assert.ok(invocations[0]?.signal.aborted);
     assert.ok(invocations.slice(1).every((entry) => !entry.signal.aborted));
@@ -169,7 +172,6 @@ void test('only HTTPS merchant links dispatch a two-field seller and request ref
   assert.equal(invocations.length, 1);
   pipe.cancel();
 });
-
 function relay() {
   const listeners = new Map<string, (event: { data: unknown }) => void>();
   const peer: bridge.BridgeSocket = {

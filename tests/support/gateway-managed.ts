@@ -68,10 +68,12 @@ export async function managedGateway(
     ...args: Parameters<GatewayPorts['bridge']>
   ) => Promise<Response> = async () => Response.json(paidReply()),
   metrics?: GatewayPorts['metrics'],
+  waitUntil?: GatewayPorts['waitUntil'],
 ) {
   const calls: { id: string; body: unknown }[] = [];
   const f = await withCard(t, {
     metrics,
+    waitUntil,
     bridge: async (account, cmd, data, signal) => {
       if (cmd === 'start')
         return Response.json({ userCode: 'ABCD-1234', expiresIn: 900 });

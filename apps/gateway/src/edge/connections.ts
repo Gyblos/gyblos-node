@@ -1,5 +1,6 @@
 import { BUS, COMMANDS, WIRE } from '../constants';
 import { record } from '../contract';
+import { RECEIPT_RECOVERY } from '../managed-constants';
 import { allowedRequest, frame, pairedPolicy, uuid } from '../wire';
 import { CatalogRead, unavailableCatalog } from './catalog-read';
 
@@ -120,22 +121,25 @@ export class Connections<P extends Peer> {
   call(
     id: string,
     binding: string | null,
-    options?: { catalog: boolean; busy: () => void },
+    options?: { catalog: boolean; receipt?: boolean; busy: () => void },
   ) {
     if (!uuid(id) || this.live(id)) return;
     const buyer = this.buyer();
     if (!buyer || buyer.binding !== binding) return;
     const catalog = buyer.limits.shared && options?.catalog === true;
+    const receipt = !!buyer.limits.seller && options?.receipt === true;
     const occupied = this.state
       .getWebSockets()
       .filter(
         (peer) =>
           peer.readyState === BUS.OPEN &&
           peer !== buyer.socket &&
+          (current(peer, buyer.generation)?.receipt === true) === receipt &&
           (!buyer.limits.shared ||
             (current(peer, buyer.generation)?.catalog === true) === catalog),
       );
-    if (occupied.length >= buyer.limits.limit || (catalog && this.listing)) {
+    const limit = receipt ? RECEIPT_RECOVERY.lookups : buyer.limits.limit;
+    if (occupied.length >= limit || (catalog && this.listing)) {
       if (buyer.limits.shared) options?.busy();
       return;
     }
@@ -146,6 +150,7 @@ export class Connections<P extends Peer> {
         generation: buyer.generation,
         sent: false,
         ...(catalog && { catalog }),
+        ...(receipt && { receipt }),
       },
     };
   }
@@ -188,6 +193,8 @@ export class Connections<P extends Peer> {
       return drop(socket);
     if (msg.type === WIRE.REQUEST) {
       if (data.sent || !allowedRequest(buyer.limits, msg)) return drop(socket);
+      if (data.receipt === true && msg.command !== COMMANDS.RECEIPT)
+        return drop(socket);
       if (
         buyer.limits.shared &&
         (data.catalog === true) !== (msg.command === COMMANDS.MODELS)

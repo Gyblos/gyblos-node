@@ -167,7 +167,7 @@ such guarantee.
 
 If you stop a stream, check **Activity** using the request ID before trying again.
 Cancellation stops delivery. A provider may already have billed a BYOK request.
-For managed credits, approved usage still counts. If the final charge is uncertain,
+With managed credits, an answer that started finishes without you and you pay for all of it. If the final charge is uncertain,
 the reservation stays under review until the gateway can verify the outcome.
 
 ## Cached input [#cached-input]
@@ -275,8 +275,8 @@ The gateway sets aside the maximum cost before sending a request. It uses the mo
 
 Under **Credits**, **Available** shows what you can spend and **On hold** shows pending reservations. Once the gateway verifies usage, it charges the actual cost and releases the rest. For example, with 10 USD available, a 0.50 USD hold leaves 9.50 USD available during generation. A final charge of 0.10 USD brings the available balance to 9.90 USD.
 
-If you stop a stream, the seller may already have finished the generation.
-You can be charged for verified, approved usage even if you missed the last text.
+If you stop a paid answer after it starts, or your connection drops, the seller still finishes it.
+You pay for the whole answer, never more than the amount on hold. To spend less, lower the output limit. Two stopped answers can return `429` for new paid requests until they finish, at most about four minutes.
 The gateway checks the original receipt without sending your message again.
 A missing receipt can leave the hold pending.
 

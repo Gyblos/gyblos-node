@@ -2,6 +2,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import WebSocket from 'ws';
 
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+
 import {
   BUS,
   COMMANDS,
@@ -13,6 +15,7 @@ import {
   TOKEN_PREFIX,
   WIRE,
 } from '../constants';
+import { RECEIPT_RECOVERY } from '../managed-constants';
 import { fault } from '../native-log';
 import {
   allowedRequest,
@@ -37,6 +40,16 @@ interface Socket {
   terminate(): void;
   send(data: string): void;
 }
+function refuse(id: string, inference: boolean, send: (reply: Reply) => void) {
+  if (inference) void dispatchFrame(id, unsent, send);
+  else send({ id, type: WIRE.FAIL });
+}
+async function unsent() {
+  return Response.json(
+    { error: { [BUYER_API.NEVER_SENT_FIELD]: true } },
+    { status: STATUS.DOWN },
+  );
+}
 export function receiver(
   peer: Socket,
   run: Run,
@@ -49,6 +62,7 @@ export function receiver(
   const policy = bridgePolicy(account, capacity, nativeCapacity);
   if (!policy) throw Error(ERRORS.CONFIG);
   const active = new Map<string, AbortController>();
+  const lookups = new Set<string>();
   let catalog: string | undefined;
   function send(reply: Reply) {
     if (peer.readyState !== WebSocket.OPEN) return;
@@ -64,23 +78,23 @@ export function receiver(
     const { id } = item;
     if (item.type === WIRE.CANCEL) {
       active.get(id)?.abort();
+      if (policy.seller && !lookups.has(id)) active.delete(id);
       return;
     }
-    const listing =
-      policy.shared &&
-      item.type === WIRE.REQUEST &&
-      item.command === COMMANDS.MODELS;
     if (
       item.type !== WIRE.REQUEST ||
       !allowedRequest(policy, item) ||
-      active.has(id) ||
-      (listing
-        ? catalog !== undefined
-        : active.size - Number(catalog !== undefined) >= policy.limit)
-    ) {
-      send({ id, type: WIRE.FAIL });
-      return;
-    }
+      active.has(id)
+    )
+      return refuse(id, false, send);
+    const listing = policy.shared && item.command === COMMANDS.MODELS;
+    const lookup = item.command === COMMANDS.RECEIPT;
+    const calls = active.size - lookups.size - Number(catalog !== undefined);
+    const [used, limit] = lookup
+      ? [lookups.size, RECEIPT_RECOVERY.lookups]
+      : [calls, policy.limit];
+    if (listing ? catalog !== undefined : used >= limit)
+      return refuse(id, !!policy.seller && !lookup, send);
     const abort = new AbortController();
     const signal = AbortSignal.any([
       abort.signal,
@@ -88,6 +102,7 @@ export function receiver(
     ]);
     active.set(id, abort);
     if (listing) catalog = id;
+    if (lookup) lookups.add(id);
     void dispatchFrame(
       id,
       async () => {
@@ -104,6 +119,7 @@ export function receiver(
       .catch(() => fault(DIAG.phase.LINK))
       .finally(() => {
         active.delete(id);
+        lookups.delete(id);
         if (catalog === id) catalog = undefined;
       });
   };

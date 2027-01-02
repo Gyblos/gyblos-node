@@ -367,9 +367,10 @@ existing channel [release tests](../tests/batch-window-release.test.ts). The
 loopback test supplies the channel callback after cancellation. It checks the
 private buyer, connector and Worker contract independently of settlement.
 
-1. Reserve a managed request, bind its execution and interrupt delivery. Keep
-   the Worker hold and seller review until recovery. Cancellation by itself
-   proves nothing about the amount owed.
+1. Reserve a managed request, bind its execution and cut the connector from its
+   buyer. A customer cancellation no longer reaches the buyer. Keep the Worker
+   hold and seller review until recovery. Cancellation by itself proves nothing
+   about the amount owed.
 2. Require the buyer's authoritative `releaseUnsent(ref)` for that cancelled
    operation. Match the delegated key, seller, internal request ID, execution
    digest and maximum against the live reservation. Commit the zero and its

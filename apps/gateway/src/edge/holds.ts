@@ -50,7 +50,7 @@ const admission =
   candidates +
   ') WHERE EXISTS (SELECT 1 FROM requests WHERE id=? AND owner=? AND key_id=?) AND available>=? AND NOT EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AND ' +
   allowed +
-  ' AND ' +
+  ' AND (SELECT count(*) FROM managed_calls WHERE owner=? AND resolved IS NULL AND review>?)<? AND ' +
   receiptRoom +
   ' AND ' +
   qualified +
@@ -104,6 +104,15 @@ function reservation(
       operation,
     );
 }
+function routesIn(quote: ManagedQuote) {
+  return JSON.stringify(
+    quote.routes.map(({ seller, capacity, transport }) => ({
+      seller,
+      capacity,
+      transport,
+    })),
+  );
+}
 function reserveCost(
   db: D1Database,
   actor: Principal,
@@ -115,13 +124,7 @@ function reserveCost(
   const { ceiling, output } = quote;
   const price = quote.routes[0]?.price;
   if (!price) throw Error(ERRORS.CONFIG);
-  const routes = JSON.stringify(
-    quote.routes.map(({ seller, capacity, transport }) => ({
-      seller,
-      capacity,
-      transport,
-    })),
-  );
+  const routes = routesIn(quote);
   const now = Date.now();
   return db.batch([
     requestSlot(db, actor, entry, PROVIDERS.MANAGED, price.alias, operation),
@@ -151,6 +154,9 @@ function reserveCost(
         ceiling,
         owner,
         now,
+        owner,
+        now,
+        LIMITS.parallel,
         actor.keyId,
         PLAYGROUND,
         actor.keyId,
