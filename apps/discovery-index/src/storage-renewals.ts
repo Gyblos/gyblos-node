@@ -22,7 +22,11 @@ import {
   valueField,
 } from './sqlite-expressions';
 import type { StoredEntry } from './storage';
-import { livePresence, withdrawnCatalog } from './storage-queries';
+import {
+  livePresence,
+  newerThanStored,
+  withdrawnCatalog,
+} from './storage-queries';
 
 export const waitingFor = (
   database: DiscoveryDatabase,
@@ -32,7 +36,13 @@ export const waitingFor = (
   database
     .select({ nodeId: waitingCatalogs.nodeId })
     .from(waitingCatalogs)
-    .where(and(eq(waitingCatalogs.nodeId, entry.nodeId), ...conditions));
+    .where(
+      and(
+        eq(waitingCatalogs.nodeId, entry.nodeId),
+        newerThanStored(database),
+        ...conditions,
+      ),
+    );
 
 export function notListed(database: DiscoveryDatabase, entry: StoredEntry) {
   const { now } = entry.admission;
@@ -112,7 +122,8 @@ export function promoteQueries(
   entry: StoredEntry,
   won: SQL,
 ) {
-  const waiting = eq(waitingCatalogs.nodeId, entry.nodeId);
+  const held = eq(waitingCatalogs.nodeId, entry.nodeId);
+  const waiting = and(held, newerThanStored(database))!;
   return [
     database
       .insert(catalogs)
@@ -158,6 +169,6 @@ export function promoteQueries(
         ),
       )
       .onConflictDoNothing(),
-    database.delete(waitingCatalogs).where(and(waiting, won)),
+    database.delete(waitingCatalogs).where(and(held, won)),
   ];
 }

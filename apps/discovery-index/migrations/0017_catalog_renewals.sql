@@ -10,4 +10,4 @@ CREATE TABLE `discovery_waiting_catalogs` (
 	`models_json` text NOT NULL
 );
 
-CREATE INDEX `discovery_waiting_catalogs_by_expiry` ON `discovery_waiting_catalogs` (`expires_at`);
+CREATE INDEX `discovery_waiting_by_expiry` ON `discovery_waiting_catalogs` (`expires_at`);

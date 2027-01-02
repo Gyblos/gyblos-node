@@ -14,6 +14,7 @@ import {
   lte,
   notExists,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 
@@ -46,6 +47,20 @@ export function withdrawnCatalog(database: DiscoveryDatabase) {
       ),
     );
 }
+export function newerThanStored(database: DiscoveryDatabase) {
+  const stored = alias(catalogs, 'stored');
+  return notExists(
+    database
+      .select({ nodeId: stored.nodeId })
+      .from(stored)
+      .where(
+        and(
+          eq(stored.nodeId, waitingCatalogs.nodeId),
+          gt(stored.sequence, waitingCatalogs.sequence),
+        ),
+      ),
+  );
+}
 export function nodeStateQuery(database: DiscoveryDatabase, nodeId: string) {
   const current = (
     name: 'sequence' | 'digest' | 'issuedAt' | 'expiresAt' | 'json',
@@ -69,7 +84,10 @@ export function nodeStateQuery(database: DiscoveryDatabase, nodeId: string) {
     })
     .from(nodes)
     .leftJoin(catalogs, eq(catalogs.nodeId, nodes.nodeId))
-    .leftJoin(waitingCatalogs, eq(waitingCatalogs.nodeId, nodes.nodeId))
+    .leftJoin(
+      waitingCatalogs,
+      and(eq(waitingCatalogs.nodeId, nodes.nodeId), newerThanStored(database)),
+    )
     .where(eq(nodes.nodeId, nodeId));
 }
 export function listingQuery(database: DiscoveryDatabase, query: SellerQuery) {

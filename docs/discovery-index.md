@@ -610,11 +610,12 @@ past prices stay traceable after it republishes, withdraws or leaves.
   other catalog closes it with `endReason: "replaced"` at the index's clock and
   opens a new one; a catalog that arrives after the open one expired closes it
   with `"expired"` at its expiry. A withdrawal closes it with `"withdrawn"`. A
-  presence never touches the history: accepting a catalog clears the presence,
-  but the period stays open. Times follow the index's clock but never move
-  backwards for one NodeId: a period ends no earlier than its last renewal, and
-  the next one starts no earlier than that end, and neither passes the signed
-  `expiresAt`.
+  presence never touches the history: a catalog counts from the moment it is
+  accepted, so during a [renewal](#security-model-and-limits) the history can
+  already show a price that the list does not. Times follow the index's clock
+  but never move backwards for one NodeId: a period ends no earlier than its
+  last renewal, and the next one starts no earlier than that end, and neither
+  passes the signed `expiresAt`.
 - **Writes.** The period and its offers are written in the publish batch, under
   the same high-water guard as the record, so a replayed or rejected record
   writes nothing, and neither does a second copy of an accepted record. Offers
@@ -947,14 +948,14 @@ stored or logged.
   constraint, including registrations and uptime. Schema changes start there,
   and the migration is generated from it (see the migrations below); tests check
   its metadata against the migrations.
-- `storage-queries.ts`, `storage-writes.ts`, `registration-queries.ts`,
-  `uptime-d1.ts`, `github-claim-store-d1.ts`, `profile-store-d1.ts` and
-  `model-registry-d1.ts` build every query through Drizzle. `d1-client.ts` binds
-  the index schema to the shared Worker D1 client (`packages/worker/src/d1.ts`),
-  which runs only ORM-generated statements and native transactional batches. The
-  admin script uses the same schema and mutation builders, rendered through
-  Drizzle's SQLite dialect because the Wrangler CLI takes SQL rather than bind
-  parameters.
+- `storage-queries.ts`, `storage-writes.ts`, `storage-renewals.ts`,
+  `registration-queries.ts`, `uptime-d1.ts`, `github-claim-store-d1.ts`,
+  `profile-store-d1.ts` and `model-registry-d1.ts` build every query through
+  Drizzle. `d1-client.ts` binds the index schema to the shared Worker D1 client
+  (`packages/worker/src/d1.ts`), which runs only ORM-generated statements and
+  native transactional batches. The admin script uses the same schema and
+  mutation builders, rendered through Drizzle's SQLite dialect because the
+  Wrangler CLI takes SQL rather than bind parameters.
 - A publish is one D1 batch (one transaction) that admits the high-water mark
   and NodeId quota together before writing the record. A failed batch rolls both
   back.
@@ -965,28 +966,29 @@ stored or logged.
   cursor is the last NodeId of the page.
 - Writes update in place: catalog, presence and withdrawal rows are upserted
   under the high-water guard, and a catalog republish writes only the model ids
-  that changed. Model insertion binds at most 68 parameters for 64 models, below
+  that changed. The model ids are one bound JSON value, so their number does not
+  count toward
   [D1's limit of 100](https://developers.cloudflare.com/d1/platform/limits/).
   Offer history rows come from the catalog JSON through `json_each`, one bound
   value for up to 64 offers.
 
 The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
-| Expression                | Why Drizzle can't express it                                                                                                                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `excluded.seller_policy`  | No builder for the incoming row. The upsert reuses the single bound proof or clears it with the incoming `NULL` on a legacy publication.                                                           |
-| `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                    |
-| `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                          |
-| Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                       |
-| `coalesce`                | No builder; an inconclusive GitHub check moves `checked_at` forward from `NULL`, and a new offer period starts after the last.                                                                     |
-| `CASE`                    | No conditional builder; quota resets, uptime admission and closing an expired offer period use it atomically.                                                                                      |
-| `length`                  | No scalar builder; the schema keeps the database text-length checks.                                                                                                                               |
-| Bitwise OR                | No bitwise builder; concurrent uptime observations combine slot bits in one write.                                                                                                                 |
-| `json_each`               | No builder; the network read matches names to the NodeIds it lists, the catalog reads registry rows for up to 500 ids in one bound value, and offer history rows come from one catalog JSON value. |
-| `json_valid`, `json_type` | No builder; the registry checks that its stored categories are a JSON array.                                                                                                                       |
-| `json_extract`, `cast`    | No builder; each offer row's fields and position are read from that catalog JSON value inside the guarded insert.                                                                                  |
-| `NULL` select item        | The insert-select of a new offer period must name its still-empty end columns.                                                                                                                     |
-| Scalar subquery           | No correlated subquery in a SELECT list; the network read takes each NodeId's newest uptime row by primary key.                                                                                    |
+| Expression                | Why Drizzle can't express it                                                                                                                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `excluded.seller_policy`  | No builder for the incoming row. The upsert reuses the single bound proof or clears it with the incoming `NULL` on a legacy publication.                                                                                                       |
+| `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                                                                |
+| `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                                                                      |
+| Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                                                                   |
+| `coalesce`                | No builder; an inconclusive GitHub check moves `checked_at` forward from `NULL`, and a new offer period starts after the last.                                                                                                                 |
+| `CASE`                    | No conditional builder; quota resets, uptime admission and closing an expired offer period use it atomically.                                                                                                                                  |
+| `length`                  | No scalar builder; the schema keeps the database text-length checks.                                                                                                                                                                           |
+| Bitwise OR                | No bitwise builder; concurrent uptime observations combine slot bits in one write.                                                                                                                                                             |
+| `json_each`               | No builder; the network read matches names to the NodeIds it lists, the catalog reads registry rows for up to 500 ids in one bound value, offer history rows come from one catalog JSON value, and a renewed catalog's model ids from another. |
+| `json_valid`, `json_type` | No builder; the registry checks that its stored categories are a JSON array.                                                                                                                                                                   |
+| `json_extract`, `cast`    | No builder; each offer row's fields and position are read from that catalog JSON value inside the guarded insert.                                                                                                                              |
+| `NULL` select item        | The insert-select of a new offer period must name its still-empty end columns.                                                                                                                                                                 |
+| Scalar subquery           | No correlated subquery in a SELECT list; the network read takes each NodeId's newest uptime row by primary key.                                                                                                                                |
 
 Migrations, applied in order:
 
@@ -1008,6 +1010,7 @@ Migrations, applied in order:
 | `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
 | `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
 | `0016_seller_policy.sql`      | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
+| `0017_catalog_renewals.sql`   | Catalogs that wait for their presence. Apply before deploying the updated index, or every publish fails.   |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in

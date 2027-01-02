@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5d2089a7-920e-4d79-91d5-b1368d50a512",
+  "id": "be459e2c-d6d5-412a-8103-297f5e1f64da",
   "prevId": "7859633a-3626-4c44-891f-2ae713eae564",
   "tables": {
     "discovery_catalog_periods": {
@@ -1102,8 +1102,8 @@
         }
       },
       "indexes": {
-        "discovery_waiting_catalogs_by_expiry": {
-          "name": "discovery_waiting_catalogs_by_expiry",
+        "discovery_waiting_by_expiry": {
+          "name": "discovery_waiting_by_expiry",
           "columns": [
             "expires_at"
           ],

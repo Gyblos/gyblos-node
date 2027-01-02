@@ -97,9 +97,7 @@ export const waitingCatalogs = sqliteTable(
     policy: text('seller_policy'),
     models: text('models_json').notNull(),
   },
-  (table) => [
-    index('discovery_waiting_catalogs_by_expiry').on(table.expiresAt),
-  ],
+  (table) => [index('discovery_waiting_by_expiry').on(table.expiresAt)],
 );
 export const models = sqliteTable(
   'discovery_catalog_models',
@@ -195,6 +193,7 @@ export const catalogPeriods = sqliteTable(
     index('discovery_catalog_periods_by_end').on(table.endedAt),
   ],
 );
+
 export const invites = sqliteTable(
   'discovery_invites',
   {

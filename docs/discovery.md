@@ -468,8 +468,10 @@ Common rules:
 - **References:** a presence or withdrawal must reference the NodeId's current,
   live, non-withdrawn stored catalog exactly as `referenceV2` in
   `packages/protocol` does.
-- **Effects:** a catalog replaces the NodeId's catalog and clears its presence.
-  A presence replaces the previous presence. A withdrawal tombstones the
+- **Effects:** a catalog becomes the NodeId's current catalog. If the previous
+  catalog has a live presence, both may stay listed until the new catalog's
+  presence arrives or they expire; otherwise the old presence is cleared. A
+  presence replaces the previous presence. A withdrawal tombstones the
   referenced catalog and clears its presence. Only a higher-sequence catalog
   reopens a withdrawn NodeId; a presence never revives it.
 - **Admission:** an index may accept records only from NodeIds it admits (an
