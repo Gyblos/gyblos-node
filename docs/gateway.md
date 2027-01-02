@@ -185,7 +185,12 @@ Public accounts can use free models and buy credit for
 
 **If `OPEN_SIGNUP` is `1` or `existing` and billing is on, upgrading opens
 public access.** Earlier versions kept it closed. Set `OPEN_SIGNUP=0` before you
-upgrade to keep it closed.
+upgrade to keep it closed. With `invited`, accounts invited for web access gain
+the free models and any welcome credit of the pool.
+
+Settle an invited customer's balance before you remove the invitation. Removing
+it closes that workspace and its credit, even while registration is open. The
+customer would enter a new public workspace with no balance.
 
 1. Upgrade both connectors, then the Worker. See
    [ADR 0118](adr/0118-cancelled-paid-answers-finish.md).
@@ -193,6 +198,9 @@ upgrade to keep it closed.
    `TOPUPS_ENABLED=0`. Customers see paid models but cannot buy credit yet.
 3. Set `TOPUPS_ENABLED=1` with only the USDC settings. Keep `STRIPE_ENABLED=0`
    until you accept the risk of card disputes.
+
+Give each seller and each free buyer its own bridge secret. If a seller shares
+one with a free buyer, all paid models stay unavailable.
 
 A free request never uses credit, and a `managed/` request never uses a free
 buyer. Setting `TOPUPS_ENABLED=0` stops sales without affecting free models or

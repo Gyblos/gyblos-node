@@ -194,11 +194,11 @@ export function keyAccess(
 ) {
   if (key.revoked !== null) return 'Revoked';
   if (shared) {
-    const { free, welcome, paid } = sharedStatus(models, credit);
+    const { free, welcome } = sharedStatus(models, credit);
     const access = [
       free && 'Free',
       welcome && 'Welcome',
-      paid && key.managed && 'Credits',
+      key.managed && 'Credits',
       key.external && 'BYOK',
     ].filter(Boolean);
     if (access.length > 1) return access.join(' + ');

@@ -297,7 +297,7 @@ function Choose({
                 <span className="whitespace-normal wrap-anywhere">
                   {item.id}
                 </span>
-                {remaining !== undefined && <FundingBadge model={item} />}
+                <FundingBadge model={item} />
               </SelectItem>
             ))}
           </SelectGroup>

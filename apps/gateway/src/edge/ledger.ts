@@ -260,7 +260,7 @@ export async function unpaidOrders(
         'SELECT o.id FROM credit_orders o WHERE o.method=? AND o.created>? AND (o.checked IS NULL OR o.checked < CASE WHEN o.created>? THEN ? ELSE ? END) ' +
         'AND (o.checkout IS NOT NULL OR o.reference IS NOT NULL) AND NOT ' +
         credited +
-        ' ORDER BY o.checked, o.created LIMIT ?) RETURNING *, 0 AS credited',
+        ' ORDER BY ROW_NUMBER() OVER (PARTITION BY o.owner ORDER BY o.checked, o.created), o.checked, o.created LIMIT ?) RETURNING *, 0 AS credited',
     )
     .bind(
       now,

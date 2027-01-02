@@ -34,6 +34,10 @@ These rules replace the protection that the exclusion gave:
 - A cancelled paid answer does not block the seller for other customers
   ([ADR 0118](0118-cancelled-paid-answers-finish.md)).
 - Card purchases of an account are limited during its first 30 days.
+- A request that makes its engine fail does not freeze an HTTPS seller
+  ([ADR 0119](0119-customer-requests-cannot-freeze-a-seller.md)).
+- A bridge secret belongs to one free buyer or one seller, never both.
+- The automatic check of unpaid orders takes turns between accounts.
 
 The console lists free models first and labels how each model is paid.
 
@@ -41,7 +45,10 @@ The console lists free models first and labels how each model is paid.
 
 An installation that has `OPEN_SIGNUP` at `1` or `existing` together with
 billing was closed to public accounts. It opens when it upgrades, so its
-operator must set `OPEN_SIGNUP=0` first to keep it closed.
+operator must set `OPEN_SIGNUP=0` first to keep it closed. With `invited`, web
+invitees of such an installation gain the free models of the pool. Removing an
+invitation still closes its workspace, so its balance must be settled first, as
+ADR 0117 states.
 
 Sales can open with USDC only. Card payments need their own switch and carry the
 risk of disputes, which an account limit reduces but does not remove. One person
