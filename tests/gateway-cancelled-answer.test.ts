@@ -328,3 +328,63 @@ void test('cancelled answers never delay the check of a payment that blocks its 
   assert.equal(checked.length, 12);
   assert.ok(checked.includes(ids[0]!));
 });
+
+void test('a request the merchant finds invalid keeps proof that it never ran', async (t) => {
+  const f = await merchantFlow(t);
+  const input = { ...f.input(), maxAtomic: '1' };
+  const refused = await f.run(input);
+  assert.equal(refused.status, 400);
+  const { requestId, seller } = input;
+  const proof = await f
+    .service()
+    .operator.run('receipt', { requestId, seller }, t.signal);
+  assert.equal(proof.status, 422);
+  assert.equal(f.calls.length, 0);
+});
+
+void test('a repeated request ID never replaces a receipt with proof of no charge', async (t) => {
+  const f = await fixture(t);
+  let down = false;
+  const service = managedBuyer(f.settingsHost, (request) =>
+    down
+      ? Promise.resolve(new Response(null, { status: 503 }))
+      : fetch(request),
+  );
+  const { chat, ...line } = ask();
+  const paid = await service.run('chat', { ...line, chat }, t.signal);
+  assert.equal(paid.status, 200);
+  await paid.text();
+  down = true;
+  const again = await service.run('chat', { ...line, chat }, t.signal);
+  assert.equal(again.status, 503);
+  down = false;
+  const lookup = { ...line, model: chat.model };
+  assert.equal((await service.run('receipt', lookup, t.signal)).status, 200);
+});
+
+void test('a paid request that grows past the size limit is refused before it holds credit', async (t) => {
+  const f = await managedGateway(t, () => assert.fail('dispatched'));
+  await f.fund();
+  const values = Array.from({ length: 50_000 }, () => '1e20').join();
+  const body = JSON.stringify({
+    ...paidInput,
+    tools: [
+      { type: 'function', function: { name: 'a', parameters: { enum: [0] } } },
+    ],
+  }).replace('"enum":[0]', '"enum":[' + values + ']');
+  assert.ok(body.length < 512 * 1024);
+  const response = await f.app.request(
+    f.env.API_ORIGIN + chatPath,
+    {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + (await f.spend()),
+        'content-type': 'application/json',
+      },
+      body,
+    },
+    f.env,
+  );
+  assert.equal(response.status, 413);
+  assert.equal((await f.balance()).heldMicros, 0);
+});

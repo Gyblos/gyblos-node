@@ -43,3 +43,11 @@ export async function refusal(reply: Response, internal: boolean) {
   }
   return failure(reply.status, internal);
 }
+
+export function cut(request: Request, error: unknown) {
+  return (
+    request.signal.aborted &&
+    error instanceof Error &&
+    error.message === ERRORS.UPSTREAM
+  );
+}

@@ -25,7 +25,8 @@ once the seller started.
 A request cancelled before that point is not sent and costs nothing. Both
 connectors remember in memory the last 4,096 requests that they or the buyer
 refused without charge. A receipt lookup with the same terms then returns that
-proof, and the Worker releases the hold.
+proof, and the Worker releases the hold. A request ID that reaches a connector
+more than once never has this proof.
 
 A customer cancellation is not a payment in doubt while the answer can still be
 running. The hold keeps its place in the capacity of the seller and does not
@@ -34,7 +35,9 @@ then the sweep asks at most once a minute, after the calls that already block a
 seller. Lookups have their own places in the connector and the bridge, so they
 cannot displace a paid call. Without proof at the original 225-second deadline,
 the seller is blocked as [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md)
-requires. Every other lost outcome blocks the seller at once, as before.
+requires. After a customer leaves, a reply without proof also waits for that
+deadline, because the Worker cannot tell it from the cancellation. Every other
+lost outcome blocks the seller at once, as before.
 
 An account can hold at most two places across sellers with requests that have
 not reached their deadline, cancelled ones included.

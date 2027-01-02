@@ -114,8 +114,8 @@ function binding(
 const required = ['requestId', 'seller', 'maxAtomic', 'prices'];
 function prepare(endpoint: Endpoint, body: unknown) {
   const input = controlObject(body, [...required, 'chat']);
-  const chat = managedChat(input.chat);
-  return { ...binding(endpoint, input, chat.model), chat };
+  const { chat } = input;
+  return { ...binding(endpoint, input, record(chat) && chat.model), chat };
 }
 function unsent(status: number) {
   return Response.json(
@@ -252,9 +252,10 @@ async function forward(
   send: Send,
   maskScope?: string,
 ) {
-  const { headers, requestId, chat } = data;
+  const { headers, requestId } = data;
   let submitted = false;
   try {
+    const chat = managedChat(data.chat);
     const check = await send(
       new Request(endpoint.url, {
         headers,

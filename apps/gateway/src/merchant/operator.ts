@@ -112,10 +112,16 @@ export function createMerchantOperator(options: Operator) {
         return readReceipt(service, body, releases.has);
       }
       if (command !== COMMANDS.CHAT) return refusal(STATUS.BAD, true);
-      const admit = async () =>
-        recovering
-          ? refusal(STATUS.BUSY, true)
-          : await queue.admit(body, signal);
+      const admit = async () => {
+        try {
+          return recovering
+            ? refusal(STATUS.BUSY, true)
+            : await queue.admit(body, signal);
+        } catch {
+          fault(DIAGNOSTICS.phase.REQUEST);
+          return refusal(STATUS.BAD, true);
+        }
+      };
       const id = record(body) && body.requestId;
       return await (uuid(id) ? releases.watch(id, admit) : admit());
     } catch {

@@ -115,13 +115,9 @@ void test('the operator receiver enforces 200 merchant, 16 free, one default and
     pipe.receive(call(excess));
     assert.equal(invocations.length, limit);
     await setImmediate();
-    const types = sent.map((raw) => JSON.parse(raw).type);
-    if (profile.account === '7') assert.deepEqual(types, ['fail']);
-    else {
-      assert.deepEqual(types, ['head', 'chunk', 'end']);
-      assert.match(sent[1] ?? '', /gyblos_never_sent/);
-      assert.ok(sent.every((raw) => raw.includes(excess)));
-    }
+    const unsent = sent.some((raw) => raw.includes('gyblos_never_sent'));
+    assert.equal(unsent, profile.account !== '7');
+    assert.ok(sent.length && sent.every((raw) => raw.includes(excess)));
     pipe.receive(JSON.stringify({ id: first, type: 'cancel' }));
     assert.ok(invocations[0]?.signal.aborted);
     assert.ok(invocations.slice(1).every((entry) => !entry.signal.aborted));

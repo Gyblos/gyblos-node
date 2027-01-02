@@ -16,18 +16,19 @@ async function free(response: Response) {
 }
 
 export function provenReleases() {
-  const known = new Map<string, string>();
+  const known = new Map<string, string | null>();
   return {
     has: (id: string, terms = '') => known.get(id) === terms,
     async watch(id: string, run: () => Promise<Response>, terms = '') {
+      const repeated = known.has(id);
       known.delete(id);
+      known.set(id, null);
+      const oldest = known.keys().next().value;
+      if (known.size > RECEIPT_RECOVERY.releases && oldest !== undefined)
+        known.delete(oldest);
       const response = await run();
-      if (await free(response)) {
+      if (!repeated && (await free(response)) && known.get(id) === null)
         known.set(id, terms);
-        const oldest = known.keys().next().value;
-        if (known.size > RECEIPT_RECOVERY.releases && oldest !== undefined)
-          known.delete(oldest);
-      }
       return response;
     },
   };

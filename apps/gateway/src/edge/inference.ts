@@ -37,7 +37,7 @@ import { completion, type Observation } from './observation';
 import { promotionChat } from './promotions';
 import { openSecret, providerRequest } from './providers';
 import { recheckSoon } from './recheck';
-import { failure, refusal } from './refusals';
+import { cut, failure, refusal } from './refusals';
 import { sharedChat } from './shared';
 import { byokRequest, requestSlot, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
@@ -195,11 +195,13 @@ function relay(
           if (done || meter.failed) throw Error(ERRORS.UPSTREAM);
           if (output) return;
         }
-      } catch {
+      } catch (error) {
         if (ended) return;
         await Promise.all([
           reader.cancel().catch(() => {}),
-          settle(RESULT.INTERRUPTED),
+          settle(
+            cut(caller.req.raw, error) ? RESULT.CANCELLED : RESULT.INTERRUPTED,
+          ),
         ]);
         if (out.desiredSize !== null) {
           const error = adapter ? adapter.flush() : streamError();
@@ -325,11 +327,8 @@ async function execute(
     });
   } catch (error) {
     if (delivery.payment) {
-      const cut =
-        context.req.raw.signal.aborted &&
-        error instanceof Error &&
-        error.message === ERRORS.UPSTREAM;
-      if (!cut) await delivery.payment.uncertain().catch(() => {});
+      if (!cut(context.req.raw, error))
+        await delivery.payment.uncertain().catch(() => {});
       return fail(problem(ERRORS.REVIEW, STATUS.PROVIDER));
     }
     return fail(
