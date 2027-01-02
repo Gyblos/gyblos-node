@@ -37,6 +37,7 @@ import { managedPlan, type ManagedPayment } from './managed';
 import { completion, type Observation } from './observation';
 import { promotionChat } from './promotions';
 import { openSecret, providerRequest } from './providers';
+import { recheckSoon } from './recheck';
 import { sharedChat } from './shared';
 import { byokRequest, requestSlot, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
@@ -171,6 +172,7 @@ function streamDecoder(meter: StreamMeter, payment?: ManagedPayment) {
 interface Delivery {
   entry: Entry;
   payment?: ManagedPayment;
+  recheck: () => unknown;
   observation: Observation;
   client?: ClientOutput;
   complete: ReturnType<typeof completion>;
@@ -178,7 +180,7 @@ interface Delivery {
 function relay(
   caller: Scope,
   body: ReadableStream<Uint8Array>,
-  { entry, payment, observation, client, complete }: Delivery,
+  { entry, payment, recheck, observation, client, complete }: Delivery,
   keepAlive: boolean,
 ) {
   const adapter = client?.stream;
@@ -195,9 +197,11 @@ function relay(
     cancellation.detach();
     if (status !== RESULT.OK && payment) {
       if (capture) await capture.catch(payment.uncertain).catch(() => {});
-      else await payment.uncertain().catch(() => {});
+      else if (status !== RESULT.CANCELLED)
+        await payment.uncertain().catch(() => {});
     }
     await complete(status, STATUS.OK, meter.tokens, firstToken);
+    if (status === RESULT.CANCELLED) recheck();
   }
   const stream = new ReadableStream<Uint8Array>({
     start: cancellation.start,
@@ -328,14 +332,12 @@ export async function chat(
     implicitLimit,
   );
   const db = context.env.DB;
-  const entry = {
-    id: crypto.randomUUID(),
-    owner: actor.owner,
-    started: Date.now(),
-  };
+  const { owner } = actor;
+  const entry = { id: crypto.randomUUID(), owner, started: Date.now() };
   const complete = completion(db, entry, observation, !!input.stream);
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment = 'payment' in destination ? destination.payment : undefined;
+  const recheck = () => payment && recheckSoon(context.env, ports, entry.id);
   async function fail(
     reply: Response,
     sent = true,
@@ -351,6 +353,7 @@ export async function chat(
       response.status,
       tokens,
     );
+    if (context.req.raw.signal.aborted) recheck();
     if (!response.headers.has('x-request-id'))
       response.headers.set('x-request-id', entry.id);
     return response;
@@ -362,7 +365,7 @@ export async function chat(
       : fail(denied, false);
   if (observation) observation.admitted = true;
   const free = 'funding' in destination && destination.funding === FUNDING.FREE;
-  const delivery = { entry, payment, observation, client, complete };
+  const delivery = { entry, payment, recheck, observation, client, complete };
   try {
     const response = await destination.send();
     if (!response.ok)

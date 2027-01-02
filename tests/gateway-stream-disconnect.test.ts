@@ -142,7 +142,7 @@ for (const route of ['BYOK', 'dedicated buyer']) {
   );
 }
 
-void test('a buffered managed disconnect frees the activity slot but preserves the unverified hold for review', async (t) => {
+void test('a buffered managed disconnect frees the activity slot but keeps the unverified hold and its place on the seller', async (t) => {
   const stream = buffered();
   const f = await managedGateway(t, stream.send);
   await f.fund();
@@ -156,7 +156,7 @@ void test('a buffered managed disconnect frees the activity slot but preserves t
   assert.equal(recent[0]?.heldMicros, 502000);
   assert.equal(stream.stops, 1);
   assert.equal(jobs.length, 1);
-  assert.equal((await f.post(key)).status, 503);
+  assert.equal((await f.post(key)).status, 429);
   assert.equal(f.calls.length, 1);
   assert.deepEqual(
     (await f.entries()).map((row) => row.kind),

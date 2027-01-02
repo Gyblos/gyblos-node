@@ -170,7 +170,7 @@ every charge and show isolation under failures before any rollout decision.
 | H97  | 1     | Resolved | C02  | A stream ending during authorization could lose its negotiated capacity and return BUSY to admitted peers. Both completion orders keep their slots. Four CLI calls after restart reused the deposit on Ollama.                       |
 | H98  | 2     | Resolved | R01  | A local hold alone did not identify the intended crash point. Require matching unsigned reservations after the first real engine bytes and before delivery. Unknown holds without an exact release proof stay pending.               |
 | H99  | 3     | Resolved | T01  | A closed channel incorrectly pinned the next profile. Check the same pair at widths 1, 4, 2 and 1, with verified closure, preserved history and one deposit per generation. Changing a live channel remains forbidden.               |
-| H100 | 4     | Resolved | G02  | A client disconnect with unread stream data could leave an active request. Finalize it across buyer types, await any capture already in progress and retain unverified exposure for review.                                          |
+| H100 | 4     | Resolved | G02  | A client disconnect with unread stream data could leave an active request. Finalize it across buyer types, await any capture already in progress and retain unverified exposure until its receipt or deadline.                       |
 | H101 | 1     | Resolved | C06  | A refusal or timeout could release a hold despite an inconsistent sibling balance. Check the proof against the durable balance inside the release operation.                                                                         |
 | H102 | 2     | Resolved | F06  | The Iroh recharge fixture omitted the open-channel notification. Verify replenishment with the same eligibility signals as the runtime.                                                                                              |
 | H103 | 4     | Resolved | G03  | Renewing test seller readiness left the old signed listing to expire. Verify a stable listing before renewal and a fresh catalog and presence after expiry.                                                                          |
@@ -1175,9 +1175,13 @@ separately. H88 still applies.
       refund with the local validator.
       [Unread streams](../tests/gateway-stream-disconnect.test.ts) cancel
       delivery with no further pull. Exercise BYOK, dedicated and managed
-      buyers. Keep the unverified hold in review. If capture has already begun,
-      keep the Worker alive until one approved capture finishes. Never post both
-      a capture and an uncertain hold for the same approval.
+      buyers. Keep the unverified hold and its place on the seller without
+      blocking other customers.
+      [Cancelled answers](../tests/gateway-cancelled-answer.test.ts) finish on
+      the native buyer, post one capture from the receipt and block the seller
+      only after the original deadline. If capture has already begun, keep the
+      Worker alive until one approved capture finishes. Never post both a
+      capture and an uncertain hold for the same approval.
       [Unproven closure](../tests/gateway-merchant-closed.test.ts) leaves
       payment in review. [Rechecks](../tests/gateway-native-recheck.test.ts)
       reject mismatches. The running channel survives the endpoint restart. A

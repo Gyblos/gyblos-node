@@ -55,6 +55,11 @@ const unsent = z.strictObject({
 });
 type Pending = z.infer<typeof stored>;
 type Bridge = GatewayPorts['bridge'];
+const backed =
+  'JOIN credit_ledger l ON l.operation=? || m.id WHERE m.resolved IS NULL AND l.owner=m.owner AND l.kind=? AND l.ref=m.id AND l.amount=m.ceiling ' +
+  'AND m.ceiling<=(SELECT held FROM credit_ledger WHERE owner=m.owner ORDER BY seq DESC LIMIT 1) ';
+const columns =
+  'id,owner,key_id,created,seller,alias,model,transport,input_rate,cached_input_rate,output_rate,max_input,max_output,ceiling';
 
 async function claim(
   db: D1Database,
@@ -69,21 +74,22 @@ async function claim(
   return db
     .prepare(
       'UPDATE managed_calls SET checked=? WHERE id IN (' +
-        'SELECT m.id FROM managed_calls m JOIN credit_ledger l ON l.operation=? || m.id ' +
-        'WHERE m.resolved IS NULL AND m.review<=? AND (m.checked IS NULL OR m.checked<=?) ' +
+        'SELECT m.id FROM managed_calls m ' +
+        backed +
+        'AND (m.review<=? OR EXISTS (SELECT 1 FROM requests r WHERE r.id=m.id AND r.owner=m.owner AND r.status=?)) AND (m.checked IS NULL OR m.checked<=?) ' +
         "AND (m.seller,m.transport) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)) " +
-        'AND l.owner=m.owner AND l.kind=? AND l.ref=m.id AND l.amount=m.ceiling ' +
-        'AND m.ceiling<=(SELECT held FROM credit_ledger WHERE owner=m.owner ORDER BY seq DESC LIMIT 1) ' +
         'ORDER BY m.checked,m.review,m.id LIMIT ?) ' +
-        'RETURNING id,owner,key_id,created,seller,alias,model,transport,input_rate,cached_input_rate,output_rate,max_input,max_output,ceiling',
+        'RETURNING ' +
+        columns,
     )
     .bind(
       now,
       CREDIT_EVENT.HOLD + '/',
+      CREDIT_EVENT.HOLD,
       before,
+      RESULT.CANCELLED,
       before,
       JSON.stringify(eligible),
-      CREDIT_EVENT.HOLD,
       MANAGED_POLICY.recoverPerSweep,
     )
     .all();
@@ -177,13 +183,50 @@ async function recordUsage(
     .run();
 }
 
+function routesFor(bindings: GatewayEnv) {
+  return new Map(managedRoutes(bindings).map((route) => [route.seller, route]));
+}
+
+async function recheckCancelled(
+  bindings: GatewayEnv,
+  bridge: Bridge,
+  id: string,
+) {
+  const db = bindings.DB;
+  const routes = routesFor(bindings);
+  for (let check = 0; check < RECEIPT_RECOVERY.cancelledChecks; check++) {
+    const delay = LIMITS.second * 2 ** check;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    const { results } = await db
+      .prepare(
+        'SELECT m.' +
+          columns.replaceAll(',', ',m.') +
+          ' FROM managed_calls m ' +
+          backed +
+          'AND m.id=?',
+      )
+      .bind(CREDIT_EVENT.HOLD + '/', CREDIT_EVENT.HOLD, id)
+      .all();
+    const row = results[0];
+    if (!row) return;
+    await recover(db, bridge, routes, row).catch(() => undefined);
+  }
+}
+
+export function recheckSoon(
+  bindings: GatewayEnv,
+  { waitUntil, bridge }: GatewayPorts,
+  id: string,
+) {
+  waitUntil?.(recheckCancelled(bindings, bridge, id).catch(() => undefined));
+}
+
 export async function recheckReceipts(
   bindings: GatewayEnv,
   bridge: Bridge,
   now: number,
 ) {
-  const routes = new Map<string, ManagedRoute>();
-  for (const route of managedRoutes(bindings)) routes.set(route.seller, route);
+  const routes = routesFor(bindings);
   if (!routes.size) return;
   const { results } = await claim(bindings.DB, routes, now);
   const { parallel } = RECEIPT_RECOVERY;

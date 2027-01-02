@@ -204,6 +204,32 @@ async function lookupReceipt(
     return unknownOutcome();
   }
 }
+function unread(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = body.getReader();
+  let left = false;
+  async function finish() {
+    if (left) return;
+    left = true;
+    while (!(await reader.read()).done);
+  }
+  return new ReadableStream<Uint8Array>({
+    start(out) {
+      const leave = () => {
+        if (!left) out.error(Error(ERRORS.UPSTREAM));
+        void finish().catch(() => {});
+      };
+      if (signal.aborted) leave();
+      else signal.addEventListener('abort', leave, { once: true });
+    },
+    async pull(out) {
+      const { done, value } = await reader.read();
+      if (left) return;
+      if (done) out.close();
+      else out.enqueue(value);
+    },
+    cancel: () => void finish().catch(() => {}),
+  });
+}
 async function forward(
   endpoint: Endpoint,
   data: ReturnType<typeof prepare>,
@@ -244,7 +270,7 @@ async function forward(
         ...(maskScope && { [fields.maskScope]: maskScope }),
       },
       body: JSON.stringify(chat),
-      signal,
+      signal: AbortSignal.timeout(LIMITS.cliTimeout),
       redirect: 'error',
     });
     signal.throwIfAborted();
@@ -264,7 +290,9 @@ async function forward(
       await result.body?.cancel();
       return unknownOutcome();
     }
-    return new Response(result.body, { headers: { 'content-type': media } });
+    return new Response(unread(result.body, signal), {
+      headers: { 'content-type': media },
+    });
   } catch {
     if (!signal.aborted) fault(DIAG.phase.REQUEST);
     return submitted ? unknownOutcome() : unsent(STATUS.DOWN);

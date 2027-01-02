@@ -105,12 +105,20 @@ async function delegated(t: TestContext) {
       },
     );
     t.after(() => server.close());
-    const connector = managedBuyer({
-      ...options(),
-      GATEWAY_MANAGED_MODELS: JSON.stringify([model]),
-      GATEWAY_MANAGED_BUYER_PORT: new URL(server.url).port,
-      GATEWAY_MANAGED_BUYER_KEY: key.secret,
-    });
+    const connector = managedBuyer(
+      {
+        ...options(),
+        GATEWAY_MANAGED_MODELS: JSON.stringify([model]),
+        GATEWAY_MANAGED_BUYER_PORT: new URL(server.url).port,
+        GATEWAY_MANAGED_BUYER_KEY: key.secret,
+      },
+      (request) =>
+        fetch(
+          request.method === 'POST'
+            ? new Request(request, { signal: controller.signal })
+            : request,
+        ),
+    );
     return { connector, server };
   }
   const first = await host(keys);
@@ -134,7 +142,7 @@ async function delegated(t: TestContext) {
 }
 
 void test(
-  'a cancelled native request recovers only its execution-bound zero after buyer restart',
+  'a native request cut from its buyer recovers only its execution-bound zero after buyer restart',
   { timeout: 15000 },
   async (t) => {
     const buyer = await delegated(t);
@@ -154,7 +162,6 @@ void test(
           'content-type': 'application/json',
         },
         body: JSON.stringify(paidInput),
-        signal: buyer.controller.signal,
       },
       f.env,
     );
@@ -207,7 +214,7 @@ void test(
         'SELECT r.status,m.cost,m.approved,m.cumulative FROM requests r JOIN managed_calls m USING(id) WHERE r.id=?',
       )
       .get(id);
-    assert.equal(activity?.status, 'cancelled');
+    assert.equal(activity?.status, 'error');
     assert.equal(activity?.cost, 0);
     assert.equal(activity?.approved, null);
     assert.equal(activity?.cumulative, null);

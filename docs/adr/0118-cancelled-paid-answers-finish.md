@@ -1,0 +1,43 @@
+# ADR 0118: A cancelled paid answer finishes and keeps its receipt
+
+- Status: Proposed
+- Date: 2027-01-02
+- Owners: Gyblos maintainers
+- Amends: [ADR 0107](0107-managed-approval-recovery.md), for what a customer
+  cancellation does to a managed request
+
+## Context
+
+A customer who closed a paid stream left its seller blocked for every other
+customer until a receipt arrived. The native buyer also stopped generating. It
+writes a receipt only after the final verified block, so an answer cut in the
+middle never had one and the hold stayed in review. Asking for the receipt
+sooner cannot fix that. With open registration, one customer with the smallest
+balance could keep a seller out of service.
+
+## Decision
+
+Once a managed request is sent to its buyer, the connector reads the answer to
+the end, even if the customer leaves. The customer pays for the whole measured
+answer, within the amount held. The merchant connector already worked this way.
+
+A customer cancellation is not a payment in doubt while the answer can still be
+running. The hold keeps its place in the capacity of the seller and does not
+block it. The Worker asks for the receipt four times in the first 15 seconds,
+then the sweep asks at most once a minute. Without proof at the original
+225-second deadline, the seller is blocked as
+[ADR 0050](0050-payment-in-doubt-blocks-one-seller.md) requires. Every other
+lost outcome blocks the seller at once, as before.
+
+An account can hold at most two places across sellers with requests that have
+not reached their deadline, cancelled ones included.
+
+## Consequences
+
+A cancelled answer costs the same as a complete one. The console and the guides
+must say so before the customer spends. Charging only the delivered part would
+need the buyer to store evidence for a signed prefix, which ADR 0107 excludes.
+
+Upgrade the native connector with the Worker. An older connector still cuts the
+answer, and the seller is then blocked at the deadline. A connector or buyer
+that stops during the answer has the same result.

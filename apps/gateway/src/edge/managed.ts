@@ -184,7 +184,7 @@ export async function managedPlan(
     active = undefined;
   }
   async function uncertain() {
-    if (active) await markReview(db, active.entry);
+    if (active && !body.signal.aborted) await markReview(db, active.entry);
     active = undefined;
   }
   return {
