@@ -14,7 +14,7 @@ import { limitedText, parseJson, selectModel, type Chat } from '../contract';
 import { managedChat } from '../managed-chat';
 import { uuid } from '../wire';
 import { EngineCompletion } from './engine-response';
-import { engineBody, engineStream } from './engine-stream';
+import { ENGINE_REJECTIONS, engineBody, engineStream } from './engine-stream';
 
 export interface MerchantEngineSettings {
   endpoint: string;
@@ -24,6 +24,7 @@ export interface MerchantEngineSettings {
   apiKey?: string;
   timeoutMs?: number;
 }
+const OPENAI_HOST = 'api.openai.com';
 type Transport = (request: Request) => Promise<Response>;
 
 function validate(settings: MerchantEngineSettings) {
@@ -86,6 +87,10 @@ function refusal(status: number, code: Failure, unsent = false) {
     { status, headers: { 'x-should-retry': 'false' } },
   );
 }
+function rejected(status: number) {
+  const code = status === STATUS.BUSY ? ERRORS.PROVIDER_RATE : ERRORS.BAD;
+  return refusal(status, code, true);
+}
 function upstream(
   settings: MerchantEngineSettings,
   id: string,
@@ -99,8 +104,12 @@ function upstream(
     !Number.isSafeInteger(chat.max_tokens ?? chat.max_completion_tokens)
   )
     throw Error(ERRORS.BAD);
+  const { max_tokens, max_completion_tokens, ...rest } = chat;
+  const limit = max_tokens ?? max_completion_tokens;
+  const openai = new URL(settings.endpoint).hostname === OPENAI_HOST;
   const body = JSON.stringify({
-    ...chat,
+    ...rest,
+    [openai ? 'max_completion_tokens' : 'max_tokens']: limit,
     model: settings.upstreamModel,
     ...(chat.stream && { stream_options: { include_usage: true } }),
   });
@@ -147,13 +156,13 @@ async function deliver(attempt: Attempt, send: Transport): Promise<Response> {
       mime !== (chat.stream ? SSE : JSON_TYPE)
     ) {
       await response.body?.cancel().catch(() => {});
-      return response.status === STATUS.BUSY
-        ? refusal(STATUS.BUSY, ERRORS.PROVIDER_RATE)
-        : refusal(STATUS.PROVIDER, ERRORS.PROVIDER);
+      if (!request.signal.aborted && ENGINE_REJECTIONS.has(response.status))
+        return rejected(response.status);
+      return refusal(STATUS.PROVIDER, ERRORS.PROVIDER);
     }
     const body = engineBody(response.body, request.signal, release);
     bodyOwnsSlot = true;
-    const answer = new EngineCompletion(requestId, chat, upstreamModel);
+    const answer = new EngineCompletion(requestId, chat, upstreamModel, true);
     const headers = { 'x-request-id': requestId, 'cache-control': 'no-store' };
     if (chat.stream) {
       return new Response(engineStream(body, answer, stop, request.signal), {

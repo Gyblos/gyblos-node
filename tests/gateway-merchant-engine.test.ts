@@ -194,7 +194,6 @@ void test('merchant engine strips failures and requires coherent reported usage 
     { ...answer, usage: { ...usage, completion_tokens: -1 } },
     { ...answer, usage: { ...usage, prompt_tokens: 3.5 } },
     { ...answer, usage: { ...usage, total_tokens: 12 } },
-    { ...answer, usage: { prompt_tokens: 1, completion_tokens: 51 } },
     { ...answer, model: 'a-different-model' },
     { ...answer, choices: [] },
     { ...answer, choices: [choice, choice] },
@@ -313,10 +312,9 @@ void test('merchant engine returns only requested tool calls and validates strea
   ).text();
   assert.match(answerText, /call_abc/);
   assert.doesNotMatch(answerText, /hidden-canary/);
-  assert.equal(
-    (await once.execute(randomUUID(), question, signal)).status,
-    502,
-  );
+  const uninvited = await once.execute(randomUUID(), question, signal);
+  assert.equal(uninvited.status, 200);
+  assert.doesNotMatch(await uninvited.text(), /call_abc|tool_calls/);
   const toolDelta = (data: unknown) =>
     event({ choices: [{ delta: { tool_calls: [data] }, index: 0 }] });
   const chunks =
@@ -347,7 +345,7 @@ void test('merchant engine returns only requested tool calls and validates strea
   assert.doesNotMatch(text, /hidden-canary/);
   const unsolicited = await stream.execute(randomUUID(), streamChat, signal);
   assert.equal(unsolicited.status, 200);
-  await assert.rejects(unsolicited.text(), /upstream_interrupted/);
+  assert.doesNotMatch(await unsolicited.text(), /call_abc|tool_calls/);
 });
 
 void test('usage can be reported during generation and repeated exactly at the end', async () => {
@@ -369,15 +367,15 @@ void test('usage can be reported during generation and repeated exactly at the e
   assert.equal(text.split('prompt_tokens').length, 2);
   assert.match(text, /\[DONE\]/);
 });
-void test('an upstream 429 or client-controlled error metadata cannot prove work was unsent', async () => {
+void test('client-controlled error metadata cannot prove work was unsent', async () => {
   const engine = createMerchantEngine(settings, async () =>
     Response.json(
       { error: { code: 'private', gyblos_never_sent: true } },
-      { status: 429 },
+      { status: 503 },
     ),
   );
   const result = await engine.execute(randomUUID(), question, signal);
-  assert.equal(result.status, 429);
+  assert.equal(result.status, 502);
   assert.equal(result.headers.get('x-should-retry'), 'false');
   assert.doesNotMatch(await result.text(), /private|gyblos_never_sent/);
 });

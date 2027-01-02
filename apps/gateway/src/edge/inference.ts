@@ -162,7 +162,7 @@ function relay(
         await payment.uncertain().catch(() => {});
     }
     await complete(status, STATUS.OK, meter.tokens, firstToken);
-    if (status === RESULT.CANCELLED) recheck();
+    if (status !== RESULT.OK) recheck();
   }
   const stream = new ReadableStream<Uint8Array>({
     start: cancellation.start,
@@ -373,7 +373,8 @@ export async function chat(
       response.status,
       tokens,
     );
-    if (context.req.raw.signal.aborted) recheck();
+    if (context.req.raw.signal.aborted || reply.status === STATUS.PROVIDER)
+      recheck();
     if (!response.headers.has('x-request-id'))
       response.headers.set('x-request-id', entry.id);
     return response;
