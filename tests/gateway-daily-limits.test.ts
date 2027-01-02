@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { dailyUses } from '@gyblos/gateway/view';
+
 import { sampleChat } from './support/gateway';
 import { managedGateway, paidInput } from './support/gateway-managed';
 
@@ -32,7 +34,9 @@ void test('spending every free and welcome request leaves the paid allowance int
   const f = await managedGateway(t);
   await f.fund();
   const key = await f.issue(true, f.cookie, 250);
-  spent(f, 150, { provider: 'gyblos', funding: 'free' });
+  spent(f, 90, { provider: 'gyblos', funding: 'free' });
+  spent(f, 30, { provider: 'gyblos', funding: null });
+  spent(f, 30, { provider: 'openai', funding: 'byok' });
   spent(f, 100, { provider: 'gyblos', funding: 'welcome' });
   assert.equal((await f.post(key.secret, sampleChat)).status, 429);
   assert.equal((await f.post(key.secret)).status, 200);
@@ -90,4 +94,14 @@ void test('Playground follows each allowance while an API key keeps one limit fo
   assert.equal((await f.post(key.secret)).status, 200);
   assert.equal((await f.post(key.secret)).status, 200);
   assert.equal((await f.post(key.secret)).status, 429);
+});
+
+void test('the console separates paid requests from the free total only where credits are sold', () => {
+  assert.deepEqual(dailyUses({ creditsEnabled: true, paid: 37 }, 160), [
+    { label: 'Free and external models', used: 123 },
+    { label: 'Paid models', used: 37 },
+  ]);
+  assert.deepEqual(dailyUses({ creditsEnabled: false, paid: 0 }, 160), [
+    { used: 160 },
+  ]);
 });

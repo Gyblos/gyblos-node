@@ -1,5 +1,6 @@
 import { amount } from './common';
 import { Progress } from './components/ui/progress';
+import { dailyUses } from './view';
 import type { Props } from './Workspace';
 
 function DailyUse({
@@ -32,20 +33,12 @@ export function DailyUses({
   today,
   account,
 }: Pick<Props, 'account'> & { today: number }) {
-  return (
-    <>
-      <DailyUse
-        label={account.creditsEnabled ? 'Free and external models' : undefined}
-        used={today - account.paid}
-        limit={account.limit}
-      />
-      {account.creditsEnabled && (
-        <DailyUse
-          label="Paid models"
-          used={account.paid}
-          limit={account.limit}
-        />
-      )}
-    </>
-  );
+  return dailyUses(account, today).map(({ label, used }) => (
+    <DailyUse
+      key={label ?? 'all'}
+      label={label}
+      used={used}
+      limit={account.limit}
+    />
+  ));
 }
