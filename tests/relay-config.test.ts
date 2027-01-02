@@ -330,9 +330,9 @@ void test('the env example names no relay outside the owned hosts', async () => 
   const hosts = [...example.matchAll(/[\w.-]+\.relay\.gyblos\.[a-z]+/g)].map(
     ([host]) => host,
   );
-  for (const host of hosts)
-    assert.ok(
-      (IROH_RELAYS.ownedHosts as readonly string[]).includes(host),
-      host,
-    );
+  const owned: readonly string[] = IROH_RELAYS.ownedHosts;
+  assert.deepEqual(
+    hosts.filter((host) => !owned.includes(host)),
+    [],
+  );
 });

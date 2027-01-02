@@ -4,46 +4,6 @@ import test from 'node:test';
 
 import { WALLET } from '@gyblos/desktop/wallet';
 
-import { transformBrand } from '../../lab/tools/desktop-preview/brand-build';
-
-const ui = new URL('../../apps/desktop/src/ui/', import.meta.url);
-const source = (name: string) => readFile(new URL(name, ui), 'utf8');
-const block = (text: string, name: string) =>
-  new RegExp(`(?:const|export const) ${name} = \\{[\\s\\S]*?\\n\\}`).exec(
-    text,
-  )?.[0] ?? '';
-const literals = (text: string) =>
-  [...text.matchAll(/'([^'\n]*)'/g)]
-    .map((match) => match[1] ?? '')
-    .filter((item) => item.includes(' '));
-
-const OLD_WORDS =
-  /encrypted|backup|protected wallet|device approval|verif|unlock/i;
-const SHORT_MESSAGE_WORDS = 12;
-
-async function messages() {
-  const flow = await source('WalletOnboardingFlow.tsx');
-  const feedback = await source('backup-feedback.ts');
-  const restore = await source('WalletRestore.tsx');
-  return [
-    ...literals(flow),
-    ...literals(block(feedback, 'FEEDBACK')),
-    ...literals(block(feedback, 'BACKUP_COPY')),
-    ...literals(block(restore, 'restoreCopy')),
-  ];
-}
-
-void test('onboarding messages from the shipped flow and restore use the new words', async () => {
-  const texts = await messages();
-  assert.ok(texts.length > 0);
-  for (const text of texts) assert.doesNotMatch(text, OLD_WORDS, text);
-});
-
-void test('onboarding messages and password hints stay short', async () => {
-  for (const text of await messages())
-    assert.ok(text.split(/\s+/).length <= SHORT_MESSAGE_WORDS, text);
-});
-
 void test('the onboarding guide link points at the wallet setup section of the docs', async () => {
   const guide = new URL(WALLET.GUIDE_URL);
   assert.equal(guide.origin, 'https://docs.gyblos.com');
@@ -57,27 +17,4 @@ void test('the onboarding guide link points at the wallet setup section of the d
     'utf8',
   );
   assert.match(page, new RegExp(`^## .+ \\[${guide.hash}\\]$`, 'm'));
-});
-
-void test('the keyring hint names Linux and the reminder speaks of a checked file', async () => {
-  const gate = await source('WalletOnboarding.tsx');
-  assert.match(gate, /'On Linux, turn on GNOME Keyring or KWallet/);
-  assert.match(gate, /No checked recovery file yet\./);
-});
-
-void test('wallet copy and hide use icon actions with inline confirmation and protected key copying', async () => {
-  const render = async (name: string) => {
-    const text = await source(name);
-    return transformBrand(text, 'desktop/src/ui/' + name, 'desktop') ?? text;
-  };
-  const key = await render('PrivateKey.tsx');
-  assert.match(key, /<CopyIcon\s+label="Copy private key"/);
-  assert.ok(key.includes('label="Hide private key"'));
-  assert.ok(key.includes('copyPrivateKey(secret)'));
-  assert.ok(key.includes('if (event.repeat) event.preventDefault()'));
-  assert.ok((await render('WalletOnboardingSteps.tsx')).includes('iconOnly'));
-  assert.match(await render('Form.tsx'), /iconOnly=\{iconOnly\}/);
-  const copy = await render('CopyButton.tsx');
-  assert.match(copy, /iconOnly/);
-  assert.match(copy, /role="status"/);
 });

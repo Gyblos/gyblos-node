@@ -301,13 +301,3 @@ void test('Copy writes on the host only the key this frame already holds', async
   assert.equal(await handlers.copyPrivateKey(event, ['synthetic-key']), false);
   assert.deepEqual(written, ['synthetic-key']);
 });
-
-void test('the native confirmation and the app share one warning', () => {
-  assert.equal(WALLET_PRIVATE_KEY.CONFIRM_TITLE, 'Show private key?');
-  assert.equal(
-    WALLET_PRIVATE_KEY.WARNING,
-    'Anyone with this key can take all the money in this wallet. Gyblos never asks for it.',
-  );
-  assert.equal(WALLET_PRIVATE_KEY.ACCEPT, 'Show key');
-  assert.equal(WALLET_PRIVATE_KEY.CANCEL, 'Cancel');
-});

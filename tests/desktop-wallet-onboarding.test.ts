@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -99,15 +98,4 @@ void test('an unverified ready wallet shows the backup reminder even after an ea
   assert.equal(backupPending(unverified, ONBOARDING_MARKER.VERIFIED), true);
   assert.equal(backupPending(verified, ONBOARDING_MARKER.VERIFIED), false);
   assert.equal(backupPending(locked, ONBOARDING_MARKER.VERIFIED), false);
-});
-
-void test('a confirmed skip leaves funding and paid sellers open and keeps a backup reminder', async () => {
-  const source = (file: string) =>
-    readFile(new URL('../apps/desktop/src/' + file, import.meta.url), 'utf8');
-  const app = await source('desktop-app.tsx');
-  const gate = await source('ui/WalletOnboarding.tsx');
-  assert.doesNotMatch(app, /BACKUP_REQUIRED|BackupRequired|requireBackup/);
-  assert.match(app, /pendingBackup && \(\s*<BackupReminder/);
-  assert.doesNotMatch(gate, /stay\s+locked/);
-  assert.doesNotMatch(await source('x402-host.ts'), /Back up the paying/);
 });

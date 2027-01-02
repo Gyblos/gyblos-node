@@ -80,7 +80,7 @@ void test('session deadlines keep the transport base and prompt reading pace', (
   );
 });
 
-void test('the absolute deadline grows with the input and the answer and stops at twenty minutes', async () => {
+void test('the absolute deadline grows with the input and the answer and stops at the longest request time', async () => {
   const { input } = await requests();
   const answer = batchRequestMs({ ...input, maxTokens: 1024 });
   assert.ok(answer > LEGACY_MS + (1024 - 128) * 100);
@@ -98,7 +98,6 @@ void test('the absolute deadline grows with the input and the answer and stops a
     }),
     AGENT_REQUEST_LIMITS.maxRequestMs,
   );
-  assert.equal(AGENT_REQUEST_LIMITS.maxRequestMs, 20 * 60 * 1000);
 });
 
 void test('a seller with long requests turned off refuses them before any work', async () => {

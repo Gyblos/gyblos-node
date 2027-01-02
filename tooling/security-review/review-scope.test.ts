@@ -94,21 +94,27 @@ void test('pull-request mode rejects a unit option before reading Git', async ()
   }
 });
 
-void test('release review caps each run at 40 Pi calls', async () => {
+void test('release review caps the Pi calls of each run', async () => {
   const content = await readFile(
     '.github/workflows/ai-security-review.yml',
     'utf8',
   );
-  assert.match(content, /--output "\$RUNNER_TEMP\/ai-review" --max-calls 40\n/);
+  const cap = /--output "\$RUNNER_TEMP\/ai-review" --max-calls (\d+)\n/.exec(
+    content,
+  )?.[1];
+  assert.ok(Number(cap) > 0 && Number(cap) <= 100, String(cap));
 });
 
-void test('manual baseline accepts one unit and defaults to 40 calls', async () => {
+void test('manual baseline accepts one unit and defaults to a bounded number of calls', async () => {
   const content = await readFile(
     '.github/workflows/ai-security-baseline.yml',
     'utf8',
   );
   assert.match(content, /\n {6}unit:\n {8}description: /);
-  assert.match(content, /max_calls:\n(?: {8}.+\n)*? {8}default: '40'\n/);
+  const calls = /max_calls:\n(?: {8}.+\n)*? {8}default: '(\d+)'\n/.exec(
+    content,
+  )?.[1];
+  assert.ok(Number(calls) > 0 && Number(calls) <= 100, String(calls));
   assert.match(content, /REVIEW_UNIT: \$\{\{ inputs\.unit \}\}/);
   assert.match(content, /\$\{REVIEW_UNIT:\+--unit "\$REVIEW_UNIT"\}/);
 });

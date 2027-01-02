@@ -233,24 +233,25 @@ for (const app of APPS) {
     assert.deepEqual(Object.keys(recorded).sort(), files);
   });
 
-  void test(`${app.name}: generated migrations keep every WITHOUT ROWID table`, () => {
-    const layout = (files: readonly string[]) => {
-      const database = new DatabaseSync(':memory:');
-      for (const file of files)
-        database.exec(read(new URL(file, migrations(app.name))));
-      return database
-        .prepare(
-          "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE '%WITHOUT ROWID%' ORDER BY name",
-        )
-        .all()
-        .map((row) => String(row.name));
-    };
-    const all = sqlFiles(app.name);
-    const before = layout(Object.keys(app.baseline));
-    const after = new Set(layout(all));
-    if (app.withoutRowid) assert.ok(before.length > 0);
-    for (const table of before) assert.ok(after.has(table), table);
-  });
+  if (app.withoutRowid)
+    void test(`${app.name}: generated migrations keep every WITHOUT ROWID table`, () => {
+      const layout = (files: readonly string[]) => {
+        const database = new DatabaseSync(':memory:');
+        for (const file of files)
+          database.exec(read(new URL(file, migrations(app.name))));
+        return database
+          .prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE '%WITHOUT ROWID%' ORDER BY name",
+          )
+          .all()
+          .map((row) => String(row.name));
+      };
+      const all = sqlFiles(app.name);
+      const before = layout(Object.keys(app.baseline));
+      const after = new Set(layout(all));
+      assert.ok(before.length > 0);
+      for (const table of before) assert.ok(after.has(table), table);
+    });
 
   void test(`${app.name}: custom (data-only) migrations hold no schema statements`, () => {
     const entries = journal(app.name).entries;

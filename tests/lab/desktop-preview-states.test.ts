@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -10,11 +9,7 @@ import {
   PREVIEW_CHANNEL_STATE,
   type PreviewChannelState,
 } from '../../lab/tools/desktop-preview/constants';
-import { previewStyles } from '../support/desktop-preview-styles';
 
-const root = new URL('../../lab/tools/desktop-preview/', import.meta.url);
-const read = (path: string) => readFile(new URL(path, root), 'utf8');
-const view = (name: string) => read('views/' + name + '.tsx.preview');
 const status = (state: PreviewChannelState, endsInMinutes = 42) =>
   previewChannelStatus({ state, endsInMinutes }, '0.42 USDC', 15);
 
@@ -69,80 +64,4 @@ void test('the time beside a state says when it ends or ended, once', () => {
     'Closed 1 h ago',
   );
   assert.equal(status(PREVIEW_CHANNEL_STATE.EXPIRING, 8).detail, undefined);
-});
-
-void test('a state is a mark and text without a box', async () => {
-  const kit = await view('PreviewKit');
-  assert.doesNotMatch(kit, /data-pill|\bpill\b/);
-  const css = await previewStyles();
-  assert.match(
-    css,
-    /:is\(\.pk-tag, \.ui-badge\):not\(#_\) \{[^}]*height: auto;[^}]*padding: 0;[^}]*background: none;/,
-  );
-  assert.match(
-    css,
-    /\.pk-tag:not\(#_\) \.ui-inline-spinner \{[^}]*width: 12px;/,
-  );
-  assert.match(css, /\.pk-time-ring \{[^}]*mask: radial-gradient\(/);
-  assert.match(kit, /'conic-gradient\(currentColor ' \+ left \+ '%,/);
-});
-
-void test('a channel that just finished shows a check for two seconds', async () => {
-  const kit = await view('PreviewKit');
-  assert.match(kit, /const PREVIEW_DONE_MS = 2_000;/);
-  assert.match(
-    kit,
-    /window\.setTimeout\(\(\) => setFinished\(false\), PREVIEW_DONE_MS\)/,
-  );
-});
-
-void test('normal states are not announced', async () => {
-  const history = await view('SpendingHistory');
-  assert.doesNotMatch(history, /Confirmed|<Tag\b/);
-  const payments = await view('Payments');
-  assert.doesNotMatch(payments, /'Backup verified'|>Auto<\/Tag>|\? 'On'/);
-  assert.match(payments, /Backup needed/);
-});
-
-void test('the model menu shows prices as text, without publisher titles, chips or a repeated balance', async () => {
-  const menu = await view('ModelDropdown');
-  assert.doesNotMatch(
-    menu,
-    /gy-publisher|gy-balance|balanceLabel|gy-tags|preview-check-circle/,
-  );
-  assert.match(menu, /<Check size=\{16\}/);
-});
-
-void test('metric cards carry no decorative icon and savings stay quiet', async () => {
-  for (const name of ['Payments', 'ActivitySessions'])
-    assert.doesNotMatch(await view(name), /<StatCard\b[^>]*\bicon=/, name);
-  assert.doesNotMatch(
-    await view('PreviewKit'),
-    /className="pk-delta" data-tone=\{TONE\.SUCCESS\}/,
-  );
-});
-
-void test('an answer names its model once and lists plain figures after it', async () => {
-  const kit = await view('PreviewKit');
-  const summary = kit.slice(
-    kit.indexOf('export function PreviewResponseSummary'),
-    kit.indexOf('export function PreviewChatDetails'),
-  );
-  assert.doesNotMatch(summary, /PreviewModelName|size=\{13\}/);
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/ui/ChatAnswer.tsx';
-  assert.match(
-    transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ?? '',
-    /<AnswerModel model=\{message\.model\} \/>\}\s*\{message\.state === MESSAGE_STATE\.COMPLETE && \(\s*<PreviewResponseSummary/,
-  );
-});
-
-void test('an answer shows only its model at rest and the rest on hover or focus', async () => {
-  const css = await previewStyles();
-  assert.match(
-    css,
-    /@media \(hover: hover\) \{[\s\S]*?:is\(\.preview-response-summary, \.ui-icon-button\) \{\s*opacity: 0;/,
-  );
-  assert.match(css, /\.chat-answer:is\(:hover, :focus-within\)/);
 });

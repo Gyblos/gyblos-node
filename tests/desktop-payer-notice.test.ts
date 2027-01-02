@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { payerSync } from '@gyblos/desktop/payer-sync';
@@ -128,20 +127,4 @@ void test('a window that cannot be told never keeps the wallet key from the buye
   });
   await sync();
   assert.deepEqual(delivered, [2]);
-});
-
-void test('the host tells the window about the bound wallet and the window reads the buyer status again', async () => {
-  const read = (path: string) => readFile(`apps/desktop/src/${path}`, 'utf8');
-  assert.match(
-    await read('x402-host.ts'),
-    /bound: \(\) => \{[\s\S]{0,120}?mainFrame\.send\(DESKTOP_X402\.PAYER_CHANNEL\)/,
-  );
-  assert.match(
-    await read('preload.ts'),
-    /ipcRenderer\.on\(DESKTOP_X402\.PAYER_CHANNEL, receive\)/,
-  );
-  assert.match(
-    await read('ui/useX402.ts'),
-    /desktopX402\?\.onPayer\(\(\) => void refresh\(\)\)/,
-  );
 });

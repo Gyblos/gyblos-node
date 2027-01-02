@@ -77,6 +77,10 @@ Node finds test files by glob; there is no allowlist. Every case is a top-level
 
 ## Writing a test
 
+Read [TESTS.md](../TESTS.md) first: it says what deserves a test, what to avoid
+and how to review existing ones. The points below are specific to this
+repository.
+
 - Import packages by name through their public `exports`, never by a relative
   path into another package.
 - Run in a temporary directory, and set `GYBLOS_HOME` or `GYBLOS_LAB_HOME`

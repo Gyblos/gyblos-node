@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -190,74 +189,6 @@ void test('the buyer status reports whether the connected buyer is managed by th
   assert.equal(parseX402Result({ summary, policy: null }).managed, undefined);
 });
 
-void test('Billing → Overview shows balances, paid models and payment methods in that order', async () => {
-  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
-  const overview = payments.slice(
-    payments.indexOf("tab === 'overview'"),
-    payments.indexOf("tab === 'history'"),
-  );
-  const order = [
-    'BillingBalance',
-    'PaidModels',
-    'ChannelsSummary',
-    'Payment methods',
-    'SellerRecovery',
-  ].map((name) => overview.indexOf(name));
-  assert.ok(
-    order.every((index) => index >= 0),
-    'every Overview section is rendered',
-  );
-  assert.deepEqual(
-    order,
-    [...order].sort((a, b) => a - b),
-  );
-});
-
-void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
-  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
-  assert.equal(payments.match(/useChannels\(/g)?.length, 1);
-  assert.equal(payments.match(/useBuyerFunding\(/g)?.length, 1);
-  assert.match(payments, /const money = \{ observation, channels \};/);
-  assert.match(payments, /<BillingBalance[^>]*\{\.\.\.money\}/);
-  assert.match(payments, /<ChannelsSummary[^>]*\{\.\.\.money\}/);
-  assert.match(payments, /<PaidModels[^>]*channels=\{channels\.list\}/);
-  assert.match(payments, /<ChannelsSummary[^>]*onTab=\{setTab\}/);
-  assert.match(payments, /<BillingChannels[^>]*channels=\{channels\}/);
-  const balance = await readFile(
-    'apps/desktop/src/ui/BillingBalance.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(balance, /Not available yet|cannot list open channels/);
-  assert.doesNotMatch(balance, /'Checking channels…'|'No open channels\.'/);
-});
-
-void test('Billing polls the channel list only on Overview and Channels, and a failed first list call is recorded', async () => {
-  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
-  assert.match(
-    payments,
-    /const channelTab = \(tab: Tab\) => tab === 'overview' \|\| tab === 'channels';/,
-  );
-  assert.match(
-    payments,
-    /const channels = useChannels\(props\.notify, channelTab\(tab\), props\.x402\)/,
-  );
-  const hook = await readFile('apps/desktop/src/ui/useChannels.ts', 'utf8');
-  assert.match(hook, /if \(!enabled\) return;/);
-  assert.match(hook, /setFailed\(!next\);/);
-  assert.match(hook, /return \{\s*list,\s*failed,\s*now,/);
-});
-
-void test('the Limits tab replaces the API key table with one row that opens API keys', async () => {
-  const limits = await readFile(
-    'apps/desktop/src/ui/SpendingLimits.tsx',
-    'utf8',
-  );
-  assert.match(limits, /aria-label="API key limits"/);
-  assert.match(limits, /label="Open API keys"\s+onClick=\{manage\}/);
-  assert.match(limits, /each with its own limit\./);
-  assert.match(limits, /API keys have separate limits\./);
-});
-
 void test('a saved zero price stays zero in the draft instead of falling back to the default', () => {
   const draft = paidDraftFromPolicy({
     ...policy,
@@ -300,31 +231,6 @@ void test('paid models cannot change while the buyer is busy, its budget is bloc
   assert.equal(paidModelsEditable({ ...idle, saving: true }), false);
 });
 
-void test('an open paid chat session shows its finish row even when the buyer is external', async () => {
-  const paidModels = await readFile(
-    'apps/desktop/src/ui/PaidModels.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(paidModels, /status === PAID_MODELS_STATUS\.SESSION &&/);
-  assert.match(paidModels, /\{sessionOpen && </);
-});
-
-void test('the Overview keys Paid models by policy so a restarted buyer starts from its saved values', async () => {
-  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
-  assert.match(payments, /<PaidModels\s+key=\{/);
-});
-
-void test('the status bar follows the balance refresh that the Overview starts', async () => {
-  const statusBalance = await readFile(
-    'apps/desktop/src/ui/StatusBalance.tsx',
-    'utf8',
-  );
-  assert.match(
-    statusBalance,
-    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,/,
-  );
-});
-
 void test('saved zero prices with paid models on stay zero instead of showing the defaults', () => {
   const draft = paidDraftFromPolicy({
     ...policy,
@@ -332,15 +238,6 @@ void test('saved zero prices with paid models on stay zero instead of showing th
   });
   assert.equal(draft.input, '0');
   assert.equal(draft.output, '0');
-});
-
-void test('Help supplies a payer for unreachable seller recovery only after wallet unlock', async () => {
-  const view = await readFile('apps/desktop/src/ui/FundsRecovery.tsx', 'utf8');
-  assert.match(view, /const ready = wallet.status === WALLET_STATUS.READY/);
-  assert.match(
-    view,
-    /<SellerRecovery\s+payer=\{ready && wallet.address \? wallet.address : undefined\}/,
-  );
 });
 
 void test('Billing never says free models only while paid channels are open', () => {

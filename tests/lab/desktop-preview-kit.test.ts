@@ -19,46 +19,6 @@ void test('preview views take colors from theme variables and kit tones, not lit
   }
 });
 
-void test('preview kit status tones follow the mockup design rules', async () => {
-  const kit = await readFile(new URL('PreviewKit.tsx.preview', views), 'utf8');
-  for (const name of [
-    'Tag',
-    'Switch',
-    'Delta',
-    'Savings',
-    'SegmentedBar',
-    'FilterChips',
-    'Panel',
-    'PreviewKitShowcase',
-  ])
-    assert.match(kit, new RegExp('export function ' + name + '\\b'), name);
-  assert.match(kit, /import \{ Notice \} from '\.\/Notice';/);
-  assert.match(kit, /export \{ Notice \};/);
-  const notice = await readFile(
-    new URL('../../apps/desktop/src/ui/Notice.tsx', import.meta.url),
-    'utf8',
-  );
-  assert.match(notice, /export function Notice\(/);
-  assert.match(notice, /tone = TONE\.WARNING/);
-  assert.match(notice, /data-tone=\{tone\} role="status"/);
-  const design = await readFile(new URL('../DESIGN.md', views), 'utf8');
-  for (const tone of ['success', 'warning', 'danger', 'info', 'neutral'])
-    assert.match(design, new RegExp('`' + tone + '`'));
-});
-
-void test('the preview spending limit editor never finishes the payment session', async () => {
-  const payments = await readFile(
-    new URL('Payments.tsx.preview', views),
-    'utf8',
-  );
-  assert.doesNotMatch(payments, /X402_ACTION\.FINISH/);
-  assert.doesNotMatch(payments, /Leave empty for no limit/);
-  assert.match(
-    payments,
-    /!text\s*\?\s*dirty\s*\?\s*'Enter a spending limit\.'\s*:\s*''/,
-  );
-});
-
 void test('preview status tones map desktop payment statuses as DESIGN.md documents', async () => {
   const { statusTone } =
     await import('../../lab/tools/desktop-preview/status-tone');

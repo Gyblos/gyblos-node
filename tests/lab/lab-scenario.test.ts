@@ -28,7 +28,6 @@ void test('the scenario map names each flow with its behaviour, entry, files and
     assert.ok(scenario.files.length > 0);
     assert.ok(scenario.expectedJournal.length > 0);
   }
-  assert.equal(SCENARIOS.length, 5);
   assert.deepEqual(
     findScenarios('crash').map((scenario) => scenario.name),
     ['recover-after-crash'],

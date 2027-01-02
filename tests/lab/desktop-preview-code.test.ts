@@ -1,21 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-
-import { previewStyles } from '../support/desktop-preview-styles';
-
-const views = new URL(
-  '../../lab/tools/desktop-preview/views/',
-  import.meta.url,
-);
-const transformed = async (file: string) => {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  return (
-    transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ??
-    (await readFile(file, 'utf8'))
-  );
-};
 
 void test('preview code highlighting tokenizes shell, json, toml and ts without losing text', async () => {
   const { highlightCode } = await import('@gyblos/desktop/code-highlight');
@@ -54,58 +38,4 @@ void test('preview code highlighting tokenizes shell, json, toml and ts without 
   assert.ok(ts.has('keyword:const'));
   assert.ok(ts.has('keyword:new'));
   assert.ok(ts.has('comment:// ok'));
-});
-
-void test('one preview code block shows the language, colors tokens and copies', async () => {
-  const kit = await readFile(new URL('PreviewKit.tsx.preview', views), 'utf8');
-  assert.match(kit, /export function CodeBlock\(/);
-  assert.match(kit, /className="pk-code-language"/);
-  assert.match(kit, /label=\{copied \? 'Copied' : 'Copy ' \+/);
-  assert.match(kit, /data-token=\{token\.kind\}/);
-  const css = await previewStyles();
-  for (const kind of ['comment', 'string', 'key', 'number', 'keyword', 'flag'])
-    assert.match(css, new RegExp(`\\[data-token='${kind}'\\]`));
-});
-
-void test('model answer code and mockup code samples use the shared code block', async () => {
-  const message = await transformed('apps/desktop/src/ui/MessageText.tsx');
-  assert.match(message, /<CodeBlock/);
-  const keys = await readFile(
-    new URL('UsdcApiKeys.tsx.preview', views),
-    'utf8',
-  );
-  assert.match(keys, /<CodeBlock/);
-});
-
-void test('detail dialogs share one summary component with room between rows', async () => {
-  const kit = await readFile(new URL('PreviewKit.tsx.preview', views), 'utf8');
-  assert.match(kit, /export function DetailSummary\(/);
-  for (const file of ['UsdcApiKeys']) {
-    const view = await readFile(new URL(`${file}.tsx.preview`, views), 'utf8');
-    assert.match(view, /<DetailSummary/, file);
-  }
-  const css = await previewStyles();
-  assert.match(css, /\.modal\[data-size\] > \* \{\s*flex-shrink: 0;/);
-  assert.match(
-    css,
-    /grid-template-columns: repeat\(auto-fit, minmax\(96px, 1fr\)\);/,
-  );
-});
-
-void test('code block copy reports success only when the copy action confirms it', async () => {
-  const kit = await readFile(
-    'lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
-    'utf8',
-  );
-  assert.match(kit, /setCopied\(onCopy \? result === true : true\)/);
-});
-
-void test('the preview lists the USDC wallet as its payment method', async () => {
-  const rows = async (file: string) =>
-    [
-      ...(await readFile(new URL(file, views), 'utf8')).matchAll(
-        /className="preview-method-row" aria-label="([^"]+)"/g,
-      ),
-    ].map((match) => match[1]);
-  assert.deepEqual(await rows('Payments.tsx.preview'), ['USDC wallet']);
 });

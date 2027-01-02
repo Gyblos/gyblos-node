@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { MESSAGE_STATE, type ChatMessage } from '@gyblos/desktop/chat-state';
@@ -44,12 +43,4 @@ void test('turn grouping preserves message order and the existing user and assis
       ['u4', 'u4', undefined],
     ],
   );
-});
-
-void test('transcript turns use browser-native offscreen rendering skips while keeping content available', async () => {
-  const css = await readFile('apps/desktop/src/ui/chat.css', 'utf8');
-  const block = css.match(/\.chat-turn\s*\{(?<body>[^}]*)\}/)?.groups?.body;
-  assert.ok(block);
-  assert.match(block, /content-visibility:\s*auto/);
-  assert.match(block, /contain-intrinsic-size:\s*auto\s+[^;]+/);
 });

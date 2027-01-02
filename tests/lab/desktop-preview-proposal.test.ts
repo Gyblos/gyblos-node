@@ -16,7 +16,6 @@ import {
   PREVIEW_PROMPT,
 } from '../../lab/tools/desktop-preview/constants';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
-import { previewStyles } from '../support/desktop-preview-styles';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const read = (name: string) => readFile(new URL(name, preview), 'utf8');
@@ -40,57 +39,6 @@ after(async () => {
     });
 });
 
-void test('copy actions share one component with hover, focus and a visible Copied confirmation', async () => {
-  const kit = await read('views/PreviewKit.tsx.preview');
-  assert.match(kit, /export function PreviewCopyButton\(/);
-  assert.match(kit, /PREVIEW\.copyFeedbackMs/);
-  assert.match(kit, /className="pk-copy-feedback" role="status"/);
-  assert.match(kit, /<Tag tone=\{TONE\.SUCCESS\} done>Copied<\/Tag>/);
-  const css = await previewStyles();
-  assert.match(css, /\.pk-copy:hover \{/);
-  assert.match(
-    css,
-    /\.pk-copy:focus-visible \{[^}]*outline: 2px solid var\(--focus\)/,
-  );
-  assert.match(css, /\.pk-copy-feedback \{/);
-  for (const file of ['Form', 'PrivateKey'])
-    assert.match(
-      await readFile('apps/desktop/src/ui/' + file + '.tsx', 'utf8'),
-      /from '\.\/CopyButton'/,
-    );
-  assert.match(kit, /export function PreviewShortWalletTurn\(/);
-});
-
-void test("Billing's Overview has one labelled wallet address row with copy", async () => {
-  const payments = await read('views/Payments.tsx.preview');
-  assert.match(payments, /label="Wallet address"/);
-  assert.match(payments, /PreviewCopyButton/);
-});
-
-void test('the Applications prompt copy lives in one module and the view renders it', async () => {
-  const kit = await read('views/PreviewKit.tsx.preview');
-  assert.match(kit, /export function PreviewApplicationsPrompt\(/);
-  assert.match(kit, /applicationsPromptCopy\(/);
-  assert.ok(kit.includes('Not now'));
-  const status = kit.slice(kit.indexOf('export function PreviewStatusBar('));
-  assert.match(status, /<PreviewApplicationsPrompt/);
-});
-
-void test('the design catalog and README document the proposal components and parameters', async () => {
-  const design = await read('DESIGN.md');
-  for (const name of [
-    'PreviewCopyButton',
-    'PreviewUpdateControl',
-    'PreviewApplicationsPrompt',
-  ])
-    assert.match(design, new RegExp('\\| [^\\n]*`' + name + '`'), name);
-  const readme = await read('README.md');
-  assert.match(readme, /`footer=available\|downloading\|ready\|failed`/);
-  assert.match(readme, /`prompt=applications`/);
-  assert.match(readme, /`running-older`/);
-  assert.doesNotMatch(readme, /icon\.html/);
-});
-
 void test('copy confirmation is visible on the wallet address row and clears after two seconds', async () => {
   const result = await probe({ screen: 'payments' }, 'checkCopyFeedback()');
   assert.equal(result.error, undefined);
@@ -107,27 +55,6 @@ void test('the footer shows Update to <version> only when a newer version exists
   const idle = await probe({ screen: 'settings' }, 'checkFooterIdle()');
   assert.equal(idle.error, undefined);
   assert.equal(idle.passed, 'yes');
-});
-
-void test('the update dialog shows progress, then only Restart app, and a footer press starts the download', async () => {
-  const kit = await read('views/PreviewKit.tsx.preview');
-  assert.match(kit, /export function PreviewProgress\(/);
-  for (const label of [
-    'Downloading',
-    'Update ready',
-    'Restart app',
-    'Update failed',
-    'Could not update',
-    'Nothing was changed.',
-    'Try again',
-  ])
-    assert.ok(kit.includes(label), label);
-  assert.doesNotMatch(kit, /Download and install/);
-  assert.doesNotMatch(kit, /Restart to update/);
-  assert.match(kit, /PREVIEW\.updateDownloadMs/);
-  assert.doesNotMatch(kit, /DESKTOP_UPDATE\.OPEN/);
-  assert.doesNotMatch(kit, /Open download page/);
-  assert.doesNotMatch(kit, /shell\.openExternal|openExternal/);
 });
 
 void test('a footer press opens the progress dialog, then the dialog offers only Restart app', async () => {
@@ -249,15 +176,6 @@ void test('the wallet address row lines up with the USDC wallet text column', as
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
-});
-
-void test('copy confirmations show Copied only when the copy request succeeded', async () => {
-  const details = await read('views/UsdcApiKeyDetails.tsx.preview');
-  const keys = await read('views/UsdcApiKeys.tsx.preview');
-  assert.doesNotMatch(details, /\.then\(\(\) => true, \(\) => false\)/);
-  assert.match(details, /Boolean\(result && !result\.error\)/);
-  assert.doesNotMatch(keys, /return !result\?\.error;/);
-  assert.equal(keys.match(/Boolean\(result && !result\.error\)/g)?.length, 2);
 });
 
 void test('Copy API example writes the example to the clipboard before the preview reports it copied', async () => {

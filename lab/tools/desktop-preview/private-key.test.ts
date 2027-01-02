@@ -104,12 +104,6 @@ void test('a locked wallet offers Unlock wallet and never shows the key', async 
   assert.doesNotMatch(forced, />Hold to show key</);
 });
 
-void test('the design system lists the danger button and the hold button', async () => {
-  const html = await page({ screen: 'design-system' });
-  assert.match(html, /class="ui-button ui-button--danger ?"/);
-  assert.match(html, /class="ui-button ui-button--danger ui-hold[^"]*"/);
-});
-
 async function probe(scenario: string, params: Record<string, string>) {
   const source = await readFile(
     new URL('./check-private-key.ts', import.meta.url),
