@@ -84,10 +84,7 @@ function Pending({ ticket, cancel }: { ticket: Device; cancel: () => void }) {
         href={ticket.url}
         target="_blank"
         rel="noopener noreferrer"
-        className={cn(
-          buttonVariants({ variant: 'github', size: 'signIn' }),
-          'mt-[16px] w-full',
-        )}
+        className={cn(buttonVariants({ variant: 'github' }), 'mt-4 w-full')}
       >
         <Icon icon={GithubIcon} data-icon="inline-start" />
         Open GitHub
@@ -211,8 +208,7 @@ function Form({
       {options.analytics && <PrivacyChoice value={privacy} />}
       <Button
         variant="github"
-        size="signIn"
-        className="mt-[29px] w-full"
+        className="mt-7 w-full"
         type="submit"
         disabled={busy}
       >

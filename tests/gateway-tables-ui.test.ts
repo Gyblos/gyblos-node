@@ -126,3 +126,21 @@ void test('the sidebar lists welcome and purchased credit separately and never i
   for (const state of ['expired', 'eligible', 'disabled'] as const)
     assert.deepEqual(creditLines({ welcome: { state }, enabled: false }), []);
 });
+
+void test('every console action uses the shared button sizes', async () => {
+  const button = await readFile(
+    new URL('components/ui/button.tsx', WEB),
+    'utf8',
+  );
+  const sizes = button.slice(
+    button.indexOf('size: {'),
+    button.indexOf('defaultVariants'),
+  );
+  assert.deepEqual(
+    [...sizes.matchAll(/^ {8}'?([\w-]+)'?:/gm)].map(([, name]) => name),
+    ['default', 'xs', 'sm', 'lg', 'icon', 'icon-xs', 'icon-sm', 'icon-lg'],
+  );
+  const signIn = (await sources()).find(({ file }) => file === 'SignIn.tsx');
+  assert.ok(signIn);
+  assert.doesNotMatch(signIn.text, /size: |size="(?!sm")/);
+});

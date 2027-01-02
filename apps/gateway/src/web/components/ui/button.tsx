@@ -25,8 +25,6 @@ const buttonVariants = cva(
       size: {
         default:
           'h-9 gap-2 px-3.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-3',
-        signIn:
-          "relative h-[49px] gap-[12px] rounded-xl px-[14px] text-sm leading-[1.45] font-[535] tracking-[-0.017em] [&_[data-icon=inline-end]]:absolute [&_[data-icon=inline-end]]:right-[18px] [&_svg:not([class*='size-'])]:size-[18px] [&>svg[data-icon=inline-start]]:size-[24px]",
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: 'h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
