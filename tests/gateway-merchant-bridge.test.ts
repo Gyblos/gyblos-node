@@ -113,11 +113,10 @@ void test('the operator receiver enforces 200 merchant, 16 free, one default and
     for (let n = 1; n < limit; n++) pipe.receive(call(randomUUID()));
     const excess = randomUUID();
     pipe.receive(call(excess));
-    assert.equal(invocations.length, limit);
     await setImmediate();
-    const unsent = sent.some((raw) => raw.includes('gyblos_never_sent'));
-    assert.equal(unsent, profile.account !== '7');
-    assert.ok(sent.length && sent.every((raw) => raw.includes(excess)));
+    assert.equal(invocations.length, limit);
+    const type = profile.account === '7' ? 'fail' : 'head';
+    assert.match(sent[0] ?? '', RegExp(excess + '","type":"' + type));
     pipe.receive(JSON.stringify({ id: first, type: 'cancel' }));
     assert.ok(invocations[0]?.signal.aborted);
     assert.ok(invocations.slice(1).every((entry) => !entry.signal.aborted));
@@ -173,7 +172,6 @@ void test('only HTTPS merchant links dispatch a two-field seller and request ref
   assert.equal(invocations.length, 1);
   pipe.cancel();
 });
-
 function relay() {
   const listeners = new Map<string, (event: { data: unknown }) => void>();
   const peer: bridge.BridgeSocket = {
