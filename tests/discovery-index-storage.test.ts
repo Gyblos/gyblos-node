@@ -252,9 +252,9 @@ CREATE TEMP TRIGGER withdrawal_deleted AFTER DELETE ON discovery_withdrawals BEG
   await storage.put(
     entry(PUBLIC_RECORD_KINDS.CATALOG, node, 4, { models: ['m'] }),
   );
-  // A catalog legitimately clears the presence, but replaces the catalog in place.
-  assert.deepEqual(deleted(), ['presence']);
+  assert.deepEqual(deleted(), []);
   await storage.put(entry(PUBLIC_RECORD_KINDS.WITHDRAWAL, node, 5));
+  assert.deepEqual(deleted(), ['presence']);
   await storage.put(
     entry(PUBLIC_RECORD_KINDS.CATALOG, node, 6, {
       models: ['m'],

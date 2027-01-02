@@ -84,6 +84,23 @@ export const catalogs = sqliteTable(
     ),
   ],
 );
+export const waitingCatalogs = sqliteTable(
+  'discovery_waiting_catalogs',
+  {
+    nodeId: text('node_id').primaryKey(),
+    owner: text('owner').notNull(),
+    sequence: integer('sequence').notNull(),
+    issuedAt: integer('issued_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    digest: text('digest').notNull(),
+    json: text('signed_json').notNull(),
+    policy: text('seller_policy'),
+    models: text('models_json').notNull(),
+  },
+  (table) => [
+    index('discovery_waiting_catalogs_by_expiry').on(table.expiresAt),
+  ],
+);
 export const models = sqliteTable(
   'discovery_catalog_models',
   {
@@ -178,7 +195,6 @@ export const catalogPeriods = sqliteTable(
     index('discovery_catalog_periods_by_end').on(table.endedAt),
   ],
 );
-
 export const invites = sqliteTable(
   'discovery_invites',
   {

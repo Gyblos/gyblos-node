@@ -136,10 +136,12 @@ for in a new one ([ADR 0056](adr/0056-questions-share-the-seller-list.md)). The
 rest of `config.toml` is described in
 [running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
-While a seller renews its catalog, or returns after an answer that hid it, the
-index lists it again only when the matching presence arrives. A request that
-meets this gap waits one second and selects once more before it is refused. It
-does so only when both are true:
+While a seller renews its catalog, the index keeps its previous listing until
+the matching presence arrives. A seller that returns after an answer that hid it
+is listed again only when that presence arrives, and so is a renewing one on an
+index that does not keep the previous listing. A request that meets this gap
+waits one second and selects once more before it is refused. It does so only
+when both are true:
 
 - the request is about to be refused because no seller can be used, or because
   the pinned seller has no listed price and the buyer never confirmed one. This

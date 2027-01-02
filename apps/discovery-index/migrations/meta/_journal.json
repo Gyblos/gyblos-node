@@ -71,6 +71,13 @@
       "when": 1798560534686,
       "tag": "0016_seller_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798847928910,
+      "tag": "0017_catalog_renewals",
+      "breakpoints": false
     }
   ]
 }

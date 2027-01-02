@@ -222,6 +222,13 @@ signed a record; clients re-verify everything.
   non-withdrawn catalog under `referenceV2` rules, else `UNKNOWN_CATALOG`. A
   withdrawal hides the seller until a higher catalog arrives. An expired
   withdrawal stays effective until its catalog expires or is replaced.
+- **Renewal.** When a seller that is online publishes a new catalog, the index
+  stores it apart (`discovery_waiting_catalogs`) and keeps listing the previous
+  catalog and presence, with their own expiry. The new catalog is already the
+  current one for references. Its presence makes it the listed one, in the same
+  atomic write; its withdrawal takes the seller off the list at once. Until the
+  presence arrives, a changed model or price shows the previous value; the price
+  a buyer pays comes from the seller's signed quote.
 - **Capacity.** At most 10,000 tracked NodeIds; a new NodeId beyond that is
   `429`. Capacity and the current catalog are checked in the same atomic write
   as the high-water update. Expired rows are pruned when a new NodeId publishes,
@@ -1089,8 +1096,8 @@ bound parameters in one statement (D1 refuses more than 100) and full scans:
 ```text
 operation           statements  round trips  batches  max params  full scans
 ------------------  ----------  -----------  -------  ----------  ----------
-publish.catalog1    11          3            1        18          3
-publish.catalog64   11          3            1        68          3
+publish.catalog1    13          3            1        18          4
+publish.catalog64   13          3            1        18          4
 read.network        7           5            2        5           7
 read.models         1           1            0        5           1
 read.offerHistory   2           2            0        4           1
@@ -1101,7 +1108,7 @@ cron.rollupHours    99          4            1        14          0
 `publish.catalog1` and `publish.catalog64` are a registered NodeId publishing
 its first catalog, of 1 and of 64 models (the most a record allows); the
 64-model catalog still writes in one batch. The prune of expired rows adds one
-batch of 7 statements to the first new NodeId per minute per instance and is not
+batch of 8 statements to the first new NodeId per minute per instance and is not
 counted above. `read.network` lists two online sellers. The read rows bypass the
 response cache, `read.offerHistory` asks for the longest window of one node and
 `read.networkWindow` for 90 one-day buckets. `cron.rollupHours` is a catch-up

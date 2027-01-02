@@ -147,10 +147,10 @@ drizzle-kit from that schema: `pnpm index:db:generate --name <change>`,
 never edit or rename a migration that has been applied, and apply migrations to
 the remote databases only with founder approval. The hand-written `0001`–`0007`
 files of `apps/discovery-index` and `apps/metrics-collector` predate drizzle-kit
-and stay byte-for-byte unchanged. `apps/free-credits` sets `breakpoints: false`
-in its drizzle config: its generated SQL has no statement-breakpoint markers,
-because the comment policy rejects their comment-like lines, so each migration
-is one file of statements.
+and stay byte-for-byte unchanged. `apps/free-credits` and `apps/discovery-index`
+set `breakpoints: false` in their drizzle config: their generated SQL has no
+statement-breakpoint markers, because the comment policy rejects their
+comment-like lines, so each migration is one file of statements.
 
 Commit the generated `.sql` file together with `migrations/meta/` (journal,
 snapshot and `_sha256.json`). The generate scripts record each new file's
