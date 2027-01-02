@@ -196,10 +196,12 @@ leaves OPEN07 open.
       without GitHub's `iss`. Check the fixture against
       [GitHub's issuer metadata](https://github.com/.well-known/oauth-authorization-server/login/oauth)
       before deployment. Reject a bare origin, other issuers, duplicates and
-      unknown parameters before exchanging the code. Invalid pools and billing
-      switches disable public access. With no invitations, disabled access
-      offers no device sign-in. A changed workspace rejects stale tabs and
-      credentials. In [workerd](../tests/lab/gateway-workerd.ts), two
+      unknown parameters before exchanging the code. An invalid pool stops new
+      accounts and keeps existing ones. Billing switches disable public access.
+      `OPEN_SIGNUP=existing` admits only existing accounts. A credit order keeps
+      its public workspace after an invitation. With no invitations, disabled
+      access offers no device sign-in. A changed workspace rejects stale tabs
+      and credentials. In [workerd](../tests/lab/gateway-workerd.ts), two
       simultaneous local sign-ins obtain separate keys and share one Durable
       Object WebSocket. Require public health, authenticated model listings,
       independent usage, rejection of cross-account revocation and HTTP 401
