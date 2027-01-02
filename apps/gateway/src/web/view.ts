@@ -22,6 +22,7 @@ import {
   ServiceError,
   type Catalog,
   type Day,
+  type Summary,
   type Topup,
   type Trial,
 } from './data';
@@ -347,4 +348,17 @@ export async function playgroundRequest(
     signal,
     model,
   );
+}
+
+export function dailyUses(
+  { creditsEnabled, paid }: Pick<Summary, 'creditsEnabled' | 'paid'>,
+  today: number,
+): { label?: string; used: number }[] {
+  const used = today - paid;
+  return creditsEnabled
+    ? [
+        { label: 'Free and external models', used },
+        { label: 'Paid models', used: paid },
+      ]
+    : [{ used }];
 }

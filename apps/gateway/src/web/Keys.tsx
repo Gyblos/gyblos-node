@@ -127,7 +127,7 @@ function KeyInputs({
           aria-describedby="limit-info"
         />
         <FieldDescription id="limit-info">
-          Up to {LIMITS.accountDaily} requests across your account. Resets at
+          Counts every request made with this key, free or paid. Resets at
           midnight UTC.
         </FieldDescription>
       </Field>

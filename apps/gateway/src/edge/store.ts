@@ -35,37 +35,41 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
     `SUM(${cachedInput}) AS cachedInputTokens, SUM(COALESCE(m.input,r.input)) FILTER (WHERE ${cachedInput} IS NOT NULL) AS cacheReportedInputTokens, COUNT(${cachedInput}) AS cacheReportedRequests, ` +
     'COUNT(*) AS total, SUM(status=?) AS success, SUM(COALESCE(m.input,r.input)) AS input, SUM(COALESCE(m.output,r.output)) AS output, COUNT(COALESCE(m.input,r.input)) AS metered, ROUND(AVG(latency) FILTER (WHERE status=?)) AS latency, ROUND(AVG(first_token) FILTER (WHERE status=?)) AS ttft';
   const successful = [RESULT.OK, RESULT.OK, RESULT.OK];
-  const [keys, connections, recent, days, byModel, byKey] = await DB.batch([
-    DB.prepare(
-      'SELECT k.id,k.name,k.created_at AS created,p.daily,p.external,p.managed,p.tail,p.revoked, (SELECT count(*) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id AND r.started>=?) AS used, (SELECT max(started) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id) AS lastUsed FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.reference_id=? AND (p.revoked IS NULL OR p.revoked>=?) ORDER BY p.revoked IS NULL DESC,k.created_at DESC LIMIT ?',
-    ).bind(today, owner, month, LIMITS.history),
-    DB.prepare(
-      'SELECT provider,model,tail,updated FROM connections WHERE owner=? ORDER BY provider',
-    ).bind(owner),
-    DB.prepare(
-      `SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.funding,r.status,r.code,r.started,r.latency,r.first_token AS ttft,COALESCE(m.input,r.input) AS input,${cachedInput} AS cachedInputTokens,COALESCE(m.output,r.output) AS output,m.cost AS costMicros, CASE WHEN m.resolved IS NULL THEN COALESCE(m.ceiling,0) ELSE 0 END AS heldMicros` +
-        usageRows +
-        'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner WHERE r.owner=? AND r.started>=? ORDER BY r.started DESC LIMIT ?',
-    ).bind(owner, month, LIMITS.history),
-    DB.prepare(
-      'SELECT CAST(started / ? AS INTEGER) * ? AS day, ' +
-        measures +
-        usageRows +
-        'WHERE r.owner=? AND started>=? GROUP BY day ORDER BY day',
-    ).bind(LIMITS.day, LIMITS.day, ...successful, owner, month),
-    DB.prepare(
-      'SELECT r.provider,r.model,' +
-        measures +
-        usageRows +
-        'WHERE r.owner=? AND started>=? GROUP BY r.provider,r.model ORDER BY total DESC LIMIT ?',
-    ).bind(...successful, owner, month, LIMITS.history),
-    DB.prepare(
-      'SELECT r.key_id AS keyId,k.name,p.tail,' +
-        measures +
-        usageRows +
-        'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner LEFT JOIN key_policy p ON p.id=k.id WHERE r.owner=? AND r.started>=? GROUP BY r.key_id ORDER BY total DESC,r.key_id LIMIT ?',
-    ).bind(...successful, owner, month, LIMITS.history),
-  ]);
+  const [keys, connections, recent, days, byModel, byKey, paid] =
+    await DB.batch([
+      DB.prepare(
+        'SELECT k.id,k.name,k.created_at AS created,p.daily,p.external,p.managed,p.tail,p.revoked, (SELECT count(*) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id AND r.started>=?) AS used, (SELECT max(started) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id) AS lastUsed FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.reference_id=? AND (p.revoked IS NULL OR p.revoked>=?) ORDER BY p.revoked IS NULL DESC,k.created_at DESC LIMIT ?',
+      ).bind(today, owner, month, LIMITS.history),
+      DB.prepare(
+        'SELECT provider,model,tail,updated FROM connections WHERE owner=? ORDER BY provider',
+      ).bind(owner),
+      DB.prepare(
+        `SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.funding,r.status,r.code,r.started,r.latency,r.first_token AS ttft,COALESCE(m.input,r.input) AS input,${cachedInput} AS cachedInputTokens,COALESCE(m.output,r.output) AS output,m.cost AS costMicros, CASE WHEN m.resolved IS NULL THEN COALESCE(m.ceiling,0) ELSE 0 END AS heldMicros` +
+          usageRows +
+          'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner WHERE r.owner=? AND r.started>=? ORDER BY r.started DESC LIMIT ?',
+      ).bind(owner, month, LIMITS.history),
+      DB.prepare(
+        'SELECT CAST(started / ? AS INTEGER) * ? AS day, ' +
+          measures +
+          usageRows +
+          'WHERE r.owner=? AND started>=? GROUP BY day ORDER BY day',
+      ).bind(LIMITS.day, LIMITS.day, ...successful, owner, month),
+      DB.prepare(
+        'SELECT r.provider,r.model,' +
+          measures +
+          usageRows +
+          'WHERE r.owner=? AND started>=? GROUP BY r.provider,r.model ORDER BY total DESC LIMIT ?',
+      ).bind(...successful, owner, month, LIMITS.history),
+      DB.prepare(
+        'SELECT r.key_id AS keyId,k.name,p.tail,' +
+          measures +
+          usageRows +
+          'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner LEFT JOIN key_policy p ON p.id=k.id WHERE r.owner=? AND r.started>=? GROUP BY r.key_id ORDER BY total DESC,r.key_id LIMIT ?',
+      ).bind(...successful, owner, month, LIMITS.history),
+      DB.prepare(
+        'SELECT COUNT(*) AS total FROM requests WHERE owner=? AND started>=? AND provider=?',
+      ).bind(owner, today, PROVIDERS.MANAGED),
+    ]);
   return {
     ...(bindings.INFERENCE_METRICS === OBSERVATION.enabled && {
       performance: await performanceFor(bindings, owner, month, now).catch(
@@ -83,6 +87,7 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
     creditsEnabled: bindings.CREDITS_ENABLED === CREDITS.enabled,
     now,
     limit: LIMITS.accountDaily,
+    paid: paid?.results?.[0]?.total ?? 0,
     keys: keys?.results ?? [],
     connections: connections?.results ?? [],
     recent: recent?.results ?? [],
@@ -112,7 +117,7 @@ export function requestSlot(
   const today = day(started);
   return db
     .prepare(
-      'INSERT INTO requests (id,owner,key_id,provider,model,status,started,byok_operation,funding) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM managed_calls WHERE operation=?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND ' +
+      'INSERT INTO requests (id,owner,key_id,provider,model,status,started,byok_operation,funding) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM managed_calls WHERE operation=?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND (provider=?)=?)<? AND (?=? OR (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND ' +
         enabledKey +
         ' ON CONFLICT(byok_operation) WHERE byok_operation IS NOT NULL DO NOTHING',
     )
@@ -129,7 +134,11 @@ export function requestSlot(
       provider === PROVIDERS.MANAGED ? operation : null,
       owner,
       today,
+      PROVIDERS.MANAGED,
+      Number(provider === PROVIDERS.MANAGED),
       LIMITS.accountDaily,
+      keyId,
+      PLAYGROUND,
       owner,
       keyId,
       today,
