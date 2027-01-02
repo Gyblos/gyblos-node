@@ -21,7 +21,7 @@ import { connect } from './support/gateway-recheck';
 
 const first = 'data: {"choices":[{"delta":{"content":"kept"}}]}\n\n';
 
-async function cancelled(t: TestContext, ready: () => boolean) {
+async function cancelled(t: TestContext, ready: () => boolean, broken = false) {
   const tasks: Promise<unknown>[] = [];
   const lookups: unknown[] = [];
   const f = await managedGateway(
@@ -31,7 +31,7 @@ async function cancelled(t: TestContext, ready: () => boolean) {
         return record(body) && record(body.chat) && body.chat.stream
           ? new Response(
               new ReadableStream({
-                start: (out) => out.enqueue(new TextEncoder().encode(first)),
+                start: (out) => out.enqueue(new TextEncoder().encode(text)),
               }),
               { headers: { 'content-type': 'text/event-stream' } },
             )
@@ -102,6 +102,16 @@ void test('cancelling a paid answer leaves the seller open to other customers an
   const row = recent.filter(record).find((item) => item.id === id);
   assert.equal(row?.status, 'cancelled');
   assert.equal(row?.costMicros, 200);
+});
+
+void test('a paid stream that fails is checked at once and reopens the seller to other customers', async (t) => {
+  const text = first + 'data: {"error":{}}\n\n';
+  const f = await cancelled(t, () => true, text);
+  const reply = await f.f.post(f.key, { ...paidInput, stream: true });
+  await assert.rejects(reply.text());
+  await f.settled();
+  assert.equal((await f.f.balance()).heldMicros, 0);
+  assert.equal((await f.f.post(f.other)).status, 200);
 });
 
 void test('a cancelled answer without a receipt is swept before its deadline and blocks the seller only after it', async (t) => {

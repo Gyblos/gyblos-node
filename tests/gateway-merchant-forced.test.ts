@@ -45,7 +45,7 @@ function answer(
 }
 async function forced(
   t: TestContext,
-  respond: (stream: boolean) => Response,
+  respond: (stream: boolean, input: Record<string, unknown>) => Response,
   options: Record<string, unknown> = {},
 ) {
   const results: { status: number; text: string }[] = [];
@@ -53,13 +53,15 @@ async function forced(
     send: async (request) => {
       const input = await asMap(new Response(await request.text()));
       return Array.isArray(input.tools)
-        ? respond(input.stream === true)
+        ? respond(input.stream === true, input)
         : completion('ok', input.stream === true);
     },
   });
   for (const stream of [false, true]) {
     const input = f.input(stream);
     Object.assign(input.chat, { tools: [tool], ...options });
+    if (options.max_completion_tokens)
+      Reflect.deleteProperty(input.chat, 'max_tokens');
     const response = await f.run(input);
     const text = await response.text();
     results.push({ status: response.status, text });
@@ -108,7 +110,7 @@ void test('an answer the customer cuts or malforms is charged and never blocks t
 });
 
 void test('a request its engine rejects as invalid is released without charge', async (t) => {
-  for (const code of [400, 413, 422])
+  for (const code of [400, 413, 422, 429])
     for (const { status, text } of await forced(t, () =>
       Response.json({ error: { message: 'private-canary' } }, { status: code }),
     )) {
@@ -140,5 +142,66 @@ void test('an answer that ends before its first token is settled and never block
   )) {
     assert.equal(status, 200);
     assert.match(text, /"completion_tokens":0/);
+  }
+});
+
+void test('a refusal sent inside a stream is released only before any output', async (t) => {
+  const event = (value: unknown) => 'data: ' + JSON.stringify(value) + '\n\n';
+  const headers = { 'content-type': 'text/event-stream' };
+  const error = { message: 'private-canary', code: 400 };
+  const refused = event({ error }) + 'data: [DONE]\n\n';
+  const replies = await forced(t, (stream) =>
+    stream
+      ? new Response(refused, { headers })
+      : Response.json({ error }, { status: 400 }),
+  );
+  for (const { status, text } of replies) {
+    assert.equal(status, 422);
+    assert.match(text, /gyblos_never_sent/);
+    assert.doesNotMatch(text, /canary/);
+  }
+  const started = event({
+    choices: [{ index: 0, delta: { content: 'hi' }, finish_reason: null }],
+  });
+  for (const body of [started + refused, event({ error: { code: 500 } })]) {
+    const f = await merchantFlow(t, {
+      send: async () => new Response(body, { headers }),
+    });
+    const response = await f.run(f.input(true));
+    assert.doesNotMatch(
+      await response.text().catch(() => ''),
+      /gyblos_never_sent|canary/,
+    );
+    assert.notEqual((await f.run(f.input())).status, 200);
+  }
+});
+
+void test('the output limit reaches every engine and caps what it can charge', async (t) => {
+  const over = {
+    prompt_tokens: 25,
+    completion_tokens: 1500,
+    total_tokens: 1525,
+  };
+  for (const { status, text } of await forced(
+    t,
+    (stream, input) => {
+      assert.equal(input.max_tokens, 1024);
+      assert.equal(input.max_completion_tokens, undefined);
+      return answer(stream, [], 'stop', 'hi', over);
+    },
+    { max_completion_tokens: 1024 },
+  )) {
+    assert.equal(status, 200);
+    assert.match(text, /"completion_tokens":1024/);
+    assert.match(text, /"total_tokens":1049/);
+  }
+});
+
+void test('broken text from the engine is repaired and never blocks the seller', async (t) => {
+  for (const { status, text } of await forced(t, (stream) =>
+    answer(stream, [], 'stop', 'a\ud800b'),
+  )) {
+    assert.equal(status, 200);
+    assert.match(text, /a\ufffdb/);
   }
 });
