@@ -79,6 +79,7 @@ None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet
 - Every behavior change starts with a failing test (red), then the fix (green); report both runs. TDD is mandatory for confirmed bugs.
 - Report exact passed/failed/cancelled/skipped counts for product, lab and tooling separately. A skipped native case proves nothing.
 - Tests use public package entries and explicit `void test(...)` registration, and run in a temporary directory with a temp `GYBLOS_HOME`/`GYBLOS_LAB_HOME`. Golden vectors protect signing domains, canonical bytes and error codes. See [tests/README.md](tests/README.md).
+- A button or screen of the desktop app whose result depends on Electron (the main process, the preload bridge, navigation or window guards, or the app's own files) needs a test in the real app that uses it and checks the result: a `tests/lab/desktop-journey*.test.ts` case, run with `GYBLOS_DESKTOP_JOURNEY=1`. A test in Chrome, or one that only checks that the button exists, does not prove it works. Chrome is enough for layout and for behavior that stays in the page.
 
 ## Safety and privacy
 
