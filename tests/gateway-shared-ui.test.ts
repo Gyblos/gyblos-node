@@ -80,7 +80,7 @@ void test('either shared marker suppresses welcome claims and clears stale buyer
   }
 });
 
-void test('shared catalog rejects stale paid and welcome entries but keeps free and optional BYOK', () => {
+void test('shared catalog rejects stale welcome entries and lists free models before BYOK and paid ones', () => {
   const models = {
     shared: true,
     connected: true,
@@ -100,7 +100,9 @@ void test('shared catalog rejects stale paid and welcome entries but keeps free 
     ],
   };
   const visible = view.visibleCatalog(models, true);
-  assert.deepEqual(visible.data, [byok, free]);
+  const paid = models.data[1];
+  assert.deepEqual(visible.data, [free, byok, paid]);
+  assert.deepEqual(view.visibleCatalog(models, false).data, [free, byok]);
   assert.match(view.firstRequest(origin, visible.data), /"model":\s*"demo"/);
   assert.match(view.firstRequest(origin, [byok]), /\/v1\/models/);
   assert.equal(view.spendAllowed(free), true);

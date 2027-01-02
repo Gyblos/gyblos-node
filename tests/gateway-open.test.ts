@@ -164,22 +164,15 @@ void test('no signup through disabled or invalid pools, no paid routes or shared
     assert.ok([403, 404].includes(reply.status));
   }
   assert.deepEqual(f.calls, []);
-  for (const config of [
-    { OPEN_SIGNUP: '0' },
-    { CREDITS_ENABLED: '1' },
-    { STRIPE_ENABLED: '1' },
-  ]) {
-    const initial = { ...f.env };
-    Object.assign(f.env, config);
-    assert.deepEqual(await asMap(await f.request(access)), {
-      multiple: false,
-      device: false,
-    });
-    assert.equal((await f.request('/api/console/github', {})).status, 403);
-    assert.equal((await a.consoleCall('summary')).status, 401);
-    assert.equal((await a.api('models')).status, 401);
-    Object.assign(f.env, initial);
-  }
+  f.env.OPEN_SIGNUP = '0';
+  assert.deepEqual(await asMap(await f.request(access)), {
+    multiple: false,
+    device: false,
+  });
+  assert.equal((await f.request('/api/console/github', {})).status, 403);
+  assert.equal((await a.consoleCall('summary')).status, 401);
+  assert.equal((await a.api('models')).status, 401);
+  f.env.OPEN_SIGNUP = '1';
   assert.equal(await f.signIn(-1), undefined);
   assert.equal(await f.signIn(1.5), undefined);
 });
@@ -370,7 +363,7 @@ void test('invited shared buyers retain private workspaces and never admit publi
   assert.equal((await b.api('models')).status, 401);
 });
 
-void test('an invited bridge requires an invited web user and disabled payment switches', async (t) => {
+void test('an invited bridge requires an invited web user whatever the payment switches', async (t) => {
   const { env, slot } = await openGateway(t);
   env.OPEN_SIGNUP = 'invited';
   const bridge = () =>
@@ -386,7 +379,7 @@ void test('an invited bridge requires an invited web user and disabled payment s
   assert.equal(await bridge(), slot.id);
   for (const key of ['CREDITS_ENABLED', 'STRIPE_ENABLED'] as const) {
     env[key] = '1';
-    assert.equal(await bridge(), undefined);
+    assert.equal(await bridge(), slot.id);
     env[key] = '0';
   }
   env.OPEN_SIGNUP = 'invalid';

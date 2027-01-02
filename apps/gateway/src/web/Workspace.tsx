@@ -297,7 +297,7 @@ function GatewayStatus({
 }) {
   const shared = models?.shared && sharedStatus(models.data, credit);
   const connected = shared
-    ? shared.free || shared.welcome
+    ? shared.free || shared.welcome || shared.paid
     : gatewayOnly || models?.connected;
   const status = shared
     ? shared.label

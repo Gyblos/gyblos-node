@@ -66,12 +66,12 @@ configured [campaign-only pool](#shared-welcome-credit).
 **Omitting `sharedAccess` when specifying `sharedBuyers` enables public
 registration.** On an existing Worker, keep the account list, secrets and
 database. Set `OPEN_SIGNUP=invited` explicitly. This requires the same pool,
-operator login, GitHub OAuth bindings and disabled billing switches as open
-registration. The web invitation keeps its workspace and keys. The Worker checks
-membership on every authenticated request. Removing an invitation in this mode
-blocks its sessions and keys. Existing public workspaces also lose access. Set
-`OPEN_SIGNUP=0` to disable shared access entirely. To stop new signups without
-closing existing public accounts, use [`existing`](#close-signup) instead.
+operator login and GitHub OAuth bindings as open registration. The web
+invitation keeps its workspace and keys. The Worker checks membership on every
+authenticated request. Removing an invitation in this mode blocks its sessions
+and keys. Existing public workspaces also lose access. Set `OPEN_SIGNUP=0` to
+disable shared access entirely. To stop new signups without closing existing
+public accounts, use [`existing`](#close-signup) instead.
 
 A device invitation keeps its dedicated buyer, even with this setting. If there
 is no web OAuth app, retain the device flow. Never repurpose a personal buyer
@@ -142,16 +142,18 @@ eligible for welcome credit can still be priced. Never use a campaign, another
 user's buyer or a provider key as a fallback. Serving an offer can cost the
 operator money even if the buyer pays zero.
 
-The installer sets `OPEN_SIGNUP=1` for this plan. Keep `CREDITS_ENABLED=0` and
-`STRIPE_ENABLED=0`. The Worker secret `SHARED_BUYERS` contains a serialized
-array of objects with `id`, a unique generated `secret` and `models` (bare model
-IDs). The native connector gets the corresponding `GATEWAY_ACCOUNT`,
-`GATEWAY_TOKEN`, `GATEWAY_OPERATOR_ID`, `GATEWAY_ORIGIN`, `GATEWAY_FREE_NODES`
-and `GATEWAY_WELCOME=0`. Slot IDs use `free-` and 1–24 lowercase letters or
-digits. Never reuse a bridge secret. Open access requires a valid pool and both
-GitHub bindings. Enabling either billing switch disables public access. If the
-pool becomes unusable, new signups stop and existing accounts keep their keys,
-history and other routes.
+The installer sets `OPEN_SIGNUP=1` for this plan. It sets `CREDITS_ENABLED`,
+`TOPUPS_ENABLED` and `STRIPE_ENABLED` to `0`, so the installation starts free.
+To add paid models later, see
+[free and paid models together](#free-and-paid-together). The Worker secret
+`SHARED_BUYERS` contains a serialized array of objects with `id`, a unique
+generated `secret` and `models` (bare model IDs). The native connector gets the
+corresponding `GATEWAY_ACCOUNT`, `GATEWAY_TOKEN`, `GATEWAY_OPERATOR_ID`,
+`GATEWAY_ORIGIN`, `GATEWAY_FREE_NODES` and `GATEWAY_WELCOME=0`. Slot IDs use
+`free-` and 1–24 lowercase letters or digits. Never reuse a bridge secret. Open
+access requires a valid pool and both GitHub bindings. The billing switches do
+not change who can sign in. If the pool becomes unusable, new signups stop and
+existing accounts keep their keys, history and other routes.
 
 Existing device invitations still require their device flow. Web invitees retain
 their account and gain shared free models when open access is enabled. Public
@@ -175,6 +177,27 @@ so an invitation cannot hide its balance. See
 Use `existing` to stop growth. Both `invited` and `0` also block customers who
 hold purchased credit, so keep `0` for an emergency stop. No value erases data
 or permanently revokes keys.
+
+### Free and paid together
+
+Public accounts can use free models and buy credit for
+[managed models](#enable-credits-and-accept-native-usdc) in the same console.
+
+**If `OPEN_SIGNUP` is `1` or `existing` and billing is on, upgrading opens
+public access.** Earlier versions kept it closed. Set `OPEN_SIGNUP=0` before you
+upgrade to keep it closed.
+
+1. Upgrade both connectors, then the Worker. See
+   [ADR 0118](adr/0118-cancelled-paid-answers-finish.md).
+2. Configure and test the managed offers with `CREDITS_ENABLED=1` and
+   `TOPUPS_ENABLED=0`. Customers see paid models but cannot buy credit yet.
+3. Set `TOPUPS_ENABLED=1` with only the USDC settings. Keep `STRIPE_ENABLED=0`
+   until you accept the risk of card disputes.
+
+A free request never uses credit, and a `managed/` request never uses a free
+buyer. Setting `TOPUPS_ENABLED=0` stops sales without affecting free models or
+existing balances. See
+[ADR 0120](adr/0120-free-and-paid-models-share-the-gateway.md).
 
 ### Shared welcome credit
 

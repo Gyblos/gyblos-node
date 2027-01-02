@@ -9,7 +9,6 @@ import { parseQuotedPrices } from '@gyblos/protocol/pricing-v2';
 
 import {
   COMMANDS,
-  CREDITS,
   ERRORS,
   HOST,
   LIMITS,
@@ -47,17 +46,10 @@ const slot = z.strictObject({
 });
 const pool = z.array(slot).min(1).max(SHARED.maxSlots);
 
-function unbilled(bindings: GatewayEnv) {
-  return (
-    bindings.CREDITS_ENABLED !== CREDITS.enabled &&
-    bindings.STRIPE_ENABLED !== CREDITS.enabled
-  );
-}
 export function publicAccess(bindings: GatewayEnv) {
   return (
-    (bindings.OPEN_SIGNUP === SHARED.enabled ||
-      bindings.OPEN_SIGNUP === SHARED.existing) &&
-    unbilled(bindings)
+    bindings.OPEN_SIGNUP === SHARED.enabled ||
+    bindings.OPEN_SIGNUP === SHARED.existing
   );
 }
 export function signupOpen(bindings: GatewayEnv) {
@@ -67,8 +59,7 @@ export function signupOpen(bindings: GatewayEnv) {
 }
 export function freeBuyers(bindings: GatewayEnv) {
   if (
-    (!publicAccess(bindings) &&
-      !(bindings.OPEN_SIGNUP === SHARED.invited && unbilled(bindings))) ||
+    (!publicAccess(bindings) && bindings.OPEN_SIGNUP !== SHARED.invited) ||
     !bindings.GITHUB_CLIENT_ID ||
     !/^[A-Za-z0-9_.-]+$/.test(bindings.GITHUB_CLIENT_ID) ||
     !bindings.GITHUB_CLIENT_SECRET ||

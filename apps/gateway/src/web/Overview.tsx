@@ -72,7 +72,9 @@ function GettingStarted({ account, models, credit }: Props) {
           ? 'You can use welcome credit in the Playground or with any active API key. This example lists models without using credit.'
           : offer
             ? 'You can claim welcome credit for eligible models in Providers. This example only lists models.'
-            : 'No Gyblos models are available. Refresh the catalog later or connect your own provider.'
+            : models.data.some((model) => model.funding === FUNDING.CREDITS)
+              ? 'Only paid models are available now. Add credits, then create a key that can spend them.'
+              : 'No Gyblos models are available. Refresh the catalog later or connect your own provider.'
       : undefined;
   return (
     <Card

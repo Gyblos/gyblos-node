@@ -189,7 +189,6 @@ function App() {
                   ...state.account,
                   shared: true,
                   promotions,
-                  creditsEnabled: false,
                 }
               : state.account
           }

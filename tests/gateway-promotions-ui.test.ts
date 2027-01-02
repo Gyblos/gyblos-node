@@ -90,7 +90,7 @@ void test('a shared catalog cannot enable a promotion without both explicit summ
 
 void test('a live shared grant exposes welcome models and keeps free inference as the default', () => {
   const visible = view.visibleCatalog(catalog, true, undefined, grant);
-  assert.deepEqual(visible.data, [free, welcome, external]);
+  assert.deepEqual(visible.data, [free, welcome, external, paid]);
   for (const unavailable of [
     undefined,
     { state: 'eligible' } as const,
@@ -99,7 +99,7 @@ void test('a live shared grant exposes welcome models and keeps free inference a
   ]) {
     assert.deepEqual(
       view.visibleCatalog(catalog, true, undefined, unavailable).data,
-      [free, external],
+      [free, external, paid],
     );
   }
   assert.deepEqual(
@@ -137,6 +137,16 @@ void test('only active keys show the shared welcome allowance, independently of 
     'Free models',
   );
   assert.equal(view.keyAccess(key, true, false, grant), 'Credits');
+  const offered = [free, paid];
+  assert.equal(
+    view.keyAccess(key, true, true, grant, offered),
+    'Free + Credits',
+  );
+  assert.equal(
+    view.keyAccess({ ...key, managed: 0 }, true, true, grant, offered),
+    'Free models',
+  );
+  assert.equal(view.keyAccess(key, true, true, grant, [paid]), 'Credits');
 });
 
 void test('a campaign without free offers never advertises free inference on the key or account status', () => {
@@ -182,6 +192,11 @@ void test('a campaign without free offers never advertises free inference on the
     view.sharedStatus([free, welcome], grant).label,
     'Free models online',
   );
+  assert.equal(
+    view.sharedStatus([free, paid]).label,
+    'Free and paid models online',
+  );
+  assert.equal(view.sharedStatus([paid]).label, 'Paid models online');
 });
 
 void test('an exhausted welcome model does not suggest a top-up, attach a paid limit or retry another model', async (t) => {
