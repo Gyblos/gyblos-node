@@ -16,7 +16,6 @@ import * as gateway from '@gyblos/gateway/schema';
 import * as collector from '@gyblos/metrics-collector/schema';
 
 const BASELINE_INDEX = 7;
-const SHARED_PREFIX_TAGS: readonly string[] = ['0017_catalog_renewals'];
 const APPS = [
   {
     name: 'analytics',
@@ -220,10 +219,7 @@ for (const app of APPS) {
     assert.ok(`${entries[0].tag}.sql` in baseline);
     entries.forEach((entry, position) => {
       assert.equal(entry.idx, app.firstIndex + position);
-      const named = SHARED_PREFIX_TAGS.includes(entry.tag)
-        ? entry.idx - 1
-        : entry.idx;
-      assert.ok(entry.tag.startsWith(`${prefix(named)}_`), entry.tag);
+      assert.ok(entry.tag.startsWith(`${prefix(entry.idx)}_`), entry.tag);
       if (position > 0)
         assert.ok(entry.when > (entries[position - 1]?.when ?? 0), entry.tag);
       assert.ok(snapshot(app.name, entry.idx));
@@ -297,20 +293,6 @@ for (const app of APPS) {
     });
   });
 }
-
-void test('discovery-index: the two 0017 migrations applied on different remotes give one schema in either order', () => {
-  const applied = ['0017_catalog_renewals.sql', '0017_seller_https_routes.sql'];
-  const schema = (order: readonly string[]) => {
-    const database = new DatabaseSync(':memory:');
-    const earlier = sqlFiles('discovery-index').filter((file) => file < '0017');
-    for (const file of [...earlier, ...order])
-      database.exec(read(new URL(file, migrations('discovery-index'))));
-    return database
-      .prepare('SELECT type, name, sql FROM sqlite_schema ORDER BY type, name')
-      .all();
-  };
-  assert.deepEqual(schema(applied), schema([...applied].reverse()));
-});
 
 void test('metrics-collector: the envelopes (uploader, nonce) unique stays as the live table has it', () => {
   const uniques = getTableConfig(collector.envelopes).uniqueConstraints.map(
