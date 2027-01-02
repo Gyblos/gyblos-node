@@ -66,13 +66,15 @@ def ask(url, model, max_tokens, key, thinking_switch):
         raise RuntimeError("the answer had no text")
     if finish is None:
         raise RuntimeError("the answer was cut before its end")
-    output = (usage or {}).get("completion_tokens")
+    if not usage or not usage.get("completion_tokens"):
+        raise RuntimeError("the answer came without token counts")
+    output = usage["completion_tokens"]
     return {
         "first_token_ms": round((first - start) * 1000, 1),
         "total_ms": round((end - start) * 1000, 1),
-        "input_tokens": (usage or {}).get("prompt_tokens"),
+        "input_tokens": usage.get("prompt_tokens"),
         "output_tokens": output,
-        "tokens_per_second": round((output - 1) / (last - first), 2) if output and output > 1 and last > first else None,
+        "tokens_per_second": round((output - 1) / (last - first), 2) if output > 1 and last > first else None,
         "finish": finish,
     }
 
@@ -96,7 +98,7 @@ def main():
         try:
             for n in range(1, options.count + 1):
                 try:
-                    row = {"n": n, "ok": True, **ask(url, options.model, options.max_tokens, os.environ.get("MEASURE_API_KEY"), not options.no_thinking_switch)}
+                    row = {"n": n, "ok": True, **ask(url, options.model, options.max_tokens, os.environ.get("MEASURE_API_KEY", "").strip(), not options.no_thinking_switch)}
                 except (OSError, ValueError, RuntimeError, http.client.HTTPException) as error:
                     row = {"n": n, "ok": False, "error": str(error) or type(error).__name__}
                 rows.append(row)
