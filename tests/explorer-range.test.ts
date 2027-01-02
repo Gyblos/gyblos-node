@@ -9,7 +9,7 @@ import {
 import { listedSeller } from '@gyblos/explorer/discovery-shape';
 import { rollingWindow } from '@gyblos/explorer/range';
 
-void test('a malformed offer price is rejected where the index is read', () => {
+void test('a malformed offer price is rejected where the index is read', async () => {
   const listed = (price: string) =>
     listedSeller({
       catalog: {
@@ -29,8 +29,8 @@ void test('a malformed offer price is rejected where the index is read', () => {
       },
     });
   for (const raw of ['', '  ', '-2', '1.4', '0x10', 'unavailable'])
-    assert.throws(() => listed(raw), { name: 'SourceShapeError' }, raw);
-  assert.equal(listed('0').models[0]?.pricing.inputAtomicPerMtok, '0');
+    await assert.rejects(listed(raw), { name: 'SourceShapeError' }, raw);
+  assert.equal((await listed('0')).models[0]?.pricing.inputAtomicPerMtok, '0');
 });
 
 void test('model labels name a recognized lab, else the id publisher or Unknown', async () => {

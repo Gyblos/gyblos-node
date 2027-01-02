@@ -242,7 +242,7 @@ void test('a week of history is counted when the index computed the uptime', () 
   assert.equal(uptime({ firstSeenAt: 1, windows: [] }).generatedAt, undefined);
 });
 
-void test('seller shape rejects non-integer pricing at the boundary instead of crashing downstream', () => {
+void test('seller shape rejects non-integer pricing at the boundary instead of crashing downstream', async () => {
   const catalog = (pricing: unknown) => ({
     catalog: {
       record: {
@@ -266,12 +266,12 @@ void test('seller shape rejects non-integer pricing at the boundary instead of c
     { inputAtomicPerMtok: '', outputAtomicPerMtok: '9' },
     { inputAtomicPerMtok: '9'.repeat(30) + 'e5', outputAtomicPerMtok: '9' },
   ]) {
-    assert.throws(
-      () => listedSeller(catalog(pricing)),
+    await assert.rejects(
+      listedSeller(catalog(pricing)),
       /unexpected source shape/,
     );
   }
-  const valid = listedSeller(
+  const valid = await listedSeller(
     catalog({ inputAtomicPerMtok: '9000', outputAtomicPerMtok: '0' }),
   );
   assert.equal(valid.models[0]!.pricing.inputAtomicPerMtok, '9000');

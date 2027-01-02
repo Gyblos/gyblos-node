@@ -1,5 +1,8 @@
 // Owns the shape of the discovery index's seller answers as the explorer keeps them: offered models,
 // uptimes and sellers, checked at the boundary. Pure, no I/O.
+import { parsePublicV2 } from '@gyblos/protocol/public-v2';
+import { verifiedSellerPolicy } from '@gyblos/protocol/seller-policy';
+
 import {
   integerText,
   list,
@@ -19,6 +22,7 @@ export interface ModelIdentity {
 export interface OfferedModel extends ModelIdentity {
   contextTokens: number;
   pricing: { inputAtomicPerMtok: string; outputAtomicPerMtok: string };
+  acceptsCredits?: boolean;
 }
 export interface Uptime {
   firstSeenAt: number;
@@ -73,12 +77,35 @@ export function uptime(value: unknown): Uptime {
     }),
   };
 }
-export function listedSeller(value: unknown): Listed {
-  const catalog = record(record(value, 'seller').catalog, 'catalog');
+async function declaredOffers(
+  catalog: Record<string, unknown>,
+  proof: unknown,
+) {
+  if (proof === undefined) return undefined;
+  try {
+    const signed = {
+      record: parsePublicV2(catalog.record),
+      signature: text(catalog.signature, 'catalog.signature'),
+    };
+    return (await verifiedSellerPolicy(signed, proof))?.offers;
+  } catch {
+    return undefined;
+  }
+}
+export async function listedSeller(value: unknown): Promise<Listed> {
+  const entry = record(value, 'seller');
+  const catalog = record(entry.catalog, 'catalog');
   const signed = record(catalog.record, 'catalog.record');
+  const declared = await declaredOffers(catalog, entry.policy);
   return {
     nodeId: text(signed.nodeId, 'record.nodeId'),
     owner: text(signed.owner, 'record.owner'),
-    models: list(signed.models, 'record.models').map(offeredModel),
+    models: list(signed.models, 'record.models').map((model, index) => {
+      const offer = declared?.[index];
+      return {
+        ...offeredModel(model),
+        ...(offer && { acceptsCredits: offer.acceptsGyblosCredits }),
+      };
+    }),
   };
 }

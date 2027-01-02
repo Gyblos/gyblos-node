@@ -24,6 +24,7 @@ import { modelRequestsFigure } from '../lib/seller-profile';
 import { getSellerStats } from '../lib/seller-stats';
 import { Flow } from './board/animated-number';
 import { Sides } from './board/figure-strip';
+import { CREDITS_DETAIL, WithCredits } from './credits-mark';
 import { DataTable, type Column, type EntryRow } from './data-table';
 import {
   CONTEXT_COLUMN,
@@ -146,12 +147,9 @@ function offerRow({
         online
         href={href}
       />,
-      <ModelName
-        key="model"
-        {...model}
-        days={query.days}
-        models={snapshot.models}
-      />,
+      <WithCredits key="model" accepted={model.acceptsCredits} shorten>
+        <ModelName {...model} days={query.days} models={snapshot.models} />
+      </WithCredits>,
       ...priceCells(offerPrices(model)),
       count(model.contextTokens),
       <Suspense key="requests" fallback={null}>
@@ -176,7 +174,7 @@ function offerRow({
       title: (
         <span className="font-mono text-xs">{sellerLabel(nodeId, github)}</span>
       ),
-      detail: model.modelId,
+      detail: model.modelId + (model.acceptsCredits ? CREDITS_DETAIL : ''),
       ...priceItem(offerPrices(model)),
     },
   };
@@ -197,7 +195,8 @@ export async function SellerOffers({
     : ordered;
   const offers = sellers
     .flatMap((seller) => seller.models.map((model) => ({ seller, model })))
-    .filter(({ model }) => !query.free || isFreeOffer(model));
+    .filter(({ model }) => !query.free || isFreeOffer(model))
+    .filter(({ model }) => !query.credits || model.acceptsCredits);
   const page = pagedRows(
     query,
     'sellers',
@@ -209,7 +208,7 @@ export async function SellerOffers({
     return (
       <EmptyPanel>
         {emptySellersMessage(sellers, query.verified, known) ??
-          SELLERS_EMPTY.noFree}
+          (query.credits ? SELLERS_EMPTY.noCredits : SELLERS_EMPTY.noFree)}
       </EmptyPanel>
     );
   const owners = sellerOwners(snapshot.sellers);
@@ -243,5 +242,6 @@ export const selectedFilter = (query: ExplorerQuery) =>
   IDENTITY.filters.find(
     (filter) =>
       (filter === 'verified' && query.verified) ||
-      (filter === 'free' && query.free),
+      (filter === 'free' && query.free) ||
+      (filter === 'credits' && query.credits),
   ) ?? IDENTITY.filters[0];

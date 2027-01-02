@@ -110,6 +110,7 @@ export const SELLERS_EMPTY = {
   noOffers: 'No offers from online sellers.',
   noVerified: 'No online seller has linked a GitHub account yet.',
   noFree: 'No free offers right now.',
+  noCredits: 'No online seller says that it accepts credits right now.',
   noVerifiedOffers: 'No offers from verified sellers.',
   unknown:
     "The index's network status could not be read in full: verified accounts are unknown.",

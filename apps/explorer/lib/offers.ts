@@ -10,6 +10,7 @@ interface PaidPrice {
 export interface ModelOffers extends ModelIdentity {
   sellers: number;
   free: number;
+  credits: number;
   input: PaidPrice | null;
   output: PaidPrice | null;
   context: number;
@@ -117,6 +118,7 @@ export function modelOffers(
     quantization: offer.quantization,
     sellers: offers.length,
     free: offers.filter(isFree).length,
+    credits: offers.filter((entry) => entry.acceptsCredits).length,
     input: paidPrice(offers, 'inputAtomicPerMtok'),
     output: paidPrice(offers, 'outputAtomicPerMtok'),
     context: Math.max(...offers.map(({ contextTokens }) => contextTokens)),

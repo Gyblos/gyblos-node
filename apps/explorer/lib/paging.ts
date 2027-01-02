@@ -46,6 +46,7 @@ export interface ExplorerQuery {
   sorts: TableSorts;
   verified: boolean;
   free: boolean;
+  credits?: true;
   before: string | null;
   pages: TablePages;
 }
@@ -58,6 +59,7 @@ export interface QueryChange {
   sorts?: Partial<Record<SortedTable, TableSort | null>>;
   verified?: boolean;
   free?: boolean;
+  credits?: boolean;
   before?: string | null;
   pages?: TablePages;
 }
@@ -145,6 +147,10 @@ export function readQuery(source: SearchSource, path = '/'): ExplorerQuery {
       : undefined;
   const on = (param: string) => read(param) === IDENTITY.verifiedValue;
   const verified = on(IDENTITY.verifiedParam);
+  const free = !verified && on(IDENTITY.freeParam);
+  const credits =
+    on(IDENTITY.creditsParam) &&
+    (path === PAGES.models || (path === PAGES.sellers && !verified && !free));
   return {
     ...(metric ? { metric } : {}),
     ...(isModelCategory(category) ? { category } : {}),
@@ -153,7 +159,8 @@ export function readQuery(source: SearchSource, path = '/'): ExplorerQuery {
     days: readRange(read),
     sorts,
     verified,
-    free: !verified && on(IDENTITY.freeParam),
+    free,
+    ...(credits ? { credits } : {}),
     before: txCursor(read(CHAIN_TXS.param)),
     pages,
   };
@@ -192,6 +199,7 @@ export function queryHref(
     params.set(RANGE.param, rangeValue(next.days));
   if (next.verified) params.set(IDENTITY.verifiedParam, IDENTITY.verifiedValue);
   else if (next.free) params.set(IDENTITY.freeParam, IDENTITY.verifiedValue);
+  if (next.credits) params.set(IDENTITY.creditsParam, IDENTITY.verifiedValue);
   if (before) params.set(CHAIN_TXS.param, before);
   setTables(params, pages, { ...query.sorts, ...change.sorts });
   const search = params.toString();
@@ -258,6 +266,9 @@ export const rangeHref = (search: string, days: RangeDays, path = '/') =>
 export const categoryHref = (search: string, category: ModelCategory | null) =>
   queryHref(firstPage(search, PAGES.models), { category });
 
+export const creditsHref = (search: string, credits: boolean) =>
+  queryHref(firstPage(search, PAGES.models), { credits });
+
 export const typeHref = (search: string, type: TxType | null) =>
   queryHref(firstPage(search, PAGES.transactions), { type });
 
@@ -267,6 +278,7 @@ export const sellerFilterHref = (search: string, filter: SellerFilter) =>
   queryHref(firstPage(search, PAGES.sellers), {
     verified: filter === 'verified',
     free: filter === 'free',
+    credits: filter === 'credits',
   });
 
 export function tablePage<T>(
