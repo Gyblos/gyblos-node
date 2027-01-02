@@ -1,7 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { journeyChat } from './desktop-journey-chat';
-import { JOURNEY_TEXT, JOURNEY_TIMES } from './desktop-journey-constants';
+import {
+  JOURNEY_DEPOSIT,
+  JOURNEY_TEXT,
+  JOURNEY_TIMES,
+} from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import { begin, type Journey } from './desktop-journey-setup';
@@ -12,7 +16,7 @@ const SEARCH = 'Search quick actions';
 const CHEAPEST = '[data-strategy]';
 const GONE_MS = 120_000;
 
-async function heldEnter({ screen, report, network }: Journey) {
+async function heldEnter({ screen, report, network, address }: Journey) {
   const chat = journeyChat(screen, report, network);
   if (!(await chat.pick(WAITED)))
     throw new Error(`${WAITED} could not be chosen.`);
@@ -46,7 +50,13 @@ async function heldEnter({ screen, report, network }: Journey) {
     `"${DRAFT}" (0 generated)`,
   );
   if ((await screen.dialog()) !== '') await screen.press('Escape');
-  await chat.answered(WAITED, 'one press of Enter');
+  if (await chat.answered(WAITED, 'one press of Enter'))
+    await report.money(
+      screen,
+      address,
+      'after the deliberate send',
+      JOURNEY_DEPOSIT - network.cost(WAITED),
+    );
 }
 
 async function heldOnTheModelButton({ screen, report }: Journey) {

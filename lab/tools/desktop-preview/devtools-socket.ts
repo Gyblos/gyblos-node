@@ -101,6 +101,8 @@ export class DevToolsSocket {
     });
   }
 
+  onEvent?: (event: unknown) => void;
+
   listen(): void {
     this.socket.addEventListener('message', (event) => {
       const text =
@@ -121,6 +123,7 @@ export class DevToolsSocket {
         this.fail(protocolError());
         return;
       }
+      if (envelope.event) this.onEvent?.(decoded);
       if (envelope.event || envelope.id === undefined) return;
       const response = this.pending.get(envelope.id);
       if (!response) return;

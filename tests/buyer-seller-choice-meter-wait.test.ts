@@ -3,12 +3,14 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import type { BuyerExecutionFactory } from '@gyblos/buyer/free-startup';
+import type { BuyerStartupOptions } from '@gyblos/buyer/session-requirements';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { createControlQuote } from '@gyblos/core/control-quotes';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import {
   ENGINE_DONE_REASONS,
@@ -16,6 +18,7 @@ import {
   P2P_ROLES,
 } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import { controlFixture } from './support/control-fixture';
@@ -55,7 +58,13 @@ function mockSelectionOnly() {
   });
 }
 
-void test('a listing that expires during tokenizer preparation is requoted instead of refused', async (t) => {
+mockSelectionOnly();
+
+async function choiceRuntime(
+  t: TestContext,
+  pool?: BuyerStartupOptions['pool'],
+  required?: () => Promise<boolean>,
+) {
   const previous = process.env.GYBLOS_HOME;
   const home = await mkdtemp(join(tmpdir(), 'gyb-choice-meter-wait-'));
   process.env.GYBLOS_HOME = home;
@@ -67,7 +76,6 @@ void test('a listing that expires during tokenizer preparation is requoted inste
     else process.env.GYBLOS_HOME = previous;
     await rm(home, { recursive: true, force: true });
   });
-  mockSelectionOnly();
   const { quoteBuyerExecution } = await import('@gyblos/buyer/quote-startup');
   const source = await controlFixture();
   source.request.params.maxAtomic = '100';
@@ -83,6 +91,7 @@ void test('a listing that expires during tokenizer preparation is requoted inste
   const release = batchDeferred<void>();
   const loads: string[] = [];
   let selections = 0;
+  let preparations = 0;
   const meter: ChatTokenizer = {
     input: () => 1,
     chat: () => 1,
@@ -105,16 +114,23 @@ void test('a listing that expires during tokenizer preparation is requoted inste
   };
   Object.assign(globalThis, { sellerChoiceMeterProbe: probe });
   const runtime = await quoteBuyerExecution({
+    explainRefusal: async (run) => {
+      preparations++;
+      return run();
+    },
     meter: async (modelId) => {
       loads.push(modelId);
       started.resolve();
       await release.promise;
       return meter;
     },
-    pool: async () => {
-      throw new Error('unexpected pool backend');
-    },
+    pool:
+      pool ??
+      (async () => {
+        throw new Error('unexpected pool backend');
+      }),
   })({
+    sessionAccess: required && { welcome: { required } },
     prepared: {
       stats: {},
       config: {
@@ -157,25 +173,219 @@ void test('a listing that expires during tokenizer preparation is requoted inste
     outputAtomicPerMtok: quote.offer.prices.outputAtomicPerMtok,
     expiresAt: now + 1000,
   };
-  const pending = runtime.execute(
-    {
-      messages: [{ role: FREE_CHAT_ROLES.USER, content: 'chosen' }],
-      maxTokens: 10,
+  const ask = (signal = AbortSignal.timeout(10_000)) =>
+    runtime.execute(
+      {
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'chosen' }],
+        maxTokens: 10,
+      },
+      signal,
+      undefined,
+      { selection, maxTokens: 10, sellerChoice },
+    );
+  return {
+    ask,
+    runtime,
+    started,
+    release,
+    loads,
+    sellerChoice,
+    selections: () => selections,
+    preparations: () => preparations,
+    advance: () => {
+      now += 35000;
     },
-    AbortSignal.timeout(10_000),
-    undefined,
-    { selection, maxTokens: 10, sellerChoice },
-  );
+  };
+}
+
+void test('a listing that expires during tokenizer preparation is requoted instead of refused', async (t) => {
+  const rig = await choiceRuntime(t);
+  const { runtime, sellerChoice } = rig;
+  const pending = rig.ask();
   try {
-    await started.promise;
-    now += 35000;
-    release.resolve();
+    await rig.started.promise;
+    await assert.rejects(
+      async () => runtime.closeChannel!(sellerChoice.nodeId, t.signal),
+      { code: SESSION_CODES.BUSY },
+    );
+    rig.advance();
+    rig.release.resolve();
     const result = await pending;
     assert.equal(result.text, 'chosen');
-    assert.equal(selections, 1);
-    assert.deepEqual(loads, [sellerChoice.modelId]);
+    assert.equal(rig.selections(), 1);
+    assert.deepEqual(rig.loads, [sellerChoice.modelId]);
   } finally {
-    release.resolve();
+    rig.release.resolve();
     await pending.catch(() => undefined);
   }
 });
+
+for (const slow of [false, true])
+  void test(
+    'a failed owner close stops selection with a ' +
+      (slow ? 'delayed' : 'ready') +
+      ' profile',
+    { timeout: 10000 },
+    async (t) => {
+      const entered = batchDeferred<void>();
+      const finish = batchDeferred<void>();
+      const reading = batchDeferred<void>();
+      const profile = batchDeferred<boolean>();
+      const failure = new Error('synthetic close interrupted');
+      const { runtime, ask, release, sellerChoice, selections } =
+        await choiceRuntime(
+          t,
+          async () => {
+            entered.resolve();
+            await finish.promise;
+            throw failure;
+          },
+          async () => {
+            reading.resolve();
+            return profile.promise;
+          },
+        );
+      release.resolve();
+      assert.ok(runtime.closeChannel);
+      const closing = runtime.closeChannel(
+        sellerChoice.nodeId,
+        AbortSignal.timeout(8000),
+      );
+      const refused = assert.rejects(closing, failure);
+      try {
+        await entered.promise;
+        if (!slow) profile.resolve(false);
+        const pending = ask();
+        await reading.promise;
+        if (!slow) await new Promise<void>((resolve) => setImmediate(resolve));
+        finish.resolve();
+        if (slow) await refused;
+        profile.resolve(false);
+        await assert.rejects(
+          pending,
+          (error: unknown) =>
+            error instanceof UnsentSellerChoiceError &&
+            error.code === SESSION_CODES.UNVERIFIED &&
+            error.nodeId === sellerChoice.nodeId,
+        );
+        assert.equal(selections(), 0);
+      } finally {
+        profile.resolve(false);
+        finish.resolve();
+        await refused;
+      }
+    },
+  );
+
+function delayedSettlement(refundedAtomic: string | null = '99') {
+  const entered = batchDeferred<void>();
+  const finish = batchDeferred<void>();
+  const unexpected = async () => assert.fail('unexpected pool operation');
+  const pool: BuyerStartupOptions['pool'] = async () => ({
+    list: async () => [],
+    retiredLegacy: async () => {
+      entered.resolve();
+      await finish.promise;
+      return {
+        channelId: 'synthetic',
+        settlement: { chargedAtomic: '1', refundedAtomic },
+      };
+    },
+    allocate: unexpected,
+    renew: unexpected,
+    admitRenewal: unexpected,
+    begin: unexpected,
+    resolve: unexpected,
+    withdrawLegacy: unexpected,
+    backend: unexpected,
+    budget: unexpected,
+    dispose: async () => undefined,
+  });
+  return { entered, finish, pool };
+}
+
+void test(
+  'only a live question waits for a confirmed close of the chosen seller',
+  { timeout: 10000 },
+  async (t) => {
+    const { entered, finish, pool } = delayedSettlement();
+    const rig = await choiceRuntime(t, pool);
+    const { runtime, sellerChoice } = rig;
+    rig.release.resolve();
+    assert.ok(runtime.closeChannel);
+    assert.ok(runtime.prepareChannel);
+    const controller = new AbortController();
+    const closing = runtime.closeChannel(sellerChoice.nodeId, t.signal);
+    try {
+      await entered.promise;
+      runtime.prepareChannel(sellerChoice);
+      const pending = rig.ask();
+      const cancelled = rig.ask(controller.signal);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      controller.abort();
+      await assert.rejects(cancelled, controller.signal.reason);
+      assert.equal(rig.preparations(), 0);
+      assert.deepEqual(rig.loads, []);
+      assert.equal(rig.selections(), 0);
+      await assert.rejects(
+        async () => runtime.closeChannel!(sellerChoice.nodeId, t.signal),
+        { code: SESSION_CODES.BUSY },
+      );
+      rig.advance();
+      finish.resolve();
+      assert.equal((await pending).text, 'chosen');
+      assert.equal(rig.selections(), 1);
+      assert.equal((await closing).settlement?.refundedAtomic, '99');
+      assert.equal(rig.preparations(), 0);
+      runtime.prepareChannel(sellerChoice);
+      assert.equal(rig.preparations(), 1);
+    } finally {
+      finish.resolve();
+      await closing;
+    }
+  },
+);
+
+void test(
+  'a close without refund evidence does not release a waiting choice',
+  { timeout: 10000 },
+  async (t) => {
+    const { entered, finish, pool } = delayedSettlement(null);
+    const { runtime, ask, release, selections, sellerChoice } =
+      await choiceRuntime(t, pool);
+    release.resolve();
+    assert.ok(runtime.closeChannel);
+    const closing = runtime.closeChannel(sellerChoice.nodeId, t.signal);
+    try {
+      await entered.promise;
+      const pending = ask(t.signal);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      finish.resolve();
+      await assert.rejects(pending, { code: SESSION_CODES.UNVERIFIED });
+      assert.equal(selections(), 0);
+    } finally {
+      finish.resolve();
+      await closing;
+    }
+  },
+);
+
+void test(
+  'closing one seller does not delay a different choice',
+  { timeout: 10000 },
+  async (t) => {
+    const { entered, finish, pool } = delayedSettlement();
+    const { runtime, ask, release, selections } = await choiceRuntime(t, pool);
+    release.resolve();
+    assert.ok(runtime.closeChannel);
+    const closing = runtime.closeChannel('f'.repeat(64), t.signal);
+    try {
+      await entered.promise;
+      assert.equal((await ask(t.signal)).text, 'chosen');
+      assert.equal(selections(), 1);
+    } finally {
+      finish.resolve();
+      await closing;
+    }
+  },
+);

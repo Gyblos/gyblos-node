@@ -7,6 +7,7 @@ import {
   sellerReceiptDigest,
   signBuyerReceipt,
   signSellerReceipt,
+  type AnyReceipt,
   type ReceiptV1,
 } from '@gyblos/protocol/receipt';
 import {
@@ -57,7 +58,7 @@ export async function paidPair() {
 
 export function sellerUpload(
   uploaderNodeId: string,
-  receipt: ReceiptV1 | ReceiptV2,
+  receipt: AnyReceipt,
 ): ReceiptUploadV1 {
   return {
     version: RECEIPT_UPLOAD.version,
@@ -77,7 +78,7 @@ export function sellerUpload(
 
 export function buyerUpload(
   uploaderNodeId: string,
-  receipt: ReceiptV1 | ReceiptV2,
+  receipt: AnyReceipt,
 ): ReceiptUploadV1 {
   const paid = receipt.seller.record.pricing.kind === OFFER_PRICING_KINDS.PAID;
   return {

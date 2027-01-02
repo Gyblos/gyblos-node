@@ -6,7 +6,10 @@ import { test } from 'node:test';
 
 import { FILE_MODES } from '@gyblos/config';
 import { batchSellerBuyerPaths } from '@gyblos/config/home-payments';
-import { openBatchSellerBackend } from '@gyblos/payments-upto/batch-session';
+import {
+  openBatchSellerBackend,
+  openBatchSellerRegistry,
+} from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,

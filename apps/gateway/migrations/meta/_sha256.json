@@ -1,0 +1,12 @@
+{
+  "0000_gateway.sql": "4349433ee4d7bfaf4dc578e448ec04bd854d5647dd569c59e216db25b4868bc7",
+  "0001_flat_zuras.sql": "41f5364128bd58289ca029409f3a39bd11524d1d37b0374450015f39092a88ce",
+  "0002_managed_inference.sql": "a9dc164f8efee490b04cd6c1cd2d8c6a4a065696a230240c518cf10b052e0da8",
+  "0003_managed_receipt_checks.sql": "e05eb08089f058b014f5cc2a486f5bf6ab0b3b841a1a0708457397dc7a9abe05",
+  "0004_gateway_cohorts.sql": "f1a8c3dd1db4078804d816b35a2caae642b9af5a60ffa50d25476213edd011bd",
+  "0005_promotion_members.sql": "ad91458d7f10351607cc30a16ba0d8997bf42dbfa7cb9b52fc6163ffe263b26b",
+  "0006_managed_cached_input.sql": "3c1a772d3b3bab6b6e4f3f8c2b0cde7360846124483ee4da3fa8d28e65920059",
+  "0007_request_cached_input.sql": "509136af282a0dbe897ec695f40956c6de4c5191045adec49c5551362ab96c98",
+  "0008_gateway_byok_operation.sql": "56b0de3c438ec05002c3f47834f9fe8107ffac67a38d1bb98bcbbd185434b841",
+  "0009_gateway_analytics.sql": "ab6d36453264e769be3ea890695c723d885fef3329660eed977842d82e7c2ffc"
+}

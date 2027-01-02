@@ -18,7 +18,12 @@ import {
   array,
   BuyerConfigTomlError,
   fail,
+  flag,
+  integer,
+  numbers,
+  optionalText,
   record,
+  sellerHttpsSettings,
   table,
   text,
   usdc,
@@ -26,7 +31,15 @@ import {
   type Table,
 } from './config-toml-values';
 
-export { array, BuyerConfigTomlError, record, text, usdcOut, type Table };
+export {
+  array,
+  BuyerConfigTomlError,
+  record,
+  sellerHttpsSettings,
+  text,
+  usdcOut,
+  type Table,
+};
 
 const MAX_DEPTH = 8;
 const ROOT_KEYS = [
@@ -73,6 +86,8 @@ const SELLER_KEYS = [
   'node_id',
   'relay_url',
   'direct_addresses',
+  'https_origin',
+  'iroh_available',
   'manual_trust',
   'withdrawal',
 ] as const;
@@ -93,33 +108,6 @@ const ROUTING_KEYS = [
 ] as const;
 const MODEL_KEYS = ['id', 'aliases', 'selection', 'max_tokens'] as const;
 
-function integer(value: unknown): number {
-  if (typeof value !== 'bigint') fail();
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed)) fail();
-  return parsed;
-}
-function flag(value: unknown): boolean {
-  if (typeof value !== 'boolean') fail();
-  return value;
-}
-function numbers(value: unknown): unknown {
-  if (typeof value === 'bigint') {
-    const parsed = Number(value);
-    if (!Number.isSafeInteger(parsed)) fail();
-    return parsed;
-  }
-  if (Array.isArray(value)) return value.map(numbers);
-  if (value && typeof value === 'object') {
-    const out: Table = {};
-    for (const [key, item] of Object.entries(value)) out[key] = numbers(item);
-    return out;
-  }
-  return value;
-}
-function optionalText(row: Table, key: string): string | null {
-  return row[key] === undefined ? null : text(row[key]);
-}
 function selectionToInternal(value: unknown): Table {
   const row = table(value, SELECTION_KEYS);
   return {
@@ -250,11 +238,17 @@ export function withExhaustedChannelPolicy(session: Table): Table {
 }
 function sellerToInternal(value: unknown): Table {
   const row = table(value, SELLER_KEYS);
+  const relay = optionalText(row, 'relay_url');
+  const direct =
+    row.https_origin !== undefined && row.direct_addresses === undefined
+      ? []
+      : array(row.direct_addresses).map(text);
   return {
     owner: text(row.owner),
     nodeId: text(row.node_id),
-    relayUrl: optionalText(row, 'relay_url'),
-    directAddresses: array(row.direct_addresses).map(text),
+    relayUrl: relay,
+    directAddresses: direct,
+    ...sellerHttpsSettings(row.https_origin, row.iroh_available, relay, direct),
     ...(row.manual_trust !== undefined && {
       manualTrust: flag(row.manual_trust),
     }),

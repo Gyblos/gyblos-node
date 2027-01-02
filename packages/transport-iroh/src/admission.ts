@@ -2,11 +2,10 @@
 // per-source and per-peer connections.
 import { isIP } from 'node:net';
 
-import type { IncomingAddr } from '@number0/iroh';
-
 import { TRANSPORT_LIMITS, type TransportLimits } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_ALPN, RECEIPT_CHANNEL } from '@gyblos/protocol/constants';
+import type { PeerSource as IncomingAddr } from '@gyblos/protocol/peer';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
@@ -17,6 +16,7 @@ import { CONNECTION_FAMILIES, type ConnectionFamily } from './constants';
 const PAID_ALPNS: readonly string[] = [
   BATCH_CHANNEL.alpn,
   SESSION_BLOCKS.alpn,
+  SESSION_BLOCKS.windowAlpn,
   SESSION_STOP.alpn,
   SESSION_TOP_UP.alpn,
 ];

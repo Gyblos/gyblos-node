@@ -1,9 +1,9 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { LOCALHOST } from '@gyblos/config';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E_ENV } from './cli-e2e-constants';
 import { engineQuestions } from './cli-e2e-engine';
@@ -15,9 +15,10 @@ import {
   type CliE2eOffer,
   type CliE2ePrice,
 } from './cli-e2e-host';
-import { cliE2eSellerJournal } from './cli-e2e-seller-channel';
+import { cliE2eSellerSummary } from './cli-e2e-seller-channel';
 import { CLI_E2E_SLOW, cliE2eSlow } from './cli-e2e-slow';
 import { cliE2eUntil } from './cli-e2e-wait';
+import { diagnosticCodes } from './concurrency-load/diagnostic-codes';
 import {
   buildJourneyApp,
   launchJourneyApp,
@@ -49,6 +50,8 @@ const FEE_PAYER_LAMPORTS = 100_000_000n;
 const FUNDS = { lamports: 50_000_000n, usdc: 10_000_000n } as const;
 
 export interface JourneyNetworkOptions {
+  environment?: Record<string, string>;
+  localSeller?: Parameters<CliE2eHost['seller']>[4];
   models?: readonly string[];
   usdc?: bigint;
   prices?: ReadonlyMap<string, CliE2ePrice>;
@@ -77,10 +80,16 @@ async function journeySellers(
   models: readonly string[],
   price: (model: string) => CliE2ePrice,
   alsoFree: readonly string[],
+  localSeller?: JourneyNetworkOptions['localSeller'],
 ) {
   const completions = new Map<string, Completion>();
   const arrivals: { model: string; at: number }[] = [];
   const seller = async (model: string, offer: CliE2eOffer) => {
+    if (offer === CLI_E2E_OFFERS.PAID && localSeller)
+      return host.seller(offer, price(model), FEE_PAYER_LAMPORTS, undefined, {
+        model,
+        ...localSeller,
+      });
     let questions = 0;
     const engine = await startFakeOpenAi((response) => {
       const asked = engineQuestions(engine.seen);
@@ -114,7 +123,10 @@ export async function journeyNetwork(
 ) {
   const build = await buildJourneyApp();
   const host = await cliE2eHost(
-    options.expires ? { [CLI_E2E_ENV.expiredCheckMs]: '1000' } : undefined,
+    {
+      ...options.environment,
+      ...(options.expires && { [CLI_E2E_ENV.expiredCheckMs]: '1000' }),
+    },
     undefined,
     undefined,
     JOURNEY_TIMES.hostMs,
@@ -138,6 +150,7 @@ async function journeyWorld(
     usdc = FUNDS.usdc,
     prices,
     alsoFree = [],
+    localSeller,
     auto = false,
   }: JourneyNetworkOptions,
 ) {
@@ -148,6 +161,7 @@ async function journeyWorld(
     models,
     price,
     alsoFree,
+    localSeller,
   );
   const auth = await journeyAuth(host.issuer, host.now);
   const rpc = await journeyRpc(host.chain.url);
@@ -170,6 +184,7 @@ async function journeyWorld(
     JOURNEY_TIMES.slotMs,
   );
   let app: JourneyApp | undefined;
+  let activeComputer: string | undefined;
   const opened: JourneyApp[] = [];
   let closing: Promise<void> | undefined;
   let funded = 0n;
@@ -197,6 +212,7 @@ async function journeyWorld(
         clock: host.child[CLI_E2E_ENV.clock],
       });
       opened.push(app);
+      activeComputer = computer;
       return app;
     },
     holdCheck: (computer: string) =>
@@ -245,6 +261,21 @@ async function journeyWorld(
     home: (computer: string) => ({
       GYBLOS_HOME: join(directory, computer, HOME),
     }),
+    async failureCounts(model: string) {
+      const seller = sellers.get(model);
+      const homes = [];
+      if (activeComputer)
+        homes.push({
+          environment: this.home(activeComputer),
+          role: P2P_ROLES.BUYER,
+        });
+      if (seller)
+        homes.push({
+          environment: seller.home.environment,
+          role: P2P_ROLES.SELLER,
+        });
+      return diagnosticCodes(homes);
+    },
     blocked: async () =>
       (await Promise.all(opened.map((entry) => entry.blocked()))).join(''),
     async fund(address: string) {
@@ -265,11 +296,16 @@ async function journeyWorld(
       if (!seller) throw new Error(`No free seller serves ${model}.`);
       await seller.current().stop();
     },
+    async sellerWindow(model: string) {
+      const seller = sellers.get(model);
+      if (!seller) throw new Error('No seller');
+      return (await cliE2eSellerSummary(seller.home.environment)).blockWindow;
+    },
     async sellerCharged(model: string) {
       const seller = sellers.get(model);
       if (!seller) throw new Error(`No seller serves ${model}.`);
-      const journal = await cliE2eSellerJournal(seller.home.environment);
-      return BigInt(journal.cumulativeAtomic);
+      const journal = await cliE2eSellerSummary(seller.home.environment);
+      return BigInt(journal.snapshot.cumulativeAtomic);
     },
     charge(amount: bigint) {
       charged += amount;

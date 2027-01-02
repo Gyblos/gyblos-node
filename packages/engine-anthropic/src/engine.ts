@@ -48,6 +48,7 @@ import {
   ANTHROPIC_EVENTS,
   ANTHROPIC_HIDDEN_DELTAS,
   ANTHROPIC_LIMITS,
+  ANTHROPIC_PROMPT_CACHE,
   ANTHROPIC_ROUTES,
   ANTHROPIC_STOP_REASONS,
   ANTHROPIC_TEXT_DELTA,
@@ -84,6 +85,7 @@ export interface AnthropicEngineSettings {
   // other models are declared by the provider.
   recountable?: boolean;
   sendsOneToolCall?: boolean;
+  promptCache?: boolean;
 }
 
 export interface AnthropicOptions {
@@ -307,6 +309,7 @@ async function generate(
         // default behind a Messages API, so it is told not to (Ollama and Anthropic honor this).
         body: JSON.stringify({
           model: settings.model,
+          ...(settings.promptCache === true && ANTHROPIC_PROMPT_CACHE),
           max_tokens: input.maxTokens,
           ...(settings.recountable === true
             ? { thinking: { type: 'disabled' } }

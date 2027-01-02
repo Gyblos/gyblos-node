@@ -9,29 +9,39 @@ import {
 import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
-export function reasoningTokensOf(details: unknown, completionTokens: number) {
+function outputDetails(usage: JsonFields, input: number, output: number) {
+  const details = usage.completion_tokens_details;
   if (!isJsonFields(details)) return {};
   const reasoning = details.reasoning_tokens;
-  return typeof reasoning === 'number' &&
-    Number.isSafeInteger(reasoning) &&
-    reasoning >= 0 &&
-    reasoning <= completionTokens
-    ? { reasoningTokens: reasoning }
-    : {};
+  if (
+    typeof reasoning !== 'number' ||
+    !Number.isSafeInteger(reasoning) ||
+    reasoning < 0
+  )
+    return {};
+  if (
+    reasoning > 0 &&
+    Number.isSafeInteger(usage.total_tokens) &&
+    usage.total_tokens === input + output + reasoning
+  )
+    return { additionalOutputTokens: reasoning };
+  return reasoning <= output ? { reasoningTokens: reasoning } : {};
 }
 
 export function providerUsage(usage: JsonFields) {
   const inputTokens = providerCount(usage.prompt_tokens);
   const outputTokens = providerCount(usage.completion_tokens);
-  const reported = reasoningTokensOf(
-    usage.completion_tokens_details,
+  const details = usage.prompt_tokens_details;
+  const reads = cachedInput(cachedTokensOf(usage), inputTokens);
+  const written = isJsonFields(details)
+    ? cachedInput(details.cache_write_tokens, inputTokens - (reads ?? 0))
+    : undefined;
+  return {
+    inputTokens,
     outputTokens,
-  );
-  const { reasoningTokens = 0 } = reported;
-  const outside =
-    reasoningTokens > 0 &&
-    usage.total_tokens === inputTokens + outputTokens + reasoningTokens;
-  return { inputTokens, outputTokens, ...(outside ? {} : reported) };
+    ...(written !== undefined && { cacheWriteInputTokens: written }),
+    ...outputDetails(usage, inputTokens, outputTokens),
+  };
 }
 
 function cachedTokensOf(usage: JsonFields): unknown {

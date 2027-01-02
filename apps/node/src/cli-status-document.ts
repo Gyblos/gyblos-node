@@ -1,5 +1,11 @@
 import type { CachedInputTotals } from '@gyblos/node/cached-input';
-import { CACHED_INPUT, RECEIPT_STORAGE } from '@gyblos/node/constants';
+import {
+  CACHED_INPUT,
+  EARNINGS,
+  RECEIPT_STORAGE,
+  SELLER_TRANSPORT_MODES,
+} from '@gyblos/node/constants';
+import type { EarningsMetrics } from '@gyblos/node/offer-earnings';
 import { listReceipts, receiptUploadHealth } from '@gyblos/node/receipts';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -12,7 +18,11 @@ import {
   type ActivityWindow,
   type DaemonStatus,
 } from './status';
-import { readCachedInput, type DaemonFile } from './status-system';
+import {
+  readCachedInput,
+  readSellerEarnings,
+  type DaemonFile,
+} from './status-system';
 
 const COLUMN = 13;
 const PERCENT = 100;
@@ -87,19 +97,78 @@ function cachedInputValue(total: CachedInputTotals) {
   return `${modelId}: ${share}% of ${inputTokens} input tokens, last ${CACHED_INPUT.days} days (${reported} of ${count} reported it)`;
 }
 
-export async function cachedInputReport(
+function decimal(value: string, precision: number) {
+  const negative = value.startsWith('-');
+  const digits = (negative ? value.slice(1) : value).padStart(
+    precision + 1,
+    '0',
+  );
+  const fraction = digits.slice(-precision).replace(/0+$/, '');
+  return (
+    (negative ? '-' : '') +
+    digits.slice(0, -precision) +
+    (fraction ? '.' + fraction : '')
+  );
+}
+
+function estimate(value: EarningsMetrics | null) {
+  if (!value) return 'unavailable';
+  const margin =
+    value.marginBps === null
+      ? 'unavailable'
+      : decimal(value.marginBps, EARNINGS.marginPrecision) + '%';
+  return (
+    [
+      'cost ' + decimal(value.costPicoUsd, EARNINGS.precision),
+      'revenue ' + decimal(value.revenuePicoUsd, EARNINGS.precision),
+      'profit ' + decimal(value.profitPicoUsd, EARNINGS.precision),
+      'margin ' + margin,
+      'cache savings ' + decimal(value.savingsPicoUsd, EARNINGS.precision),
+    ].join(', ') + (value.loss ? ' (loss)' : '')
+  );
+}
+
+export async function usageReport(
   environment: SellerOutput['env'],
   now: number,
 ) {
-  const totals = await readCachedInput(environment, now);
-  return totals
-    ? {
-        text: totals
-          .map((total) => line('cached input', cachedInputValue(total)))
-          .join(''),
-        data: totals,
-      }
-    : { text: line('cached input', 'file unreadable'), data: null };
+  const cachedInput = await readCachedInput(environment, now);
+  const estimatedEarnings = await readSellerEarnings(environment, now);
+  const cacheText = cachedInput
+    ? cachedInput
+        .map((total) => line('cached input', cachedInputValue(total)))
+        .join('')
+    : line('cached input', 'file unreadable');
+  const estimatesText = estimatedEarnings
+    ? estimatedEarnings
+        .map((row) =>
+          [
+            line(
+              'estimated earnings',
+              row.modelId +
+                ' in USD before approval and settlement, last ' +
+                row.days +
+                ' UTC days, ' +
+                row.reported +
+                ' reported, ' +
+                row.missing +
+                ' missing',
+            ),
+            line('total', estimate(row.totals)),
+            line('latest', estimate(row.latest)),
+          ].join(''),
+        )
+        .join('')
+    : line('estimated earnings', 'file unreadable');
+  return {
+    text: cacheText + estimatesText,
+    data: {
+      cachedInput: cachedInput ?? null,
+      ...(estimatedEarnings?.length !== 0 && {
+        estimatedEarnings: estimatedEarnings ?? null,
+      }),
+    },
+  };
 }
 
 export async function receiptQueueReport(
@@ -135,12 +204,29 @@ export async function receiptQueueReport(
   }
 }
 
+export function transportLines(daemon: DaemonFile) {
+  if (daemon.kind !== 'read' || !daemon.status.transportMode) return '';
+  const mode = daemon.status.transportMode;
+  const active = line('transport', mode);
+  if (!daemon.status.configuredTransportMode) return active;
+  const unavailable = mode === SELLER_TRANSPORT_MODES.HTTPS ? 'Iroh' : 'HTTPS';
+  return (
+    active +
+    line('degraded', `Configured for both. ${unavailable} did not start.`)
+  );
+}
+
 export function daemonDocument(daemon: DaemonFile) {
   if (daemon.kind === 'missing') return { kind: 'missing' };
   if (daemon.kind === 'unreadable') return { kind: 'unreadable' };
   return {
     kind: 'read',
     state: daemon.status.state,
+    transportMode: daemon.status.transportMode,
+    ...(daemon.status.configuredTransportMode && {
+      configuredTransportMode: daemon.status.configuredTransportMode,
+      degraded: true,
+    }),
     phase: daemon.status.phase ?? null,
     code: daemon.status.code ?? null,
     updatedAt: iso(daemon.updatedAt),
@@ -172,7 +258,7 @@ export interface StatusDocumentInput {
   online: boolean;
   receipts: { data: Record<string, unknown> };
   activity: { data: Record<string, unknown> };
-  cachedInput: { data: readonly CachedInputTotals[] | null };
+  usage: Awaited<ReturnType<typeof usageReport>>;
   result: StatusResult;
   failure: { code?: string; phase?: string } | undefined;
   failureLine: string | undefined;
@@ -206,7 +292,7 @@ export function statusDocument(input: StatusDocumentInput) {
       configInvalid: input.listing.configInvalid === true,
     },
     activity: { receipts: input.receipts.data, ...input.activity.data },
-    cachedInput: input.cachedInput.data,
+    ...input.usage.data,
     result: input.result,
     failure: input.failure
       ? {

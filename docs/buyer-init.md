@@ -34,6 +34,18 @@ limits of a buyer that uses any seller; for a named seller, edit
 `request.price_ceilings` in `config.toml`. The last line names the next
 commands: sign in with `gyblos buyer login`, which chat requires, then start it.
 
+A buyer can add `cached_input_usdc_per_mtok` to `request.price_ceilings` in the
+configuration. Use a decimal string from zero through the normal input limit.
+Without this field, the ordinary input ceiling also covers cache reads. A quote
+without a separate rate uses its normal input rate for this check. The public
+seller listing contains only ordinary input and output rates.
+
+No buyer setting is needed to see a cache count. On a completed turn,
+`gyblos buyer chat --json` can return `data.usage.cachedInputTokens` even on a
+free offer or an offer without a separate rate. Zero is a reported value. An
+absent field means the count is unknown. See
+[endpoint behavior](running-a-node.md#endpoint-behavior) for the API formats.
+
 `pnpm buyer:chat` opens a terminal chat; see [Buyer](running-a-node.md#buyer)
 for the chat commands and the local buyer endpoints.
 

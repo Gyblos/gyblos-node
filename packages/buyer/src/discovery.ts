@@ -1,6 +1,6 @@
 // Collects bounded HTTP discovery hints for operator-configured identities and, under open discovery,
 // registry-verified sellers found only in the index, persisting replay checks.
-// Only candidate IDs survive: fresh signed Iroh verification still precedes selection and quotes.
+import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
   servesRequest,
@@ -22,8 +22,15 @@ import {
   BUYER_SELECTION_CODES,
 } from './constants';
 import type { BuyerDiscoveryConfig } from './discovery-config';
-import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
+import {
+  canDiscoverOpen,
+  verifyOpen,
+  type OpenOptions,
+  type OpenRun,
+} from './discovery-open';
 import { cryptoRandom, readAllPages, readDeadline } from './discovery-read';
+import { recoveryFor } from './discovery-recovery';
+import { discoveryBatch, type DiscoveryBatch } from './discovery-routes';
 import type { BuyerDiscoveryState } from './discovery-storage';
 import { keepKnown, readListed, type KnownAnswers } from './known-sellers';
 import {
@@ -49,14 +56,15 @@ async function rememberedEntry(
   if (withdrawal && withdrawal.kind !== PUBLIC_RECORD_KINDS.WITHDRAWAL)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   return {
-    ...entry,
+    catalog: entry.catalog,
+    presence: entry.presence,
     withdrawal,
     badge: SELLER_BADGES.DECLARED_USAGE,
     openChannel: false,
   };
 }
 async function rememberVerified(
-  remembered: KnownSeller[],
+  remembered: DiscoveryBatch,
   entry: DiscoveredSeller,
   trusted: StaticControlSeller,
   options: DiscoverOptions,
@@ -67,14 +75,14 @@ async function rememberVerified(
       trusted,
       (options.now ?? Date.now)(),
     );
-    remembered.push(known);
+    remembered.add(known, entry);
     options.verified?.(known);
   } catch (error) {
     if (!(error instanceof ControlError)) throw error;
   }
 }
 async function rememberListed(
-  remembered: KnownSeller[],
+  remembered: DiscoveryBatch,
   seller: StaticControlSeller,
   listed: DiscoveredSeller[],
   options: DiscoverOptions,
@@ -93,9 +101,6 @@ function openMemory(state: object) {
   return memory;
 }
 
-// `openRelay`: the relay a seller found only in the index is dialed through (open discovery), passed by
-// the caller so this module never loads the transport; absent, open discovery adds nobody. `excluded`:
-// NodeIds this request already tried, never brought back from the index.
 export interface DiscoverOptions extends OpenOptions {
   fetch: DiscoveryFetch;
   now?: () => number;
@@ -106,6 +111,7 @@ export interface DiscoverOptions extends OpenOptions {
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
   unlisted?: () => void;
+  staleRoute?: (nodeId: string) => void;
   known?: KnownAnswers;
   lookAgain?: () => boolean;
   pageSize?: number;
@@ -211,12 +217,13 @@ function awaitsListing(
     !listed.has(nodeId);
   if (!pinned && accepted.some(missing)) return true;
   if (!pinned)
-    return Boolean(config.discovery?.open && options.openRelay && !listed.size);
+    return canDiscoverOpen(config.discovery, options) && !listed.size;
   return (
     !listed.has(pinned) &&
     (config.sellers.some(({ nodeId }) => nodeId === pinned)
       ? accepted.some(({ nodeId }) => nodeId === pinned)
-      : options.openRelay !== undefined && !options.excluded?.has(pinned))
+      : canDiscoverOpen(config.discovery, options) &&
+        !options.excluded?.has(pinned))
   );
 }
 
@@ -237,11 +244,12 @@ export async function discoverBuyerSellers(
     kept: new Set(),
     now: now(),
   };
-  const remembered: KnownSeller[] = [];
+  const remembered = discoveryBatch(options.staleRoute);
   const flush = async () => {
-    if (!remembered.length) return;
-    await state.observeMany(remembered.splice(0), {
+    if (!remembered.sellers.length) return;
+    await state.observeMany(remembered.sellers.splice(0), {
       allowOwnerChange: Boolean(config.identity),
+      listings: remembered.routes,
     });
   };
   // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
@@ -273,22 +281,16 @@ export async function discoverBuyerSellers(
     const complete = await readListed(config, reading, listed, pages, signal);
     if (complete && awaitsListing(config, options, accepted, listed))
       options.unlisted?.();
-    await keepKnown(config, reading, accepted, listed, run, signal);
-    const drawn =
-      config.discovery.open && options.openRelay
-        ? drawOpen(
-            open,
-            config.request,
-            now(),
-            options.random ?? cryptoRandom,
-            conversationSellers(config),
-          )
-        : [];
-    // A seller the index lists but this buyer never configured, admitted only under open discovery,
-    // only when its NodeId is registered to the catalog's owner, only
-    // while the candidate list has room (the configured sellers come first), never one this request
-    // excluded, and within the lookup and process bounds. It is dialed through the configured relay, never an
-    // index address.
+    await keepKnown(config, reading, accepted, listed, run, signal, state);
+    const drawn = canDiscoverOpen(config.discovery, options)
+      ? drawOpen(
+          open,
+          config.request,
+          now(),
+          options.random ?? cryptoRandom,
+          conversationSellers(config),
+        )
+      : [];
     await verifyOpen(drawn, config, options, run, signal, (seller, listed) =>
       rememberListed(remembered, seller, listed, options),
     );
@@ -304,6 +306,7 @@ export async function discoverBuyerSellers(
     [...accepted, ...run.discovered.values()],
     now(),
     run,
+    remembered,
   );
 }
 
@@ -314,6 +317,7 @@ function eligibleConfig(
   candidates: StaticControlSeller[],
   now: number,
   { kept, hidden }: Pick<OpenRun, 'kept' | 'hidden'>,
+  remembered: DiscoveryBatch,
 ): BuyerSelectionConfig {
   const current = new Set(
     state.eligible(candidates, now).map((seller) => seller.nodeId),
@@ -330,12 +334,21 @@ function eligibleConfig(
     ),
   );
   for (const nodeId of unlisted) hidden?.add(nodeId);
+  const sellers = [
+    ...config.sellers,
+    ...candidates.filter((seller) => !configured.has(seller.nodeId)),
+  ].filter((seller) => eligible.has(seller.nodeId));
   return {
     ...config,
     ...(unlisted.size ? { unlisted } : {}),
-    sellers: [
-      ...config.sellers,
-      ...candidates.filter((seller) => !configured.has(seller.nodeId)),
-    ].filter((seller) => eligible.has(seller.nodeId)),
+    sellers: remembered.routed(
+      sellers,
+      state,
+      now,
+      configured,
+      config.discovery?.transport ?? BUYER_TRANSPORT.IROH,
+    ),
   };
 }
+
+export const resolveDiscoveredSeller = recoveryFor(discoverBuyerSellers);

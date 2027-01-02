@@ -21,6 +21,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
+export { MANAGED_CHAT } from './managed-constants';
 export const CHAT_COMMANDS = {
   NEW: '/new',
   EXIT: '/exit',
@@ -139,6 +140,7 @@ export const BUYER_DISCOVERY = {
   maxStateRows: 1024,
   evictAfterMs: 3_600_000,
   openLookups: 16,
+  recoveryReads: 16,
   openLookupConcurrency: 4,
   openRefusals: 1024,
   openRefusalMs: 300_000,

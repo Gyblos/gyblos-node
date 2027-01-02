@@ -25,7 +25,9 @@ export const PRODUCT_PATH = '^(?:packages/|apps/)';
 const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
 const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
 const BUNDLED_APP_PATH =
-  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|buyer-auth/|free-credits/|metrics-collector/|explorer/)';
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|analytics(?:-admin)?/|buyer-auth/|free-credits/|metrics-collector/|gateway/src/(?:edge|web)/|explorer/)';
+const OUTSIDE_BUYERS =
+  '^apps/(?!buyer/|seller-probe/|gateway/src/host/|node/src/buyer-)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -38,6 +40,7 @@ export const BOUNDARY_LAYERS = {
   BUYER: 'buyer',
   CONFIG: 'config',
   RUNTIME: 'runtime',
+  ANALYTICS: 'sdk-analytics',
   WORKER: 'worker',
   APPS: 'apps',
   LAB: 'lab',
@@ -72,6 +75,7 @@ export function layerOf(source: string): BoundaryLayer | null {
     name === BOUNDARY_LAYERS.PROTOCOL ||
     name === BOUNDARY_LAYERS.CONFIG ||
     name === BOUNDARY_LAYERS.RUNTIME ||
+    name === BOUNDARY_LAYERS.ANALYTICS ||
     name === BOUNDARY_LAYERS.WORKER ||
     name === BOUNDARY_LAYERS.NODE ||
     name === BOUNDARY_LAYERS.BUYER
@@ -101,7 +105,49 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
 }
 
 function workerRules(): IRegularForbiddenRuleType[] {
+  const localAnalytics =
+    '(?:node/src/buyer-client-analytics|desktop/src/client-analytics)[.]ts$';
   return [
+    rule(
+      'analytics-independent',
+      { path: '^packages/sdk-analytics/' },
+      { path: '^(?:packages/(?!sdk-analytics/)|apps/|tests/|lab/|tooling/)' },
+    ),
+    rule(
+      'analytics-consumers',
+      {
+        path: `^(?:packages/(?!sdk-analytics/)|apps/(?!(?:gateway/scripts|gateway/src/(?:edge|web)|analytics/src)/|${localAnalytics})|lab/|tooling/)`,
+      },
+      { path: '^packages/sdk-analytics/' },
+    ),
+    rule(
+      'analytics-local-entry',
+      { path: `^apps/${localAnalytics}` },
+      {
+        path: '^packages/sdk-analytics/',
+        pathNot: '^packages/sdk-analytics/src/client[.]ts$',
+      },
+    ),
+    rule(
+      'analytics-browser-entry',
+      { path: '^apps/gateway/src/web/' },
+      {
+        path: '^packages/sdk-analytics/',
+        pathNot: '^packages/sdk-analytics/src/browser[.]ts$',
+      },
+    ),
+    rule(
+      'gateway-isolate-merchant',
+      { path: '^apps/gateway/src/(?!(?:merchant|host)/)' },
+      { path: '^apps/gateway/src/merchant/' },
+    ),
+    ...['edge', 'host', 'web'].map((area) =>
+      rule(
+        'gateway-isolate-' + area,
+        { path: '^apps/gateway/src/(?!' + area + '/)' },
+        { path: '^apps/gateway/src/' + area + '/' },
+      ),
+    ),
     rule(
       'worker-is-independent',
       { path: '^packages/worker/' },
@@ -112,7 +158,7 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'only-apps-import-the-worker',
       {
-        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits|rpc-proxy)/)|lab/|tests/|tooling/)',
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|analytics|buyer-auth|free-credits|rpc-proxy|gateway/src/edge)/)|lab/|tests/|tooling/)',
       },
       { path: '^packages/worker/' },
     ),
@@ -239,7 +285,7 @@ export function boundaryConfig(
       ),
       rule(
         'only-buyer-executables-import-the-buyer-package',
-        { path: '^apps/(?!buyer/|seller-probe/|node/src/buyer-)' },
+        { path: OUTSIDE_BUYERS },
         { path: '^packages/buyer/' },
       ),
       rule(

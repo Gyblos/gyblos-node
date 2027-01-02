@@ -218,3 +218,33 @@ void test('a renewal that fails before the channel rotates restores the original
     rows.map((entry) => [entry.terms, entry.priorSpentAtomic]),
   );
 });
+
+void test('a settled pool channel takes the new signed width and keeps the previous proof and spend', async (t) => {
+  const { pool, row, next } = await settled(t, '40000');
+  const entry = await pool.allocate(next, 4);
+  assert.equal(entry.stored?.blockWindow, 4);
+  assert.deepEqual(entry.stored?.settledChannelIds, [
+    row.stored!.snapshot.channelId,
+  ]);
+  assert.equal(
+    entry.stored?.priorSpentAtomic,
+    row.stored!.snapshot.cumulativeAtomic,
+  );
+  assert.equal(entry.stored?.snapshot.channelId, '');
+});
+
+void test('a retried pool renewal cannot overwrite a newer profile with the same terms', async (t) => {
+  const { pool, row, next } = await settled(t, '40000');
+  const channel = row.stored!.snapshot.channelId;
+  const id = next.sellerNodeId;
+  await pool.renew(id, channel, next, false, 4);
+  await pool.renew(id, channel, next, false, 4);
+  await assert.rejects(pool.renew(id, channel, next, false, 2), {
+    code: SESSION_CODES.BINDING,
+  });
+  assert.equal(
+    (await pool.list()).find((entry) => entry.terms.sellerNodeId === id)?.stored
+      ?.blockWindow,
+    4,
+  );
+});

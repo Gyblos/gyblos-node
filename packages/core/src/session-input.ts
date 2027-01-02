@@ -107,6 +107,8 @@ export async function recountSessionInput(
   const mode = quote.offer.meteringMode;
   if (
     !metersAsItsModel(quote.offer) ||
+    (quote.offer.blockWindow !== undefined &&
+      inferenceAllowsToolCalls(input)) ||
     (quote.offer.reasoning !== REASONING_LEVELS.OFF &&
       mode !== CONTROL_METERING_MODES.DECLARED) ||
     (mode !== CONTROL_METERING_MODES.RECOUNTED &&

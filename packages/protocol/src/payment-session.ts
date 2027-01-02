@@ -6,6 +6,7 @@ import {
   type SessionState,
 } from './sessions/constants';
 
+export { merchantBatchBytes, merchantLineBytes } from './sessions/merchant';
 export type { SessionState, SessionCode } from './sessions/constants';
 export {
   PAYMENT_SESSION,
@@ -108,6 +109,7 @@ export interface SessionSeller {
   open(payload: string): Promise<SessionSnapshot>;
   reserve(request: SessionRequest, peer: string): Promise<void>;
   finish(requestId: string, chargedAtomic: string): Promise<SessionBill>;
+  recoverBill?(requestId: string): Promise<SessionBill | undefined>;
   releaseUnbilled?(requestId: string): Promise<boolean>;
   accept(
     bill: SessionBill,
@@ -128,6 +130,7 @@ export interface SessionSeller {
 export interface SellerProof {
   channelId: string;
   requestId: string;
+  requestDigest?: string;
   cumulativeAtomic: string;
 }
 export const SESSION_TOP_UP_STATUS = {
@@ -160,9 +163,10 @@ export interface SessionBuyer {
     channelId: string,
     request: SessionRequest,
     counted: boolean,
+    proof?: SessionSnapshot,
   ): Promise<void>;
   releaseAbandoned?(
-    confirm: (proof: SellerProof) => Promise<boolean>,
+    confirm: (proof: SellerProof) => Promise<boolean | SessionSnapshot>,
   ): Promise<boolean>;
   openingRecovery?: {
     claim(): Promise<boolean>;

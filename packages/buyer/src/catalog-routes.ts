@@ -2,6 +2,7 @@ import {
   DEVNET,
   MAINNET,
   SOLANA_NETWORKS,
+  type BuyerTransport,
   type SolanaNetwork,
 } from '@gyblos/config/network';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
@@ -299,7 +300,7 @@ export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
 
 function catalogRoutesFor(
   network: SolanaNetwork,
-  baseUrl: string,
+  { baseUrl, transport }: { baseUrl: string; transport?: BuyerTransport },
   maxTokens: number,
   paid: boolean,
   diagnostics?: DiagnosticSink,
@@ -313,7 +314,7 @@ function catalogRoutesFor(
         new Map(),
         network,
         undefined,
-        { baseUrl, onReadFailure, named },
+        { baseUrl, transport, onReadFailure, named },
       ),
     now: () => Date.now(),
     maxTokens,
@@ -324,7 +325,7 @@ function catalogRoutesFor(
 
 export function catalogSettingsFor(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
-  discovery: { baseUrl: string },
+  discovery: { baseUrl: string; transport?: BuyerTransport },
   configured: readonly ModelRoute[] = [],
   diagnostics?: DiagnosticSink,
 ) {
@@ -332,7 +333,7 @@ export function catalogSettingsFor(
     catalogRoutes: withConfiguredRoutes(
       catalogRoutesFor(
         solanaNetwork(request.network),
-        discovery.baseUrl,
+        discovery,
         request.maxTokens,
         request.maxAtomic !== '0',
         diagnostics,
@@ -344,7 +345,7 @@ export function catalogSettingsFor(
 
 export async function listCatalogRoutes(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
-  discovery: { baseUrl: string; paidAuto?: true },
+  discovery: { baseUrl: string; transport?: BuyerTransport; paidAuto?: true },
   configured: readonly ModelRoute[] = [],
 ): Promise<readonly ModelRoute[]> {
   const { catalogRoutes } = catalogSettingsFor(request, discovery, configured);

@@ -56,24 +56,62 @@ never both. You set the net price; buyers see it **plus the 4% Gyblos fee**, sub
 
 ### Offer a lower price for cache reads [#cache-reads]
 
-If your engine [reports cache reads](/en/sellers/requests-at-once#prefix-cache), you can use this price line instead.
+If your engine [reports cache reads](/en/sellers/requests-at-once#prefix-cache), replace the
+`price = {...}` line with this table at the end of the same offer.
 
 ```toml
-price = { input_per_mtok = "0.05", cached_input_per_mtok = "0.01", output_per_mtok = "0.20", currency = "USDC" }
+[offers.price]
+input_per_mtok = "0.05"
+cached_input_per_mtok = "0.01"
+output_per_mtok = "0.20"
+currency = "USDC"
 ```
 
-If the engine reads 600 of 1,000 input tokens from its cache, you charge 600 at the lower rate and 400 at the regular rate.
-Writing tokens to the cache counts as regular input. Set `cached_input_per_mtok` to `"0"` to make measured reads free.
-If you omit it, all input costs the regular rate. A rate above `input_per_mtok` fails validation.
+The public listing shows the regular input and output rates. The signed quote includes the cache
+rate when the buyer requests cache accounting and the seller accepts. Without that agreement, or when
+an answer finishes without a valid measurement, the regular input rate applies. Cache writes also
+count as regular input. A free offer stays free.
 
-The public listing still shows the regular input and output rates. Your seller includes the cache rate in a signed quote
-when the buyer requests cache accounting and the seller accepts. Without that agreement, or when a finished answer
-has no valid measurement, the regular input rate applies. An answer cut before your engine reports its reads charges
-all its input at the cache rate. A free offer stays free.
+For example, your engine reads 4,000 of 5,000 input tokens from cache. With 500 output tokens, the
+rates above and the 4% fee, the buyer pays **198 millionths of a USDC**. With no reads the buyer
+would pay **364**. Repeated text alone cannot guarantee a discount. Omit `cached_input_per_mtok` to
+charge the regular rate or set it to `"0"` to make measured reads free. A rate above
+`input_per_mtok` fails validation.
 
-Until the buyer approves the final part of an answer, the difference between the regular and the cached input price
-is also unpaid. A lower cached price, and most of all `"0"`, raises the amount you can be left without.
-An answer stopped before its measurement can already hold the complete text.
+When you get paid in parts, intermediate approvals use the lower rate for all input. The final
+approval adjusts for measured reads. If the buyer stops before approving it, you can collect only
+what the buyer already approved, even if they received the full text. A lower cache rate, especially
+`"0"`, increases the amount you can be left without.
+
+### Estimate the margin on a model [#model-margin]
+
+If you pay a provider, check that your agreement permits resale. Add this optional table after
+`[offers.price]`. Replace the amounts with your costs in USD per million tokens. The calculation
+assumes 1 USDC equals 1 USD. Update the costs when your provider changes its rates.
+
+```toml
+[offers.cost]
+input_per_mtok = "0.04"
+cached_input_per_mtok = "0.004"
+cache_write_per_mtok = "0.05"
+output_per_mtok = "0.12"
+target_margin_bps = 2000
+```
+
+Omit `target_margin_bps` to estimate costs without changing prices. You can also do this on a free
+offer. If you request [Anthropic caching](/en/sellers/requests-at-once#provider-cache), you must
+supply the write cost in this table.
+
+On a paid offer, a target of 2,000 basis points means a margin of 20% of revenue. Your seller divides each
+cost by 0.8, rounds up to six decimal places and keeps the higher of that minimum and your rate.
+Regular input must also cover writes and reads. Here the write cost raises the net input price
+from `0.05` to `0.0625`. The read rate stays at `0.01` and output at `0.20`. The fee applies
+afterward. Your seller refuses a discount code that would reduce a rate below its minimum.
+
+Your costs and margin target stay on your machine. Compare the [seller estimate](/en/reference/cli#status-and-registration)
+with your provider's invoice and settled payments. Free and welcome requests can cost you money
+without generating channel revenue. An estimate may include an answer still awaiting approval or
+lack usage data.
 
 ## 2. Fund the fee payer [#fund-the-fee-payer]
 
@@ -100,7 +138,7 @@ Apply the change as described in
 [Operate and update](/en/sellers/operate#apply-configuration-or-environment-changes). Before restarting,
 `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
 `gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) shows the price on the offer line.
-With the cache rate above, look for `0.05 in / 0.01 cached in / 0.2 out USDC per Mtok`. After the restart,
+With the cache rate above and no margin target, look for `0.05 in / 0.01 cached in / 0.2 out USDC per Mtok`. After the restart,
 `gyblos doctor` lists it under `Listing:` as `offer[1] paid qwen3:0.6b`, and `gyblos seller status` reports
 `RUNNING`.
 
@@ -110,8 +148,10 @@ The buyer opens a channel with your seller. Each answer is priced by usage. At s
 
 ## See your earnings [#see-earnings]
 
-Your earnings are the USDC balance of the **owner** address. Search for that address on
+To verify a settled payment, look up the **owner** address on
 [Solana Explorer](https://explorer.solana.com). A payment can take a few minutes to appear.
+To check whether a model covers its costs, compare those payments and your provider's invoice
+with [the local margin estimate](#model-margin).
 
 <span id="reusable-channel-pilot" aria-hidden="true" />
 
@@ -119,8 +159,10 @@ Your earnings are the USDC balance of the **owner** address. Search for that add
 
 New channels require a deposit of at least 0.01 USDC. Each answer costs its metered price, even when that price is below 0.01 USDC.
 
-A reusable channel lets one deposit pay for many answers, with tools. It settles when the buyer asks, the
-deposit runs out and the buyer doesn't recharge it, the terms expire or the channel is idle. Buyers can open a channel on Windows, macOS and Linux.
+A reusable channel lets one deposit pay for many answers. Use a sequential channel for callable
+tools. See [when you can negotiate a window](/en/sellers/requests-at-once#channel-window).
+
+The channel settles when the buyer asks, the deposit runs out and the buyer doesn't recharge it, the terms expire or the channel is idle. Buyers can open a channel on Windows, macOS and Linux.
 
 `max_sessions` in `config.toml` sets how many reusable sessions your seller keeps open at once, from 1 to 16
 (default 16). It counts open payment sessions, not connections:
@@ -150,14 +192,16 @@ words comes in the last part. The buyer pays for the last part before your selle
 increase over already certified output is within the protocol bound; a larger uncertified ending fails before
 payment. Within that bound, the buyer pays at the count your seller states and then checks that count.
 
-A request that offers callable tools does not use those parts: your seller generates the answer before any
-approval, and the buyer signs only after verifying the complete result. Your seller does not start that buyer's
-next request on the channel while the answer waits for approval. If one ends without payment, that time counts
+For callable tools, your seller generates the full answer before approval. The buyer verifies
+the result and signs. The next request on that channel waits for approval. Unpaid time counts
 toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
-usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6, Qwen4 and
-DeepSeek V4.1 have no certified output boundaries yet, so their recounted answers also use that whole-response
-path. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects a paid
-request for any of these models instead of changing metering modes; update both sides together.
+usage its provider reports, such as a hosted API, is billed at the end.
+
+Qwen3.6 can stream provisional text during paid generation. The buyer recounts the complete result
+and signs at the end. There are no intermediate payment blocks for this model. Qwen4 and DeepSeek
+V4.1 also use final verification because they lack certified output boundaries. Update both sides
+together. Mixed versions can reject a paid request for one of these models instead of changing
+metering modes.
 
 Buyers must update and sign in with GitHub first: an updated seller refuses buyers that aren't signed in.
 
@@ -194,10 +238,15 @@ daily_budget_usd = "20.00"
 Upgrade first, then add the table right away: 0.1.0-beta.20 refuses a file that has it, so remove it before
 going back to that version. `gyblos doctor` warns with `CREDITS_NOT_ACCEPTED` while no designated model has it.
 
-This model can spend up to 20 USD per UTC day. Before each answer, the seller counts the most that request can
-cost at your prices, and afterwards it returns the part that was not used. If the credit service refuses the
-request, the whole amount returns. If the seller can't confirm the result, the amount stays counted until the
-next UTC day. Your total survives restarts. When the budget runs out, ordinary paid requests can continue.
+Your seller keeps this model's budget and daily total on your machine. The credit service does not
+receive your budget. Buyers who request the signed policy can see whether the model accepts credits.
+A request uses the buyer's credit without paying you USDC.
+
+In this example, all buyers of the model share a limit of 20 USD per UTC day.
+For each request, the seller reserves the cost of the input and the maximum requested output.
+It releases the unused portion when the service accepts the usage report. A refusal from the service
+releases the entire reservation. An uncertain result stays counted for that UTC day. The total
+survives restarts. When the budget runs out, ordinary paid requests can continue.
 Omit this table to keep credits off. Remove it before switching the model to free.
 
 ## Back to free [#back-to-free]
@@ -206,7 +255,9 @@ An all-free seller does not run payment recovery or cleanup. Before you switch y
 free, let pending payments settle and close any reusable channels. Keep your payment data and keys, and contact
 Gyblos if anything stays unresolved.
 
-Then replace `price = {...}` with `free = {...}` and apply the change.
+Remove the `[offers.promotions]` table and any `target_margin_bps` in `[offers.cost]`.
+Replace the `price` line or the entire `[offers.price]` table with `free = {...}` under `[[offers]]`,
+before any nested tables. Apply the change.
 
 <span id="mainnet-pilot" aria-hidden="true" />
 

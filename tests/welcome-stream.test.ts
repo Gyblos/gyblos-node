@@ -103,6 +103,10 @@ for (const cut of ['abort', 'write'] as const) {
       FREE_CREDIT.reportPath,
     ]);
     assert.equal(remaining(credit), BUDGET - 12);
+    assert.equal(
+      credit.dump('credit_reservations')[0]?.reserved_usd_micros,
+      1000,
+    );
     assert.equal(credit.dump('credit_reservations')[0]?.state, 'reported');
   });
 }

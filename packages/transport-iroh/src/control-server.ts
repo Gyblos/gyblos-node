@@ -1,10 +1,9 @@
 // Executes control policy through caller-owned leases, on isolated Iroh streams; never forwards HTTP.
-import type { Connection } from '@number0/iroh';
-
 import type { ControlQueryLease as AdmissionLease } from '@gyblos/core/control-admission';
 import { CONTROL_CODES, CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import type { ControlResponse } from '@gyblos/protocol/control-types';
 import { controlFail } from '@gyblos/protocol/control-validation';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 
 import { HTTP_OVER_IROH } from './constants';
 import {

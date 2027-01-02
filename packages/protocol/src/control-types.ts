@@ -104,6 +104,7 @@ export interface PublicTrustV2 extends Omit<PublicRecordTrust, 'catalog'> {
   catalog?: PublicCatalogV2;
 }
 export interface InferenceOfferV2 {
+  blockWindow?: number;
   profile?: ExecutionProfile;
   buyerAccess?: true;
   options?: string[];

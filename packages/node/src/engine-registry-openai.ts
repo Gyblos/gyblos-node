@@ -81,6 +81,8 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
           contextTokens,
           recountable: recounted,
           sendsOneToolCall: offer.sendsOneToolCall,
+          promptCache: offer.engine.promptCache,
+          streamOptions: offer.engine.streamOptions,
           ...(thinking ? { thinking } : {}),
           ...(apiKey ? { apiKey } : {}),
         },

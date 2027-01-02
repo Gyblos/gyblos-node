@@ -11,6 +11,7 @@ import type {
   PublicModelV2,
   PublicRecordV2,
 } from '@gyblos/protocol/control-types';
+import { verifiedSellerHttpsOrigin } from '@gyblos/protocol/https-route';
 import { catalogDigestV2 } from '@gyblos/protocol/public-v2';
 import { verifiedSellerPolicy } from '@gyblos/protocol/seller-policy';
 import { verifiedSellerVersion } from '@gyblos/protocol/seller-version';
@@ -133,7 +134,7 @@ export async function acceptRecord(
   policyProof?: string,
 ) {
   const { storage, now } = context;
-  const { envelope, json } = readPublishBody(bytes);
+  const { envelope, json, httpsProof } = readPublishBody(bytes);
   // The claimed NodeId is refused before the signature, record storage or the per-NodeId limit, so
   // an unlisted publisher costs one parse (plus one registration read when registrations are on)
   // and consumes no NodeId allowance.
@@ -148,6 +149,11 @@ export async function acceptRecord(
   if (state && state.lastSequence >= record.sequence)
     indexFail(INDEX_ERRORS.STALE_RECORD);
   await verifyAgainstStored(record, state?.catalog ?? null, now);
+  if (
+    httpsProof !== undefined &&
+    !(await verifiedSellerHttpsOrigin({ record, signature }, httpsProof))
+  )
+    indexFail(INDEX_ERRORS.INVALID_SIGNATURE);
   if (!state) {
     await context.prune(now);
   }
@@ -162,6 +168,7 @@ export async function acceptRecord(
         ? policyProof
         : undefined,
       version: await verifiedSellerVersion({ record, signature }, versionProof),
+      ...(httpsProof !== undefined && { httpsProof }),
     }))
   )
     indexFail(INDEX_ERRORS.STALE_RECORD);

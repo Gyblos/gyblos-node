@@ -27,6 +27,7 @@ import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
+import { serializeJournal } from './batch-session-questions';
 import { readBatchRecord } from './batch-session-state';
 import type {
   BatchCommonOptions,
@@ -45,6 +46,7 @@ export interface BatchRenewalOptions extends BatchCommonOptions {
   channelExists?(channelId: string, minSlot: bigint): Promise<boolean>;
   retire?: boolean;
   pooled?: boolean;
+  maxInFlight?: number;
 }
 
 export async function renewBatchSession(
@@ -62,7 +64,14 @@ export async function renewBatchSession(
       same &&
       (previous.history?.at(-1)?.channelId === options.expectedChannelId ||
         (unsigned && options.expectedChannelId === ''));
-    if (retried) return;
+    if (retried) {
+      if (
+        options.maxInFlight !== undefined &&
+        options.maxInFlight !== (previous.maxInFlight ?? 1)
+      )
+        return sessionFail(SESSION_CODES.BINDING);
+      return;
+    }
     const retiring = retiringGeneration(previous, terms, unsigned, options);
     if (
       previous.channelId !== options.expectedChannelId ||
@@ -93,6 +102,7 @@ export async function renewBatchSession(
       options.now(),
       unsigned,
       retiring,
+      options.maxInFlight,
     );
     await lock.verify();
     await withBatchState(options.paths, () =>
@@ -143,6 +153,7 @@ function preparedGeneration(
   now: number,
   unsigned: boolean,
   retiring: boolean,
+  maxInFlight?: number,
 ) {
   const { history, archive, ...current } = previous;
   const { [BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER]: _owner, ...pending } =
@@ -155,25 +166,28 @@ function preparedGeneration(
       ? BATCH_BLOCK_STATE.version
       : PAYMENT_SESSION.version,
   };
+  const initial = initialRecord(
+    terms,
+    now,
+    maxInFlight ?? previous.maxInFlight,
+  );
   const next = parseRecord(
     unsigned
       ? {
-          ...previous,
-          terms,
-          lastActivity: now,
-          hints: null,
-          salt: '0',
-          pending: {},
+          ...initial,
+          version: previous.version,
+          ...(history && { history }),
+          ...(archive && { archive }),
         }
       : {
-          ...initialRecord(terms, now),
+          ...initial,
           version: BATCH_RENEWAL_STATE.version,
           history: [...(history ?? []), archived],
           ...(archive && { archive }),
         },
     terms,
   );
-  const serialized = JSON.stringify(next);
+  const serialized = serializeJournal(next);
   if (Buffer.byteLength(serialized) > BATCH_SESSION_DEFAULTS.stateBytes)
     return sessionFail(SESSION_CODES.LIMIT);
   return serialized;

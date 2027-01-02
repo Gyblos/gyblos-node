@@ -17,6 +17,7 @@ import {
   controlInteger,
   controlObject,
 } from './control-validation';
+import type { AnyReceipt } from './receipt';
 import { parseBuyerReceipt, parseSellerReceipt } from './receipt-parser';
 import type { ReceiptV1 } from './receipt-types';
 import type {
@@ -35,6 +36,11 @@ import {
 import { parseBuyerReceiptV2, parseSellerReceiptV2 } from './receipt-v2-parser';
 import type { ReceiptV2 } from './receipt-v2-types';
 import { RECEIPT_V2 } from './receipt-v2/constants';
+import {
+  parseBuyerReceiptV3,
+  parseSellerReceiptV3,
+  RECEIPT_V3,
+} from './receipt-v3';
 
 const APP_VERSION = new RegExp(
   `^[0-9A-Za-z.+-]{1,${RECEIPT_UPLOAD.maxAppVersionCharacters}}$`,
@@ -112,7 +118,7 @@ function signedHalf<T>(value: unknown, parse: (record: unknown) => T) {
   };
 }
 // Parses a receipt by its seller record's version without verifying node signatures.
-function receipt(value: unknown): ReceiptV1 | ReceiptV2 {
+function receipt(value: unknown): AnyReceipt {
   const hasBuyer =
     !!value && typeof value === 'object' && Object.hasOwn(value, 'buyer');
   const input = controlObject(value, [
@@ -137,6 +143,11 @@ function receipt(value: unknown): ReceiptV1 | ReceiptV2 {
     if (hasBuyer) parsed.buyer = signedHalf(input.buyer, parseBuyerReceiptV2);
     return parsed;
   }
+  if (version === RECEIPT_V3.version)
+    return {
+      seller: signedHalf(input.seller, parseSellerReceiptV3),
+      ...(hasBuyer && { buyer: signedHalf(input.buyer, parseBuyerReceiptV3) }),
+    };
   return controlFail(CONTROL_CODES.VERSION);
 }
 function item(value: unknown, uploaderRole: P2PRole): ReceiptUploadItem {
@@ -169,7 +180,7 @@ function item(value: unknown, uploaderRole: P2PRole): ReceiptUploadItem {
 // The uploader must be the receipt's seller (seller role) or its buyer (buyer role). Checked while
 // parsing, before any signature work.
 function party(
-  value: ReceiptV1 | ReceiptV2,
+  value: AnyReceipt,
   uploaderNodeId: string,
   uploaderRole: P2PRole,
 ) {
@@ -178,7 +189,7 @@ function party(
     ? record.sellerNodeId === uploaderNodeId
     : record.buyerNodeId === uploaderNodeId;
 }
-function receiptKey(value: ReceiptV1 | ReceiptV2) {
+function receiptKey(value: AnyReceipt) {
   const record = value.seller.record;
   return canonicalJson([
     record.sellerNodeId,

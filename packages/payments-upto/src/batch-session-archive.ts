@@ -10,12 +10,13 @@ import {
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 
-import { blockCharge } from './batch-block-state';
+import { blockCharge, settledWindowBlock } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import {
   foldedQuestions,
   foldQuestions,
   forgetQuestions,
+  requiredJournalBytes,
 } from './batch-session-questions';
 import type {
   BatchArchive,
@@ -35,7 +36,7 @@ export function renewalFull(record: BatchRecord, closingBytes = 0) {
   ).length;
   return (
     (record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory ||
-    Buffer.byteLength(JSON.stringify(record)) +
+    requiredJournalBytes(record) +
       BATCH_RENEWAL_STATE.generationBytes +
       closingBytes +
       unsettledRetired * BATCH_RENEWAL_STATE.retiredWithdrawalBytes >
@@ -59,7 +60,7 @@ export function renewalLimitReached(record: BatchRecord) {
     )
   );
 }
-export function unfinishedParts(record: Generation) {
+function unfinishedParts(record: Generation) {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
@@ -71,14 +72,40 @@ export function cutQuestion(record: Generation) {
   const progress = unfinishedParts(record);
   return progress && blockCharge(progress) > 0n ? progress : undefined;
 }
-export function chargedQuestion(record: Generation) {
-  const cut = cutQuestion(record);
-  return cut &&
-    record.state === SESSION_STATES.CLOSED &&
-    record.settlement &&
-    BigInt(record.settlement.chargedAtomic) > BigInt(cut.baseAtomic)
-    ? cut.questionDigest
-    : undefined;
+export function closedParts(record: Generation) {
+  if (record.state !== SESSION_STATES.CLOSED || !record.settlement)
+    return undefined;
+  const settled = record.settlement.chargedAtomic;
+  if (record.maxInFlight && record.blocks) {
+    const last = settledWindowBlock(record, settled);
+    if (!last && settled !== record.cumulativeAtomic) return undefined;
+    const questions: string[] = [];
+    let resolved = true;
+    for (const [id, part] of Object.entries(record.blocks)) {
+      if (record.requests[id]?.accepted) continue;
+      if (part.questionDigest === undefined) {
+        if (part.pending ? part.pending.voucher : part.accepted)
+          resolved = false;
+        continue;
+      }
+      const charge = last?.requestId === id ? last.charged : blockCharge(part);
+      if (charge > 0n) questions.push(part.questionDigest);
+    }
+    return { questions, resolved };
+  }
+  const part = unfinishedParts(record);
+  if (!part?.questionDigest) return undefined;
+  const charged =
+    blockCharge(part) > 0n && BigInt(settled) > BigInt(part.baseAtomic);
+  return {
+    questions: charged ? [part.questionDigest] : [],
+    resolved:
+      (charged &&
+        settled === record.cumulativeAtomic &&
+        record.voucher?.maxClaimableAmount === settled) ||
+      (part.pending !== null &&
+        settled === (part.accepted?.bill.cumulativeAtomic ?? part.baseAtomic)),
+  };
 }
 export function priorBatchSpent(record: BatchRecord): bigint {
   return (record.history ?? []).reduce(
@@ -123,13 +150,13 @@ function archiveGeneration(
     awaited,
   );
   const { spentAtomic = '0', questions = [], ...archive } = root.archive ?? {};
-  const cut = chargedQuestion(entry);
+  const cuts = closedParts(entry)?.questions ?? [];
   root.archive = {
     ...archive,
     spentAtomic: String(
       BigInt(spentAtomic) + BigInt(entry.settlement?.chargedAtomic ?? '0'),
     ),
-    questions: [...questions, ...(cut ? [cut] : [])].slice(
+    questions: [...questions, ...cuts].slice(
       -BATCH_QUESTION_STATE.maxInterrupted,
     ),
   };

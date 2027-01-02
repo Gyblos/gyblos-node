@@ -15,9 +15,15 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { isBlockBuyer } from './batch-block-ports';
 import { closeBatchChannel, finishBatchClose } from './batch-buyer-close';
+import { releaseWindowKey } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { sellerProof } from './batch-seller-proof';
+import {
+  releaseWindowDecline,
+  sellerProof,
+  stoppedWindowRelease,
+} from './batch-seller-proof';
 import { rejectUnreached } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
@@ -128,11 +134,21 @@ async function verifyUnsent<Remote extends BatchDestination>(
   failure: BatchClientError,
 ): Promise<never> {
   const { buyer } = context.options;
-  await buyer
-    .releaseDeclined?.(buyer.snapshot().channelId, request, false)
-    .catch(() => {
+  const release =
+    isBlockBuyer(buyer) &&
+    buyer.blockWindow &&
+    buyer.usesBlocks() &&
+    failure.code !== PAID_EXECUTION_CODES.EXPIRED
+      ? releaseWindowKey(context, request)
+      : undefined;
+  if (buyer.releaseDeclined) {
+    try {
+      await buyer.releaseDeclined(buyer.snapshot().channelId, request, false);
+      await release?.();
+    } catch {
       throw failure;
-    });
+    }
+  }
   if (sellerUnreached(failure))
     await context.options.onDeclined?.(!signal.aborted);
   rejectUnreached(context.terms.sellerNodeId, failure);
@@ -177,8 +193,9 @@ async function verifyCut<Remote extends BatchDestination>(
   const proven = sellerProof(context, limit);
   const released = await context.options.buyer
     .releaseAbandoned?.(async (proof) => {
+      if (proof.requestId !== requestId) return false;
       const { confirmed, held } = await proven(proof);
-      return proof.requestId === requestId && confirmed && !held;
+      return confirmed && !held;
     })
     .catch(() => false);
   if (!released) throw failure;
@@ -189,6 +206,102 @@ async function verifyCut<Remote extends BatchDestination>(
     new CutQuestionError(context.terms.sellerNodeId, failure),
   );
 }
+async function interruptedWindow<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  request: SessionRequest,
+  failure: unknown,
+): Promise<never> {
+  const { buyer } = context.options;
+  const { channelId } = buyer.snapshot();
+  const limit = AbortSignal.any([
+    context.lifetime.signal,
+    AbortSignal.timeout(BATCH_SESSION_DEFAULTS.cutQuestionProofMs),
+  ]);
+  const release = releaseWindowKey(context, request);
+  try {
+    const proof =
+      buyer.releaseDeclined &&
+      (await stoppedWindowRelease(context, { channelId, ...request }, limit));
+    if (proof && buyer.releaseDeclined) {
+      await releaseWindowDecline(context, request, proof.snapshot, limit);
+      await release?.(proof);
+    }
+  } catch {
+    throw failure;
+  }
+  throw failure;
+}
+
+async function releaseRefused<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  request: SessionRequest,
+  signal: AbortSignal,
+  failure: BatchClientError,
+  {
+    busy,
+    expired,
+    shown,
+    window,
+    halt,
+  }: {
+    busy: boolean;
+    expired: boolean;
+    shown: boolean;
+    window: boolean;
+    halt?: AbortSignal;
+  },
+) {
+  const { buyer } = context.options;
+  const { channelId } = buyer.snapshot();
+  const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
+  if (window && shown) throw failure;
+  let result = await provenSnapshot(context, channelId, signal, halt);
+  if (
+    window &&
+    'snapshot' in result &&
+    (result.snapshot.reservedAtomic !== '0' ||
+      buyer.snapshot().reservedAtomic !== request.maxAtomic)
+  ) {
+    const absentRequestId = request.requestId;
+    result = await context.rpc(
+      BATCH_METHODS.SNAPSHOT,
+      { channelId, absentRequestId },
+      signal,
+    );
+    if (
+      !('snapshot' in result) ||
+      result.absentRequestId !== absentRequestId ||
+      (result.releasedDigest !== undefined &&
+        result.releasedDigest !== request.requestDigest)
+    )
+      throw failure;
+  }
+  if (
+    !('snapshot' in result) ||
+    result.snapshot.state !== SESSION_STATES.OPEN ||
+    result.snapshot.channelId !== channelId ||
+    (!window && !busy && result.snapshot.reservedAtomic !== '0') ||
+    !buyer.releaseDeclined
+  )
+    throw failure;
+  if (window && !busy && !expired)
+    return releaseWindowDecline(context, request, result.snapshot, signal);
+  if (result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic)
+    throw failure;
+  await buyer.releaseDeclined(
+    channelId,
+    request,
+    !busy && !expired,
+    window ? result.snapshot : undefined,
+  );
+  if (
+    ownChannel &&
+    !window &&
+    refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')
+  )
+    await closeBatchChannel(context, signal).catch(() => undefined);
+}
+
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
@@ -200,8 +313,19 @@ export async function verifyDecline<Remote extends BatchDestination>(
   if (failure instanceof BatchClientError && !failure.remote && !failure.sent)
     return verifyUnsent(context, request, signal, failure);
   const { buyer } = context.options;
-  const { channelId } = buyer.snapshot();
   const halt = context.options.stopping?.(request.requestId)?.halt;
+  const window = isBlockBuyer(buyer) && buyer.blockWindow && buyer.usesBlocks();
+  if (
+    window &&
+    !shown &&
+    (signal.aborted ||
+      halt?.aborted ||
+      connectionLost(failure) ||
+      (failure instanceof BatchClientError &&
+        (failure.code === PAID_EXECUTION_CODES.TIMEOUT ||
+          failure.code === PAID_EXECUTION_CODES.CANCELLED)))
+  )
+    return interruptedWindow(context, request, failure);
   if (connectionLost(failure) && !shown && !signal.aborted && !halt?.aborted)
     return verifyCut(context, request, signal, failure);
   const refused =
@@ -217,31 +341,18 @@ export async function verifyDecline<Remote extends BatchDestination>(
     buyer.snapshot().cumulativeAtomic === baseAtomic
   )
     return verifyEnded(context, request.requestId, signal, failure, baseAtomic);
-  const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
-  if (
-    !refused ||
-    (busy || expired ? shown : !declinedCode(failure.code)) ||
-    !buyer.releaseDeclined
-  )
+  if (!refused || (busy || expired ? shown : !declinedCode(failure.code)))
     throw failure;
   try {
-    const result = await provenSnapshot(context, channelId, signal, halt);
-    if (
-      !('snapshot' in result) ||
-      result.snapshot.state !== SESSION_STATES.OPEN ||
-      result.snapshot.channelId !== channelId ||
-      (!busy && result.snapshot.reservedAtomic !== '0') ||
-      result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
-    )
-      throw failure;
-    await buyer.releaseDeclined(channelId, request, !busy && !expired);
-    if (
-      ownChannel &&
-      refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')
-    )
-      await closeBatchChannel(context, signal).catch(() => undefined);
+    await releaseRefused(context, request, signal, failure, {
+      busy,
+      expired,
+      shown,
+      window: !!window,
+      halt,
+    });
   } catch {
-    if (busy && halt?.aborted && !signal.aborted)
+    if (!window && busy && halt?.aborted && !signal.aborted)
       throw new DeclinedChannelRequest(context.terms.sellerNodeId);
     throw failure;
   }

@@ -21,6 +21,7 @@ import {
   cutToolCall,
   mayRunLong,
   observeOutput,
+  usesWindow,
 } from './seller-long-requests';
 import {
   startSellerSessions,
@@ -30,6 +31,7 @@ import {
 import { createSellerStops } from './stopped-generation';
 
 export interface SellerSessionComposition {
+  blockWindow?: number;
   registry: BatchSellerRegistry;
   longRequests?: boolean;
   requireBuyerAccess?: boolean;
@@ -45,6 +47,7 @@ interface State {
   options: Options;
   hosts: Map<string, SellerSessionHost>;
   turns: Map<string, Promise<unknown>>;
+  parallel: Map<string, Set<Promise<unknown>>>;
   openings: Map<string, Promise<unknown>>;
   retiring: Map<string, Promise<void>>;
   closed: boolean;
@@ -85,6 +88,7 @@ async function admit(state: State, peer: string) {
         buyer !== peer &&
         !retained.has(buyer) &&
         !state.openings.has(buyer) &&
+        !state.parallel.has(buyer) &&
         !state.turns.has(buyer)
       )
         retired.push(retire(state, buyer, current));
@@ -106,17 +110,28 @@ function closeQuiet(state: State, buyer: string, starting: () => boolean) {
   return state.hosts
     .get(buyer)
     ?.closeQuiet?.(
-      () => !state.turns.has(buyer) && !state.openings.has(buyer) && starting(),
+      () =>
+        !state.turns.has(buyer) &&
+        !state.parallel.has(buyer) &&
+        !state.openings.has(buyer) &&
+        starting(),
     );
 }
 const operations = (state: State) => state.options.maxOperations ?? 1;
 const places = (state: State) =>
   Math.max(OPERATIONS_PER_SLOT, operations(state));
+const used = (state: State) =>
+  state.turns.size +
+  [...state.parallel.values()].reduce((sum, set) => sum + set.size, 0);
 const allTaken = (state: State) =>
-  state.turns.size + state.openings.size >= places(state);
+  used(state) + state.openings.size >= places(state);
 function requireFree(state: State, peer: string) {
   if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
-  if (state.turns.has(peer) || state.openings.has(peer))
+  if (
+    state.parallel.has(peer) ||
+    state.turns.has(peer) ||
+    state.openings.has(peer)
+  )
     return batchFail(SESSION_CODES.BUSY);
 }
 async function occupy<T>(
@@ -144,7 +159,7 @@ async function run<T>(
   method?: BatchChannelRequest['method'],
 ) {
   requireFree(state, peer);
-  if (state.turns.size >= operations(state) || allTaken(state))
+  if (used(state) >= operations(state) || allTaken(state))
     return batchFail(
       method === BATCH_METHODS.EXECUTE
         ? PAID_EXECUTION_CODES.BUSY
@@ -167,6 +182,7 @@ async function close(state: State) {
   state.closed = true;
   await Promise.allSettled([
     ...state.turns.values(),
+    ...Array.from(state.parallel.values()).flatMap((set) => [...set]),
     ...state.openings.values(),
   ]);
   await Promise.allSettled(
@@ -271,6 +287,13 @@ function exchange(
       }
     }
   };
+  if (
+    state.options.blockWindow &&
+    own?.service.fundedWindow?.(peer) &&
+    blockMode &&
+    usesWindow(request.method)
+  )
+    return parallelTurn(state, peer, work);
   return opensChannel
     ? openBeside(state, peer, signal, work)
     : run(state, peer, signal, work, request.method);
@@ -283,6 +306,7 @@ export async function startSellerSessionHost(
     options,
     hosts: new Map(),
     turns: new Map(),
+    parallel: new Map(),
     openings: new Map(),
     retiring: new Map(),
     closed: false,
@@ -303,7 +327,20 @@ export async function startSellerSessionHost(
   }
   return {
     service: {
+      blockWindow: options.blockWindow,
       channelOpen: (peer) => state.hosts.get(peer)?.channelOpen?.() ?? false,
+      async sessionWindow(peer, channelId) {
+        if (state.closed || !channelId) return undefined;
+        const current = state.hosts.get(peer);
+        if (current) return current.service.sessionWindow?.(peer, channelId);
+        const stored = await options.registry.backend(peer).inspect();
+        return stored?.terms.buyerNodeId === peer &&
+          stored.snapshot.channelId === channelId
+          ? !!stored.blockWindow
+          : undefined;
+      },
+      fundedWindow: (peer) =>
+        state.hosts.get(peer)?.service.fundedWindow?.(peer),
       stop: state.stops.stop,
       running: state.stops.running,
       awaitsApproval: (approval, peer) =>
@@ -329,4 +366,32 @@ export async function startSellerSessionHost(
     },
     close: () => close(state),
   };
+}
+
+async function parallelTurn<T>(
+  state: State,
+  peer: string,
+  work: () => Promise<T>,
+) {
+  const active = state.parallel.get(peer) ?? new Set<Promise<unknown>>();
+  if (
+    state.closed ||
+    state.openings.has(peer) ||
+    state.turns.has(peer) ||
+    active.size >= (state.options.blockWindow ?? 1) ||
+    used(state) >= operations(state) ||
+    allTaken(state)
+  )
+    return batchFail(SESSION_CODES.BUSY);
+  const running = Promise.resolve().then(work);
+  active.add(running);
+  state.parallel.set(peer, active);
+  try {
+    return await running;
+  } catch (error) {
+    throw batchError(error);
+  } finally {
+    active.delete(running);
+    if (!active.size) state.parallel.delete(peer);
+  }
 }

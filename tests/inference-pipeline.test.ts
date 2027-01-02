@@ -233,15 +233,30 @@ void test('negotiated generation holds an observed subset of the engine count to
 
 void test('a free response reports measured reads only when the signed option was selected', async () => {
   const seller = await freeSellerFixture();
+  const peer = seller.source.request.params.buyerNodeId;
+  const observed: (number | undefined)[] = [];
+  seller.options.upstream = {
+    cacheKey: (buyer) =>
+      buyer === peer ? 'synthetic-cache-key' : 'unexpected',
+    record: (usage) => observed.push(usage?.cachedInputTokens),
+  };
   const { generate } = seller.options.engine;
   seller.options.engine.generate = async (input) => {
     const answer = await generate(input);
-    return { ...answer, usage: { ...answer.usage, cachedInputTokens: 0 } };
+    return {
+      ...answer,
+      usage: {
+        ...answer.usage,
+        cachedInputTokens: 0,
+        cacheWriteInputTokens: 2,
+      },
+    };
   };
-  const peer = seller.source.request.params.buyerNodeId;
   const first = await seller.request();
   const initial = await seller.service.respond(first, peer, freeSellerSignal());
   const legacy = await matchFreeExecutionResponse(initial, first);
+  assert.equal(seller.lastInput()?.promptCacheKey, 'synthetic-cache-key');
+  assert.equal(Object.hasOwn(legacy.usage, 'cacheWriteInputTokens'), false);
   assert.equal(Object.hasOwn(legacy.usage, 'cachedInputTokens'), false);
   const result = {
     ...legacy,
@@ -260,6 +275,8 @@ void test('a free response reports measured reads only when the signed option wa
   );
   const reply = await seller.service.respond(second, peer, freeSellerSignal());
   assert.deepEqual(await matchFreeExecutionResponse(reply, second), result);
+  assert.equal(seller.lastInput()?.promptCacheKey, 'synthetic-cache-key');
+  assert.deepEqual(observed, [0, 0]);
 });
 
 void test('buyer recount validates cache reads independently of tool output', () => {

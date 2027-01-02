@@ -2,7 +2,6 @@
 import { readsInTime } from '@gyblos/config';
 import { canonicalJson } from '@gyblos/protocol';
 import {
-  CACHE_USAGE_OPTION,
   CONTROL_AVAILABILITY,
   CONTROL_CODES,
   CONTROL_LIMITS,
@@ -47,6 +46,7 @@ import {
 } from '@gyblos/protocol/public-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 
+import { agreedOptions } from './control-options';
 import { withinPriceCeilingsV2 } from './pricing-v2';
 import {
   discountPricesV2,
@@ -59,6 +59,7 @@ import {
 } from './promo-codes';
 
 export interface QuoteModel {
+  minimumPrices?: TokenPricesV2;
   selection: ModelSelection;
   model: EngineDescription;
   capabilities: EngineCapabilities;
@@ -83,6 +84,7 @@ export interface QuoteReadiness {
   validUntil: number;
 }
 export interface QuoteContext {
+  blockWindow?: number;
   buyerAccessExpiry?: number;
   catalog: SignedPublicV2;
   owner: string;
@@ -108,11 +110,13 @@ function checkPricing(
   model: PublicModelV2,
   prices: TokenPricesV2,
   maxAtomic: string,
+  minimum?: TokenPricesV2,
 ) {
   const listed = model.pricing;
   if (
     query.params.network !== listed.network ||
     query.params.asset !== listed.asset ||
+    (minimum && !withinPriceCeilingsV2(minimum, prices)) ||
     !withinPriceCeilingsV2(prices, query.params.priceCeilings)
   )
     return controlFail(CONTROL_CODES.POLICY);
@@ -174,17 +178,6 @@ function checkReadiness(
   if (state.observedAt > now || state.validUntil <= now)
     return controlFail(CONTROL_CODES.EXPIRED);
 }
-function agreedOptions(
-  { params }: OfferQuery,
-  { options: served, cacheUsage }: QuoteModel,
-) {
-  const options = params.options?.filter((asked) =>
-    asked === CACHE_USAGE_OPTION
-      ? cacheUsage === true
-      : served?.some((option) => option === asked),
-  );
-  return options?.length ? { options } : {};
-}
 async function buildQuote(
   query: OfferQuery,
   context: QuoteContext,
@@ -214,12 +207,13 @@ async function buildQuote(
     BigInt(listed.pricing.outputAtomicPerMtok) === 0n;
   const promo = await promoDiscountBps(query, context, now);
   const discountBps = promo?.discountBps;
-  const agreed = agreedOptions(query, mapped);
+  const window = free ? undefined : context.blockWindow;
+  const agreed = agreedOptions(query, mapped, window);
   const prices = quotedPrices(listed, agreed, mapped, discountBps);
   if (free && mapped.promoRequired && discountBps === undefined)
     return controlFail(CONTROL_CODES.POLICY);
   const maxAtomic = free ? '0' : query.params.maxAtomic;
-  checkPricing(query, listed, prices, maxAtomic);
+  checkPricing(query, listed, prices, maxAtomic, mapped.minimumPrices);
   if (promo)
     redeemPromoCode(promo, query.params.buyerNodeId, context.promoLedger);
   // Paid payout may be the owner but must differ from transaction signing keys.
@@ -366,6 +360,7 @@ export async function acceptControlQuote(
     offer.maxTokens !== query.params.maxTokens ||
     offer.network !== query.params.network ||
     offer.mint !== query.params.asset ||
+    (query.params.tools && offer.blockWindow !== undefined) ||
     offer.options?.some((name) => !query.params.options?.includes(name)) ||
     offer.expiresAt > catalog.expiresAt
   )

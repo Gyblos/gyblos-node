@@ -51,6 +51,7 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
   BUYER_HTTP_DIAGNOSTICS,
+  BUYER_SELECTION_CODES,
   ERROR_DIAGNOSTICS,
   FREE_BUYER_CODES,
   PAID_BUYER_CODES,
@@ -62,6 +63,10 @@ import { FreeSelectionFailure } from './free-execution';
 import { QUESTION_LINE } from './question-line';
 import { FreeSellerAwayError } from './usable-channel-choice';
 
+const SELECTION_CODES = [
+  ...Object.values(SELLER_SELECTION_CODES),
+  BUYER_SELECTION_CODES.NO_OFFER,
+];
 const CODES = [
   ...Object.values(PROTOCOL_ERROR_CODES),
   ...Object.values(ERROR_DIAGNOSTICS),
@@ -74,7 +79,7 @@ const CODES = [
   ...Object.values(PAID_EXECUTION_CODES),
   ...Object.values(BUYER_ROUTING_CODES),
   ...Object.values(BUYER_KEY_CODES),
-  SELLER_SELECTION_CODES.UNVERIFIED,
+  ...SELECTION_CODES,
   ...BATCH_SDK_DIAGNOSTIC_CODES,
 ];
 function failureCode(error: unknown) {
@@ -83,11 +88,13 @@ function failureCode(error: unknown) {
     // failed; only catalog names are read, never the text.
     const sdk = batchSdkDiagnosticCode(error);
     if (sdk) return sdk;
-    if (
-      error instanceof FreeSelectionFailure &&
-      error.decision.code === SELLER_SELECTION_CODES.UNVERIFIED
-    )
-      return error.decision.code;
+    if (error instanceof FreeSelectionFailure) {
+      const code: unknown = error.decision.code;
+      return (
+        SELECTION_CODES.find((item) => item === code) ??
+        ERROR_DIAGNOSTICS.UNKNOWN
+      );
+    }
     if (
       error instanceof FreeBuyerError ||
       error instanceof FreeClientError ||

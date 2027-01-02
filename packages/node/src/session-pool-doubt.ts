@@ -66,7 +66,9 @@ async function settle<Remote extends BatchDestination>(
   const read = async () =>
     (await pool.list()).find((entry) => entry.terms.sellerNodeId === id);
   const entry = await read();
-  if (!entry || admission.ownsRequest(entry.requestId, id)) return clear();
+  if (!entry) return clear();
+  if (admission.ownsRequest(entry.requestId, id))
+    return admission.isBlocked(id);
   const lease = admission.leases.get(id);
   if (lease?.registered && !lease.running) return blocked();
   if (batchSessionTerminal(entry.stored)) {
@@ -89,6 +91,8 @@ async function settle<Remote extends BatchDestination>(
     return blocked();
   return admission.recovery(id, async () => {
     const code = await recover(state, entry, signal);
+    if (entry.stored?.blockWindow && (await read())?.stored?.pending)
+      return blocked(code);
     const resolved = await pool.resolve(id, entry.requestId ?? undefined);
     return !resolved || (await read())?.stored?.pending
       ? blocked(code)

@@ -48,6 +48,22 @@ type FreeLiveOffer = LiveSellerOffer & { offer: FreeSellerOffer };
 const isFree = (live: LiveSellerOffer): live is FreeLiveOffer =>
   live.offer.kind === OFFER_PRICING_KINDS.FREE;
 
+function freeTerms(live: LiveSellerOffer): FreeSellerOffer {
+  return isFree(live)
+    ? live.offer
+    : {
+        kind: OFFER_PRICING_KINDS.FREE,
+        modelId: live.offer.modelId,
+        reasoning: live.offer.reasoning,
+        options: live.offer.options,
+        caps: {
+          maxOutputTokens: live.model.contextTokens,
+          dailyTokenCap: Number.MAX_SAFE_INTEGER,
+          perBuyerCap: Number.MAX_SAFE_INTEGER,
+        },
+      };
+}
+
 // Reads the free offers on every request, so an offer warmed later is served from then on; paid
 // offers are served by the paid router.
 export function createSellerFreeOffers(
@@ -58,19 +74,6 @@ export function createSellerFreeOffers(
   const serve = (live: LiveSellerOffer, welcome?: WelcomeOffer) => {
     const held = services.get(live.index);
     if (held && held.budget === welcome?.promotionBudgetUsdMicros) return held;
-    const offer: FreeSellerOffer = isFree(live)
-      ? live.offer
-      : {
-          kind: OFFER_PRICING_KINDS.FREE,
-          modelId: live.offer.modelId,
-          reasoning: live.offer.reasoning,
-          options: live.offer.options,
-          caps: {
-            maxOutputTokens: live.model.contextTokens,
-            dailyTokenCap: Number.MAX_SAFE_INTEGER,
-            perBuyerCap: Number.MAX_SAFE_INTEGER,
-          },
-        };
     const created: FreeOffer = {
       selection: live.selection,
       service: createSellerFreeExecution({
@@ -88,12 +91,13 @@ export function createSellerFreeOffers(
                 engineKind: options.receipts.engineKind(live.index),
               }
             : undefined,
-        offer,
+        offer: freeTerms(live),
         welcome,
         selection: live.selection,
         model: live.model,
         capabilities: live.capabilities,
         engine: live.engine,
+        upstream: live.upstream,
         meter: live.meter,
         estimate: live.estimate,
         readiness: live.readiness,

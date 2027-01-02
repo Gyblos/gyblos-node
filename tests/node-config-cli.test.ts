@@ -54,6 +54,61 @@ async function withFile<T>(toml: string, use: (path: string) => Promise<T>) {
   }
 }
 
+for (const mode of ['iroh', 'https', 'both'] as const)
+  void test(
+    'validate shows the configured ' +
+      mode +
+      ' route and shared capacity without endpoint details',
+    async () => {
+      const origin = 'https://infer.example.com';
+      const socket = '127.0.0.1:9345';
+      const file = [
+        BASE,
+        offer({}),
+        '[transport]',
+        'mode = "' + mode + '"',
+        ...(mode === 'iroh'
+          ? []
+          : [
+              'https_origin = "' + origin + '"',
+              'https_bind = "' + socket + '"',
+            ]),
+        '[limits]',
+        'max_concurrent_requests = 1',
+        '',
+      ].join('\n');
+      await withFile(file, async (path) => {
+        const args = ['config', 'validate', '--config', path];
+        const summary = await run(args, SECRET_ENVIRONMENT);
+        const json = await run([...args, '--json'], SECRET_ENVIRONMENT);
+        for (const result of [summary, json]) {
+          assert.equal(result.code, 0);
+          assert.doesNotMatch(result.output, /infer\.example\.com/i);
+          assert.equal(result.output.includes(socket), false);
+          assert.equal(result.output.includes(FAKE_SECRET), false);
+        }
+        assert.match(
+          summary.stdout,
+          new RegExp('transportMode\\s+' + mode + '\\b'),
+        );
+        assert.match(summary.stdout, /maxConcurrentRequests\s+1\b/);
+        const doc: unknown = JSON.parse(json.stdout);
+        assert.ok(typeof doc === 'object' && doc);
+        const data: unknown = Reflect.get(doc, 'data');
+        assert.ok(typeof data === 'object' && data);
+        assert.equal(Reflect.get(data, 'transportMode'), mode);
+        assert.equal(Reflect.get(data, 'maxConcurrentRequests'), 1);
+        for (const result of [summary, json]) {
+          assert.equal(result.output.includes('relayUrls'), mode !== 'https');
+          assert.equal(
+            result.output.includes('GYBLOS_RELAY_TOKEN'),
+            mode !== 'https',
+          );
+        }
+      });
+    },
+  );
+
 void test('validate exits 0 with a summary for every example and prints no secret values', async () => {
   for (const example of exampleFiles()) {
     const result = await run(
@@ -173,11 +228,11 @@ void test('validate exits 1 and lists codes with paths for every invalid fixture
     await withFile(fixture.toml, async (path) => {
       const result = await run(['config', 'validate', '--config', path]);
       assert.equal(result.code, 1, fixture.name);
-      assert.match(
-        result.stderr,
-        new RegExp(
-          `${fixture.code}\\s+${fixture.path.replace(/[[\].]/g, '\\$&')}`,
-        ),
+      assert.ok(
+        result.stderr.split('\n').some((line) => {
+          const [code, field] = line.trim().split(/\s+/u, 2);
+          return code === fixture.code && field === (fixture.path || '(file)');
+        }),
         fixture.name,
       );
       assert.equal(result.output.includes('FAKE0SECRET'), false, fixture.name);
@@ -306,12 +361,12 @@ void test('validate shows the configured rate for reading cached input including
   });
 });
 
-void test('validate reports model limits without the private promotion amount', async () => {
+void test('validate reports model limits without private costs or promotion amounts', async () => {
   const text =
     BASE +
     offer({
       extra:
-        'max_concurrent_requests = 4\n[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
+        'max_concurrent_requests = 4\ncost = { input_per_mtok = "2.127", output_per_mtok = "3.129", target_margin_bps = 5000 }\n[offers.promotions]\naccepts_gyblos_credits = true\ndaily_budget_usd = "17.111111"',
     });
   await withFile(text, async (path) => {
     const result = await run([
@@ -325,7 +380,7 @@ void test('validate reports model limits without the private promotion amount', 
     assert.match(result.output, /"maxConcurrentRequests":\s*4/);
     assert.doesNotMatch(
       result.output,
-      /17111111|17\.111111|promotionBudgetUsdMicros/,
+      /17111111|17\.111111|promotionBudgetUsdMicros|2\.127|3\.129|targetMarginBps|"cost"/,
     );
   });
 });

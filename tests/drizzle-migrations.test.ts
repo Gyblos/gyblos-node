@@ -8,13 +8,26 @@ import { isDeepStrictEqual } from 'node:util';
 import { generateSQLiteDrizzleJson } from 'drizzle-kit/api';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 
+import * as analytics from '@gyblos/analytics/schema';
 import * as auth from '@gyblos/buyer-auth/schema';
 import * as discovery from '@gyblos/discovery-index/schema';
 import * as credits from '@gyblos/free-credits/schema';
+import * as gateway from '@gyblos/gateway/schema';
 import * as collector from '@gyblos/metrics-collector/schema';
 
 const BASELINE_INDEX = 7;
 const APPS = [
+  {
+    name: 'analytics',
+    schema: analytics,
+    firstIndex: 0,
+    withoutRowid: false,
+    checkConstraints: false,
+    baseline: {
+      '0000_analytics_events.sql':
+        '6455c977494939ab5e7712544b7367a22f3296ce1a83cd82c13cfc3b45e3e5f9',
+    },
+  },
   {
     name: 'discovery-index',
     schema: discovery,
@@ -58,6 +71,17 @@ const APPS = [
     baseline: {
       '0000_free_credits.sql':
         '0f6b48852f341b13cd130c514825d2afa11d9c504f80d6f0941bbbbb5c2f1b65',
+    },
+  },
+  {
+    name: 'gateway',
+    schema: gateway,
+    firstIndex: 0,
+    withoutRowid: false,
+    checkConstraints: false,
+    baseline: {
+      '0000_gateway.sql':
+        '4349433ee4d7bfaf4dc578e448ec04bd854d5647dd569c59e216db25b4868bc7',
     },
   },
   {

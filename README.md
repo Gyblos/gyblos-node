@@ -15,6 +15,8 @@ unique, minimally funded keys. See the [known limitations](docs/limitations.md).
 
 - [Install the desktop app](https://docs.gyblos.com/en/buyers/desktop-app)
 - [Connect your code or agent](https://docs.gyblos.com/en/buyers/use-from-code)
+- [Self-host a gateway](apps/gateway/README.md) with GitHub sign-in, shared free
+  buyers, API keys, provider connections and per-model usage
 - [Run a seller node](https://docs.gyblos.com/en/sellers/beta-guide)
 
 Release builds upload signed usage receipts without an opt-out. See

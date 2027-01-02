@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
@@ -107,6 +107,45 @@ for (const waits of [true, false])
       waits ? { kind: 'unknown' } : '0',
     );
   });
+
+void test('a compacted window retains every paid interrupted prefix', async (t) => {
+  smallHistory(t);
+  const rig = await sessionRig({ maxInFlight: 2 });
+  t.after(() => rm(rig.root, { recursive: true, force: true }));
+  await rig.dispose();
+  const requests = [rig.request(1), rig.request(2)];
+  await channels(
+    rig,
+    4,
+    () => [],
+    async ({ buyer, seller, terms }, index) => {
+      if (index !== 1) return;
+      assert.ok(seller.stopAtPrefix);
+      for (const row of requests) {
+        await buyer.beginBlocks(row, row.requestDigest);
+        await seller.reserveBlocks(row, terms.buyerNodeId);
+        const intent = blockIntent(
+          row,
+          0,
+          CHARGE,
+          false,
+          buyer.snapshot().cumulativeAtomic,
+        );
+        await seller.checkpoint(intent);
+        const voucher = await buyer.approveBlock(intent, CHARGE);
+        await seller.acceptBlock(intent, voucher, terms.buyerNodeId);
+        await buyer.acknowledgeBlock(intent);
+        await seller.stopAtPrefix(intent);
+      }
+    },
+  );
+  const stored = await inspectBatchSession(rig.buyerOptions.paths);
+  assert.equal(stored?.priorSpentAtomic, '10');
+  assert.deepEqual(
+    stored?.interruptedQuestions,
+    requests.map((row) => row.requestDigest),
+  );
+});
 
 void test('a question that one channel refused and a later one charged is not read as free', async () => {
   const rig = await closedRig();

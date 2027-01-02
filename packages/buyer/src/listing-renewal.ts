@@ -77,6 +77,7 @@ export function listingRenewal(
         askedAt,
         page: wait.page,
         unlisted: () => void (unlisted = true),
+        staleRoute: (id: string) => void (waited ||= wait.queuedFor(id)),
         lookAgain: () => {
           const first = !looked;
           looked = true;

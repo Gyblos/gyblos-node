@@ -7,6 +7,10 @@ La [app de escritorio](/es/buyers/desktop-app) de Gyblos ejecuta un pequeño ser
 habla las API de OpenAI y Anthropic. Los agentes de código y los programas escritos para esas API usan
 modelos de Gyblos cuando les das la **Base URL** de la app y una **API key**. No instalas nada más.
 
+Para usar Gyblos desde un servidor sin ejecutar la app de escritorio, [conéctate
+al gateway alojado](/es/buyers/gateway#connect). Usa la URL base y la clave del
+mismo servicio. Las claves de escritorio solo funcionan con tu comprador local.
+
 Tu prompt llega al vendedor que lo responde. La máquina de ese vendedor ejecuta el modelo y puede leer tu
 prompt. No envíes contraseñas, llaves ni otros secretos. Consulta
 [Datos y privacidad](/es/reference/data-and-privacy).
@@ -295,6 +299,25 @@ una respuesta por canal de pago también. Una respuesta más larga se corta en e
 
 En todos los clientes, desactiva los reintentos HTTP y de stream.
 
+### Consulta el uso de la caché [#uso-de-cache]
+
+Cuando ambas partes acuerdan medir la caché, las respuestas gratuitas,
+con crédito de bienvenida y de pago pueden incluir el conteo. En Chat
+Completions y Messages, un campo ausente indica que se desconoce el valor y
+cero indica que el motor informó cero lecturas. Responses devuelve `0` en
+ambos casos. Usa el recibo firmado cuando esté disponible para distinguirlos.
+Los totales de entrada de OpenAI ya incluyen estas lecturas.
+
+| Formato          | Tokens en caché                       | Entrada total                                |
+| ---------------- | ------------------------------------- | -------------------------------------------- |
+| Chat Completions | `prompt_tokens_details.cached_tokens` | `prompt_tokens`                              |
+| Responses        | `input_tokens_details.cached_tokens`  | `input_tokens`                               |
+| Messages         | `cache_read_input_tokens`             | `input_tokens` más `cache_read_input_tokens` |
+
+Un modelo de pago puede informar un conteo sin una [tarifa de caché](/es/sellers/get-paid#cache-reads).
+Si falta la tarifa o el conteo, usa el precio normal de entrada. Incluso un mensaje idéntico puede
+quedar fuera de la caché.
+
 ## Razonamiento [#razonamiento]
 
 El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Si ningún vendedor ofrece el nivel que pides, Gyblos usa el más cercano hacia abajo, hasta `off`, y nunca uno más alto. Una conversación puede pasar a otro vendedor, con su propio canal, para obtener un nivel más cercano, y la respuesta puede tardar unos segundos más en empezar si un vendedor que ofrece el nivel no responde. Los modelos Qwen3 del catálogo, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` y `deepseek-v4.1-flash-1214`, cuyo uso recuenta el comprador, siempre responden en `off`. Las respuestas gratuitas también usan siempre `off`, así que, si tu clave permite respuestas de pago, indicar un nivel puede elegir un vendedor de pago en vez de uno gratuito. Cuando tu solicitud indica un nivel, la respuesta informa el que se usó en `gyblos_reasoning_level`; en un stream, llega con el uso al final. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
@@ -386,6 +409,11 @@ Con el SDK de Anthropic, envía `tools` con `input_schema`, lee los bloques `too
 bloques `tool_result`, igual que con Anthropic. Gyblos solo pregunta a vendedores que sirven
 herramientas; si ninguno lo hace, responde 503 y lo dice. Las herramientas funcionan en ofertas gratis y de pago.
 
+Para llamar a herramientas en una oferta de pago, elige un vendedor que las admita en un canal
+secuencial estándar. El canal experimental para solicitudes de texto simultáneas rechaza las
+solicitudes que permiten llamar a herramientas antes de abrir el canal o reservar fondos.
+En ese canal puedes enviar resultados de herramientas anteriores o usar `tool_choice: "none"`.
+
 ## Cambia de modelo [#cambiar-de-modelo]
 
 Envía otro nombre en `model` (`/model` en la mayoría de los agentes). Cada solicitud lleva toda la
@@ -407,7 +435,13 @@ Lo que pasa cuando un vendedor falla depende de cuánto avanzó la respuesta:
 | El vendedor informa más tokens de los que caben en tu pregunta o en su respuesta                    | La respuesta llega y se cobra dentro de tus límites. Después, Gyblos prefiere a otro vendedor del mismo modelo con el mismo nivel de razonamiento o uno más cercano, salvo que hayas elegido a ese o que tu comprador esté configurado para esperar a un vendedor ocupado o rechazar. Si se repite, Gyblos puede dejar de usar a ese vendedor para solicitudes de pago por un tiempo. Sus ofertas gratis siguen disponibles. Durante ese tiempo, una solicitud de pago fijada a ese vendedor se rechaza, salvo que tu comprador permita que una solicitud fijada pase a otro vendedor. Si no hay otro vendedor disponible, la solicitud falla con [`PAID_BUYER_SELLER_STOPPED`](#opciones-y-errores) |
 | El vendedor declara un conteo de tokens de entrada por encima del techo de bytes de la conversación | La solicitud se rechaza y no se paga. Gyblos deja de usar a ese vendedor para solicitudes de pago durante una hora, y sus ofertas gratis siguen disponibles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
-Cuando tu agente envía varias solicitudes juntas, el comprador responde dos a la vez, en vendedores distintos, y las demás esperan en fila. Cada clave de API puede tener 16 solicitudes, en curso o en espera, y el comprador 32 en total; la siguiente devuelve HTTP 429. Las claves se turnan. La espera no consume el tiempo de la respuesta. Una solicitud espera diez minutos como máximo; después termina con un error de tiempo agotado y no se cobra nada. Al cancelar una solicitud en fila, se retira antes de contactar al vendedor. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
+Por defecto, el comprador procesa dos solicitudes a la vez con vendedores distintos. Las demás esperan en fila. Cada clave de API puede tener 16 solicitudes en curso o en espera, y el comprador 32 en total. Las claves se turnan.
+
+Un vendedor experimental puede acordar con el comprador más solicitudes simultáneas en un canal de pago. Si acuerdan más de 16, cada clave puede tener esa cantidad de solicitudes, hasta 500. El comprador admite 16 adicionales entre todas las claves. Los cuerpos de las solicitudes tienen un límite conjunto de 32 MiB por clave y 64 MiB en total. Cada solicitud sin longitud declarada cuenta como 2 MiB. Si se llena la fila, el comprador devuelve HTTP 429.
+
+La espera no consume el tiempo de la respuesta. Una solicitud espera diez minutos como máximo; después termina con un error de tiempo agotado y no se cobra nada. Al cancelar una solicitud en fila, se retira antes de contactar al vendedor. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
+
+Si un vendedor ocupado cambia su catálogo mientras esperas, tu comprador busca la actualización en la siguiente consulta. Mantén abierta la solicitud original. El comprador verifica la ruta y el precio antes de enviar tu mensaje.
 
 Con una clave de API, el reenvío automático tras un corte de conexión o al agotarse la espera local por la primera respuesta se limita a ofertas gratuitas verificadas y termina en cuanto tu herramienta recibe contenido. Una petición pagada se reenvía solo si el vendedor prueba que no cobró nada, y pagas una sola vez. Si la conexión se corta o el motor del vendedor falla antes de recibir contenido, tu comprador vuelve a preguntar al mismo vendedor, hasta 3 veces en total. Tras una falla del motor, como un 429 del proveedor del vendedor, espera 2, 5 y 15 segundos antes de cada intento. Si el vendedor rechaza una opción como `temperature`, tu comprador puede preguntar otra vez sin ella o a otro vendedor (mira [Muestreo](#muestreo)). Sin esa prueba, un posible envío pagado termina los reintentos automáticos.
 
@@ -523,6 +557,8 @@ Los errores usan la forma de cada API, así que los SDK lanzan sus excepciones h
 problemas, consulta [Solución de problemas](/es/help/troubleshooting#escritorio-y-comprador-local).
 
 Si el comprador confirma la cancelación antes de preparar el pago y enviar la solicitud, el importe reservado vuelve a estar disponible.
+
+Si dos claves comparten un canal y el primer pago queda en revisión, el comprador libera la reserva de la segunda clave cuando sabe que esa solicitud nunca llegó al vendedor. La primera reserva se mantiene mientras el comprador comprueba el pago.
 
 Cuando tu herramienta cierra la conexión durante una respuesta de pago, la respuesta termina ahí. Pagas tu pregunta y el texto que tu comprador ya había recibido, y a la clave se le cobra ese importe en vez del máximo. Si no había llegado texto, no se cobra nada. Esto necesita un vendedor con una versión actual.
 

@@ -1,17 +1,18 @@
 // Transfers one bounded control frame including EOF. No HTTP forwarding or policy lives here.
-import type { BiStream } from '@number0/iroh';
-
 import { CONTROL_CODES, CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import {
   ControlFrameReader,
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
+import type { PeerStream as BiStream } from '@gyblos/protocol/peer';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 export interface ControlStream {
-  recv: Pick<BiStream['recv'], 'readExact' | 'read'>;
-  send: Pick<BiStream['send'], 'writeAll' | 'finish'>;
+  recv: Pick<BiStream['recv'], 'readExact' | 'read'> &
+    Partial<Pick<BiStream['recv'], 'stop'>>;
+  send: Pick<BiStream['send'], 'writeAll' | 'finish'> &
+    Partial<Pick<BiStream['send'], 'reset'>>;
 }
 export class ResponseWriteError extends Error {}
 export async function writeResponseFrame(

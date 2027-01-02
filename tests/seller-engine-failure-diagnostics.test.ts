@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { SELLER_CHANNEL_DIAGNOSTICS as CHANNEL } from '@gyblos/node/constants';
 import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
 import type { BatchSellerRegistry } from '@gyblos/payments-upto/batch-session';
 import {
@@ -97,6 +98,7 @@ void test('a paid engine failure records its class on this machine, and the buye
     const failure = new EngineError(code);
     failure.message = CANARY;
     assert.deepEqual(await fail(failure), [PAID_EXECUTION_CODES.ENGINE, code]);
+    assert.equal(records[0]!.phase, CHANNEL.modelPhase);
     assert.equal(records[1]!.correlationId, records[0]!.correlationId);
   }
   assert.deepEqual(await fail(new Error(CANARY)), [

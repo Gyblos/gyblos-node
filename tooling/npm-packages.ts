@@ -190,7 +190,7 @@ async function platformDirectory(
     force: true,
   });
   await copyFile(join(REPOSITORY, 'LICENSE'), join(directory, 'LICENSE'));
-  const iroh = await lockedPackage(NATIVE.targets[target].iroh);
+  const iroh = await lockedPackage('iroh');
   await writeJson(join(directory, 'package.json'), {
     name: platformPackage(target),
     ...common(version),
@@ -200,7 +200,7 @@ async function platformDirectory(
     // npm 10.4 and later then skips it on musl, where it cannot run.
     ...(NPM.platforms[target].os === 'linux' ? { libc: ['glibc'] } : {}),
     files: ['bin', 'lib', 'runtime', 'LICENSE'],
-    dependencies: { [NATIVE.irohPackage]: iroh.version },
+    optionalDependencies: { [NATIVE.irohPackage]: iroh.version },
   });
   return directory;
 }

@@ -62,17 +62,20 @@ export const nodes = sqliteTable(
     literalCheck('discovery_nodes_sequence', gte(table.lastSequence, 1)),
   ],
 );
+const catalogColumns = () => ({
+  nodeId: text('node_id').primaryKey(),
+  owner: text('owner').notNull(),
+  sequence: integer('sequence').notNull(),
+  issuedAt: integer('issued_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  digest: text('digest').notNull(),
+  json: text('signed_json').notNull(),
+  policy: text('seller_policy'),
+});
 export const catalogs = sqliteTable(
   'discovery_catalogs',
   {
-    nodeId: text('node_id').primaryKey(),
-    owner: text('owner').notNull(),
-    sequence: integer('sequence').notNull(),
-    issuedAt: integer('issued_at').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-    digest: text('digest').notNull(),
-    json: text('signed_json').notNull(),
-    policy: text('seller_policy'),
+    ...catalogColumns(),
   },
   (table) => [
     index('discovery_catalogs_by_expiry').on(table.expiresAt),
@@ -87,14 +90,7 @@ export const catalogs = sqliteTable(
 export const waitingCatalogs = sqliteTable(
   'discovery_waiting_catalogs',
   {
-    nodeId: text('node_id').primaryKey(),
-    owner: text('owner').notNull(),
-    sequence: integer('sequence').notNull(),
-    issuedAt: integer('issued_at').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-    digest: text('digest').notNull(),
-    json: text('signed_json').notNull(),
-    policy: text('seller_policy'),
+    ...catalogColumns(),
     models: text('models_json').notNull(),
   },
   (table) => [index('discovery_waiting_by_expiry').on(table.expiresAt)],
@@ -121,6 +117,8 @@ export const presence = sqliteTable(
     json: text('signed_json').notNull(),
     releaseVersion: text('release_version'),
     versionSequence: integer('version_sequence'),
+    httpsProof: text('https_proof'),
+    httpsSequence: integer('https_sequence'),
   },
   (table) => [
     index('discovery_presence_by_expiry').on(table.expiresAt),
@@ -129,6 +127,8 @@ export const presence = sqliteTable(
       table.digest,
       table.issuedAt,
       table.expiresAt,
+      table.sequence,
+      table.httpsSequence,
     ),
   ],
 );

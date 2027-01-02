@@ -3,16 +3,20 @@ import test from 'node:test';
 
 import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
+import { buyerDiscoveryState } from '@gyblos/buyer/discovery-storage';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { fetchSellers, publishRecord } from '@gyblos/discovery-http';
 import { createSellerPublisher } from '@gyblos/node/publisher';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import { sellerHttpsProof } from '@gyblos/protocol/https-route';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
   discoveryHome,
   discoveryResponse,
   discoveryRun,
 } from './support/buyer-discovery';
+import { fixture, origin, other } from './support/buyer-https-discovery';
 import { memoryCache } from './support/discovery-index-fixture';
 import { publicationIndex } from './support/publication-index';
 import {
@@ -188,3 +192,116 @@ void test('a partial read reports nobody', async (t) => {
     false,
   );
 });
+
+for (const mode of ['iroh', 'https', 'both'] as const) {
+  void test(
+    'a signed index renewal between two control replies keeps only the same verified ' +
+      mode +
+      ' route',
+    async (t) => {
+      const { auto, entry, state, run, read, confirmed, home } =
+        await fixture(t);
+      const listingAt = async (offset: number, url = origin) => {
+        const presence = await signPublicV2(
+          {
+            ...entry.presence.record,
+            sequence: entry.presence.record.sequence + offset,
+          },
+          run.nodeSigner,
+        );
+        return {
+          ...entry,
+          presence,
+          ...(mode !== 'iroh' && {
+            httpsProof: await sellerHttpsProof(
+              presence,
+              url,
+              run.nodeSigner,
+              mode === 'both',
+            ),
+          }),
+        };
+      };
+      const select = async (session: typeof state, listing: unknown) =>
+        (
+          await discoverBuyerSellers(auto, session, {
+            ...read([listing]),
+            ...confirmed,
+          })
+        ).sellers;
+      const first = await listingAt(0);
+      const held = await select(state, first);
+      assert.equal(held.length, 1);
+      const renewed = await listingAt(1);
+      const direct = await listingAt(2);
+      assert.ok(direct.presence.record.kind === PUBLIC_RECORD_KINDS.PRESENCE);
+      assert.ok(
+        await state.observe({ ...run.known, presence: direct.presence.record }),
+      );
+      const restarted = await buyerDiscoveryState(home.environment);
+      const changed =
+        mode === 'iroh'
+          ? {
+              ...renewed,
+              httpsProof: await sellerHttpsProof(
+                renewed.presence,
+                other,
+                run.nodeSigner,
+              ),
+            }
+          : await listingAt(1, other);
+      assert.deepEqual(await select(restarted, changed), []);
+      if (mode !== 'iroh') {
+        const switched = {
+          ...renewed,
+          httpsProof: await sellerHttpsProof(
+            renewed.presence,
+            origin,
+            run.nodeSigner,
+            mode === 'https',
+          ),
+        };
+        assert.deepEqual(await select(restarted, switched), []);
+      }
+      assert.deepEqual(await select(restarted, renewed), held);
+      assert.deepEqual(await select(restarted, first), []);
+      assert.deepEqual(await select(restarted, changed), []);
+      const again = await buyerDiscoveryState(home.environment);
+      assert.deepEqual(await select(again, first), []);
+      assert.deepEqual(await select(again, renewed), held);
+      assert.deepEqual(await select(again, direct), held);
+      assert.deepEqual(await select(again, renewed), []);
+      const sequence = direct.presence.record.sequence + 1;
+      const catalog = { ...run.known.catalog, sequence };
+      const published = {
+        ...direct.presence.record,
+        catalogDigest: await catalogDigestV2(catalog),
+        sequence: sequence + 1,
+      };
+      assert.ok(
+        await again.observe({
+          ...run.known,
+          catalog,
+          presence: { ...published, sequence: sequence + 2 },
+        }),
+      );
+      const presence = await signPublicV2(published, run.nodeSigner);
+      const refreshed = {
+        catalog: await signPublicV2(catalog, run.nodeSigner),
+        presence,
+        ...(mode !== 'iroh' && {
+          httpsProof: await sellerHttpsProof(
+            presence,
+            origin,
+            run.nodeSigner,
+            mode === 'both',
+          ),
+        }),
+      };
+      const buyer = await buyerDiscoveryState(home.environment);
+      assert.deepEqual(await select(buyer, direct), []);
+      assert.deepEqual(await select(buyer, refreshed), held);
+      assert.deepEqual(await select(buyer, direct), []);
+    },
+  );
+}

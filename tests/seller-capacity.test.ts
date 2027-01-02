@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { SELLER_LIMIT_CEILINGS } from '@gyblos/node/constants';
 import { sellerCapacity, sellerLimits } from '@gyblos/node/node-config-limits';
@@ -10,6 +11,7 @@ void test('without a limit a seller with one offer takes one request and one pai
     perOffer: 1,
     slots: undefined,
     requests: 1,
+    paidStreams: 1,
     operations: 1,
   });
 });
@@ -18,10 +20,7 @@ void test('without a limit a seller takes one request per offer, with the turns 
   for (const offers of [2, 5, 32]) {
     const limits = sellerLimits({}, offers);
     const capacity = sellerCapacity(limits, offers);
-    const requests = Math.min(
-      offers,
-      SELLER_LIMIT_CEILINGS.maxConcurrentRequests,
-    );
+    const requests = Math.min(offers, BATCH_SESSION_DEFAULTS.maxSessions);
     assert.equal(limits.maxConcurrentRequests, undefined);
     assert.equal(capacity.perOffer, 1);
     assert.equal(!!capacity.slots, offers > requests);
@@ -88,8 +87,8 @@ void test('the configured limit gives the paid turns and the transport the same 
   }
 });
 
-void test('unconfigured offers above the advertised ceiling share that many slots', () => {
-  const upper = SELLER_LIMIT_CEILINGS.maxConcurrentRequests;
+void test('unconfigured offers above the default pool share that many slots', () => {
+  const upper = BATCH_SESSION_DEFAULTS.maxSessions;
   for (const count of [upper, upper + 1, 32]) {
     const offers = Array.from({ length: count }, () => ({}));
     const capacity = sellerCapacity(sellerLimits({}, offers), offers);
@@ -106,5 +105,13 @@ void test('unconfigured offers above the advertised ceiling share that many slot
     holds[0]!.free();
     assert.ok(slots.take());
     assert.equal(slots.take(), undefined);
+  }
+});
+
+void test('signed paid streams are independent of control connections and bounded by seller slots', () => {
+  for (const width of [32, 128, 500]) {
+    const caps = sellerCapacity(sellerLimits({ maxConcurrentRequests: width }));
+    assert.equal(caps.paidStreams, width);
+    assert.ok(caps.operations <= CONTROL_CAPACITY.connections);
   }
 });

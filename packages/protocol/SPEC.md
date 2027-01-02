@@ -13,7 +13,8 @@ only.
 
 ## Version matrix
 
-Iroh channels (ALPNs). A seller registers each one only when its host composes
+Gyblos service identifiers (Iroh ALPNs and HTTPS service selectors).
+A seller registers each one only when its host composes
 the matching service (`packages/transport-iroh/src/endpoint.ts`).
 
 | ALPN                      | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
@@ -23,6 +24,7 @@ the matching service (`packages/transport-iroh/src/endpoint.ts`).
 | `gyblos/free-stream/4`    | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
 | `gyblos/session/4`        | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
 | `gyblos/session/6`        | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/session/7`        | 7       | Negotiated, for interleaved recounted requests on one paid channel                               | `session-window-v7.json` (negotiation), `session-blocks-v6.json` (shared encoding)                                                                         | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
 | `gyblos/session-stop/1`   | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
 | `gyblos/session-top-up/1` | 1       | Active alongside `gyblos/session/4`; a buyer sends it only with automatic continuation           | `session-top-up-v1.json`                                                                                                                                   | [Session top-up v1](#session-top-up-v1)                                   |
 | `gyblos/receipt/1`        | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
@@ -37,17 +39,19 @@ retired with its payload and is never reused.
 
 Signed records and envelopes outside the Iroh channels:
 
-| Contract                    | Active version                   | Golden vectors                                     | Section                                                                                              |
-| --------------------------- | -------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Public discovery records    | v1 and v2                        | `public-discovery-v1.json`, `control-v2.json`      | [Public discovery records](#public-discovery-records-version-1)                                      |
-| Usage receipts              | v1 (free), v2 (paid)             | `receipt-v1.json`, `receipt-v2.json`               | [Usage receipts v1](#usage-receipts-v1), [Paid receipt/v2](#paid-receiptv2-signed-channel-reference) |
-| Receipt upload envelope     | v1 (v2 contract only, not wired) | `receipt-upload-v1.json`, `receipt-upload-v2.json` | [v1](#receipt-upload-envelope-v1), [v2](#receipt-upload-envelope-v2)                                 |
-| Observation upload envelope | v1                               | `observation-upload-v1.json`                       | [Observation upload envelope v1](#observation-upload-envelope-v1)                                    |
-| Identity claim              | v1                               | `identity-claim-v1.json`                           | [Identity claim v1](#identity-claim-v1)                                                              |
-| Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
-| Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
-| Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
-| Free credit tokens          | v2 grant and claim               | `free-credit-grant-v2.json`                        | [Free credit tokens, version 2](#free-credit-tokens-version-2)                                       |
+| Contract                    | Active version                   | Golden vectors                                          | Section                                                                                                                                                        |
+| --------------------------- | -------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public discovery records    | v1 and v2                        | `public-discovery-v1.json`, `control-v2.json`           | [Public discovery records](#public-discovery-records-version-1)                                                                                                |
+| Seller HTTPS route proof    | v1                               | `seller-https-v1.json`                                  | [Seller HTTPS route proof](#seller-https-route-proof)                                                                                                          |
+| HTTPS peer connection proof | v1                               | `https-peer-v1.json`                                    | [HTTPS peer connections](#https-peer-connections)                                                                                                              |
+| Usage receipts              | v1 (free), v2 and v3 (paid)      | `receipt-v1.json`, `receipt-v2.json`, `receipt-v3.json` | [Usage receipts v1](#usage-receipts-v1), [Paid receipt/v2](#paid-receiptv2-signed-channel-reference), [Paid receipt/v3](#paid-receiptv3-interleaved-approvals) |
+| Receipt upload envelope     | v1 (v2 contract only, not wired) | `receipt-upload-v1.json`, `receipt-upload-v2.json`      | [v1](#receipt-upload-envelope-v1), [v2](#receipt-upload-envelope-v2)                                                                                           |
+| Observation upload envelope | v1                               | `observation-upload-v1.json`                            | [Observation upload envelope v1](#observation-upload-envelope-v1)                                                                                              |
+| Identity claim              | v1                               | `identity-claim-v1.json`                                | [Identity claim v1](#identity-claim-v1)                                                                                                                        |
+| Profile claim               | v1                               | `profile-claim-v1.json`                                 | [Profile claim v1](#profile-claim-v1)                                                                                                                          |
+| Model verification          | v1                               | `model-verification-v1.json`                            | [Model verification v1](#model-verification-v1)                                                                                                                |
+| Promo code token            | v1                               | `promo-code-v1.json`                                    | [Control contracts](#control-contracts-and-iroh-runtime)                                                                                                       |
+| Free credit tokens          | v2 grant and claim               | `free-credit-grant-v2.json`                             | [Free credit tokens, version 2](#free-credit-tokens-version-2)                                                                                                 |
 
 ## Contents
 
@@ -55,6 +59,8 @@ Signed records and envelopes outside the Iroh channels:
 - [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)
 - [Signatures, contracts and compatibility](#signatures-contracts-and-compatibility)
 - [Public discovery records, version 1](#public-discovery-records-version-1)
+- [Seller HTTPS route proof](#seller-https-route-proof)
+- [HTTPS peer connections](#https-peer-connections)
 - [Control contracts and Iroh runtime](#control-contracts-and-iroh-runtime)
 - [Free credit tokens, version 2](#free-credit-tokens-version-2)
 - [Free inference execution v4](#free-inference-execution-v4)
@@ -69,6 +75,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Session stop notice v1](#session-stop-notice-v1)
 - [Session top-up v1](#session-top-up-v1)
 - [Paid receipt/v2: signed channel reference](#paid-receiptv2-signed-channel-reference)
+- [Paid receipt/v3: interleaved approvals](#paid-receiptv3-interleaved-approvals)
 - [Receipt upload envelope v1](#receipt-upload-envelope-v1)
 - [Receipt upload envelope v2](#receipt-upload-envelope-v2)
 - [Observation upload envelope v1](#observation-upload-envelope-v1)
@@ -271,6 +278,98 @@ Only synthetic public material is retained. Tests check both Web Crypto and
 OpenSSL, wrong domains, changed payloads and reordered JSON properties. These
 are public discovery signatures, not signed payment authorizations.
 
+## Seller HTTPS route proof
+
+A seller can attach a separate Ed25519 proof to a signed v2 presence in the
+`httpsProof` field of the compact POST body, immediately after `record`.
+Older record parsers reject that additional member. The v2 catalog and presence retain
+their existing fields, canonical bytes and signatures. The HTTPS origin is
+public. It must be a canonical HTTPS DNS origin on the default port, without
+credentials, a path, a query or a fragment. `parseHttpsOrigin` in
+[`./https-peer`](src/https-peer.ts) defines the full hostname restrictions.
+
+The node key signs the UTF-8 bytes of `gyblos/seller-https/v1\n` followed by
+the canonical JSON for the selected mode. `presenceSignature` is the lowercase
+hex signature of that exact v2 presence. The field carries the route signature
+as 128 lowercase hexadecimal characters.
+
+| Mode           | Signed object                                      | Proof value                 |
+| -------------- | -------------------------------------------------- | --------------------------- |
+| HTTPS          | `{origin, presenceSignature}`                      | `<origin>:<signature>`      |
+| HTTPS and Iroh | `{irohAvailable: true, origin, presenceSignature}` | `both:<origin>:<signature>` |
+
+Changing the prefix changes the signed object. The index and buyer verify
+the presence against its live catalog, enforce its sequence and expiry, and
+check the route signature with that same NodeId. A fresh presence requires a
+fresh proof. An absent field retains the original Iroh publication format.
+An invalid proof rejects the publication or listing. Route proofs do not
+authenticate a connection or establish the owner's identity.
+
+The [golden vectors](vectors/seller-https-v1.json) fix the exact bytes and
+signatures of both forms. The [discovery contract](../../docs/discovery.md#transport-selection)
+describes how callers request these proofs.
+
+## HTTPS peer connections
+
+The HTTPS adapter carries the same Gyblos service streams as Iroh. A peer
+connection selects exactly one service from the [version matrix](#version-matrix).
+The seller enables only services it composes. Its standard listeners exclude
+the legacy HTTP bridge. Neither the seller's engine URL nor an OpenAI chat
+request is a Gyblos peer handshake.
+
+### Transport and connection proof
+
+The buyer uses the verified origin on TCP 443. It validates public DNS
+destinations and the server certificate for that hostname. Both peers require
+TLS 1.3 and HTTP/2 (TLS ALPN `h2`). A TLS-terminating proxy would give each peer
+a different exporter. The node identities are independent of the certificate.
+
+On the connected TLS socket, each peer derives 32 bytes using the TLS exporter
+label `EXPORTER-Channel-Binding` with an empty context. The peer signs the
+UTF-8 bytes of `gyblos/https-peer/v1\n` followed by canonical JSON with exactly
+these members.
+
+| Member         | Value                                                         |
+| -------------- | ------------------------------------------------------------- |
+| `role`         | `buyer` for the initiator or `seller` for the responder       |
+| `origin`       | The canonical public HTTPS origin                             |
+| `buyerNodeId`  | Buyer's Ed25519 public key, 64 lowercase hex digits           |
+| `sellerNodeId` | Expected seller's Ed25519 public key, 64 lowercase hex digits |
+| `alpn`         | Gyblos service identifier, for example `gyblos/control/1`     |
+| `binding`      | TLS exporter result, 64 lowercase hex digits                  |
+
+The Ed25519 signature is encoded as 128 lowercase hexadecimal digits. The
+[connection vectors](vectors/https-peer-v1.json) fix the signed bytes for each
+role. Both sides derive the binding locally. Neither sends it as a header.
+
+### HTTP/2 exchange
+
+1. The first stream is a bodyless `POST /v1/peer/connect` with `END_STREAM`,
+   scheme `https` and authority equal to the origin host. The buyer sends
+   `x-gyblos-buyer-node`, `x-gyblos-alpn` and `x-gyblos-proof`. The seller
+   verifies the buyer's proof for its own origin and NodeId and the selected
+   service, then sends status 200 and its own `x-gyblos-proof`. The buyer must
+   verify that signature for its expected seller before opening service streams.
+2. Each bidirectional stream uses a new `POST /v1/peer/stream` on that same
+   session, with the same authority and no handshake headers. The seller
+   responds with status 200. The two directions carry the existing binary
+   service framing in HTTP/2 DATA. A sender ends its half with `END_STREAM`.
+   Stream cancellation aborts the exchange. Neither a successful handshake nor
+   status 200 on a service stream proves a completed execution or payment.
+3. A peer must refuse malformed proofs, repeated handshakes, unsupported
+   services and application streams opened before authentication. A new
+   connection requires fresh proofs even when it serves the same NodeIds.
+   On an authenticated connection an admission refusal can use HTTP/2 GOAWAY
+   with `NO_ERROR` and a bounded UTF-8 reason, either `busy` or `limit`, a
+   space and the decimal wait in milliseconds. Other close data provides no
+   evidence of an outcome. A refusal does not grant permission to bypass a
+   seller limit on another route.
+
+The connection has no independent payment state. The channel, request and
+receipt identifiers used by each service retain their existing scope across
+transports. A cut after possible dispatch requires the service's recovery
+procedure. A second route cannot establish that a previous send was unprocessed.
+
 ## Control contracts and Iroh runtime
 
 `./control-requests`, `./control-response`, `./control-framing` and
@@ -311,9 +410,9 @@ usage contract. It retains the existing free and paid transports.
 - Alternative profiles may be advertised alongside the base only if the
   seller honors the published base terms. Additional terms require an agreed
   representation. Base price, usage, terminal and receipt fields stay strict.
-  `base-v1` permits the negotiated `cache_usage_v1` option: the buyer requests
-  it and the seller's signed offer confirms it for each quote. The profile name
-  alone never enables it.
+  `base-v1` permits independent negotiation of `cache_usage_v1` and
+  `session_window_v1`. The buyer requests each option and the seller's
+  signed offer confirms each one. The profile name alone enables neither.
   Upgrade catalog readers, including the index, before advertising the array.
   The built-in seller continues to publish the original shape.
 
@@ -344,6 +443,16 @@ levels and separate v2 domains. `./offer-v2` adds owner-signed quotes binding th
 complete request digest and exact buyer/model/reasoning terms. Public signatures
 remain lowercase hex; private signatures remain Base64. V1 exports, domains and
 vectors are unchanged.
+
+**Session windows.** For a paid request without tools, a buyer can add
+`session_window_v1` to the private options list. The built-in buyer requests
+cache measurement first when space is limited. A compatible seller may accept
+the window only for a paid offer with recounted usage. The signed offer must
+include both the option and an integer `blockWindow` from 2 to 500, or omit
+both. An unsolicited window or a tool request with an accepted window fails
+buyer validation. Existing buyers can keep their sequential sessions, and
+new buyers use the sequential path if the seller omits the option. See
+[session block checkpoints](#reusable-session-block-checkpoints-v6).
 
 An offer query may carry `params.promoCode`, a promo token from `./promo-code`:
 `gyblos-promo-v1.<base64 payload>.<base64 signature>` signed with the seller
@@ -1162,7 +1271,7 @@ always-on metrics uploader observer; it never composes the console plugin.
 
 ## Receipt exchange channel v1
 
-`gyblos/receipt/1` exchanges historical `receipt/v1` attestations independently
+`gyblos/receipt/1` exchanges signed usage attestations independently
 of control, free inference and the reserved paid HTTP v2 path. It never carries
 inference input, starts generation, reserves capacity or authorizes payment.
 Seller and buyer startup explicitly enable this independent metadata channel;
@@ -1181,9 +1290,14 @@ Request: `{ version: 1, requestId, method, params }`. The RPC requestId is a
 16-byte lowercase-hex correlation ID chosen by the caller; it is distinct from
 the execution requestId embedded in receipts. Methods:
 
-- `receipt.get`: params are exactly `{ executionRequestId, requestDigest }`.
-  The seller returns a seller-only or previously confirmed receipt from its
-  existing store, scoped to its own NodeId and the authenticated buyer NodeId.
+- `receipt.get` takes `{ executionRequestId, requestDigest }` with one optional
+  field, `acceptVersion: 3`, for a buyer with a split approval history. No
+  other value is legal. The seller returns a seller-only or previously
+  confirmed receipt from its existing store, scoped to its own NodeId and the
+  authenticated buyer NodeId. A v3 result requires the explicit field. Without
+  it, a seller holding a split receipt returns `RECEIPT_VERSION`. A capable
+  buyer rejects an unsolicited v3 response. Ordinary v1 and v2 lookups stay
+  byte-for-byte unchanged.
 - `receipt.confirm`: params are exactly `{ receipt }`, requiring both signed
   records. The server verifies both signatures and their cross-binding, checks
   its local seller identity and authenticated buyer, and compares the seller
@@ -1297,6 +1411,27 @@ Retries retain the same buyer voucher and financial amount. A local deadline
 or disconnected HTTP stream does not itself execute settlement or a refund.
 No existing offer, free/paid execution or golden vector is modified by this port.
 [Session composition and limitations](../../docs/payment-sessions.md).
+
+### Merchant batch v1
+
+The optional HTTPS merchant adapter binds concurrent purchases to one session
+request. Both digests below are SHA-256, encoded as lowercase hex. All inputs
+are UTF-8 and each `\n` denotes a single LF byte.
+
+- For each line, concatenate `gyblos/merchant-line/v1\n`, the canonical JSON of
+  the complete validated offer, one LF and the output of
+  `JSON.stringify({ requestId, seller, prices, chat, maxAtomic })` in that
+  property order. Preserve the nested order and ECMAScript number formatting of
+  the validated purchase, including fractional sampling parameters in `chat`.
+- For the batch, concatenate `gyblos/merchant-batch/v1\n` and the canonical JSON
+  of `{ channelId, baseAtomic, lines }`. Each line binds its UUIDv4 `requestId`,
+  line `requestDigest` and `maxAtomic`. Reject duplicate IDs and sort lines by
+  ascending request ID before encoding. The session request takes the first
+  32 hex characters of the batch digest as its ID, the full digest as its
+  request digest and the sum of the line ceilings as its maximum.
+
+The [merchant vector](vectors/merchant-batch-v1.json) covers both encodings.
+The cumulative voucher and the settlement wire stay unchanged.
 
 Exact fee collection is not part of this active port.
 [ADR 0009](../../docs/adr/0009-exact-protocol-fee.md) proposes migration
@@ -1813,6 +1948,46 @@ The application binds the checkpoint and persists that binding privately.
 A separate concurrent APPROVE RPC must not be used while execution holds the
 same peer's admission lease. Management/recovery does not execute a prompt.
 
+For the existing whole-request APPROVE exchange the expected remaining
+reservation is zero. The experimental adapter profile in
+[ADR 0106](../../docs/adr/0106-concurrent-channel-reservations.md) permits
+a local caller to supply the exact expected remaining reservation when
+validating a reply on an isolated test transport. The buyer derives that
+amount from its own holds after signing. A mismatch in channel, cumulative
+amount or remaining reservation fails validation. The adapter parameter is
+never a peer-supplied override and does not negotiate a capability on an
+existing ALPN.
+
+The negotiated [block window](../../docs/adr/0108-interleaved-block-approvals.md)
+uses `gyblos/session/7`. A seller that accepts `session_window_v1` signs the
+selected `blockWindow`. A buyer verifies that signature and selects this ALPN for
+PREPARE before authorizing a deposit. The journal pins the width. Reject a
+missing, changed or unsupported profile on reuse. An absent field on a new
+channel preserves the existing whole-response or sequential block path.
+A buyer that does not recognize the field or support the signed width must
+reject the offer before opening a channel. It cannot remove the field or
+lower the width. Sequential operation requires a separately signed offer
+without the field.
+
+The [window negotiation vector](vectors/session-window-v7.json) starts from
+the [cache quote](vectors/control-v2-cache.json). Apply the option list to
+the request and offer, bind the updated request digest and set the selected
+width on the offer. Check both digests before signing. A signature over the
+original offer cannot authenticate the new fields.
+
+The window reuses v4 management envelopes, v6 block encoding and signing domains.
+One Iroh bidirectional stream carries each execution. The seller computes
+the new cumulative total from the latest acknowledged channel total plus
+the difference between the new verified request charge and the previously
+accepted charge for that same request. The buyer independently checks the
+difference. Only one approval can be outstanding per channel. After persisting
+the acknowledgement the buyer echoes the matching ACK. For a nonterminal
+checkpoint, the buyer then sends bound PROGRESS after delivering the text.
+Other streams may obtain the writer while delivery waits. A reset after an
+accepted prefix finalizes only that prefix when no later approval is pending.
+Never send these extra frames to a session/6 peer. The window is private to
+the signed offer. An opened window cannot downgrade automatically.
+
 The terminal checkpoint is **sealed**. In its place the seller sends a `sealed`
 frame with the same binding and index, the terminal checkpoint's digest, and
 its usage and bill, but no text or terminal result. The buyer checks the claim
@@ -1835,6 +2010,17 @@ ACK. A reveal with another digest, usage or bill fails with
 durably accepted the terminal voucher, its own request deadline no longer stops
 the ACK or the reveal; only a broken stream or cancellation does. The buyer's
 check of the revealed block likewise ignores channel expiry.
+
+Only a sealed terminal and its reveal can report cached input. The count
+must match even when the regular input rate applies to the full input.
+On a cache-priced offer, each nonterminal checkpoint
+charges all input at the cache rate, plus output to date. This is a lower
+bound, so it carries no cache count. At the sealed terminal both sides apply
+the reported read count or the ordinary rate if absent. The checkpoint,
+sealed claim and reveal must agree on that field, including its presence.
+The digest binds the usage. Durable intents retain the digest, input and
+output totals and cumulative amount. A failure before sealing leaves only
+previously approved amounts collectible. The native voucher format is unchanged.
 
 A single original inference reservation remains active through all checkpoints.
 If its maximum is M and its approved request charge is C, its remaining reserve
@@ -2197,6 +2383,14 @@ promise or change pricing. A zero interval is allowed for an uncharged attempt
 at a positive advertised price; it requires zero amount and fee. Gaps between
 separate receipts remain possible and must be shown, not filled.
 
+With `cache_usage_v1`, free v1 and paid channel v2 seller receipts can include
+`usage.cachedInputTokens` under the same subset rule. Only an explicit cache
+rate adds `pricing.prices.cachedInputAtomicPerMtok` on a paid receipt. The
+buyer checks the presence and value of the count against the terminal before
+countersigning, even if the price is unchanged or rounding yields the same
+amount. The buyer record binds the seller digest. See
+`vectors/receipt-measured-cache.json` and `vectors/receipt-cache-v2.json`.
+
 The buyer record keeps its observations, verdict and ordered disputes, with
 version 2. Its `sellerReceiptDigest` hashes the complete v2 seller record under
 the v2 seller domain, including channel, payer, interval, prices and fee rate.
@@ -2217,14 +2411,56 @@ version uses `VERSION`, inconsistent intervals/fees or cross-binding use
 `LIMIT`. The codes never contain supplied content. A v1 signature, record or
 half cannot be reused as v2, and there is no downgrade by removing `channel`.
 
-This contract does not register a new ALPN. The existing `gyblos/receipt/1`
-channel and the local private stores carry a receipt of either version by its
-seller record's version: sellers sign v2 for every paid request and v1 for free
-ones, buyers verify the channel against their own payment session before
-countersigning, and the upload envelopes and collector accept both versions.
-Existing v1 consumers remain in use. No prompt, response, private key, IP,
-internal endpoint, raw journal, signed payment payload or per-token billing
-transaction is added to a receipt.
+The existing `gyblos/receipt/1` channel and private stores select the contract
+by the seller record's version. Sellers use v1 for free requests and v2 for
+contiguous paid requests. A buyer verifies the channel against its own payment
+session before countersigning. No prompt, response, private key, IP, internal
+endpoint, raw journal, signed payment payload or per-token billing transaction
+is added to a receipt.
+
+## Paid receipt/v3: interleaved approvals
+
+`@gyblos/protocol/receipt-v3` covers completed, recounted streams with
+noncontiguous approvals on a single channel. It adds no payment method, ALPN,
+new participant or fee rule. `SellerReceiptV3` and `BuyerReceiptV3` both use
+`version: 3`. The independent signing domains are
+`gyblos/receipt-seller/v3\n` and `gyblos/receipt-buyer/v3\n` with a real LF.
+Use canonical JSON, hex Ed25519 signatures and the SHA-256 digest of the
+seller's signing bytes as in v2. The buyer binds this digest, the exact
+request and both peers. The test vector is `vectors/receipt-v3.json`.
+
+The seller uses the common v2 fields and adds a required `channel.gaps` array.
+The following rules produce one canonical allocation.
+
+- `baseAtomic` is the start of the first positive charge. `cumulativeAtomic`
+  is the accepted terminal channel total. All boundaries are canonical
+  unsigned decimal u64 strings.
+- Each gap is a two-element array `[from, to]` denoting the excluded range
+  `(from, to]`. Require 1 to 256 gaps. Starting with `previous = baseAtomic`,
+  require `previous < from < to <= cumulativeAtomic` and set `previous = to`.
+  This rules out empty, adjacent, overlapping and reordered gaps. The last
+  gap may end at the terminal total when the terminal block itself costs zero.
+- The covered ranges are each `(previous, from]` and any final positive
+  `(previous, cumulativeAtomic]`. For every covered `(a, b]`, add `b - a` to
+  `amountAtomic` and `F(b) - F(a)` to `feeAtomic`, using the cumulative integer
+  Gyblos share from v2. Verify both totals. Usage must independently price to
+  the signed amount before a node signs or countersigns.
+- Each peer tracks its accepted request approvals in sequence. Each block's
+  charge is the change in that request's accepted charge. Its start equals
+  the accepted channel total minus that change. Coalesce adjacent ranges and
+  ignore zero changes except for binding the terminal total. Require a full
+  sequence and a matching terminal bill. A second allocation with equal
+  totals but different bounds fails the buyer's exact comparison.
+- Apply the common receipt constraints and v2 error codes. The canonical
+  seller and buyer record limits are 6144 and 1024 bytes respectively, within
+  the existing 8192-byte exchange frame. Missing or excessive evidence leaves
+  the request without a complete receipt. Never truncate a split, invent a
+  contiguous interval or downgrade its signatures.
+
+Readers of the signed record can infer intervening amounts. Gaps carry no
+other request IDs, user identifiers, vouchers or session journals. No receipt
+changes settlement or proves that funds moved. Verifying a whole channel also
+requires checking for holes and overlaps across all its covered ranges.
 
 ## Receipt upload envelope v1
 
@@ -2246,8 +2482,8 @@ generated with Node/OpenSSL; existing receipt vectors are unchanged.
 | `items`          | 1 to 50 items, one per distinct (seller, buyer, requestId).                                                |
 
 Each item is `{ receipt, storedAt, startedAt, offer }`. `receipt` is an
-unchanged receipt/v1 or receipt/v2 (by its seller record version), seller-only
-or paired. `storedAt` is when the uploader's private store first kept it, or
+unchanged receipt/v1, receipt/v2 or receipt/v3 (by its seller record version),
+seller-only or paired. `storedAt` is when the uploader's private store first kept it, or
 null. `startedAt` (when the buyer sent the request) and `offer` are buyer-only
 and must be null from a seller. `offer` is allowed only on paid receipts and
 holds the accepted offer's `issuedAt`, `expiresAt` (not earlier than
@@ -2277,8 +2513,11 @@ it. Malformed fields and unknown keys use `INVALID`, a foreign envelope or
 receipt version `VERSION`, a receipt the uploader is not party to or an offer
 below the signed amount `POLICY`, a bad envelope or receipt signature
 `SIGNATURE`. The `LIMIT` ceiling of 262144 canonical bytes applies to the parsed
-`upload` object and sits above the structural maximum (about 170 KiB): it is
-defense in depth, and the collector still caps the HTTP body before parsing.
+`upload` object. The collector also caps the HTTP body before parsing.
+For a page containing v3, the node first requires a successful
+`HEAD /v1/health` response advertising `Gyblos-Receipt-Version: 3`. The node
+limits such batches to 32 items to fit the byte ceiling. Without this
+capability it retains v3 entries and can continue to upload older formats.
 
 The contract has no clock and no audience: freshness, nonce replay, the target
 network or environment, rate limits applied before verification (a valid

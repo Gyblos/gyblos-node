@@ -151,6 +151,7 @@ export const waitingPorts = ({
     Pick<SelectionEntry, 'dispatch' | 'progress' | 'question' | 'raisedFrom'>
   >;
 }) => ({
+  queueWhenFull: true,
   askedAt: (id: string) => selections.get(id)?.dispatch?.askedAt,
   question: (id: string) => selections.get(id)?.question,
   recharger: rechargerExcept(

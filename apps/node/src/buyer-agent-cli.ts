@@ -11,6 +11,7 @@ import {
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
 import { LOCALHOST, PORTS } from '@gyblos/config';
+import { buyerTransport, type BuyerTransport } from '@gyblos/config/network';
 import {
   AGENT_SETUP,
   AGENT_SETUP_CODES,
@@ -55,7 +56,7 @@ export async function agentEndpoint(
     config.discovery && catalogServed(config)
       ? await catalogAgentRoutes(
           config.request,
-          config.discovery,
+          { ...config.discovery, transport: buyerTransport(environment) },
           config.models,
         )
       : endpointRoutes({
@@ -82,7 +83,7 @@ export async function agentEndpoint(
 
 async function catalogAgentRoutes(
   request: BuyerSelectionConfig['request'],
-  discovery: { baseUrl: string; paidAuto?: true },
+  discovery: { baseUrl: string; paidAuto?: true; transport: BuyerTransport },
   configured?: readonly ModelRoute[],
 ): Promise<readonly ModelRoute[]> {
   return listCatalogRoutes(request, discovery, configured).catch(() => {

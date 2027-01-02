@@ -182,6 +182,7 @@ async function create(
   base: BatchSellerBackend,
   terms: PaymentSessionTerms,
   payload?: string,
+  blockWindow?: number,
 ) {
   if (terms.buyerNodeId !== peer) return sessionFail(SESSION_CODES.BINDING);
   const found = state.store
@@ -189,23 +190,24 @@ async function create(
     .entries.find((row) => row.buyerNodeId === peer);
   if (found) {
     if (found.prepared !== null) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    return base.create(terms, payload);
+    return base.create(terms, payload, blockWindow);
   }
   const old = await base.inspect();
-  if (old?.archivedProof) return base.create(terms, payload);
+  if (old?.archivedProof) return base.create(terms, payload, blockWindow);
   if (!(await permits(state, peer))) return sessionFail(SESSION_CODES.BUSY);
   if (state.store.read().entries.length >= BATCH_SELLER_REGISTRY.maxBuyers)
     return sessionFail(SESSION_CODES.LIMIT);
   if (old && !batchSessionHoldsNothing(old))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   // The backend verifies the signed native opening before a new row is published; create never submits.
-  const financial = await base.create(terms, payload);
+  const financial = await base.create(terms, payload, blockWindow);
   try {
     if (state.closing) return sessionFail(SESSION_CODES.UNAVAILABLE);
     const row = {
       buyerNodeId: peer,
       legacy: state.store.legacyPeer === peer,
       prepared: old ? null : terms,
+      ...(!old && blockWindow !== undefined && { preparedWindow: blockWindow }),
     };
     await state.store.update((record) => {
       record.entries.push(row);
@@ -260,16 +262,16 @@ function backend(state: State, peer: string): BatchSellerBackend {
         if (known && !stored) return sessionFail(SESSION_CODES.UNVERIFIED);
         return stored;
       }),
-    async create(terms, payload) {
+    async create(terms, payload, blockWindow) {
       const session = await run(state, () =>
-        create(state, buyerNodeId, base, terms, payload),
+        create(state, buyerNodeId, base, terms, payload, blockWindow),
       ).catch(releasing);
       return {
         ...session,
         dispose: () => session.dispose().finally(release),
       };
     },
-    renew: (expected, terms, payload) =>
+    renew: (expected, terms, payload, blockWindow) =>
       run(state, async () => {
         if (terms.buyerNodeId !== buyerNodeId)
           return sessionFail(SESSION_CODES.BINDING);
@@ -297,7 +299,7 @@ function backend(state: State, peer: string): BatchSellerBackend {
           });
         }
         if (!base.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-        await base.renew(expected, terms, payload);
+        await base.renew(expected, terms, payload, blockWindow);
       }).catch(releasing),
   };
 }

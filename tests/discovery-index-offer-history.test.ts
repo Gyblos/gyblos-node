@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createD1Storage } from '@gyblos/discovery-index/storage-d1';
-import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import {
+  PUBLIC_RECORD_LIMITS,
+  SELLER_POLICY,
+} from '@gyblos/protocol/constants';
+import { sellerPolicyProof } from '@gyblos/protocol/seller-policy';
 
 import { createSqliteD1, type SqliteD1 } from './support/d1-sqlite';
 import {
@@ -21,6 +25,36 @@ import {
   MINUTE,
   priced,
 } from './support/offer-history';
+
+eachStorage(
+  'a separate signed seller policy renews the same public price history period',
+  async (harness) => {
+    const node = indexNode();
+    await accepted(harness, node.catalog(1));
+    harness.clock.now += MINUTE;
+    const catalog = node.catalog(2);
+    const proof = await sellerPolicyProof(
+      catalog,
+      {
+        maxConcurrentRequests: 500,
+        offers: [{ maxConcurrentRequests: 2, acceptsGyblosCredits: true }],
+      },
+      node.signer,
+    );
+    assert.ok(proof);
+    const result = await harness.publish(catalog, {
+      headers: { [SELLER_POLICY.header]: proof },
+    });
+    assert.equal(result.status, 201);
+    const { periods } = await history(harness, `node=${node.nodeId}`);
+    assert.equal(periods.length, 1);
+    assert.equal(periods[0]!.lastPublishedAt, harness.clock.now);
+    assert.doesNotMatch(
+      JSON.stringify(periods),
+      /maxConcurrentRequests|acceptsGyblosCredits|cachedInputAtomicPerMtok/,
+    );
+  },
+);
 
 eachStorage(
   'a catalog opens a period with its exact prices',

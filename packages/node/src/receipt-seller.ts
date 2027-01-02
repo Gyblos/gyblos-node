@@ -115,7 +115,11 @@ export function createSellerReceiptRuntime(options: {
   slots?: number;
 }) {
   const slots = options.slots ?? 1;
-  const work = createReceiptWork(RECEIPT_WORK.sellerMs * slots, slots);
+  const budget = Math.max(
+    RECEIPT_WORK.buyerMs,
+    RECEIPT_WORK.sellerSlotMs * slots,
+  );
+  const work = createReceiptWork(budget, slots);
   const lookups = storingLookups(options.store);
   return {
     service: createReceiptService({

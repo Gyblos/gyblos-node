@@ -1,7 +1,6 @@
-import {
-  NODE_CONFIG_ISSUE_CODES as CODE,
-  SELLER_LIMIT_CEILINGS,
-} from './constants';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+
+import { NODE_CONFIG_ISSUE_CODES as CODE } from './constants';
 import {
   flag,
   optional,
@@ -33,6 +32,7 @@ const OFFER_KEYS = [
   'reasoning',
   'options',
   'price',
+  'cost',
   'free',
 ];
 
@@ -83,7 +83,7 @@ export function readOfferPolicy(
     CONCURRENT_REQUESTS_KEY,
     path,
     (item, at) =>
-      readLimit(item, at, issues, SELLER_LIMIT_CEILINGS.maxConcurrentRequests),
+      readLimit(item, at, issues, BATCH_SESSION_DEFAULTS.maxSessions),
   );
   const promotionBudgetUsdMicros = optional(
     entry,

@@ -1,3 +1,7 @@
+import { BUYER_LIMITS } from '@gyblos/config';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+
 export const QUESTION_LINE = {
   maxHeld: 32,
   maxHeldPerKey: 16,
@@ -10,7 +14,7 @@ export interface WaitAllowance {
 }
 type Key = string | undefined;
 
-function fairTurns(parallel: number) {
+function fairTurns(parallel: () => number) {
   let running = 0;
   const waiting = new Map<Key, Set<() => void>>();
   const leave = (key: Key, resume: () => void) => {
@@ -32,51 +36,98 @@ function fairTurns(parallel: number) {
       waiting.set(key, line.add(resume));
       signal.addEventListener('abort', abort, { once: true });
     });
-  const pass = () => {
+  const next = () => {
     for (const [key, line] of waiting)
       for (const resume of line) {
         waiting.delete(key);
         line.delete(resume);
         if (line.size) waiting.set(key, line);
+        running++;
         return resume();
       }
-    running--;
   };
-  return async <T>(key: Key, signal: AbortSignal, run: () => Promise<T>) => {
+  const drain = () => {
+    const limit = parallel();
+    while (waiting.size && running < limit) next();
+    return limit;
+  };
+  const schedule = async <T>(
+    key: Key,
+    signal: AbortSignal,
+    run: () => Promise<T>,
+  ) => {
     signal.throwIfAborted();
-    if (running >= parallel) await join(key, signal);
+    const limit = drain();
+    if (running >= limit) await join(key, signal);
     else running++;
     try {
       signal.throwIfAborted();
       return await run();
     } finally {
-      pass();
+      running--;
+      drain();
     }
   };
+  return { schedule, refresh: drain };
 }
 
-export function questionLine(parallel: number) {
-  const turns = fairTurns(parallel);
-  const held = new Map<Key, number>();
+export function questionLine(
+  parallel: number = BUYER_LIMITS.maxConcurrent,
+  windowSize?: () => number,
+) {
+  const width = () => {
+    const requested = windowSize?.() ?? 1;
+    return Number.isSafeInteger(requested) &&
+      requested > 0 &&
+      requested <= SESSION_BLOCKS.maxWindow
+      ? requested
+      : 1;
+  };
+  const turns = fairTurns(() => Math.max(parallel, width()));
+  const held = new Map<Key, { count: number; bytes: number }>();
   let all = 0;
+  let bytes = 0;
   return {
-    of: (key: Key) => ({
-      full: () =>
-        all >= QUESTION_LINE.maxHeld ||
-        (held.get(key) ?? 0) >= QUESTION_LINE.maxHeldPerKey,
-      hold() {
-        all++;
-        held.set(key, (held.get(key) ?? 0) + 1);
-        return () => {
-          all--;
-          const left = held.get(key)! - 1;
-          if (left) held.set(key, left);
-          else held.delete(key);
-        };
-      },
-      schedule: <T>(signal: AbortSignal, run: () => Promise<T>) =>
-        turns(key, signal, run),
-    }),
+    of: (key: Key, declared?: number) => {
+      const size =
+        Number.isSafeInteger(declared) &&
+        declared !== undefined &&
+        declared >= 0
+          ? declared
+          : BATCH_CHANNEL.requestBytes;
+      return {
+        refresh: turns.refresh,
+        full: () => {
+          const current = held.get(key);
+          const perKey = Math.max(QUESTION_LINE.maxHeldPerKey, width());
+          return (
+            all >=
+              QUESTION_LINE.maxHeld + perKey - QUESTION_LINE.maxHeldPerKey ||
+            (current?.count ?? 0) >= perKey ||
+            bytes + size > QUESTION_LINE.maxHeld * BATCH_CHANNEL.requestBytes ||
+            (current?.bytes ?? 0) + size >
+              QUESTION_LINE.maxHeldPerKey * BATCH_CHANNEL.requestBytes
+          );
+        },
+        hold() {
+          const current = held.get(key) ?? { count: 0, bytes: 0 };
+          current.count++;
+          current.bytes += size;
+          held.set(key, current);
+          all++;
+          bytes += size;
+          return () => {
+            all--;
+            bytes -= size;
+            current.count--;
+            current.bytes -= size;
+            if (!current.count) held.delete(key);
+          };
+        },
+        schedule: <T>(signal: AbortSignal, run: () => Promise<T>) =>
+          turns.schedule(key, signal, run),
+      };
+    },
   };
 }
 export type QuestionPlace = ReturnType<ReturnType<typeof questionLine>['of']>;

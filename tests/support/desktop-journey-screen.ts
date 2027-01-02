@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { modelTitle } from '@gyblos/desktop/model-title';
+
 import type { JourneyApp } from './desktop-journey-app';
 import {
   JOURNEY_COMMANDS,
@@ -13,12 +15,21 @@ import {
 const CLICKABLE =
   'button,a,input,textarea,[role=button],[role=tab],[role=menuitemradio]';
 const MODEL_BUTTON = "button[aria-label^='Choose composer model']";
+const MODEL_MENU =
+  ".preview-model-menu[aria-label^='Choose composer model']:popover-open";
+const PAID = "section[aria-label='Paid models']";
+const ANSWER = ".chat-root:not([hidden]) article[aria-label='Assistant']";
 const MODEL_LABEL = 'Choose composer model: ';
 const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
 const BAR = '.chat-root:not([hidden]) .pk-composer-tab';
 
-const position = (selector: string, label: string, exact: boolean) => `(() => {
+const position = (
+  selector: string,
+  label: string,
+  exact: boolean,
+  expected?: string,
+) => `(() => {
   const names = (node) => [node.getAttribute('aria-label'), node.innerText, node.placeholder]
     .map((name) => (name || '').trim());
   const found = [...document.querySelectorAll(${JSON.stringify(selector)})]
@@ -29,7 +40,21 @@ const position = (selector: string, label: string, exact: boolean) => `(() => {
   if (!found) return null;
   found.scrollIntoView({ block: 'nearest' });
   const box = found.getBoundingClientRect();
-  return JSON.stringify([Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]);
+  const y = Math.round(box.y + box.height / 2);
+  let x = Math.round(box.x + box.width / 2);
+  if (!found.contains(document.elementFromPoint(x, y))) {
+    if (!found.hasAttribute('data-model-row')) return null;
+    x = Math.round(box.x + box.width / 4);
+    if (!found.contains(document.elementFromPoint(x, y))) return null;
+  }
+  const at = JSON.stringify([x, y]);
+  if (at === ${JSON.stringify(expected ?? null)}) {
+    window.journeyClickReceived = false;
+    document.addEventListener('click', (event) => {
+      window.journeyClickReceived = event.isTrusted && event.composedPath().includes(found);
+    }, { capture: true, once: true });
+  }
+  return at;
 })()`;
 
 const WATCH_CLICKS = `(() => {
@@ -79,7 +104,28 @@ export function isBlankBar(bar: string) {
   return bar !== '' && [total, available, held].includes(null);
 }
 
-export function journeyScreen(app: JourneyApp) {
+const CHANNEL_ACTIONS = `[...document.querySelectorAll('tr')].map((row) => [
+  row.querySelector('.channel-model-cell')?.getAttribute('title'),
+  row.querySelector("button[aria-label^='Close channel with']:enabled")?.getAttribute('aria-label'),
+])`;
+
+function closeAction(rows: unknown, model: string) {
+  if (!Array.isArray(rows)) return '';
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue;
+    const [names, label] = row;
+    if (
+      typeof names === 'string' &&
+      names.split(', ').includes(model) &&
+      typeof label === 'string' &&
+      label.startsWith('Close channel with ')
+    )
+      return label;
+  }
+  return '';
+}
+
+export function journeyScreen(app: Pick<JourneyApp, 'evaluate' | 'send'>) {
   const read = async (code: string) => String(await app.evaluate(code));
   const text = () => read('document.body.innerText');
   const dialog = () =>
@@ -96,21 +142,40 @@ export function journeyScreen(app: JourneyApp) {
     }
     return false;
   }
-  async function point(selector: string, label: string, exact: boolean) {
+  async function point(
+    selector: string,
+    label: string,
+    exact: boolean,
+    verify = false,
+  ) {
     const found: unknown = await app.evaluate(position(selector, label, exact));
     if (typeof found !== 'string') return false;
     const [x, y] = found.slice(1, -1).split(',').map(Number);
+    if (verify) {
+      await app.send({ kind: JOURNEY_COMMANDS.MOVE, x: x!, y: y! });
+      const current = await app.evaluate(
+        position(selector, label, exact, found),
+      );
+      if (current !== found) return false;
+    }
     await app.send({ kind: JOURNEY_COMMANDS.CLICK, x: x!, y: y! });
     await delay(JOURNEY_TIMES.clickMs);
+    if (verify && (await app.evaluate('window.journeyClickReceived')) !== true)
+      throw new Error(`"${label}" did not receive the click.`);
     return true;
   }
   async function click(
     label: string,
-    options: { selector?: string; exact?: boolean; ms?: number } = {},
+    options: {
+      selector?: string;
+      exact?: boolean;
+      ms?: number;
+      verify?: boolean;
+    } = {},
   ) {
-    const { selector = CLICKABLE, exact = true } = options;
+    const { selector = CLICKABLE, exact = true, verify = false } = options;
     const clicked = await until(
-      () => point(selector, label, exact),
+      () => point(selector, label, exact, verify),
       options.ms ?? JOURNEY_TIMES.findMs,
     );
     if (!clicked)
@@ -132,16 +197,74 @@ export function journeyScreen(app: JourneyApp) {
   }
   const can = async (selector: string, label: string) =>
     typeof (await app.evaluate(position(selector, label, false))) === 'string';
-  const menu = () =>
-    clickUntil('The model list', '[data-model-row]', () =>
+  const type = (value: string) =>
+    app.send({ kind: JOURNEY_COMMANDS.TYPE, text: value });
+  const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
+  async function menu() {
+    if (await exists(MODEL_MENU)) return;
+    await clickUntil('The model list', MODEL_MENU, () =>
       click('Choose composer model', {
         selector: MODEL_BUTTON,
         exact: false,
       }),
     );
-  const type = (value: string) =>
-    app.send({ kind: JOURNEY_COMMANDS.TYPE, text: value });
-  const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
+  }
+  async function paidEnabled() {
+    const on = await read(
+      `document.querySelector("${PAID} .pk-tag")?.textContent`,
+    );
+    return (
+      on === 'On' && exists(PAID + ' [role=switch][aria-checked=true]:enabled')
+    );
+  }
+  async function paidLimits(perAnswer: string, input: string, output: string) {
+    process.stdout.write('# Billing · Use paid models\n');
+    const toggle = PAID + ' [role=switch]';
+    await clickUntil(
+      'Paid model limits',
+      toggle + '[aria-checked=true]',
+      async () => {
+        await app.evaluate(
+          `document.querySelector("${toggle}")?.scrollIntoView({ block: 'center', behavior: 'instant' })`,
+        );
+        await click('Use paid models', {
+          selector: toggle + '[aria-checked=false]',
+        });
+      },
+    );
+    const fields = [
+      ['paid-per-answer', perAnswer],
+      ['paid-input', input],
+      ['paid-output', output],
+    ] as const;
+    for (const [id, value] of fields) {
+      process.stdout.write(`# Billing · ${id}\n`);
+      const field = `document.getElementById('${id}')`;
+      const typed = await until(async () => {
+        const focused = await app.evaluate(`(() => {
+          const field = ${field};
+          if (!field?.getClientRects().length || field.disabled) return false;
+          field.focus();
+          field.select();
+          return field === document.activeElement;
+        })()`);
+        if (focused !== true) return false;
+        await type(value);
+        return (await read(`${field}?.value`)) === value;
+      }, JOURNEY_TIMES.findMs);
+      if (!typed) throw new Error(`The buyer did not take the ${id} limit.`);
+    }
+    process.stdout.write('# Billing · Save\n');
+    await click('Save', { selector: PAID + ' button' });
+    process.stdout.write('# Billing · Check saved limits\n');
+    return until(async () => {
+      if (!(await paidEnabled())) return false;
+      for (const [id, value] of fields)
+        if ((await read(`document.getElementById('${id}')?.value`)) !== value)
+          return false;
+      return true;
+    }, JOURNEY_TIMES.sentMs);
+  }
   return {
     text,
     conversation: () =>
@@ -188,11 +311,10 @@ export function journeyScreen(app: JourneyApp) {
     async rowAction(model: string) {
       let label = '';
       await until(async () => {
-        label = await read(
-          `[...document.querySelectorAll('tr')].find((row) => row.innerText.includes(${JSON.stringify(model)}))?.querySelector("button[aria-label^='Close channel with']")?.getAttribute('aria-label') ?? ''`,
-        );
+        label = closeAction(await app.evaluate(CHANNEL_ACTIONS), model);
         return label !== '';
       }, JOURNEY_TIMES.findMs);
+      if (!label) throw new Error('The requested channel has no close action.');
       return label;
     },
     rows: () =>
@@ -212,21 +334,38 @@ export function journeyScreen(app: JourneyApp) {
         () => click('Channels'),
       ),
     menu,
+    paidLimits,
+    paidEnabled,
+    answer: () => read(`document.querySelector("${ANSWER}")?.innerText ?? ''`),
+    async answerCost() {
+      const amount = await read(
+        `document.querySelector("${ANSWER} [title='Response cost']")?.innerText ?? ''`,
+      );
+      return /^\d+(?:\.\d{1,6})? USDC$/.test(amount) ? atomic(amount) : null;
+    },
     chooseRow: async (model: string, strategy: JourneyStrategy) => {
-      const row = `[data-model-row=${JSON.stringify(model)}] .model-mark`;
-      const shown = () => can(row, '');
+      const row = `${MODEL_MENU} [data-model-row=${JSON.stringify(model)}]`;
       const chosen = await until(async () => {
-        if (!(await shown())) await menu();
-        if (!(await point(row, '', false))) return false;
-        const press = () => point('[data-strategy]', strategy, false);
-        if (strategy === JOURNEY_STRATEGIES.CHEAPEST) await press();
-        else if (!(await until(press, JOURNEY_TIMES.ignoredMs))) return false;
-        return until(async () => !(await shown()), JOURNEY_TIMES.ignoredMs);
+        await menu();
+        const sellers = await exists(row + '[aria-haspopup=menu]');
+        if (!sellers && strategy === JOURNEY_STRATEGIES.AUTO) return false;
+        if (!(await point(row, modelTitle(model), false))) return false;
+        if (sellers) {
+          const press = () =>
+            point(
+              '.preview-seller-flyout:popover-open [data-strategy]',
+              strategy,
+              false,
+            );
+          if (!(await until(press, JOURNEY_TIMES.ignoredMs))) return false;
+        }
+        return until(
+          async () => !(await exists(MODEL_MENU)),
+          JOURNEY_TIMES.ignoredMs,
+        );
       }, JOURNEY_TIMES.findMs);
       if (!chosen)
-        throw new Error(
-          `${strategy} for ${model} could not be chosen:\n${(await text()).slice(-600)}`,
-        );
+        throw new Error(`${strategy} for ${model} could not be chosen.`);
     },
     caretInComposer: () => point(COMPOSER, 'Your message', true),
     focusComposer: () =>

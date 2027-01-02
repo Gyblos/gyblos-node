@@ -29,7 +29,11 @@ import { endpoint, within } from './native-fixture';
 import { until } from './rpc-route';
 import { singleBuyerRegistry } from './single-buyer-registry';
 
-const ALPNS = [BATCH_CHANNEL.alpn, SESSION_BLOCKS.alpn];
+const ALPNS = [
+  BATCH_CHANNEL.alpn,
+  SESSION_BLOCKS.alpn,
+  SESSION_BLOCKS.windowAlpn,
+];
 const wireId = (index: number) => String(index).padStart(32, '0');
 
 export const blockApproval = (
@@ -95,6 +99,7 @@ export async function fullSeller(t: TestContext, strangers = 0) {
     owner: rig.terms.owner,
     nodeId: sellerNodeId,
     now: rig.now,
+    blockWindow: 2,
     offers: () => [offers.live],
   });
   const holders: (typeof buyer)[] = [];
@@ -103,6 +108,7 @@ export async function fullSeller(t: TestContext, strangers = 0) {
   const others: (typeof buyer)[] = [];
   for (let index = 0; index < strangers; index++) others.push(await connect());
   const free = batchDeferred<void>();
+  const holdsTurn = (peer: string) => holders.some(({ id }) => id === peer);
   let held = 0;
   const server = serveIroh(
     seller,
@@ -119,8 +125,10 @@ export async function fullSeller(t: TestContext, strangers = 0) {
     undefined,
     {
       ...host.service,
+      sessionWindow: (peer, channelId) =>
+        holdsTurn(peer) ? false : host.service.sessionWindow?.(peer, channelId),
       async exchange(request, peer, signal, ...tail) {
-        if (!holders.some(({ id }) => id === peer))
+        if (!holdsTurn(peer))
           return host.service.exchange(request, peer, signal, ...tail);
         held++;
         await bounded(free.promise, signal);
@@ -128,15 +136,18 @@ export async function fullSeller(t: TestContext, strangers = 0) {
       },
     },
   );
-  const recovering = createBatchChannelClient(
-    buyer.peer,
-    seller.addr(),
-    sellerNodeId,
-    { now: rig.now, blocks: true },
-  );
+  const recover = (windowPrepare: boolean) =>
+    createBatchChannelClient(buyer.peer, seller.addr(), sellerNodeId, {
+      now: rig.now,
+      blocks: true,
+      windowPrepare,
+    });
+  const recovering = recover(false);
+  const multiplexed = recover(true);
   t.after(async () => {
     free.resolve();
     await recovering.close();
+    await multiplexed.close();
     for (const { client, peer } of [buyer, ...holders, ...others]) {
       await client.close();
       await peer.close();
@@ -175,6 +186,8 @@ export async function fullSeller(t: TestContext, strangers = 0) {
     approve: approving(buyer),
     resume: (approval: SessionBlockApproval) =>
       within(recovering.resumeBlock(approval)),
+    resumeWindow: (approval: SessionBlockApproval) =>
+      within(multiplexed.resumeBlock(approval)),
     strangers: others.map(approving),
     async fill() {
       for (const [index, holder] of holders.entries()) {

@@ -107,6 +107,7 @@ export interface FreeBuyerDependencies {
   conversationKey?: ReturnType<typeof createConversationKey>;
   optionRefusals?: OptionRefusals;
   resendAfterSend?: boolean;
+  onRemoteBusy?(): never;
   enter?(): () => void;
   // Hands a selected seller back once this request is done with it (free requests side by side).
   done?(winner: FreeWinner): void;
@@ -381,8 +382,10 @@ async function attemptSelectedFree(
   } catch (error) {
     failBuyerTelemetry(observer, error, signal, delivered);
     if (!(error instanceof FreeClientError) || signal.aborted) throw error;
+    const busy = !delivered && turns.placeTaken(error);
+    if (busy && !error.delivered) dependencies.onRemoteBusy?.();
     if (!error.sent && !delivered) return turns.unsentOutcome(error);
-    if (dependencies.resendAfterSend && !delivered && turns.placeTaken(error))
+    if (dependencies.resendAfterSend && busy)
       return new turns.TakenPlace(winner.nodeId, error);
     const refusal = freeRefusal(dependencies, input, winner, request, error);
     if (!visible && (refusal ? another : resend && resendable(error)))

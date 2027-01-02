@@ -1,7 +1,5 @@
 // Seller-side Iroh server: admits connections, rate-limits peers and bridges each bounded request to the
 // local inference origin under ingress and egress deadlines.
-import type { BiStream, Connection, Endpoint } from '@number0/iroh';
-
 import {
   HTTP_STATUS,
   TRANSPORT_LIMITS,
@@ -16,6 +14,11 @@ import {
   GYBLOS_ALPN,
   RECEIPT_CHANNEL,
 } from '@gyblos/protocol/constants';
+import type {
+  PeerStream as BiStream,
+  SellerConnection as Connection,
+  SellerEndpoint,
+} from '@gyblos/protocol/peer';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
@@ -31,6 +34,7 @@ import {
   admitBatchQuery,
   admitBatchTurn,
   createTurnlessApprovals,
+  negotiatedService,
   uncountedBusy,
 } from './batch-admission';
 import {
@@ -51,7 +55,11 @@ import { handleIrohConnection } from './iroh-connection';
 import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
-import { createPeerConnections, slotOf } from './peer-connections';
+import {
+  createPeerConnections,
+  servePeerListeners,
+  slotOf,
+} from './peer-connections';
 import { createConnectionPlaces } from './quiet-places';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
@@ -62,7 +70,7 @@ const { connectMs, requestMs } = TRANSPORT_TIMEOUTS;
 const REQUEST_BYTES = HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes;
 
 export function serveIroh(
-  endpoint: Endpoint,
+  listeners: SellerEndpoint | readonly SellerEndpoint[],
   origin: string,
   relayOnly = false,
   control?: ControlService,
@@ -70,6 +78,7 @@ export function serveIroh(
   limits: TransportLimits = TRANSPORT_LIMITS,
   receipts?: ReceiptService,
   batchSessions?: BatchChannelService,
+  onListenerEnd?: (endpoint: SellerEndpoint) => void,
 ) {
   const receiptServer = receipts ? createReceiptServer(receipts) : undefined;
   const limiter = createPeerLimiter(Date.now, limits);
@@ -175,38 +184,6 @@ export function serveIroh(
     );
   }
 
-  async function batchConnection(
-    alpn: string,
-    connection: Connection,
-    signal: AbortSignal,
-    peer: string,
-    mine: ReturnType<typeof held.hold>,
-  ) {
-    if (!batchSessions) return;
-    const turn = {
-      limiter,
-      queries: sessionQueries,
-      peer,
-      allowed: () => routeAllowed(connection),
-      serve: mine.serve,
-      collect,
-    };
-    await handleBatchChannelConnection(
-      connection,
-      uncountedBusy(mine.watch(batchSessions), () => limiter.restore(peer)),
-      signal,
-      (querySignal) => admitBatchTurn(turn, querySignal),
-      () => closed,
-      () => routeAllowed(connection),
-      {
-        admit: () => limiter.consume(peer),
-        delivered: () => limiter.delivered(peer),
-      },
-      alpn === SESSION_BLOCKS.alpn,
-      mine.first,
-    );
-  }
-
   async function servePaid(
     alpn: string,
     connection: Connection,
@@ -227,15 +204,41 @@ export function serveIroh(
         isClosed,
         allowed,
       );
-    if (alpn !== SESSION_STOP.alpn)
-      return batchConnection(alpn, connection, signal, peer, mine);
-    const stops = held.stopping(service);
-    const mayStop = () => allowed() && answering(peer);
-    return handleStopConnection(connection, stops, signal, isClosed, mayStop);
+    if (alpn === SESSION_STOP.alpn) {
+      const stops = held.stopping(service);
+      const mayStop = () => allowed() && answering(peer);
+      return handleStopConnection(connection, stops, signal, isClosed, mayStop);
+    }
+    const multiplexed = alpn === SESSION_BLOCKS.windowAlpn;
+    const negotiated = negotiatedService(mine.watch(service), multiplexed);
+    if (!negotiated) return connection.close(streamCloseCode, []);
+    const turn = {
+      limiter,
+      queries: sessionQueries,
+      batchSessions: multiplexed ? service : undefined,
+      peer,
+      allowed,
+      serve: mine.serve,
+      collect,
+    };
+    await handleBatchChannelConnection(
+      connection,
+      uncountedBusy(negotiated, () => limiter.restore(peer)),
+      signal,
+      (querySignal) => admitBatchTurn(turn, querySignal),
+      isClosed,
+      allowed,
+      {
+        admit: () => limiter.consume(peer),
+        delivered: () => limiter.delivered(peer),
+      },
+      alpn === SESSION_BLOCKS.alpn || multiplexed,
+      mine.first,
+      turn.batchSessions?.blockWindow,
+    );
   }
 
   const answering = (peer: string) => held.answering(peer, batchSessions);
-
   function leasesFor(peer: string, alpn: string, paid: boolean) {
     if (!held.expects(peer, alpn, batchSessions)) return undefined;
     const family = connectionFamily(alpn);
@@ -329,7 +332,7 @@ export function serveIroh(
     }
   }
 
-  const running = (async () => {
+  async function accept(endpoint: SellerEndpoint) {
     while (!closed) {
       const incoming = await endpoint.acceptNext();
       if (!incoming) break;
@@ -372,27 +375,21 @@ export function serveIroh(
             connection.close(streamCloseCode, []);
             return;
           }
-          void handle(connection).catch(() =>
-            connection.close(streamCloseCode, []),
-          );
+          const close = () => connection.close(streamCloseCode, []);
+          void handle(connection).catch(close);
         })().catch(() => undefined);
       } catch {
         await incoming.ignore().catch(() => undefined);
       }
     }
-  })();
-  void running.catch(() => {
-    closed = true;
-    places.closeAll();
-    void endpoint.close();
-  });
-  return {
-    running,
-    async close() {
+  }
+  return servePeerListeners(
+    listeners,
+    accept,
+    () => {
       closed = true;
       places.closeAll();
-      await endpoint.close();
-      await running;
     },
-  };
+    onListenerEnd,
+  );
 }

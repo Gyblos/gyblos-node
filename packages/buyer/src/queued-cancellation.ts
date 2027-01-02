@@ -18,7 +18,7 @@ import { sellerBusyNotice } from './seller-busy-notice';
 
 export type QueuedChats = Map<string, () => number>;
 
-function queueId(request: IncomingMessage) {
+export function queueId(request: IncomingMessage) {
   const id = request.headers[BUYER_API.QUEUE_ID_HEADER];
   return typeof id === 'string' && BUYER_API.POLICY_PATTERN.test(id)
     ? id
@@ -86,7 +86,7 @@ type WaitClock = Required<Pick<ChatRequestDispatch, 'hold' | 'allowance'>>;
 type Executors = ReturnType<typeof buyerApiKeyExecutors>;
 
 export function scheduledExecutors(
-  schedule: QuestionPlace['schedule'],
+  { schedule, refresh }: QuestionPlace,
   { execute, stream }: Executors,
   sessionAccess?: BuyerSessionAccess,
 ) {
@@ -95,6 +95,7 @@ export function scheduledExecutors(
     paid: false,
     dispatched: false,
     askedAt: performance.now(),
+    windowReady: refresh,
   };
   const enter = async <T>(
     signal: AbortSignal,

@@ -3,7 +3,7 @@
 // concurrency limits but not inference quota, and retain their own bounded query admission.
 import { TRANSPORT_LIMITS, type TransportLimits } from '@gyblos/config';
 
-import type { ConnectionFamily } from './constants';
+import { WINDOW_LAUNCH_FRAMES, type ConnectionFamily } from './constants';
 
 interface PeerWindow {
   active: number;
@@ -14,6 +14,7 @@ interface PeerWindow {
   families: Map<ConnectionFamily, number>;
 }
 interface QueryWaiter {
+  maximum?: number;
   signal: AbortSignal;
   finish(release?: () => void): void;
 }
@@ -26,6 +27,8 @@ export function createPeerLimiter(
   // Only admitted work adds an entry, bounded by the global window budget.
   const requestCounts = new Map<string, number>();
   const paidCounts = new Map<string, number>();
+  const windowFrames = new Map<string, number>();
+  let totalFrames = 0;
   const waitingQueries = new Map<string, QueryWaiter>();
   let active = 0;
   let globalStarted = now();
@@ -58,6 +61,8 @@ export function createPeerLimiter(
     globalRequests = 0;
     requestCounts.clear();
     paidCounts.clear();
+    windowFrames.clear();
+    totalFrames = 0;
     for (const [peer, window] of windows) {
       window.reserved = 0;
       if (window.active === 0 && window.leases === 0) windows.delete(peer);
@@ -177,11 +182,11 @@ export function createPeerLimiter(
     if (window && window.quotaLeases > 0) window.reserved++;
   }
 
-  function enterQuery(nodeId: string) {
+  function enterQuery(nodeId: string, maximum = limits.maxPeerConcurrent) {
     refresh();
     if (active >= limits.maxConcurrent) return undefined;
     const window = windowFor(nodeId);
-    if (!window || window.active >= limits.maxPeerConcurrent) return undefined;
+    if (!window || window.active >= maximum) return undefined;
     window.active++;
     active++;
     return activeLease(window);
@@ -191,7 +196,7 @@ export function createPeerLimiter(
     for (const [nodeId, waiter] of waitingQueries) {
       if (waiter.signal.aborted) waiter.finish();
       else {
-        const release = enterQuery(nodeId);
+        const release = enterQuery(nodeId, waiter.maximum);
         if (release) waiter.finish(release);
       }
     }
@@ -203,6 +208,34 @@ export function createPeerLimiter(
     // A mixed session connection must remain reachable for recovery after execution quota is spent.
     registerQuery: (nodeId: string, family: ConnectionFamily) =>
       register(nodeId, family, false),
+    windowFrame(nodeId: string, width: number) {
+      refresh();
+      const ceiling = Math.min(
+        width + (paidCounts.get(nodeId) ?? 0),
+        limits.paidRequestsPerWindow,
+      );
+      const count = windowFrames.get(nodeId) ?? 0;
+      if (
+        !windows.get(nodeId)?.active ||
+        !Number.isSafeInteger(width) ||
+        width < 2 ||
+        count >= WINDOW_LAUNCH_FRAMES * ceiling ||
+        totalFrames >= WINDOW_LAUNCH_FRAMES * limits.globalRequestsPerWindow
+      )
+        return undefined;
+      windowFrames.set(nodeId, count + 1);
+      totalFrames++;
+      const period = globalStarted;
+      let returned = false;
+      return () => {
+        if (period !== globalStarted || returned) return;
+        returned = true;
+        const used = windowFrames.get(nodeId)!;
+        if (used === 1) windowFrames.delete(nodeId);
+        else windowFrames.set(nodeId, used - 1);
+        totalFrames--;
+      };
+    },
     delivered(nodeId: string) {
       refresh();
       const paid = paidCounts.get(nodeId) ?? 0;
@@ -249,9 +282,9 @@ export function createPeerLimiter(
     enterQuery,
     // One cancellable handoff per peer, globally bounded by the existing active-work limit.
     // Waiting holds no active slot and consumes no inference allowance. The caller bounds its lifetime.
-    async waitQuery(nodeId: string, signal: AbortSignal) {
+    async waitQuery(nodeId: string, signal: AbortSignal, maximum?: number) {
       if (signal.aborted) return undefined;
-      const release = enterQuery(nodeId);
+      const release = enterQuery(nodeId, maximum);
       if (release) return release;
       if (
         waitingQueries.has(nodeId) ||
@@ -265,7 +298,7 @@ export function createPeerLimiter(
           signal.removeEventListener('abort', abort);
           resolve(release);
         };
-        waitingQueries.set(nodeId, { signal, finish });
+        waitingQueries.set(nodeId, { signal, finish, maximum });
         signal.addEventListener('abort', abort, { once: true });
       });
     },

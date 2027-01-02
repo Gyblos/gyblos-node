@@ -277,6 +277,7 @@ async function seed(
   row: PoolRow,
   now: number,
   lock: ProcessLock,
+  maxInFlight?: number,
 ) {
   const pathsFor = poolPaths(paths, row);
   await finishBatchSeed(pathsFor, lock);
@@ -300,7 +301,7 @@ async function seed(
   await withBatchState(pathsFor, () =>
     writePrivateFile(
       pathsFor.state,
-      JSON.stringify(initialRecord(row.terms, now)),
+      JSON.stringify(initialRecord(row.terms, now, maxInFlight)),
       BATCH_SESSION_DEFAULTS.stateBytes,
       { exclusive: true },
     ),
@@ -317,6 +318,7 @@ export async function openPoolStore(
   paths: BatchPoolPaths,
   now: () => number,
   childCheck: typeof poolChild = poolChild,
+  maxInFlight?: number,
 ) {
   await ensurePrivatePaymentPaths(paths);
   const lock = await acquireProcessLock(paths.lock);
@@ -351,12 +353,12 @@ export async function openPoolStore(
       return sessionFail(SESSION_CODES.UNAVAILABLE);
     }
   };
-  const prepare = async (row: PoolRow) => {
+  const prepare = async (row: PoolRow, window = maxInFlight) => {
     if (row.ready) {
       await childCheck(paths, row);
       return;
     }
-    const previous = await seed(paths, row, now(), lock);
+    const previous = await seed(paths, row, now(), lock, window);
     await update((next) => {
       const entry = next.entries.find(
         (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,

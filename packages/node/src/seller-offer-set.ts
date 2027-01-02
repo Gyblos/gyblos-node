@@ -9,6 +9,7 @@ import type { GenerationHold } from './control-readiness';
 import type { DeclaredEstimate } from './declared-estimate';
 import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
+import type { OfferUpstream } from './upstream-run';
 
 interface SellerOfferObservation {
   start(onAvailable?: () => Promise<unknown>): void;
@@ -16,6 +17,7 @@ interface SellerOfferObservation {
 }
 
 export interface LiveSellerOffer extends ControlOffer {
+  upstream?: OfferUpstream;
   // Position in config.toml [[offers]].
   index: number;
   offer: SellerCatalogOffer;

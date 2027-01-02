@@ -26,8 +26,8 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records only failed payment-channel operations, failed rent sweeps and failed
-  cached-input writes (see [Coverage](#coverage)).
+  records failures in payment channels, listeners, rent sweeps, cached-input
+  writes and local earnings estimates (see [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
@@ -66,13 +66,24 @@ unreadable file falls back to the defaults and never stops a withdraw.
 
 ## Coverage
 
+- **Seller transport.** Component `seller-transport`, operation `listen`. Phase
+  `startup` records a dual seller starting with one route. Phase `runtime`
+  records a listener ending while the seller is running. Codes are
+  `SELLER_RELAY_OFFLINE` and `SELLER_HTTPS_OFFLINE`. Phase `cleanup` records
+  `SELLER_LISTENER_CLEANUP_FAILED` if the Iroh relay watcher or a listener
+  cannot be released during startup. These records omit the origin, addresses,
+  certificate and exception. A DNS outage alone does not close a listener.
+
 - **Buyer HTTP boundary.** Admission refusals, invalid input, execution
   failures, request deadlines and client disconnects. Each admitted chat request
   emits at most one terminal failure. A question refused because the network did
   not answer the seller's identity check records
-  `SELLER_VERIFICATION_UNAVAILABLE`, without the seller. At level `debug` the
-  buyer also records successful chat and count-token completions, without
-  content. Each chat record carries the request's `timing` block; see
+  `SELLER_VERIFICATION_UNAVAILABLE`. Other selection failures retain their
+  catalog code, including `NO_SELLER_CANDIDATES`, `PINNED_SELLER_REJECTED`,
+  `SELLER_RATE_LIMITED` and `NO_ACCEPTABLE_CONTROL_OFFER`. These records omit
+  the seller, retry time and refusal text. At level `debug` the buyer also
+  records successful chat and count-token completions, without content. Each
+  chat record carries the request's `timing` block; see
   [request-timing.md](request-timing.md).
 - **Desktop buyer start.** Component `buyer`, operation `start`, phase `start`,
   level `warn`: when a start of the desktop app's buyer fails with an error, the
@@ -138,6 +149,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Unsent reservations.** Component `buyer-channel`, operation
+  `release-unsent`, phase `cleanup`. A failed release after local admission
+  records `UNSENT_RESERVATION_RETAINED`. Keep the reservation for review.
+  Preserve the original cancellation or failure even if the diagnostic fails.
 - **Answers whose payment waits.** Component `buyer-channel`, operation
   `approve-answer`, phase `send`: when the seller does not acknowledge the
   signature of an answer that the buyer checked and delivered, the buyer records
@@ -282,12 +297,25 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `save`) and `NETWORK_OPEN_FAILED` when reopening the previous network after a
   failed save (phase `open`). Records hold no channel, wallet, path or error
   message, and a diagnostics failure never changes the withdraw or the switch.
-- **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
+- **Seller payment channels.** Component `seller-channel` records one primary
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`, `resume-block`,
   `top-up`). The peer check and concurrent-request guard precede recording.
   Admission and backend failures during preparation, first opening and renewal
-  are covered. Codes come only from catalogs:
+  are covered. The default phase is `exchange`. During `execute`, the first
+  observed failure in a tracked step sets a more specific phase. The model
+  generation step uses `model`, including inference checks. Delivery and
+  checkpoint exchange use `stream`. Reservation, checkpoint persistence, payment
+  acceptance and release use `writer`. A failed acceptance within a stream keeps
+  the writer phase as the error propagates. Additional engine detail carries the
+  same phase and local correlation ID. Each concurrent attempt has its own
+  context even if two operations reject with the same error object. The context
+  stores only the phase. Never join the log to a caller-supplied request
+  identifier.
+
+  A phase identifies where a failure surfaced. Use the session records and chain
+  observation for charge and recovery decisions. Earlier records with only
+  `exchange` cannot distinguish these steps. Codes come only from catalogs:
   - the payment SDK's error name when the failure carries one, even when a
     session layer replaced it with a generic code (for example
     `invalid_batch_settlement_svm_settlement_simulation`: the SDK reported a
@@ -343,6 +371,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   one `SELLER_CACHED_INPUT_WRITE_FAILED` per start. It keeps counting in memory
   and tries again after the next answer. The record holds no model, path or
   error text, and the failure never changes an answer or its payment.
+
+- **Seller earnings.** Component `seller-earnings`, operation `record`, emits
+  `SELLER_EARNINGS_READ_FAILED` in phase `read`, `SELLER_EARNINGS_SAMPLE_FAILED`
+  in phase `sample` or `SELLER_EARNINGS_WRITE_FAILED` in phase `write`. Each
+  code is recorded at most once per start. A corrupt file leaves the seller
+  without prior totals. The next valid sample starts a new history. Failures in
+  local estimates never change admission, signed rates or settlement.
 
 - **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
   record per failed step of the sweep that returns the rent of finished channel

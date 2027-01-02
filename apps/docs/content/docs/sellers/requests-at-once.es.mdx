@@ -17,9 +17,12 @@ Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea
 
 ## Qué hace este ajuste [#que-hace]
 
-- Es un solo número para todo el vendedor, de 1 a 16. Lo comparten las solicitudes gratuitas, pagadas y con crédito
-  de bienvenida de todas las ofertas.
-- Cada comprador sigue recibiendo una respuesta a la vez.
+Si [habilitas ambas rutas](/es/sellers/transports) y eliges 5, puedes atender por ejemplo a tres compradores por Iroh y dos por HTTPS. El sexto espera o recibe la señal de ocupado independientemente de la ruta.
+
+- El límite de `[limits]` va de 1 a 500 y se aplica al conjunto de ofertas. Lo comparten las solicitudes
+  gratuitas, pagadas y con crédito de bienvenida.
+- Un canal de pago estándar procesa una solicitud a la vez. Para procesar varias en el mismo canal,
+  ambos extremos deben negociar un límite al abrirlo. Aumentar el límite del motor por sí solo no basta.
 - Tu vendedor revisa el motor de cada oferta de vez en cuando. Esa revisión usa un lugar libre, y una solicitud que
   necesita ese lugar la cancela y espera a que termine antes de usarlo.
 - `1` significa una solicitud en total, aunque tengas varias ofertas.
@@ -28,19 +31,22 @@ Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea
 
 ## Limita un modelo [#limite-del-modelo]
 
-Agrega `max_concurrent_requests = 2` justo debajo de `[[offers]]` para ese modelo, antes de las tablas
-anidadas. Elige de 1 a 16. Con un límite compartido de 5, ese modelo puede usar dos lugares y otro modelo
-puede ocupar los tres restantes. Ningún modelo puede superar el límite compartido. Un modelo sin ajuste
-propio hereda el límite compartido o usa uno por defecto. Si solo fijas límites por modelo, su suma
-determina el límite compartido, hasta 16. La versión 0.1.0-beta.20 rechaza un archivo con un límite por modelo:
-actualiza antes de agregarlo y quítalo antes de volver a ella.
+Agrega `max_concurrent_requests = 2` justo debajo de `[[offers]]`, antes de las tablas anidadas.
+Elige de 1 a 16. Con un límite compartido de 5, si ese modelo ocupa dos lugares, quedan tres para
+otras ofertas. Si fijas un límite compartido de 1, también se aplica a ese modelo.
 
-Ejecuta `gyblos doctor` para revisar los ajustes. El vendedor puede publicar los límites configurados.
-Un límite no indica cuántos lugares quedan libres ahora. Cada canal de pago sigue procesando una solicitud a la vez.
+Un modelo sin ajuste propio hereda el límite compartido, incluso si supera 16. Si omites el límite
+compartido, suma los límites de los modelos, cuenta uno por cada oferta sin límite y aplica un máximo
+total de 16. Por ejemplo, dos modelos con límites de 10 pueden atender juntos hasta 16 solicitudes.
+
+La versión 0.1.0-beta.20 rechaza un archivo con un límite por modelo. Actualiza antes de agregarlo y
+quítalo antes de volver a esa versión. Ejecuta `gyblos doctor` para revisar los límites efectivos.
+Los compradores que solicitan la política firmada del vendedor pueden ver esos límites.
+La cantidad de lugares libres cambia con cada solicitud.
 
 ## Qué ve un comprador cuando no quedan lugares [#sin-lugares]
 
-Cuando todos los lugares están ocupados, tu vendedor no da un precio. El comprador todavía no envió su pregunta y no
+Cuando se llena el modelo solicitado o el vendedor completo, tu vendedor no da un precio. El comprador todavía no envió su pregunta y no
 paga nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo que pueda responder ya,
 salvo que el comprador haya elegido el tuyo. Un comprador que tiene un canal de pago contigo te vuelve a preguntar primero durante unos 3 segundos.
 
@@ -61,11 +67,29 @@ Un comprador con un canal abierto que no está preguntando nada no ocupa un luga
 un canal con un vendedor que responde 5 solicitudes a la vez. Cuando los 16 están abiertos, un comprador nuevo puede
 ocupar el lugar de uno que no usó su canal en 10 minutos ([Cobra](/es/sellers/get-paid)).
 
+### Solicitudes simultáneas en un canal de pago [#ventana-del-canal]
+
+Omite `session_window` para mantener el funcionamiento secuencial. Si ambos extremos admiten
+solicitudes simultáneas, puedes añadir `session_window = 4` en `[limits]`. Elige un entero de 2 a 500.
+El comprador y el vendedor deben acordar la ventana al abrir un canal nuevo. Solo pueden hacerlo para
+ofertas de pago que permitan a ambos recontar los tokens y en solicitudes sin herramientas ejecutables.
+
+Con una ventana de 4 y un límite de generación de 2, tu vendedor puede generar dos respuestas a la vez.
+La ventana no aumenta la capacidad del motor, las conexiones ni el número de canales abiertos.
+
+Los canales abiertos conservan la capacidad acordada. Antes de cambiar o quitar `session_window`
+o de volver a una versión anterior, deja que terminen las solicitudes, cierra los canales afectados
+y concilia los pagos pendientes. Tras la liquidación, el mismo comprador puede abrir otro canal
+con la nueva capacidad. Ambas partes conservan el historial de cargos.
+
 ## Conexiones [#conexiones]
 
-No hace falta que definas `max_connections`: pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al menos 3 por
-cada solicitud, o tu vendedor no arranca (`INVALID_LIMIT`). Cada solicitud puede usar tres conexiones: una para pedir
-el precio, otra para la respuesta y otra para su recibo.
+Por defecto, el vendedor reserva cuatro conexiones por lugar, con un mínimo de 8 y un máximo de 64.
+Cada solicitud puede usar una conexión para la cotización, otra para la respuesta y otra para el recibo.
+
+Si configuras la concurrencia del vendedor o de un modelo y el total supera uno, reserva al menos tres
+conexiones por lugar para los primeros 16. Para 5 solicitudes necesitas 15 conexiones. A partir de 16,
+el mínimo es 48. Revisa `max_connections` y `global_requests_per_minute` si ves `INVALID_LIMIT`.
 
 ## Configura tu motor [#configura-tu-motor]
 
@@ -74,8 +98,7 @@ mientras corre su límite de tiempo, y tu vendedor no puede saberlo.
 
 ### vLLM [#vllm]
 
-Normalmente no hay nada que configurar: vLLM acepta muchas más de 16 solicitudes por defecto. Comprueba solo que no lo
-iniciaste con un `--max-num-seqs` menor que tu número.
+Revisa `--max-num-seqs` y mide el rendimiento con tu longitud de contexto y memoria disponible antes de subir el límite.
 
 ### Ollama [#ollama]
 
@@ -99,7 +122,7 @@ requests` en su registro:
 `nemotron_h_moe`, `nemotron_h_omni`
 
 `ollama show` seguido del modelo imprime su arquitectura. Las versiones más nuevas de Ollama pueden no tener este límite.
-Con uno de estos modelos, pon `max_concurrent_requests = 1`. Sin ese valor, dos ofertas en ese motor podrían responderse
+Con uno de estos modelos, pon `max_concurrent_requests = 1` en `[limits]`. Sin ese valor, dos ofertas en ese motor podrían responderse
 a la vez, y una de ellas esperaría dentro del motor.
 
 ### Otros motores [#otros-motores]
@@ -160,9 +183,30 @@ Los [recibos](/es/reference/data-and-privacy#recibos) pueden incluir el conteo d
 | Servidor de llama.cpp                     | Nada                                                             |
 | Ollama                                    | Nada, pero usa una versión reciente: las antiguas no la informan |
 | API de un proveedor compatible con OpenAI | Nada, si el proveedor la informa                                 |
-| API de Anthropic                          | Muestra 0%: Gyblos no le pide a Anthropic que use su caché       |
+| API de Anthropic                          | Usa `prompt_cache = true` para solicitar el uso de la caché      |
 
 Un motor que no la informa muestra `not reported by the engine`.
+
+### Pide al proveedor que guarde un prefijo en caché [#cache-del-proveedor]
+
+En la tabla `engine = { ... }` del modelo, añade `prompt_cache = true` y reinicia el vendedor.
+Omítelo o usa `false` para no enviar indicaciones. Algunos proveedores usan la caché automáticamente
+en ambos casos. Antes de activarlo, comprueba que el modelo del proveedor acepte el campo.
+
+- **Mistral y API compatibles** (`kind = "openai"`). Gyblos envía un `prompt_cache_key` opaco que se
+  mantiene para el mismo nodo comprador y modelo hasta que reinicias el vendedor. Un gateway puede
+  representar a muchos usuarios con un solo nodo comprador. La clave ayuda a enrutar los prefijos
+  repetidos, pero no garantiza reutilización ni aislamiento entre usuarios. [Guía de caché de Mistral](https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
+  Para la [API de chat de Mistral](https://docs.mistral.ai/api/endpoint/chat), usa
+  `stream_options = false` en la misma tabla del motor para omitir el campo adicional.
+  Comprueba que el modelo informe del consumo final antes de publicarlo.
+- **Mensajes de Anthropic** (`kind = "anthropic"`). Gyblos envía `cache_control` con el valor
+  `{"type":"ephemeral"}` en la solicitud. La duración predeterminada es de cinco minutos. Las escrituras
+  pueden costar más que la entrada normal. Revisa las [tarifas del proveedor](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+  y [configura el coste de escritura](/es/sellers/get-paid#margen-por-modelo) antes de activarlo.
+
+El vendedor controla estas indicaciones e ignora las que envía el comprador. Para saber si la
+reutilización te beneficia, compara las lecturas informadas y el ahorro estimado tras las escrituras.
 
 ## Compruébalo [#compruebalo]
 

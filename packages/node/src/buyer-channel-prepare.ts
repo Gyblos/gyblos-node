@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto';
 
 import type { PriceGuardResult } from '@gyblos/core/price-guard';
 import { recountSessionInput } from '@gyblos/core/session-input';
-import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_CHANNEL,
   BATCH_METHODS,
@@ -48,6 +47,7 @@ import {
   UnsentSellerBusyError,
 } from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
+import { preparedChannel } from './prepared-channel';
 
 type Offer = SignedOfferV2['offer'];
 export function meterForModel(options: MeteringPorts, offer: Offer) {
@@ -209,21 +209,20 @@ export function rejectUnfinishedClose(
   throw switching ? failure : new UnsentChannelRequestError(nodeId, failure);
 }
 
-async function withChannelAuthorization<T>(
+export async function withChannelAuthorization<T>(
   authorize: BuyerSessionOptions<BatchDestination>['authorizeRequest'],
   quote: SignedOfferV2,
   signal: AbortSignal,
-  start: () => Promise<T>,
+  start: (release?: () => Promise<void>) => Promise<T>,
 ): Promise<T> {
   signal.throwIfAborted();
-  if (authorize) {
-    const release = await authorize(quote, signal);
-    if (signal.aborted) {
-      await release?.().catch(() => undefined);
-      signal.throwIfAborted();
-    }
+  if (!authorize) return start();
+  const release = await authorize(quote, signal);
+  if (signal.aborted) {
+    await release?.().catch(() => undefined);
+    signal.throwIfAborted();
   }
-  return start();
+  return start(release);
 }
 
 export type StartChannelWork = <T>(work: () => Promise<T>) => Promise<T>;
@@ -322,11 +321,18 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     options.openingSupportsBlocks === true &&
     typeof meter.stablePrefix === 'function' &&
     quote.offer.meteringMode !== CONTROL_METERING_MODES.DECLARED;
+  const blockWindow = quote.offer.blockWindow;
+  if (blockWindow && !blocks) return batchFail(SESSION_CODES.BINDING);
   const client = createBatchChannelClient(
     options.endpoint,
     options.destination(terms),
     terms.sellerNodeId,
-    { ...options.transport, now: options.now, blocks },
+    {
+      ...options.transport,
+      now: options.now,
+      blocks,
+      windowPrepare: !!blockWindow,
+    },
   );
   try {
     const reply = await client.exchange(
@@ -341,28 +347,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     if (!reply.result || !('terms' in reply.result))
       return batchFail(SESSION_CODES.BINDING);
     matchBatchTerms(reply.result.terms, terms);
-    const signature = quote.signature;
-    const binding = canonicalJson(terms);
-    let used = false;
-    return {
-      consume(
-        current: SignedOfferV2,
-        proposed: PaymentSessionTerms,
-        blockMode: boolean,
-        needsExtended: boolean,
-      ) {
-        if (
-          used ||
-          (needsExtended && !extended) ||
-          current.signature !== signature ||
-          canonicalJson(proposed) !== binding ||
-          blockMode !== blocks
-        )
-          return false;
-        used = true;
-        return true;
-      },
-    };
+    return preparedChannel(quote, terms, blocks, extended);
   } catch (error) {
     if (error instanceof BatchClientError) {
       if (error.code === PAID_EXECUTION_CODES.PEER)

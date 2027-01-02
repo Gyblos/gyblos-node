@@ -293,9 +293,9 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     },
     await (blockMode ? blockDigest : batchExecutionDigest)(request),
   );
-  signal.throwIfAborted();
   if (blockMode)
     return runBuyerBlocks(context, request, signal, recounted, onDelta);
+  signal.throwIfAborted();
   return runBuyerSession(context, request, {
     started,
     verifyUsage: async (result) =>

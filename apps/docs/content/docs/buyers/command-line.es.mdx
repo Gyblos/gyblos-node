@@ -112,6 +112,50 @@ ejecución diferente.
 más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera
 propietaria desde una fuente independiente y de confianza.
 
+El catálogo muestra las tarifas de entrada y salida. El vendedor puede ofrecer un
+[descuento por lecturas de caché](/es/sellers/get-paid#cache-reads) en la oferta
+firmada de una solicitud concreta. Revisa el importe aprobado para conocer el cobro.
+
+## Deja que el comprador elija la conexión [#transport]
+
+En versiones compatibles el valor predeterminado es `GYBLOS_BUYER_TRANSPORT=auto`. Sigue usando el mismo
+modelo y la misma dirección de API. El comprador elige una ruta compatible al vendedor, que puede ofrecer
+[Iroh, HTTPS o ambos](/es/sellers/transports). El vendedor aparece una sola vez. Elegir transporte
+no cambia la cotización ni el límite de gasto.
+
+Para probar la conexión en macOS o Linux, sustituye `NODE_ID` por el NodeId verificado de forma independiente
+de un vendedor que ofrezca el mismo modelo gratuito por ambas rutas. Inicia sesión y mantén el máximo
+por respuesta en cero. Ejecuta un comando a la vez. Cada uno abre un chat nuevo. En Windows, define
+`$env:GYBLOS_BUYER_TRANSPORT` en PowerShell antes de iniciar el comprador.
+
+```sh
+GYBLOS_BUYER_TRANSPORT=iroh gyblos buyer chat --seller NODE_ID
+GYBLOS_BUYER_TRANSPORT=https gyblos buyer chat --seller NODE_ID
+```
+
+- `iroh` permite conexiones Iroh directas o por relay. `GYBLOS_BUYER_RELAY_ONLY=1` limita al comprador a
+  Iroh por relay, incluso en `auto`.
+- `https` exige un vendedor compatible con un origen HTTPS verificado. Quita los ajustes de escucha y
+  dirección externa de Iroh antes de elegirlo. Es incompatible con el modo solo relay.
+- `auto` reutiliza una conexión verificada. Con dos rutas nuevas compatibles prueba Iroh primero.
+  Mientras funciona, el comprador puede recordar que HTTPS funcionó para ese NodeId y origen. Solo
+  puede cambiar de ruta por un fallo de conexión **antes de enviar datos de la aplicación**. Si el
+  vendedor está ocupado, cambia la identidad o el resultado es incierto, evita repetir la solicitud
+  por la otra ruta. Revisa el estado de una respuesta interrumpida y su canal antes de hacer otro pedido.
+
+Agrega `--timing` a `gyblos buyer chat` para ver los tiempos locales de conexión. Si una solicitud
+requiere una conexión nueva, `connect-iroh` o `connect-https` registra cada intento y su resultado.
+Una conexión reutilizada no necesita otro paso. La ruta de ejecución puede ser `https`, `iroh-direct`,
+`iroh-relay` o `unknown`. Las [métricas públicas](/es/reference/data-and-privacy#observaciones) agrupan
+HTTPS en `unknown`.
+
+Si configuras un vendedor a mano, conserva `owner`, `node_id` y los ajustes de confianza en la misma
+entrada `[[sellers]]`. Verifica el origen directamente con el vendedor antes de agregar
+`https_origin = "https://infer.example.com"`. El origen por sí solo selecciona HTTPS. Para permitir
+ambas rutas, conserva `relay_url` o una lista `direct_addresses` con al menos una dirección, o añade
+`iroh_available = true` para usar los ajustes predeterminados de Iroh. Un vendedor fijado manualmente
+sin un origen sigue en Iroh. Deja la dirección privada del motor fuera de este archivo.
+
 ## Chatea en la terminal [#chat]
 
 ```sh
@@ -131,6 +175,11 @@ Puedes autorizar una opción de precios por cada proceso de `chat` o `start`.
 - En Auto de pago, detén el comprador, fija un máximo por respuesta mayor que 0 con `gyblos buyer max` y luego establece los máximos de entrada y salida con `gyblos buyer auto <entrada> <salida>` en USDC por millón de tokens. Luego añade `--auto-price-ceilings` sin `--seller`. Si alguna tarifa supera el límite, Auto puede elegir otro vendedor antes de enviar la pregunta. Auto comprueba estos límites independientemente de los precios que confirmaste antes y los conserva sin cambios.
 - Para un vendedor fijo, usa `--seller <nodeId> --price-tolerance 5` para autorizar hasta un 5 % por encima de cada tarifa confirmada para ese modelo. Una tarifa confirmada de 1,00 permite 1,05. La siguiente pregunta sigue teniendo un límite de 1,05. Una tarifa de cero debe mantenerse en cero.
 
+Para limitar por separado el precio de las lecturas de caché, configura
+`cached_input_usdc_per_mtok` en `[request.price_ceilings]` en la configuración del
+comprador. Usa un decimal entre comillas, como `"0.01"`. Si la oferta firmada
+omite esa tarifa, el precio normal de entrada debe respetar este límite.
+
 Ninguna opción se combina con `--accept-price-change`. Los límites de gasto siguen vigentes, incluso si caduca una cotización.
 
 Cuando el vendedor que elegiste con `--seller` no puede responder, no se envía nada, y el mensaje dice el motivo y qué hacer si el comprador puede saberlo: su precio supera tus límites, tu máximo por respuesta es demasiado bajo para él, no sirve el modelo, no se encontró ningún vendedor con ese NodeId o no está respondiendo ahora.
@@ -140,6 +189,8 @@ De forma predeterminada, cada pregunta pagada se revisa contra un precio confirm
 Cuando se usa un precio confirmado, el comprador vuelve a leerlo tras comprobar el canal. Si otra operación cambió alguna de las tarifas, se detiene antes de enviar la pregunta y devuelve `PAYMENT_SESSION_PRICE_CHANGED`. Revisa el nuevo precio antes de volver a preguntar.
 
 Si tu pregunta tiene que esperar porque el vendedor está respondiendo a otra persona, el chat imprime `The seller is busy with other requests.` una vez en stderr, también con `--json`, y después la respuesta.
+
+Si cambias a un modelo gratuito mientras el mismo vendedor sigue respondiendo una consulta de pago, el comprador puede esperar a que terminen las consultas de pago. Vuelve a comprobar el precio antes de enviar la pregunta. Por defecto se detiene si la nueva oferta tiene costo. Puedes cancelar la pregunta en espera sin interrumpir las consultas de pago.
 
 Mientras un canal de pago se abre en la cadena, el chat imprime una línea `Preparing payment` en stderr al empezar la apertura y luego cada cinco segundos aproximadamente, con la fase y el tiempo transcurrido. La espera de la apertura de un canal está acotada: como máximo unos cuatro minutos y medio; pasado ese tiempo, el chat devuelve un error. Tu pregunta se envía cuando el canal está listo, mientras la cotización de precio sigue vigente. Si detienes el chat mientras se abre un canal y lo inicias de nuevo, tu próxima pregunta a ese vendedor espera el mismo depósito en lugar de abrir otro canal, y los demás vendedores siguen respondiendo. Si la cotización vence, o le quedan menos de 10 segundos, antes de firmar el depósito, el chat pide una nueva cotización al mismo vendedor, como máximo tres veces. Si la última también vence, o el vendedor no da una nueva cotización, el chat pregunta a otro vendedor dentro de tus límites de precio, y eso puede necesitar un depósito nuevo. Si no hay otro vendedor, o elegiste este, la pregunta no se envía y el chat devuelve un error `EXPIRED_PAID_EXECUTION_QUOTE`. Si la cotización vence mientras el canal se abre y luego el depósito se confirma, el chat pide una nueva cotización al mismo vendedor y envía la pregunta por el canal que ya tiene fondos. Hace lo mismo cuando la cotización vence justo al salir la pregunta. Si otro pago de este comprador sigue sin resolverse cuando toca pedir la nueva cotización, la pregunta no se envía y el chat devuelve un error `PAID_BUYER_UNRESOLVED_PAYMENT`. La nueva cotización nunca abre otro depósito: si el canal con fondos no la cubre, la pregunta no se envía y el chat devuelve un error, en cualquier modo de canal. Si la cotización vence mientras el chat todavía espera a ver el depósito en la cadena, la pregunta no se envía, el chat devuelve un error `PAYMENT_SESSION_OPENING_PENDING` y no pide una nueva cotización. Por defecto, los precios de entrada y salida no pueden superar los de la primera cotización, o los que publica el vendedor si un código promocional bajó esa cotización. Con `--auto-price-ceilings` o `--price-tolerance 5`, cada tarifa debe respetar tanto los límites autorizados como los límites más estrictos que imponga la ruta. Si una tarifa supera su límite o aumenta el monto máximo, la pregunta no se envía y el chat devuelve un error `PAYMENT_SESSION_PRICE_CHANGED`. Si el vendedor no da una nueva cotización después del depósito (o está ocupado), o esa también vence, la pregunta no se envía; una segunda cotización vencida devuelve `EXPIRED_PAID_EXECUTION_QUOTE`. Si el vendedor ya había recibido la pregunta cuando venció una cotización, el chat devuelve en su lugar `PAYMENT_SESSION_REQUEST_DECLINED`: la pregunta no se respondió, no se cobró nada y puedes volver a preguntar. Si la billetera no alcanza para la nueva cotización, el chat muestra el faltante y la dirección de depósito de la billetera, sale con código 3 y no pasa la pregunta a otro vendedor. Si el vendedor queda detenido para ese canal mientras tanto, la pregunta no se envía y la petición no pasa a otro vendedor. Cuando el depósito se confirma pero la pregunta no se envía, el depósito se queda en el canal sin usarse para esa pregunta. Si la cadena muestra que el depósito no llegó, el chat devuelve un error `PAYMENT_SESSION_OPENING_ABSENT` y la pregunta no se envía. Si el depósito llega y la cadena lo finaliza como fallido, por ejemplo porque el pagador de comisiones del vendedor no puede pagar el alquiler del canal, el chat espera a ese fallo finalizado y luego devuelve un error `PAYMENT_SESSION_FEE_PAYER_RENT`: no se movieron fondos, la pregunta no se envía y conviene elegir otro vendedor. Si el depósito sigue sin verse a tiempo y no se prueba que no llegó, la pregunta tampoco se envía y el chat devuelve un error `PAYMENT_SESSION_OPENING_PENDING`. La línea también se imprime con `--json`; la salida estándar y los documentos de resultado no cambian.
 
@@ -158,6 +209,10 @@ posiblemente enviado.
 Cuando un vendedor rechaza una pregunta y el comprador comprobó que no se cobró nada, el chat muestra `The seller declined this question and charged nothing. Ask again.` Sin esa comprobación, dice que la solicitud pudo haberse enviado. Cuando el vendedor no puede servir la pregunta, o su motor sigue fallando después de que el comprador volvió a preguntar, y no se cobró nada, muestra `The seller can't serve this request. You were not charged.`
 
 Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pregunta y el texto que recibiste, y el chat muestra `Stopped. You pay for the text you received.` con el importe; antes de cualquier texto, muestra `Stopped. Nothing was charged.` Detener puede tardar unos segundos mientras se firma el pago. Pulsa Ctrl+C otra vez para salir de inmediato: no se pierde nada, y tu siguiente chat usa el mismo canal.
+
+### Tiempos opcionales del chat [#local-timing]
+
+Define `GYBLOS_CLI_ANALYTICS=1` antes de iniciar `gyblos buyer chat` para guardar en tu equipo un resumen de los últimos 256 turnos del proceso. El archivo es `analytics/cli.json` en la carpeta de Gyblos, normalmente `~/.gyblos`. Incluye los resultados y los tiempos hasta el primer texto y hasta el final de las transmisiones completas. La salida JSON queda fuera de los percentiles del primer texto. La opción está desactivada de forma predeterminada. [Almacenamiento y borrado](/es/reference/data-and-privacy#local-timing).
 
 ## Salida legible por máquina [#json-output]
 
@@ -179,6 +234,11 @@ vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de
 haya, y `payment` cuando el vendedor lo reportó. Antes de `gyblos buyer init`, todos los comandos que necesitan un comprador responden con la misma frase, salen con 1 y, con `--json`, escriben `code` `CLI_CONFIG_MISSING`; `doctor` lo informa en su propio documento. Un comando de comprador desconocido o ausente con `--json`
 escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor
 desconocido; sin `--json` el uso se imprime como texto.
+
+Cuando el motor informa el uso de la caché, el chat muestra el conteo y `buyer chat --json` incluye
+`data.usage.cachedInputTokens` en el resultado. Estos tokens ya forman parte del total de entrada. Cero
+significa que no hubo lecturas. Si falta el campo, el conteo es desconocido. Esto también funciona en
+ofertas gratuitas. Consulta [el uso de la caché](/es/buyers/use-from-code#uso-de-cache).
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
 defecto sin preguntar nada, y en mainnet `buyer withdraw --json` necesita `--yes` para firmar;

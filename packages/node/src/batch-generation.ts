@@ -40,13 +40,17 @@ import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 
 import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
-import { SELLER_ENGINE_FAILURE } from './constants';
+import {
+  SELLER_CHANNEL_DIAGNOSTICS as CHANNEL,
+  SELLER_ENGINE_FAILURE,
+} from './constants';
 import {
   boundDeclaredUsage,
   declaredCharge,
   leavesOutUndelivered,
 } from './declared-usage';
 import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
+import { sellerModelFailed, sellerStep } from './seller-channel-diagnostics';
 import { servesOptions } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 import {
@@ -56,17 +60,20 @@ import {
   uncountedAnswer,
 } from './stopped-generation';
 
+export function checkBatchOfferTime(offer: InferenceOfferV2, now: number) {
+  try {
+    validateOfferV2Time(offer, now);
+  } catch (error) {
+    throw batchError(error);
+  }
+}
 export function batchLiveOffer(
   offer: InferenceOfferV2,
   offers: readonly LiveSellerOffer[],
   now: number,
   opening = false,
 ) {
-  try {
-    validateOfferV2Time(offer, now);
-  } catch (error) {
-    throw batchError(error);
-  }
+  checkBatchOfferTime(offer, now);
   const live = offers.find(
     (value) =>
       canonicalJson(value.selection) === canonicalJson(offer.selection),
@@ -158,12 +165,12 @@ export async function generateBatch(
       ),
   });
   if ('error' in run.generated) {
-    if (run.generated.error instanceof InferenceError)
-      throw batchError(run.generated.error);
-    if (run.generated.error instanceof BatchChannelError)
-      throw run.generated.error;
+    const { error } = run.generated;
+    if (error instanceof BatchChannelError) throw error;
+    if (!signal.aborted && !stop.halt?.aborted) sellerModelFailed();
+    if (error instanceof InferenceError) throw batchError(error);
     if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
-    throw engineRefusal(input, run.generated.error, live.engine);
+    throw engineRefusal(input, error, live.engine);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
@@ -269,7 +276,8 @@ function completeAnswer({
         ? {
             answerMs: answerMs(input),
             onBegan: pulse.began,
-            onFragment: () => deliver(onFragment),
+            onFragment: () =>
+              deliver(() => sellerStep(CHANNEL.streamPhase, onFragment)),
           }
         : {}),
       onText: async (text) => {
@@ -317,17 +325,19 @@ function batchGeneration(
     window.check();
     halt?.throwIfAborted();
   };
+  const send = onDelta
+    ? (text: string, event: BatchStreamTextEvent) =>
+        sellerStep(CHANNEL.streamPhase, () =>
+          onDelta(text, window.check, event),
+        )
+    : undefined;
   const output = createBatchStreamOutput(
     live.meter,
     input.maxTokens,
     window.signal,
-    onDelta
-      ? (text) => onDelta(text, window.check, BATCH_STREAM.events.DELTA)
-      : async () => {},
+    send ? (text) => send(text, BATCH_STREAM.events.DELTA) : async () => {},
     check,
-    onDelta
-      ? (text) => onDelta(text, window.check, BATCH_STREAM.events.REASONING)
-      : undefined,
+    send ? (text) => send(text, BATCH_STREAM.events.REASONING) : undefined,
   );
   const received = delivered ?? output.delivered;
   const running = runningUsage(received);

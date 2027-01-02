@@ -121,8 +121,10 @@ Field rules:
 - Seller `completed` and `failed` on an Iroh data channel carry `path`. `route`
   is the last direct (`iroh-direct`) or relay (`iroh-relay`) path the connection
   used during the request; `routeChanged` is true when an earlier sample saw the
-  other one. `unknown` means neither was ever selected, which is a defect to
-  investigate.
+  other one. Investigate an Iroh connection with no selected route. HTTPS uses
+  the existing `unknown` bucket in public metrics, so that bucket by itself does
+  not indicate a failure. [Private buyer timing](request-timing.md)
+  distinguishes new connection attempts by transport.
 - Seller `completed` carries `generationMs`, the engine's own generation time,
   when the engine reports it (Ollama does). Output tokens per second is
   `outputTokens / generationMs × 1000`. Neither field is in the signed receipt.

@@ -1,4 +1,6 @@
 // Product buyer/seller fixture uses a deterministic synthetic engine and actual SDK/private journals over TCP.
+import type { TestContext } from 'node:test';
+
 import {
   createBuyerBatchSession,
   type BuyerStopping,
@@ -26,6 +28,30 @@ import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
 export const BLOCK_TEXT = 'aa bb cc';
+export function trailingBlockByte(
+  t: TestContext,
+  { endpoint }: Awaited<ReturnType<typeof batchLoopback>>,
+  revealed: () => boolean,
+) {
+  const dial = endpoint.connect.bind(endpoint);
+  t.mock.method(
+    endpoint,
+    'connect',
+    async (...args: Parameters<typeof dial>) => {
+      const link = await dial(...args);
+      const open = link.openBi.bind(link);
+      t.mock.method(link, 'openBi', async () => {
+        const pair = await open();
+        const read = pair.recv.read.bind(pair.recv);
+        t.mock.method(pair.recv, 'read', async (size: number) =>
+          revealed() ? [1] : read(size),
+        );
+        return pair;
+      });
+      return link;
+    },
+  );
+}
 export const blockTestMeter: ChatTokenizer = {
   input: () => 2,
   chat: () => 2,
@@ -91,19 +117,37 @@ export async function blockProduct(
     meterFor?: (modelId: string) => ChatTokenizer;
     blockTargetTokens?: number;
     depositAtomic?: string;
+    maxInFlight?: number;
+    managed?: Pick<
+      Parameters<typeof createBuyerBatchSession>[0],
+      'credentialId' | 'beforeInference' | 'unsentRelease'
+    > & {
+      network: string;
+      mint: string;
+    };
     onUndelivered?: (nodeId: string) => void;
     onOverbilled?: (nodeId: string, kind: OverbilledKind) => void;
     stopping?: (requestId: string) => BuyerStopping | undefined;
     olderSeller?: boolean;
   } = {},
 ) {
+  await using setup = new AsyncDisposableStack();
   const f = await sessionRig({
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     transaction: 'SyntheticClose',
+    network: options.managed?.network,
+    mint: options.managed?.mint,
     depositAtomic: options.depositAtomic,
+    maxInFlight: options.maxInFlight,
   });
-  const offers = await batchOfferFixture(f.terms, f.owner, f.now);
+  setup.defer(() => f.dispose());
+  const offers = await batchOfferFixture(
+    f.terms,
+    f.owner,
+    f.now,
+    options.maxInFlight,
+  );
   configureBlockEngine(offers);
   options.offer?.(offers);
   const stops = createSellerStops();
@@ -114,7 +158,8 @@ export async function blockProduct(
     terms: f.terms,
     offers: () => [offers.live],
     now: f.now,
-    blockTargetTokens: options.blockTargetTokens ?? 2,
+    blockTargetTokens:
+      'blockTargetTokens' in options ? options.blockTargetTokens : 2,
   });
   const service: BatchChannelService = {
     ...session,
@@ -153,6 +198,7 @@ export async function blockProduct(
     undefined,
     options.enter,
   );
+  setup.defer(() => wire.close());
   const openingQuote = await offers.quote(
     0,
     options.declared ? { meteringMode: CONTROL_METERING_MODES.DECLARED } : {},
@@ -177,18 +223,19 @@ export async function blockProduct(
     onUndelivered: options.onUndelivered,
     onOverbilled: options.onOverbilled,
     stopping: options.stopping,
+    credentialId: options.managed?.credentialId,
+    beforeInference: options.managed?.beforeInference,
+    unsentRelease: options.managed?.unsentRelease,
   });
+  setup.defer(() => buyer.settled());
+  setup.defer(() => buyer.disconnect());
+  const resources = setup.move();
   return {
     f,
     buyer,
     offers,
     service,
     wire,
-    async close() {
-      await buyer.disconnect();
-      await buyer.settled();
-      await wire.close();
-      await f.dispose();
-    },
+    close: () => resources.disposeAsync(),
   };
 }

@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { BUYER_RELAY_ONLY_ENV } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  BUYER_TRANSPORT_ENV,
+  buyerTransport,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 import { buyerEnvironment } from '@gyblos/desktop/x402-managed';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
@@ -39,6 +43,32 @@ void test('managed buyer preserves custom relays without inheriting unrelated se
       GYBLOS_RELAYS: 'x'.repeat(9000),
     }),
   );
+});
+
+void test('desktop catalog and buyer worker agree on the validated transport policy', () => {
+  const child = (settings: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+    devnetEnvironment('/synthetic-home', undefined, settings);
+  for (const settings of [
+    {},
+    { [BUYER_TRANSPORT_ENV]: 'auto' },
+    { [BUYER_TRANSPORT_ENV]: 'iroh' },
+    { [BUYER_TRANSPORT_ENV]: 'https' },
+    { [BUYER_RELAY_ONLY_ENV]: '1' },
+    { [BUYER_RELAY_ONLY_ENV]: '1', [BUYER_TRANSPORT_ENV]: 'auto' },
+  ]) {
+    const worker = child(settings);
+    assert.equal(buyerTransport(worker), buyerTransport(settings));
+    assert.equal(
+      BUYER_TRANSPORT_ENV in worker,
+      BUYER_TRANSPORT_ENV in settings,
+    );
+  }
+  for (const settings of [
+    { [BUYER_TRANSPORT_ENV]: 'unexpected' },
+    { [BUYER_TRANSPORT_ENV]: 'https', [BUYER_RELAY_ONLY_ENV]: '1' },
+    { [BUYER_TRANSPORT_ENV]: 'https', GYBLOS_IROH_BIND: '127.0.0.1:8080' },
+  ])
+    assert.throws(() => child(settings), /GYBLOS_BUYER_TRANSPORT/);
 });
 
 void test('a packaged desktop passes only its release version and a configured collector URL', () => {

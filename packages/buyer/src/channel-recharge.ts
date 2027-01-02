@@ -392,6 +392,7 @@ async function stopRecharge<Remote extends BatchDestination>(
 }
 
 export const channelRecharger: ChannelRecharger = {
+  supportsWindow: true,
   afterAnswer: rechargeAfterAnswer,
   forQuestion: rechargeForQuestion,
   stop: stopRecharge,

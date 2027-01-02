@@ -62,6 +62,8 @@ export interface EngineUsage {
   outputTokens: number;
   reasoningTokens?: number;
   cachedInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  additionalOutputTokens?: number;
   totalDurationNs: number;
   loadDurationNs: number;
   inputDurationNs: number;
@@ -103,6 +105,7 @@ export type EngineInput = (
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
   onCachedInput?: (tokens: number) => void;
+  promptCacheKey?: string;
   onBegan?: () => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.

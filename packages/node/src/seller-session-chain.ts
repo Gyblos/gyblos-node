@@ -13,5 +13,5 @@ export async function sellerChainSessions(
     ...financial,
     paths: batchSellerPathsIn(environment),
   });
-  return { registry };
+  return { registry, blockWindow: financial.blockWindow };
 }

@@ -10,16 +10,17 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
-  type SellerProof,
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
 import {
-  acknowledgeBuyerBlock,
   approveBuyerBlock,
+  buyerWindow,
+  pendingBlockRequest,
   recoverBuyerBlock,
 } from './batch-block-buyer';
+import { recoverWindow } from './batch-block-operations';
 import { buildBuyerOpening } from './batch-opening-build';
 import {
   batchOpeningAbsent,
@@ -35,15 +36,16 @@ import {
   recordClosing,
   recordLandedOpening,
   recordOwnerClose,
-  reserve,
-  snapshot,
 } from './batch-session-common';
 import { confirmedDeposit } from './batch-session-deposit';
-import { workCheckpoints } from './batch-session-history';
-import { releaseRequest } from './batch-session-released-requests';
+import {
+  buyerReservations,
+  releaseDeclined,
+} from './batch-session-reservations';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import { buyerTopUp } from './batch-session-top-up-buyer';
 import type { BatchBuyerOptions } from './batch-session-types';
+import { requireIdleWriter } from './batch-session-window';
 import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
   BATCH_BLOCK_STATE,
@@ -57,34 +59,43 @@ export async function createBatchBuyer(
   const options = { ...input, terms: termsFor(input.terms) };
   if (options.payer.address !== options.terms.buyer)
     sessionFail(SESSION_CODES.BINDING);
-  const store = await openBatchStore(
-    options,
-    initialRecord(options.terms, options.now()),
-  );
-  const exclusive = serial();
+  const { maxInFlight } = options;
+  const initial = initialRecord(options.terms, options.now(), maxInFlight);
+  const store = await openBatchStore(options, initial);
+  const exclusive = serial(maxInFlight);
+  await recoverWindow(store);
+
   return {
-    releaseDeclined: (channel, request, counted) =>
-      exclusive(() => releaseDeclined(store, channel, request, counted)),
+    ...buyerWindow(store, exclusive, options),
+    releaseDeclined: (channel, request, counted, proof) =>
+      exclusive(
+        () =>
+          releaseDeclined(
+            store,
+            channel,
+            request,
+            counted,
+            proof && { snapshot: proof, exact: counted },
+          ),
+        store.declinedRelease(channel, request),
+      ),
     releaseAbandoned: (confirm) =>
       exclusive(() => releaseAbandoned(store, confirm)),
     openingRecovery: openingRecovery(options, store, exclusive),
-    usesBlocks: () => store.read().blocks !== undefined,
+    usesBlocks: store.usesBlocks,
     pendingBlockRequest: () => pendingBlockRequest(store),
-    beginBlocks: (request, questionDigest) =>
-      exclusive(() =>
-        reserve(store, request, options.now(), true, questionDigest),
-      ),
+    ...buyerReservations(store, exclusive, options),
     approveBlock: (intent, verified, check) =>
       exclusive(() =>
         approveBuyerBlock(options, store, intent, verified, check),
       ),
-    acknowledgeBlock: (intent) =>
-      exclusive(() => acknowledgeBuyerBlock(options, store, intent)),
     recoverBlockApproval: () =>
       exclusive(() => recoverBuyerBlock(options, store)),
     open: (check, blocks) =>
-      exclusive(() => openBuyer(options, store, check, false, blocks)),
-    begin: (request) => exclusive(() => reserve(store, request, options.now())),
+      exclusive(
+        () => openBuyer(options, store, check, false, blocks),
+        blocks && warmWindow(store),
+      ),
     approve: (inputBill, verifiedAtomic) =>
       exclusive(() => approveBuyer(options, store, inputBill, verifiedAtomic)),
     acknowledge: (requestId) =>
@@ -110,15 +121,24 @@ export async function createBatchBuyer(
     closing: () => exclusive(() => recordClosing(store)),
     closedByOwner: () => exclusive(() => recordOwnerClose(store)),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
-    depositAtomic: () => confirmedDeposit(store.read()),
+    depositAtomic: store.depositAtomic,
     topUp: buyerTopUp(options, store, exclusive),
-    snapshot: () => snapshot(store),
+    snapshot: store.snapshot,
     dispose: () =>
       exclusive(async () => {
         unsentOpenings.delete(store.read().channelId);
         await store.dispose();
       }),
   };
+}
+
+function warmWindow(store: BatchStore, replay = false) {
+  if (!store.openWindow()) return false;
+  const { channelId } = store.snapshot();
+  return (
+    !unsentOpenings.has(channelId) &&
+    (!replay || store.openingSent() === channelId)
+  );
 }
 
 function openingRecovery(
@@ -129,24 +149,18 @@ function openingRecovery(
   const status = options.openingStatus;
   if (!status) return undefined;
   return {
-    pending: () => {
-      const { channelId, pending } = store.read();
-      return (
-        !unsentOpenings.has(channelId) &&
-        !!pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT]
-      );
-    },
+    pending: () =>
+      !unsentOpenings.has(store.snapshot().channelId) && !!store.openingSent(),
     claim: () =>
       exclusive(async () => {
-        if (unsentOpenings.delete(store.read().channelId)) return true;
-        if (store.read().pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT])
-          return false;
+        if (unsentOpenings.delete(store.snapshot().channelId)) return true;
+        if (store.openingSent()) return false;
         await store.update((record) => {
           record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] =
             record.channelId;
         });
         return true;
-      }),
+      }, warmWindow(store)),
     refused: () =>
       exclusive(() =>
         store.update((record) => {
@@ -154,8 +168,13 @@ function openingRecovery(
             refusedOpeningMark(record.channelId);
         }),
       ),
-    landed: () => exclusive(() => recordLandedOpening(store)),
-    status: (signal: AbortSignal) => exclusive(() => status(store, signal)),
+    landed: () =>
+      exclusive(
+        () => recordLandedOpening(store),
+        warmWindow(store, true) && store.snapshot().cumulativeAtomic === '0',
+      ),
+    status: (signal: AbortSignal) =>
+      exclusive(() => status(store, signal), warmWindow(store, true)),
   };
 }
 
@@ -233,6 +252,7 @@ async function approveBuyer(
   if (current.blocks?.[bill.requestId])
     return sessionFail(SESSION_CODES.BINDING);
   active(current, options.now());
+  requireIdleWriter(current, bill.requestId);
   const request = current.requests[bill.requestId];
   if (
     !request ||
@@ -268,6 +288,7 @@ async function approveBuyer(
   await store.update((state) => {
     state.requests[bill.requestId]!.bill = bill;
   });
+  await store.verifyWritable();
   const voucher = await signBatchVoucher(options.payer, {
     channelId: current.channelId,
     maxClaimableAmount: BigInt(bill.cumulativeAtomic),
@@ -288,6 +309,8 @@ async function recoverApproval(options: BatchBuyerOptions, store: BatchStore) {
   );
   if (!pending?.bill) return undefined;
   const bill = pending.bill;
+  if (current.voucher?.maxClaimableAmount !== bill.cumulativeAtomic)
+    await store.verifyWritable();
   const voucher =
     current.voucher?.maxClaimableAmount === bill.cumulativeAtomic
       ? current.voucher
@@ -303,79 +326,44 @@ async function recoverApproval(options: BatchBuyerOptions, store: BatchStore) {
   return { bill, voucher };
 }
 
-function releaseDeclined(
-  store: BatchStore,
-  channelId: string,
-  request: Parameters<SessionBuyer['begin']>[0],
-  counted: boolean,
-) {
-  return store.update((state) => {
-    const entry = state.requests[request.requestId];
-    const block = state.blocks?.[request.requestId];
-    if (
-      state.channelId !== channelId ||
-      state.state !== SESSION_STATES.OPEN ||
-      !entry ||
-      entry.requestDigest !== request.requestDigest ||
-      entry.maxAtomic !== request.maxAtomic ||
-      entry.accepted ||
-      entry.bill ||
-      block?.pending ||
-      block?.accepted ||
-      (block && block.baseAtomic !== state.cumulativeAtomic) ||
-      workCheckpoints(state).length
-    )
-      return sessionFail(SESSION_CODES.UNVERIFIED);
-    state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] = request.requestId;
-    if (counted) return releaseRequest(state, entry);
-    delete state.requests[request.requestId];
-    if (state.blocks) delete state.blocks[request.requestId];
-  });
-}
-
 async function releaseAbandoned(
   store: BatchStore,
-  confirm: (proof: SellerProof) => Promise<boolean>,
+  confirm: Parameters<NonNullable<SessionBuyer['releaseAbandoned']>>[0],
 ) {
   const state = store.read();
-  const abandoned = Object.values(state.requests).find(
-    (request) =>
-      !request.accepted &&
-      !request.bill &&
-      !state.blocks?.[request.requestId]?.pending &&
-      !state.blocks?.[request.requestId]?.accepted,
-  );
-  if (!abandoned || state.state !== SESSION_STATES.OPEN) return false;
-  if (
-    !(await confirm({
+  if (state.state !== SESSION_STATES.OPEN) return false;
+  const window = state.maxInFlight && state.blocks;
+  let released = false;
+  for (const request of Object.values(state.requests)) {
+    const { requestId, requestDigest } = request;
+    const block = state.blocks?.[requestId];
+    if (request.accepted || request.bill || block?.pending || block?.accepted)
+      continue;
+    const confirmed = await confirm({
       channelId: state.channelId,
-      requestId: abandoned.requestId,
+      requestId,
+      ...(window && { requestDigest }),
       cumulativeAtomic: state.cumulativeAtomic,
-    }))
-  )
-    return false;
-  const { requestId, requestDigest, maxAtomic } = abandoned;
-  return releaseDeclined(
-    store,
-    state.channelId,
-    { requestId, requestDigest, maxAtomic },
-    true,
-  ).then(
-    () => true,
-    () => false,
-  );
-}
-
-function pendingBlockRequest(store: BatchStore) {
-  const state = store.read();
-  const request = Object.values(state.requests).find(
-    (row) => !row.accepted && state.blocks?.[row.requestId],
-  );
-  return request
-    ? {
-        requestId: request.requestId,
-        requestDigest: request.requestDigest,
-        maxAtomic: request.maxAtomic,
-      }
-    : undefined;
+    });
+    if (confirmed) {
+      if (window && confirmed === true)
+        return sessionFail(SESSION_CODES.UNVERIFIED);
+      const release = releaseDeclined(
+        store,
+        state.channelId,
+        request,
+        true,
+        confirmed === true ? undefined : { snapshot: confirmed, exact: false },
+      );
+      if (!window)
+        return release.then(
+          () => true,
+          () => false,
+        );
+      await release;
+      released = true;
+    }
+    if (!window) return false;
+  }
+  return released;
 }

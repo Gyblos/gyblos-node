@@ -35,15 +35,22 @@ export async function batchConversation(
   override?: ChatTokenizer,
   telemetry?: import('@gyblos/node/batch-seller').SellerBatchSessionOptions['telemetry'],
   perConnection = false,
+  maxInFlight?: number,
 ) {
   const rig = await sessionRig({
     depositAtomic: '10000',
+    maxInFlight,
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     treasury: DEVNET_GYBLOS_TREASURY,
     transaction: 'syntheticClose',
   });
-  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const offers = await batchOfferFixture(
+    rig.terms,
+    rig.owner,
+    rig.now,
+    maxInFlight,
+  );
   const meter: ChatTokenizer = override ?? {
     input: (text) => {
       renderChat(text);

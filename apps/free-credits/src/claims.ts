@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 
-import { FREE_CREDIT } from '@gyblos/protocol/constants';
+import { FREE_CREDIT, FREE_CREDIT_CODES } from '@gyblos/protocol/constants';
 import {
   CLAIM_STATUS,
   creditOfferDigest,
@@ -51,17 +51,27 @@ function parseCompleteBody(body: unknown): string {
   return row.claimToken;
 }
 
-async function verifiedClaim(
-  deps: CreditsReady,
-  claimToken: string,
-): Promise<FreeCreditClaimPayload> {
+async function signedClaim(claimToken: string, publicKey: string) {
   try {
-    return await verifyFreeCreditClaim(claimToken, deps.config.authPublicKey);
+    return await verifyFreeCreditClaim(claimToken, publicKey);
   } catch (error) {
-    if (error instanceof FreeCreditError)
-      refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
-    throw error;
+    if (!(error instanceof FreeCreditError)) throw error;
+    if (error.code === FREE_CREDIT_CODES.SIGNATURE) return undefined;
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
   }
+}
+
+async function verifiedClaim(deps: CreditsReady, claimToken: string) {
+  const { authPublicKey, gateway } = deps.config;
+  const desktop = await signedClaim(claimToken, authPublicKey);
+  if (desktop && !gateway?.buyers.has(desktop.buyer))
+    return { claim: desktop, limitKey: 'node:' + desktop.buyer };
+  if (!desktop && gateway) {
+    const shared = await signedClaim(claimToken, gateway.publicKey);
+    if (shared && gateway.buyers.has(shared.buyer))
+      return { claim: shared, limitKey: 'gateway:' + shared.accountId };
+  }
+  refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
 }
 
 export async function completeClaim(
@@ -69,7 +79,10 @@ export async function completeClaim(
   body: unknown,
   serviceLimiter: RateLimiter | undefined,
 ) {
-  const claim = await verifiedClaim(deps, parseCompleteBody(body));
+  const { claim, limitKey } = await verifiedClaim(
+    deps,
+    parseCompleteBody(body),
+  );
   const age = deps.now() - claim.issuedAt;
   if (
     age < 0 ||
@@ -80,7 +93,7 @@ export async function completeClaim(
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
   if (!deps.config.allowsClaim(claim.accountId))
     refuse(CREDIT_STATUS.SERVICE_UNAVAILABLE, CREDIT_CODES.UNAVAILABLE);
-  if (serviceLimiter && !(await allowed(serviceLimiter, 'node:' + claim.buyer)))
+  if (serviceLimiter && !(await allowed(serviceLimiter, limitKey)))
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
   if (
     !accountIsOldEnough(

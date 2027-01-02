@@ -11,7 +11,6 @@ import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
-import { recordChosenListing } from './listing-record';
 import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
@@ -59,17 +58,6 @@ function guardFor(
   );
 }
 
-async function prepareChosen(
-  manager: ReturnType<typeof makeManager>,
-  options: BuyerStartupOptions,
-  chosen: Parameters<typeof recordChosenListing>[1] | undefined,
-  signal: AbortSignal,
-) {
-  if (!chosen) return;
-  await manager.prepareChoice(signal, chosen.modelId);
-  recordChosenListing(options.recordListing, chosen);
-}
-
 const fixedSeller = (config: Context['prepared']['config'], chosen: boolean) =>
   chosen || (config.pinnedNodeId !== undefined && !pinnedFallback(config));
 
@@ -77,6 +65,10 @@ type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 interface Asking {
   answers: ReturnType<typeof answeredSellers>;
   ended: AbortSignal;
+  state: SessionState;
+  buyer: string;
+  router: ReturnType<typeof sessionRouter>;
+  beginChoice: ReturnType<typeof startChannelPreparation>['beginChoice'];
 }
 function untilAnswered(
   context: Context,
@@ -95,10 +87,7 @@ function sessionExecutor(
   context: Context,
   options: BuyerStartupOptions,
   manager: ReturnType<typeof makeManager>,
-  state: SessionState,
-  buyer: string,
-  router: ReturnType<typeof sessionRouter>,
-  { answers, ended }: Asking,
+  { answers, ended, state, buyer, router, beginChoice }: Asking,
 ): Execute {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
@@ -107,15 +96,18 @@ function sessionExecutor(
     const config = context.prepared.config;
     const base = routedRequest(config.request, model);
     const only = model?.welcomeOnly;
+    const prepare =
+      !permission && !only && base.maxAtomic !== '0' && model?.sellerChoice
+        ? beginChoice(model.sellerChoice, ended)
+        : undefined;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (!permission && request.maxAtomic !== '0')
-      await prepareChosen(manager, options, model?.sellerChoice, signal);
+    if (prepare && request.maxAtomic !== '0') await prepare(signal);
     const resends = Boolean(permission && context.dependencies.resendAfterSend);
     const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
-    const waiting = turnWaiting(config, options, model?.dispatch, manager);
-    const { renewal } = waiting;
+    const wait = turnWaiting(config, options, model?.dispatch, manager);
+    const { renewal } = wait;
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -127,6 +119,7 @@ function sessionExecutor(
       model?.sellerChoice,
       renewal,
       answers,
+      manager.channelWidth,
     );
     const funds = { manager, config, permission };
     const question = fundedQuestion(funds, input, request);
@@ -161,8 +154,7 @@ function sessionExecutor(
       renewal,
       asked: { ended, limited: !!permission && !fixedSeller(config, chosen) },
     });
-    const relist = long.relisting(renewal.turn);
-    Object.assign(ports, waiting.ports, { relist });
+    Object.assign(ports, wait.ports, { relist: long.relisting(renewal.turn) });
     const failed = (error: unknown) =>
       retries.selectionError(error, unfit || refusedByOlder(question, renewal));
     const routed = await router
@@ -258,17 +250,19 @@ export async function startSessionQuoteRuntime(
   state.checkHeldOpening = manager.checkHeldOpening;
   state.closedReview = manager;
   const preparing = startChannelPreparation(context, options, manager, state);
-  const router = sessionRouter(context, sellerDoubts(manager, state));
-  void manager.followDoubts().catch(() => undefined);
-  const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
-    if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
-    return run();
-  };
   const buyer = role.buyer;
+  const router = sessionRouter(context, sellerDoubts(manager, state), manager);
+  void manager.followDoubts().catch(() => undefined);
+  const inspect = (run: () => ReturnType<typeof manager.reconcile>) =>
+    router.activeRequests() ? sessionFail(SESSION_CODES.BUSY) : run();
   const execute = untilAnswered(context, (context, ended) =>
-    sessionExecutor(context, options, manager, state, buyer, router, {
+    sessionExecutor(context, options, manager, {
       answers,
       ended,
+      state,
+      buyer,
+      router,
+      beginChoice: preparing.beginChoice,
     }),
   );
   return {
@@ -278,10 +272,11 @@ export async function startSessionQuoteRuntime(
     bindKeysBlocked: keyGate.bind,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
+    windowSize: manager.windowSize,
     closeChannel: (nodeId, signal) =>
       router.activeRequests()
         ? sessionFail(SESSION_CODES.BUSY)
-        : manager.closeChannel(nodeId, signal),
+        : preparing.closeChannel(nodeId, signal),
     reconcilePool: () =>
       checkDesktopPool(manager, () => router.activeRequests() > 0),
     preparePaidChat:

@@ -72,12 +72,13 @@ seller is asked, for every request to the local endpoint and without a setting.
   notice only as its result. With the notice shown as its own command, a model
   repeated the notice instead of trying another way. The buyer keeps the last
   256 such commands of each API key, of up to 8,192 bytes each and 262,144 in
-  total, in memory only. Each one is tied to its call id and to every message
-  before it except the system prompt, because call ids repeat between
-  conversations and another seller must not read a command from this one. Two
-  conversations whose messages are equal up to that point, apart from the system
-  prompt, count as the same one. When anything does not match, for a longer or
-  older command and after a restart, the seller reads the notice as the command.
+  total, in memory only. Since call IDs repeat, the buyer also compares the
+  conversation through the last user message or tool result before the call. It
+  ignores system messages and any assistant text after that boundary. It
+  includes assistant messages from earlier completed turns. The same call ID and
+  matching conversation within one history count as the same command. A
+  mismatch, an oversized or evicted command or a restart leaves the notice in
+  place.
 - **The link check fails closed.** Markdown decodes entities and escapes, so the
   buyer does not try to recognize every spelling of an address. The name stays
   in a word that holds `//`, `http:`, `https:`, `www.` or their escaped forms,

@@ -65,6 +65,9 @@ export const minimum = (
 export const capacityAdmission = (existing: SQL, capacity: SQL) =>
   sql<boolean>`case when ${existing} then 1 else ${capacity} end`;
 
+export const absolute = (column: AnySQLiteColumn<{ data: number }>) =>
+  sql<number>`abs(${column})`;
+
 export const slotCount = (
   column: AnySQLiteColumn<{ data: number }>,
   bit: number,

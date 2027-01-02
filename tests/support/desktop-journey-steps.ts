@@ -1,3 +1,6 @@
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
 import { CLI_E2E_SLOW } from './cli-e2e-slow';
 import { usdcAmount } from './desktop-journey-amount';
 import {
@@ -279,6 +282,20 @@ export async function stoppedAnswerJourney(
   return journey.app;
 }
 
+export async function buyerBusyCount(
+  network: Pick<JourneyNetwork, 'failureCounts'>,
+) {
+  const failures = await network.failureCounts(FIRST);
+  if (failures[`${P2P_ROLES.BUYER} unreadable`])
+    throw new Error('Buyer diagnostics unavailable during channel reselection');
+  return Object.entries(failures).reduce((total, [key, count]) => {
+    const [role, , , , code] = key.split(' ');
+    return role === P2P_ROLES.BUYER && code === SESSION_CODES.BUSY
+      ? total + count
+      : total;
+  }, 0);
+}
+
 export async function founderJourney(
   network: JourneyNetwork,
   report: JourneyReport,
@@ -310,7 +327,14 @@ export async function founderJourney(
     await review(journey, 'after-the-crash');
   });
   await step('close a channel from the app', () => closeChannel(journey));
+  const busy = await buyerBusyCount(network);
   await ask('choose the closed seller again', FIRST, 'question after closing');
+  report.expect(
+    'choosing the seller again does not race the owner close',
+    (await buyerBusyCount(network)) <= busy,
+    'the buyer reported a busy channel during the new selection',
+    'the seller can be selected without a competing channel operation',
+  );
   await step('restore the wallet from its file', async () => {
     await restore(journey);
     await review(journey, 'restored');

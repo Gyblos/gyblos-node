@@ -40,7 +40,9 @@ import {
 } from './node-config-fields';
 import { readOfferPolicy, type OfferPolicy } from './node-config-offer-policy';
 import { distinctItems, offerOptions } from './node-config-options';
-import { priceDecimalField, usdcToAtomic } from './node-config-price';
+import { usdcToAtomic } from './node-config-price';
+import { RATE_FIELDS, tokenRates } from './node-config-rates';
+import { applyMargin, readOfferCost, type OfferCost } from './offer-cost';
 
 export type OfferModel =
   | {
@@ -55,8 +57,8 @@ export type OfferPricing =
   | {
       kind: typeof OFFER_PRICING_KINDS.PAID;
       inputPerMtok: string;
-      outputPerMtok: string;
       cachedInputPerMtok?: string;
+      outputPerMtok: string;
       currency: OfferCurrency;
     }
   | {
@@ -74,15 +76,10 @@ export interface NodeOffer extends OfferPolicy {
   reasoning: ReasoningLevel[];
   options?: RequestOption[];
   pricing: OfferPricing;
+  cost?: OfferCost;
 }
 
-const CACHE_PRICE = 'cached_input_per_mtok';
-const PRICE_KEYS = [
-  'input_per_mtok',
-  CACHE_PRICE,
-  'output_per_mtok',
-  'currency',
-];
+const PRICE_KEYS = [...Object.values(RATE_FIELDS), 'currency'];
 const FREE_KEYS = [
   'daily_token_cap',
   'per_buyer_cap',
@@ -202,20 +199,20 @@ function paidPricing(
   const price = table(value, path, issues);
   if (!price) return undefined;
   const mark = issues.mark();
-  const rate = (item: unknown, at: ConfigPath) =>
-    priceDecimalField(item, at, issues);
-  const requiredRate = (key: string) =>
-    requiredField(price, key, path, issues, rate);
-  const inputPerMtok = requiredRate('input_per_mtok');
-  const outputPerMtok = requiredRate('output_per_mtok');
-  const priceRange = NODE_CONFIG_ISSUE_CODES.PRICE_OUT_OF_RANGE;
-  const cachedInputPerMtok = optional(price, CACHE_PRICE, path, rate);
+  const { inputPerMtok, outputPerMtok, cachedInputPerMtok } = tokenRates(
+    price,
+    path,
+    issues,
+  );
   if (
     cachedInputPerMtok !== undefined &&
     inputPerMtok !== undefined &&
     usdcToAtomic(cachedInputPerMtok) > usdcToAtomic(inputPerMtok)
   )
-    issues.add(priceRange, [...path, CACHE_PRICE]);
+    issues.add(NODE_CONFIG_ISSUE_CODES.PRICE_OUT_OF_RANGE, [
+      ...path,
+      RATE_FIELDS.cached,
+    ]);
   const currency = requiredField(price, 'currency', path, issues, (item, at) =>
     oneOf(item, Object.values(OFFER_CURRENCIES), at, issues),
   );
@@ -342,6 +339,7 @@ function readOffer(
   const mark = issues.mark();
   const options = offerOptions(entry, engine?.kind, path, issues);
   const listed = issues.cleanSince(mark);
+  const cost = readOfferCost(entry, path, issues, engine);
   const pricing = offerPricing(entry, path, issues);
   const policy = readOfferPolicy(
     entry,
@@ -366,7 +364,8 @@ function readOffer(
     engine,
     reasoning,
     ...(options ? { options } : {}),
-    pricing,
+    ...(cost && { cost }),
+    pricing: applyMargin(pricing, cost, path, issues),
   };
 }
 

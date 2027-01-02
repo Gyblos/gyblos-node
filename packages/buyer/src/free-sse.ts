@@ -213,10 +213,8 @@ export async function executeFreeSse(
     async (fragment, requestDigest, thinking) => {
       active(response, signal);
       const previous = thinking ? reasoning : text;
-      const lead = previous.charCodeAt(previous.length - 1);
-      const trail = fragment.charCodeAt(0);
       const pair =
-        lead >= 0xd800 && lead <= 0xdbff && trail >= 0xdc00 && trail <= 0xdfff;
+        /[\uD800-\uDBFF]$/.test(previous) && /^[\uDC00-\uDFFF]/.test(fragment);
       textBytes += Buffer.byteLength(fragment) - (pair ? 2 : 0);
       if (textBytes > FREE_EXECUTION.outputBytes)
         throw new FreeBuyerError(FREE_BUYER_CODES.TOO_LARGE);
@@ -252,7 +250,7 @@ export function cachedReads(usage: ChatResult['usage']) {
   return cachedInput(cached, usage.inputTokens);
 }
 
-export function chatUsage({ usage }: ChatResult) {
+export function chatUsage({ usage }: Pick<ChatResult, 'usage'>) {
   const { inputTokens, outputTokens, reasoningTokens } = usage;
   const cached = cachedReads(usage);
   return {

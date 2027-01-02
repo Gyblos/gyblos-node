@@ -306,6 +306,11 @@ Before preparing a payment, the buyer:
 4. On a known completion, records the verified amount and releases only the
    unused reservation, before it delivers the response.
 
+If one payment becomes uncertain while the buyer is authorizing another request
+on the same channel, the buyer releases the second key's reservation when it can
+prove that request never entered execution. The first reservation stays in
+review and the seller remains paused until reconciliation.
+
 What counts against a key:
 
 | Execution                | Consumes                                                                                                                                                        |
@@ -320,6 +325,16 @@ Buyer policy, price ceilings, wallet and payment-session safeguards still apply.
 A key does not allocate wallet funds or replace session collateral. Other
 configured free models do not prevent a compatible paid request. Desktop Chat
 has its own budget and does not consume a delegated key.
+
+In a concurrent block window the buyer tracks both the channel reservation and
+the delegated allowance. A local cancellation before submission must release
+only the matching key and execution. After an interrupted execution, require the
+seller's recorded release for the same request digest before returning the
+unused allowance. If the channel write succeeds and the key write fails, restart
+recovery checks both current and legacy channel records and the pool. A
+conflicting digest or missing financial evidence requires review. A halt during
+a refusal is insufficient proof by itself. See
+[request-specific recovery](adr/0097-window-request-recovery.md).
 
 ## Persistence and interruption
 

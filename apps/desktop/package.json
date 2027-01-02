@@ -45,6 +45,7 @@
     "./window-chrome": "./src/window-chrome.ts",
     "./install-location": "./src/install-location.ts",
     "./package-assets": "./scripts/package-assets.ts",
+    "./package-constants": "./scripts/constants.ts",
     "./package-signing": "./scripts/package-signing.ts",
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
@@ -107,6 +108,7 @@
     "./x402-cost": "./src/x402-cost.ts",
     "./x402-review": "./src/x402-review.ts",
     "./x402-client": "./src/x402-client.ts",
+    "./client-analytics": "./src/client-analytics.ts",
     "./x402-failure": "./src/x402-failure.ts",
     "./x402-model": "./src/x402-model.ts",
     "./x402-handlers": "./src/x402-handlers.ts",
@@ -213,7 +215,8 @@
     "@hugeicons/react": "1.1.11",
     "@solana/kit": "8.7.0",
     "@gyblos/discovery-http": "workspace:*",
-    "@gyblos/runtime": "workspace:*"
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/sdk-analytics": "workspace:*"
   },
   "devDependencies": {
     "electron": "45.8.2",

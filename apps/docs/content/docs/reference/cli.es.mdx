@@ -148,6 +148,13 @@ docker compose exec seller gyblos seller verify github USER
 docker compose exec seller gyblos seller name "NAME"
 ```
 
+Cuando el vendedor está listo y usa `https` o `both`, `seller status --json` puede incluir
+`data.daemon.transportMode`. Si solo se inició una de las dos rutas, `data.daemon.configuredTransportMode`
+vale `both`, `data.daemon.degraded` vale `true` y `data.daemon.transportMode` identifica la ruta activa.
+El estado omite el origen, la dirección de escucha y los archivos TLS. La consulta en línea usa la
+vista correspondiente del índice. Comprueba la [conexión real](/es/sellers/transports#check)
+con un comprador.
+
 `seller status` solo lee. `--online` además busca el NodeId del vendedor en el índice de descubrimiento.
 Mientras el índice rechace o falle la publicación de este vendedor, la línea de descubrimiento agrega
 `publishing refused:` y un código estático. Mientras sirva algún modelo, una línea `uptime` muestra qué
@@ -161,6 +168,22 @@ se suban algunos. Una línea `cached input` por modelo muestra cuánta entrada l
 su caché en los últimos 7 días (consulta
 [Los compradores que vuelven esperan menos](/es/sellers/requests-at-once#cache-de-prefijo)). En una versión publicada, status también avisa cuando hay una versión más nueva (consulta
 [Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones)).
+
+Con los [costes configurados](/es/reference/configuration#costes-por-modelo), `estimated earnings`
+muestra los costes, ingresos netos, beneficio, margen y ahorro de caché estimados por modelo en siete
+días UTC, incluido hoy. La última muestra aparece aparte. Por cada solicitud completada, la estimación
+suma los aumentos de tu parte del canal en cada punto de pago. Excluye la comisión y cualquier
+resto del redondeo. Si el comprador aún no ha aprobado el importe, la estimación puede superar
+el pago recibido.
+Las solicitudes gratuitas y las de bienvenida cuentan como ingresos cero. El ahorro puede ser
+negativo cuando las escrituras cuestan más de lo que ahorran las lecturas.
+
+En `gyblos seller status --json`, `estimatedEarnings` agrupa por modelo los conteos `reported`
+y `missing`, los totales `totals` y la última muestra `latest`. Si faltan datos de consumo o el
+importe final, la estimación puede quedar sin datos. `costPicoUsd`, `revenuePicoUsd`, `profitPicoUsd`
+y `savingsPicoUsd` son cadenas de enteros en billonésimas de dólar. `marginBps` es el beneficio
+dividido por los ingresos en puntos básicos, truncado hacia cero. Vale `null` si los ingresos son
+cero. `loss` indica que hubo pérdidas.
 
 `seller register` envía al índice de descubrimiento solo el NodeId público y, cuando el vendedor aún no
 está en el registro 8004, envía un registro que cuesta SOL en la red configurada del vendedor. No cambia
@@ -240,11 +263,16 @@ Docker, edita el archivo del host: el contenedor monta la configuración en solo
 
 | Flag                                 | Significado y valor por defecto                                                                                                                                               |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--transport iroh\|https\|both`      | [Conexión del vendedor](/es/sellers/transports). Por defecto `iroh`                                                                                                           |
+| `--https-origin ORIGEN`              | Obligatorio con `https` o `both`. Usa el origen HTTPS público del vendedor                                                                                                    |
+| `--https-bind IP:PUERTO`             | Escucha local de HTTPS. Por defecto `127.0.0.1:8443`. Omite ambas opciones HTTPS para Iroh                                                                                    |
 | `--engine ollama\|openai\|anthropic` | Tipo de motor; por defecto `ollama`                                                                                                                                           |
 | `--url URL`                          | Por defecto Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` en Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com`                  |
 | `--model ID`                         | Por defecto `qwen3:0.6b` con Ollama; obligatorio, o se pregunta, con motores remotos                                                                                          |
 | `--upstream-model NAME`              | El nombre del modelo en el motor; por defecto, el modelo ofrecido                                                                                                             |
 | `--context-tokens N`                 | Obligatorio, o se pregunta, con OpenAI y Anthropic; omítelo con Ollama                                                                                                        |
+| `--thinking MODO`                    | Opcional con `openai`. Usa `chat_template` para plantillas de vLLM o `enable_thinking` si el proveedor lo acepta en el nivel superior                                         |
+| `--max-concurrent-requests N`        | Límite compartido por todas las rutas y ofertas. Usa `1` para empezar con un cupo                                                                                             |
 | `--api-key-env NAME`                 | Nombre de la variable de la API key; por defecto `OPENAI_API_KEY` o `ANTHROPIC_API_KEY`                                                                                       |
 | `--api-key-env none`                 | Sin API key, solo para OpenAI                                                                                                                                                 |
 | `--daily-cap N`                      | Por defecto `200000` tokens                                                                                                                                                   |
@@ -252,6 +280,10 @@ Docker, edita el archivo del host: el contenedor monta la configuración en solo
 | `--network mainnet\|devnet`          | La red del vendedor; por defecto `mainnet`. Un hogar de devnet (su config o su rol de vendedor) se detiene salvo que pases este flag; pasa `devnet` para mantenerlo en devnet |
 | `--publish` / `--no-publish`         | Publicación; desactivada por defecto; usa uno u otro                                                                                                                          |
 | `--force`                            | Reemplaza un archivo regular existente; nunca sigue un enlace simbólico                                                                                                       |
+
+Con `https` o `both`, `seller init --json` puede incluir `data.transportMode`. Instala por separado el
+certificado y la clave antes de iniciar. El modo predeterminado y la opción explícita `iroh` conservan el
+formato de archivo original.
 
 En una terminal, y sin `--json`, pregunta lo que falta; un script recibe los flags y los valores por defecto. Sin `--force`
 se niega a reemplazar un archivo existente. Comprueba la configuración con una credencial de relleno, así
@@ -292,6 +324,12 @@ un servicio. El comprador local escribe este registro. El vendedor registra un c
 fallido después de comprobar la identidad del comprador y la concurrencia. Esto incluye la preparación,
 la primera apertura y la renovación del canal. Un fallo de simulación describe solo ese intento.
 Comprueba el estado confirmado en la cadena y la recuperación local antes de reintentar.
+
+Si falla una operación `execute` del vendedor, revisa la fase. `model` indica la generación,
+`stream` la entrega y `writer` la actualización del estado del pago.
+`exchange` aparece cuando el registro carece de mayor detalle. Agrupa los registros de
+un intento por su identificador local de correlación. Comprueba por separado el saldo del
+canal para determinar cuánto se cobró.
 
 En Docker, consulta los diagnósticos del canal con `docker compose exec seller gyblos logs`.
 El resto de la salida va al registro del servicio (`docker compose logs seller`, `service.log` en el

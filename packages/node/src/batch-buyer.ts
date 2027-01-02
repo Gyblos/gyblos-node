@@ -4,14 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
-  AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
   BATCH_METHODS,
   BatchChannelError,
   batchError,
-  batchExecutionInput,
   batchFail,
-  batchRequestMs,
   matchBatchTerms,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -25,21 +22,19 @@ import {
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   createBatchChannelClient,
+  windowEndpoint,
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
 import {
+  finishRecoveredWindow,
   sellerHoldsBlock,
   sendAnswerApproval,
   sendBlockApproval,
 } from './batch-approval';
 import { isBlockBuyer } from './batch-block-ports';
 import { closeBatchChannel, closeOperations } from './batch-buyer-close';
-import {
-  batchBuyerSnapshot,
-  runBuyerBatch,
-  verifyPreparation,
-} from './batch-buyer-execution';
+import { batchBuyerSnapshot, verifyPreparation } from './batch-buyer-execution';
 import {
   openBuyerBatch,
   resendBuyerOpening,
@@ -49,6 +44,7 @@ import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
+import { executeQuestion } from './batch-buyer-window';
 import { reconcileUnanswered } from './batch-seller-proof';
 import {
   meterForModel,
@@ -221,7 +217,8 @@ async function exclusive<T, Remote extends BatchDestination>(
   network = true,
   timeoutMs: number = TRANSPORT_TIMEOUTS.requestMs,
 ) {
-  if (context.active) return batchFail(SESSION_CODES.BUSY);
+  if (context.active || context.lanes?.size)
+    return batchFail(SESSION_CODES.BUSY);
   context.active = true;
   const signal = AbortSignal.any([
     AbortSignal.timeout(timeoutMs),
@@ -232,14 +229,10 @@ async function exclusive<T, Remote extends BatchDestination>(
     signal.throwIfAborted();
     return operation(signal);
   });
-  void running.then(
-    () => {
-      context.active = false;
-    },
-    () => {
-      context.active = false;
-    },
-  );
+  function finished() {
+    context.active = false;
+  }
+  context.completion = running.then(finished, finished);
   try {
     return await bounded(running, signal);
   } catch (error) {
@@ -280,6 +273,7 @@ async function recover<Remote extends BatchDestination>(
       if (recovered && (held || !hidden)) {
         try {
           await sendBlockApproval(context, buyer, recovered, signal);
+          if (await finishRecoveredWindow(buyer, recovered)) return true;
         } catch (error) {
           if (batchError(error).code !== SESSION_CODES.CLOSED) throw error;
           await closeBatchChannel(context, signal);
@@ -300,29 +294,16 @@ async function recover<Remote extends BatchDestination>(
   await sendAnswerApproval(context, approval, signal);
   return true;
 }
-function requestTimeout(
-  quote: SignedOfferV2,
-  input: FreeExecutionBuildInput,
-  remaining: number,
-) {
-  let requestMs: number;
-  try {
-    requestMs =
-      batchRequestMs(batchExecutionInput(quote, input)) +
-      BATCH_SESSION_DEFAULTS.openMs +
-      AGENT_REQUEST_LIMITS.buyerMarginMs;
-  } catch {
-    requestMs = TRANSPORT_TIMEOUTS.requestMs;
-  }
-  return Math.max(
-    1,
-    Math.min(remaining + BATCH_SESSION_DEFAULTS.operationMs, requestMs),
-  );
-}
 export function createBuyerBatchSession<Remote extends BatchDestination>(
   options: BuyerBatchSessionOptions<Remote>,
 ) {
-  const context = createContext(options);
+  const window =
+    isBlockBuyer(options.buyer) && options.buyer.blockWindow
+      ? windowEndpoint(options.endpoint, options.destination)
+      : undefined;
+  const context = createContext(
+    window ? { ...options, endpoint: window.endpoint } : options,
+  );
   return {
     execute: (
       quote: SignedOfferV2,
@@ -330,12 +311,14 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
       signal?: AbortSignal,
       onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) =>
-      exclusive(
+      executeQuestion(
+        createContext,
+        exclusive,
         context,
-        (current) => runBuyerBatch(context, quote, input, current, onDelta),
+        quote,
+        input,
         signal,
-        true,
-        requestTimeout(quote, input, context.terms.expiresAt - options.now()),
+        onDelta,
       ),
     open: (quote: SignedOfferV2, signal?: AbortSignal) =>
       openBuyerBatch(context, quote, signal, exclusive),
@@ -384,16 +367,31 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         signal,
         false,
       ),
+    ...clientLifecycle(context, window),
+  };
+}
+
+function clientLifecycle<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  window: ReturnType<typeof windowEndpoint<Remote>> | undefined,
+) {
+  const clients = () => [
+    ...context.clients(),
+    ...Array.from(context.lanes ?? []).flatMap((lane) => lane.clients()),
+  ];
+  return {
     releaseConnection() {
-      if (context.active) return;
+      if (context.active || context.lanes?.size) return;
+      window?.release();
       for (const client of context.clients()) client.release(true);
     },
     disconnect: async () => {
       context.lifetime.abort();
-      await Promise.all(context.clients().map((client) => client.close()));
+      window?.close();
+      await Promise.all(clients().map((client) => client.close()));
     },
     settled: async () => {
-      await Promise.all(context.clients().map((client) => client.settled()));
+      await Promise.all(clients().map((client) => client.settled()));
     },
   };
 }

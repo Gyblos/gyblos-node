@@ -6,13 +6,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 
-import {
-  BUYER_LIMITS,
-  HTTP_STATUS,
-  LOCALHOST,
-  PORTS,
-  ROUTES,
-} from '@gyblos/config';
+import { HTTP_STATUS, LOCALHOST, PORTS, ROUTES } from '@gyblos/config';
 import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -35,7 +29,11 @@ import { buyerApiKeyExecutors } from './api-key-execution';
 import { answerBuyerChallenge } from './buyer-proof';
 import { withReread } from './catalog-reread';
 import { settingsFor } from './catalog-routes';
-import { admitChat } from './chat-admission';
+import {
+  admitChat,
+  visibleSettings,
+  type EndpointSettings,
+} from './chat-admission';
 import {
   chatApi,
   defaultChatApi,
@@ -48,7 +46,7 @@ import {
 import { readBody } from './chat-body';
 import { replyError, replyJson, type ChatErrorClassifier } from './chat-errors';
 import { expireChat, streamFormat } from './chat-expiry';
-import { routedInput, type ChatSettings } from './chat-route-input';
+import { routedInput } from './chat-route-input';
 import { stoppedResult, stoppingStream } from './chat-stop';
 import { CHAT_ROUTES, FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import {
@@ -77,8 +75,11 @@ import {
   type PersonalMask,
 } from './personal-data';
 import { questionLine } from './question-line';
-import { queuedRequest, scheduledExecutors } from './queued-cancellation';
-import { routeVisibility } from './route-visibility';
+import {
+  queuedRequest,
+  queueId,
+  scheduledExecutors,
+} from './queued-cancellation';
 import { secretMasks } from './secret-mask';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
@@ -90,8 +91,6 @@ export interface BuyerSessionAccess {
   watch(controller: AbortController, dispatched: () => boolean): () => void;
 }
 
-type EndpointSettings = ChatSettings & { paidAnswers?: boolean };
-
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -100,18 +99,6 @@ const asksTokenCount = (request: IncomingMessage) =>
   request.method === 'POST' &&
   isCountTokensRoute(request.url) &&
   request.headers.origin === undefined;
-function visibleSettings(
-  settings: EndpointSettings,
-  keyId: string | undefined,
-  apiKeys: BuyerApiKeys | undefined,
-): EndpointSettings {
-  const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
-  return {
-    ...settings,
-    freeOnlyCaller: freeOnly,
-    routeVisible: routeVisibility(freeOnly, settings.paidAuto === true),
-  };
-}
 // Anthropic's count_tokens, which Claude Code may call to size its context; an estimate, never a seller call.
 async function countTokens(
   request: IncomingMessage,
@@ -265,48 +252,54 @@ export function freeBuyerHandler(
   const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
-  const line = questionLine(settings.parallel ?? BUYER_LIMITS.maxConcurrent);
+  const line = questionLine(settings.parallel, settings.windowSize);
   return async (request: IncomingMessage, response: ServerResponse) => {
     const diagnostic = observe();
     const caller = await accept(request, response);
-    if (!caller) {
+    if (!caller || (await desktop.handled(request, response, caller.owner))) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
-    if (await desktop.handled(request, response, caller.owner)) {
-      if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
-      return;
-    }
-    const visible = visibleSettings(settings, caller.keyId, apiKeys);
+    const { keyId } = caller;
+    const { visible, access } = visibleSettings(
+      settings,
+      keyId,
+      apiKeys,
+      desktopPolicy,
+    );
     if (asksModels(request)) return listModels(response, visible);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
-    const place = line.of(caller.keyId);
+    const place = line.of(keyId, Number(request.headers['content-length']));
     const admission = admitChat(
       request,
       response,
       desktop,
       !!authorize && !!settings.sellerChoice && caller.owner,
       place.full(),
+      access,
     );
     if (!admission) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
-    const { api, selectedSellerAllowed, cancellation } = admission;
+    const { api, selectedSellerAllowed, cancellation, managed } = admission;
     diagnostic.input();
     const leave = place.hold();
     try {
+      const scoped = scheduledExecutors(
+        place,
+        buyerApiKeyExecutors(apiKeys, keyId, execute, stream, managed),
+        session,
+      );
+      const id = caller.owner && desktopPolicy && queueId(request);
+      if (id) scoped.dispatch.ownerQueueId = id;
       await serveChat(
         request,
         response,
         visible,
-        scheduledExecutors(
-          place.schedule,
-          buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
-          session,
-        ),
-        masks(caller.keyId),
+        scoped,
+        masks(keyId, admission.maskScope),
         api,
         requestMs,
         diagnostic,

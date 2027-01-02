@@ -25,12 +25,13 @@ import {
 import { discoveryLine, indexLines } from './cli-status-discovery';
 import {
   activityReport,
-  cachedInputReport,
   daemonDocument,
   iso,
   line,
   receiptQueueReport,
   statusDocument,
+  transportLines,
+  usageReport,
   type DiscoveryDocument,
   type StatusDocumentInput,
 } from './cli-status-document';
@@ -47,7 +48,7 @@ import {
   discoverySettings,
   homeEnvironmentOf,
   sellerIdentity,
-  type SellerOutput,
+  type SellerOutput as StatusOutput,
 } from './seller-home';
 import type { DaemonStatus, StatusOffer } from './status';
 import {
@@ -59,8 +60,6 @@ import {
   type DaemonFile,
   type StatusSystem,
 } from './status-system';
-
-type StatusOutput = SellerOutput;
 
 function daemonLine(daemon: DaemonFile) {
   if (daemon.kind === 'missing') return 'never started in this home';
@@ -146,6 +145,7 @@ function statusHeader(input: StatusHeaderInput) {
       `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(input.output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(input.output.env), 'seller service install')}\`.\n`,
     );
   lines.push(line('daemon', daemonLine(input.daemon)));
+  lines.push(transportLines(input.daemon));
   lines.push(
     line(
       'rent',
@@ -243,7 +243,7 @@ interface StatusJsonInput extends Pick<
   | 'online'
   | 'receipts'
   | 'activity'
-  | 'cachedInput'
+  | 'usage'
   | 'result'
 > {
   output: StatusOutput;
@@ -268,7 +268,7 @@ function emitStatusJson(input: StatusJsonInput) {
       online: input.online,
       receipts: input.receipts,
       activity: input.activity,
-      cachedInput: input.cachedInput,
+      usage: input.usage,
       result: input.result,
       failure: input.summary.failure,
       failureLine: input.summary.failureLine,
@@ -349,7 +349,7 @@ export async function statusCommand(
   );
   const receipts = await receiptQueueReport(homeEnvironment, identity.nodeId);
   const activity = await activityReport(homeEnvironment, identity.nodeId, now);
-  const cachedInput = await cachedInputReport(homeEnvironment, now);
+  const usage = await usageReport(homeEnvironment, now);
   const verdict = result(service, status);
   const available = await update;
   const summary = summarizeStatus({
@@ -374,7 +374,7 @@ export async function statusCommand(
       output,
     }),
     ...receiptsAndActivity(receipts, activity),
-    cachedInput.text,
+    usage.text,
   ];
   for (const text of body) sink.stdout(text);
   sink.stdout(`Result: ${verdict}\n`);
@@ -391,7 +391,7 @@ export async function statusCommand(
       online: options.online,
       receipts,
       activity,
-      cachedInput,
+      usage,
       result: verdict,
       summary,
       available,

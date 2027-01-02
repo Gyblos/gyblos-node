@@ -11,7 +11,7 @@ import sys
 EXTENSIONS = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'}
 MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
-MAX_FILES = 5000
+MAX_FILES = 6000
 SCRATCH = pathlib.Path('/scratch')
 
 

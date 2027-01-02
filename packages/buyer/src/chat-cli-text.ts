@@ -21,8 +21,19 @@ function createChatText(write: (text: string) => void) {
 export function createChatOutput(
   write: (text: string) => void,
   progress: () => void,
+  onText?: () => void,
 ) {
-  const text = createChatText(write);
+  let delivered = false;
+  const text = createChatText((fragment) => {
+    write(fragment);
+    if (delivered || !fragment || !onText) return;
+    delivered = true;
+    try {
+      onText();
+    } catch {
+      return;
+    }
+  });
   let thinking = false;
   const thoughts = createChatText((fragment) => {
     if (!thinking) write('Thinking: ');

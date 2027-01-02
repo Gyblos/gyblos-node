@@ -195,6 +195,7 @@ void test('the deployed credit Worker trusts the pinned sign-in key and serves t
   assert.ok(vars && typeof vars === 'object');
   const terms = parseCreditConfig({ ...vars });
   assert.ok(terms, 'the committed variables are complete');
+  assert.equal(terms.gateway, undefined);
   const [key] = BUYER_LOGIN_KEYS;
   assert.ok(key);
   assert.equal(

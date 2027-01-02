@@ -1,4 +1,6 @@
 // Devnet chain facts: genesis, program and mint addresses, RPC URL and Iroh relays.
+import { ENVIRONMENT_SWITCH, NODE_ENVIRONMENT } from './environment';
+
 export const DEVNET = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1' as const;
 
 export const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
@@ -62,6 +64,37 @@ export const IROH_RELAYS = {
 } as const;
 
 export const BUYER_RELAY_ONLY_ENV = 'GYBLOS_BUYER_RELAY_ONLY' as const;
+export const BUYER_TRANSPORT_ENV = 'GYBLOS_BUYER_TRANSPORT' as const;
+export const BUYER_TRANSPORT = {
+  AUTO: 'auto',
+  HTTPS: 'https',
+  IROH: 'iroh',
+} as const;
+export type BuyerTransport =
+  (typeof BUYER_TRANSPORT)[keyof typeof BUYER_TRANSPORT];
+
+export function discoveryFeed({ transport }: { transport?: BuyerTransport }) {
+  if (transport === BUYER_TRANSPORT.AUTO) return { auto: true };
+  if (transport === BUYER_TRANSPORT.HTTPS) return { https: true };
+  return {};
+}
+
+export function buyerTransport(
+  environment: Readonly<Record<string, string | undefined>>,
+): BuyerTransport {
+  const mode = environment[BUYER_TRANSPORT_ENV] ?? BUYER_TRANSPORT.AUTO;
+  const relayOnly = environment[BUYER_RELAY_ONLY_ENV] === ENVIRONMENT_SWITCH.on;
+  if (mode === BUYER_TRANSPORT.AUTO || mode === BUYER_TRANSPORT.IROH)
+    return relayOnly ? BUYER_TRANSPORT.IROH : mode;
+  if (
+    mode === BUYER_TRANSPORT.HTTPS &&
+    !relayOnly &&
+    environment[NODE_ENVIRONMENT.irohBind] === undefined &&
+    environment[NODE_ENVIRONMENT.irohExternalAddress] === undefined
+  )
+    return mode;
+  throw new Error(BUYER_TRANSPORT_ENV);
+}
 
 // The x402 payment-channels program's own devnet treasury: it receives escrow surplus. Never Gyblos's
 // fee treasury.

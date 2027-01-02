@@ -13,6 +13,7 @@ import {
 import {
   OPENAI_HOST,
   OPENAI_NO_REASONING_EFFORT,
+  OPENAI_PROMPT_KEY,
   OPENAI_THINKING_SHARES,
   OPENAI_THINKING_SWITCHES,
   type OpenAiThinkingSwitch,
@@ -71,6 +72,11 @@ export const completionRequest = (
 ) => ({
   model: settings.model,
   messages: openAiMessages(messages),
+  ...(settings.promptCache === true &&
+    typeof input.promptCacheKey === 'string' &&
+    OPENAI_PROMPT_KEY.test(input.promptCacheKey) && {
+      prompt_cache_key: input.promptCacheKey,
+    }),
   ...openAiTools(input.tools, input.toolChoice),
   ...(settings.sendsOneToolCall && input.tools?.length && asksOneToolCall(input)
     ? { [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]: false }
@@ -80,10 +86,12 @@ export const completionRequest = (
   [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
     input.maxTokens,
   stream: true,
-  stream_options: {
-    include_usage: true,
-    ...(runningCounts ? { continuous_usage_stats: true } : {}),
-  },
+  ...(settings.streamOptions !== false && {
+    stream_options: {
+      include_usage: true,
+      ...(runningCounts ? { continuous_usage_stats: true } : {}),
+    },
+  }),
   ...thinkingFields(
     settings.thinking,
     input.reasoning ?? REASONING_LEVELS.OFF,

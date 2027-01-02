@@ -37,6 +37,7 @@ export async function sessionProductHost(
   continueLimitAtomic?: string,
   conversation?: {
     meter: ChatTokenizer;
+    stopUnavailable?: boolean;
     maxTokens?: number;
     contextTokens?: number;
     observe: (input: EngineInput) => void;
@@ -136,7 +137,9 @@ export async function sessionProductHost(
     );
     const startSeller = async () => {
       seller = createNode({
-        bind: binding.bind,
+        bind: conversation?.stopUnavailable
+          ? binding.bindWithoutStop
+          : binding.bind,
         telemetry: conversation?.telemetry,
         createEngine: () => {
           const prepared = engine.create();

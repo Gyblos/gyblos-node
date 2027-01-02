@@ -8,7 +8,6 @@ import {
   BUYER_BUSY_POLICIES,
   BUYER_ROUTING_CODES,
 } from '@gyblos/core/constants';
-import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
@@ -20,10 +19,12 @@ import {
   type DeferringRequest,
 } from './buyer-routing-defer';
 import {
+  mayShare,
   waitForRemoteSeller,
   type BuyerWaitScope,
   type createBuyerQueue,
   type createIdleWaiters,
+  type QueueCaller,
 } from './buyer-routing-queue';
 import {
   ceilingsFor,
@@ -40,6 +41,7 @@ export interface RouteCoreOptions {
   now?: () => number;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
+  sharing?(nodeId: string): boolean;
   unresolved(nodeId: string): Promise<boolean>;
   noCandidates?(error: unknown): boolean;
 }
@@ -56,7 +58,7 @@ export interface RouteWaitPorts {
   relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
 }
 export interface RouteRequest
-  extends BuyerRouteSelection, DeferringRequest, RaisedCeilings {
+  extends BuyerRouteSelection, DeferringRequest, RaisedCeilings, QueueCaller {
   ports: RouteWaitPorts;
   clock?: AnswerClock;
   refusal?: UnsentSellerBusyError;
@@ -65,16 +67,14 @@ export interface RouteRequest
   lastRefusal?: UnsentSellerBusyError;
   busySellers?: Set<string>;
   excluded: Set<string>;
-  owner: symbol;
   granted?: string;
   scope?: BuyerRouteScope;
   wait?: BuyerWaitScope;
-  kind?: OfferPricingKind;
   doubted?: Set<string>;
 }
 
-const maximumCeilings = ({ options }: RouteCore, { scope }: RouteRequest) =>
-  scope?.priceCeilings ?? options.priceCeilings;
+const maximumCeilings = ({ options }: RouteCore, request: RouteRequest) =>
+  request.freeCeilings ?? request.scope?.priceCeilings ?? options.priceCeilings;
 export const exceedsRoute = (
   state: RouteCore,
   request: RouteRequest,
@@ -249,7 +249,7 @@ export async function waitForSeller(
     tellBusy(request);
   }
   return skipUnresolved(state, request, nodeId, async () => {
-    await state.queue.acquire(nodeId, request.owner, wait);
+    await state.queue.acquire(nodeId, request, wait);
     if (remote) await waitForRemoteSeller(wait);
     await requireSettled(state, nodeId, wait);
     wait.throwIfAborted();
@@ -261,7 +261,8 @@ export function occupied(
   nodeId: string,
 ) {
   const owner = state.owners.get(nodeId);
-  return owner !== undefined && owner !== request.owner;
+  if (owner === undefined || owner === request.owner) return false;
+  return !mayShare(request) || !state.options.sharing?.(nodeId);
 }
 export function leaveGranted(
   state: RouteCore,
@@ -303,7 +304,7 @@ export async function idle(
   const resume = occupied(state, request, nodeId)
     ? holdClocks(state, request)
     : undefined;
-  await state.idlers.idle(nodeId, request.owner, signal).finally(resume);
+  await state.idlers.idle(nodeId, request, signal).finally(resume);
   request.granted = nodeId;
   const settled = await skipUnresolved(state, request, nodeId, () =>
     requireSettled(state, nodeId, signal),

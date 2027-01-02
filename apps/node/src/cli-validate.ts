@@ -1,9 +1,14 @@
 import {
   NODE_CONFIG_SOURCES,
   NODE_SETTINGS,
+  SELLER_TRANSPORT_MODES,
   type NodeSettingKey,
 } from '@gyblos/node/constants';
-import { readNodeConfigFile, type NodeOffer } from '@gyblos/node/node-config';
+import {
+  readNodeConfigFile,
+  type NodeConfig,
+  type NodeOffer,
+} from '@gyblos/node/node-config';
 import {
   resolveNodeConfig,
   type NodeSettings,
@@ -21,6 +26,14 @@ const URL_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
   NODE_SETTINGS.RPC_URL,
   NODE_SETTINGS.RELAY_URLS,
   NODE_SETTINGS.DISCOVERY_URL,
+]);
+
+const IROH_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
+  NODE_SETTINGS.RELAY_URLS,
+  NODE_SETTINGS.RELAY_TOKEN_ENV,
+  NODE_SETTINGS.RELAY_ONLY,
+  NODE_SETTINGS.IROH_BIND,
+  NODE_SETTINGS.IROH_EXTERNAL_ADDRESS,
 ]);
 
 function describeValue(
@@ -43,11 +56,14 @@ function describeValue(
     : `${value.length} item(s)`;
 }
 
+function settingValue(settings: NodeSettings, origin: SettingOrigin) {
+  return origin.source === NODE_CONFIG_SOURCES.ENV
+    ? `<from ${origin.name}>`
+    : describeValue(origin.setting, settings[origin.setting]);
+}
+
 function settingLine(settings: NodeSettings, origin: SettingOrigin) {
-  const value =
-    origin.source === NODE_CONFIG_SOURCES.ENV
-      ? `<from ${origin.name}>`
-      : describeValue(origin.setting, settings[origin.setting]);
+  const value = settingValue(settings, origin);
   const source =
     origin.source === NODE_CONFIG_SOURCES.DEFAULT
       ? 'default'
@@ -67,6 +83,25 @@ function offerLine(entry: NodeOffer, index: number) {
       ? `${terms.inputPerMtok} in / ${cache}${terms.outputPerMtok} out ${terms.currency} per Mtok`
       : `free, ${terms.dailyTokenCap} tokens/day, ${terms.perBuyerCap} per buyer`;
   return `  [${index}] ${entry.model.id} (${entry.model.kind}) via ${entry.engine.kind} ${urlOrigin(entry.engine.url)}; reasoning ${entry.reasoning.join(',')}; ${pricing}\n`;
+}
+
+function sellerSummary(config: NodeConfig, all: SettingOrigin[]) {
+  const transportMode = config.transport?.mode;
+  const maxConcurrentRequests = config.limits?.maxConcurrentRequests;
+  const origins =
+    transportMode === SELLER_TRANSPORT_MODES.HTTPS
+      ? all.filter(({ setting }) => !IROH_SETTINGS.has(setting))
+      : all;
+  const lines: string[] = [];
+  if (transportMode)
+    lines.push(
+      `  ${'transportMode'.padEnd(COLUMN)} ${transportMode}  (file transport.mode)\n`,
+    );
+  if (maxConcurrentRequests !== undefined)
+    lines.push(
+      `  ${'maxConcurrentRequests'.padEnd(COLUMN)} ${maxConcurrentRequests}  (file limits.max_concurrent_requests)\n`,
+    );
+  return { origins, lines, data: { transportMode, maxConcurrentRequests } };
 }
 
 export async function validate(
@@ -107,21 +142,20 @@ export async function validate(
     for (const issue of result.issues) context.stderr(issueLine(issue));
     return EXIT.failure;
   }
+  const { origins, lines, data } = sellerSummary(parsed.config, result.origins);
   if (json)
     return jsonSuccess(context, {
       version: parsed.config.version,
-      effective: result.origins.map((origin) => ({
+      ...data,
+      effective: origins.map((origin) => ({
         setting: origin.setting,
-        value:
-          origin.source === NODE_CONFIG_SOURCES.ENV
-            ? `<from ${origin.name}>`
-            : describeValue(origin.setting, result.settings[origin.setting]),
+        value: settingValue(result.settings, origin),
         source: origin.source,
         name:
           origin.source === NODE_CONFIG_SOURCES.DEFAULT ? null : origin.name,
       })),
       offers: result.settings.offers.map(
-        ({ promotionBudgetUsdMicros: _budget, ...offer }) => offer,
+        ({ promotionBudgetUsdMicros: _budget, cost: _cost, ...offer }) => offer,
       ),
       secrets: result.secrets.map((secret) => ({
         path: secret.path,
@@ -136,7 +170,8 @@ export async function validate(
   context.stdout(
     `${path}: OK (version ${parsed.config.version})\nEffective settings:\n`,
   );
-  for (const origin of result.origins)
+  for (const line of lines) context.stdout(line);
+  for (const origin of origins)
     context.stdout(settingLine(result.settings, origin));
   context.stdout(`Offers: ${result.settings.offers.length}\n`);
   result.settings.offers.forEach((entry, index) =>

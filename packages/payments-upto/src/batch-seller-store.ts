@@ -7,10 +7,10 @@ import {
   batchSellerBuyerPaths,
   type BatchSellerPaths,
 } from '@gyblos/config/home-payments';
-import { canonicalJson } from '@gyblos/protocol';
 import {
   controlArray,
   controlHex,
+  controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import {
@@ -42,6 +42,7 @@ export interface SellerRegistryRow {
   buyerNodeId: string;
   legacy: boolean;
   prepared: PaymentSessionTerms | null;
+  preparedWindow?: number;
 }
 interface Record {
   version: typeof BATCH_SELLER_REGISTRY.version;
@@ -55,7 +56,16 @@ function parse(value: unknown): Record {
     raw.entries,
     BATCH_SELLER_REGISTRY.maxBuyers,
   ).map((value) => {
-    const row = controlObject(value, ['buyerNodeId', 'legacy', 'prepared']);
+    const hasWidth =
+      !!value &&
+      typeof value === 'object' &&
+      Object.hasOwn(value, 'preparedWindow');
+    const row = controlObject(value, [
+      'buyerNodeId',
+      'legacy',
+      'prepared',
+      ...(hasWidth ? ['preparedWindow'] : []),
+    ]);
     const buyerNodeId = controlHex(row.buyerNodeId);
     const prepared = row.prepared === null ? null : termsFor(row.prepared);
     if (
@@ -65,7 +75,14 @@ function parse(value: unknown): Record {
     )
       return sessionFail();
     peers.add(buyerNodeId);
-    return { buyerNodeId, legacy: row.legacy, prepared };
+    if (!hasWidth) return { buyerNodeId, legacy: row.legacy, prepared };
+    if (!prepared) return sessionFail();
+    const preparedWindow = controlInteger(
+      row.preparedWindow,
+      2,
+      BATCH_SESSION_DEFAULTS.maxActiveRequests,
+    );
+    return { buyerNodeId, legacy: row.legacy, prepared, preparedWindow };
   });
   if (entries.filter((row) => row.legacy).length > 1) return sessionFail();
   return { version: BATCH_SELLER_REGISTRY.version, entries };
@@ -181,9 +198,11 @@ export async function openSellerRegistryStore(
     if (row.prepared === null) return;
     await seed(paths, row, now, lock);
     await update((draft) => {
-      draft.entries.find(
+      const pending = draft.entries.find(
         (entry) => entry.buyerNodeId === row.buyerNodeId,
-      )!.prepared = null;
+      )!;
+      pending.prepared = null;
+      delete pending.preparedWindow;
     });
   }
   try {
@@ -232,7 +251,7 @@ async function seed(
     await withBatchState(own, () =>
       writePrivateFile(
         own.state,
-        JSON.stringify(initialRecord(terms, now())),
+        JSON.stringify(initialRecord(terms, now(), row.preparedWindow)),
         BATCH_SESSION_DEFAULTS.stateBytes,
         { exclusive: true },
       ),

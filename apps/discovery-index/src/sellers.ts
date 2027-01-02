@@ -1,17 +1,20 @@
 // Owns GET /v1/sellers: strict query parsing, deterministic paging and a size-bounded page body.
 // Signed envelopes are embedded byte-for-byte as published; ranking is the buyer's job.
-import { SELLER_POLICY } from '@gyblos/protocol/constants';
+import { SELLER_HTTPS, SELLER_POLICY } from '@gyblos/protocol/constants';
 import { controlIdentifier } from '@gyblos/protocol/control-validation';
+import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
 
 import { DISCOVERY_INDEX_LIMITS, INDEX_ERRORS } from './constants';
 import { indexFail, protocolStep } from './errors';
 import type { DiscoveryStorage, SellerCursor, SellerQuery } from './storage';
+import { parseTransport } from './transport';
 
 const QUERY_KEYS: ReadonlySet<string> = new Set([
   'model',
   'limit',
   'cursor',
   SELLER_POLICY.query,
+  SELLER_HTTPS.transport,
 ]);
 const LIMIT = new RegExp(
   `^[1-9][0-9]{0,${DISCOVERY_INDEX_LIMITS.maxLimitDigits - 1}}$`,
@@ -50,11 +53,13 @@ export async function parseSellersQuery(url: string): Promise<SellersQuery> {
   const cursor = params.get('cursor');
   const policy = params.get(SELLER_POLICY.query);
   if (policy !== null && policy !== SELLER_POLICY.requested) invalidQuery();
+  const transport = parseTransport(params.get(SELLER_HTTPS.transport));
   return {
     model,
     limit,
     after: cursor === null ? null : parseCursor(cursor),
     ...(policy && { includePolicy: true }),
+    ...(transport && { transport }),
   };
 }
 
@@ -76,11 +81,16 @@ export async function sellersPage(
   let size = DISCOVERY_INDEX_LIMITS.responseFramingBytes;
   let next: string | null = null;
   for (const row of rows) {
+    if (query.transport === HTTPS_PEER.scheme && !row.httpsProof) continue;
     const policy =
       query.includePolicy && row.policy
         ? `,"policy":${JSON.stringify(row.policy)}`
         : '';
-    const text = `{"catalog":${row.catalogJson},"presence":${row.presenceJson}${policy}}`;
+    const route =
+      query.transport && row.httpsProof
+        ? ',"httpsProof":' + JSON.stringify(row.httpsProof)
+        : '';
+    const text = `{"catalog":${row.catalogJson},"presence":${row.presenceJson}${policy}${route}}`;
     const bytes = encoder.encode(text).byteLength + 1;
     const last = items.at(-1);
     if (items.length === query.limit || size + bytes > maxResponseBytes) {

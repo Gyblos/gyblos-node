@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 import { canonicalJson } from '@gyblos/protocol';
 import type { AnyReceipt } from '@gyblos/protocol/receipt';
+import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 
 import { RECEIPT_UPLOAD } from './constants';
 import { receiptKey, type StoredReceipt } from './receipt-store-schema';
@@ -28,6 +29,11 @@ type UploadLimits = Required<
     | 'maxPendingBytes'
   >
 >;
+export function receiptReservedBytes(receipt: AnyReceipt) {
+  return receipt.seller.record.version === RECEIPT_V3.version
+    ? RECEIPT_UPLOAD.reservedSplitEntryBytes
+    : RECEIPT_UPLOAD.reservedEntryBytes;
+}
 export function receiptFingerprint(receipt: AnyReceipt) {
   return createHash('sha256').update(canonicalJson(receipt)).digest('hex');
 }
@@ -48,7 +54,7 @@ export function uploadHealth(
   for (const entry of state.entries.values()) {
     if (entry.uploadedAt !== null) continue;
     pendingEntries++;
-    pendingBytes += RECEIPT_UPLOAD.reservedEntryBytes;
+    pendingBytes += receiptReservedBytes(entry.receipt);
   }
   return {
     pendingEntries,

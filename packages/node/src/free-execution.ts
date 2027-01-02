@@ -65,6 +65,7 @@ import {
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
 import { uncountedFreeAnswer } from './stopped-generation';
+import { upstreamRequest, type OfferUpstream } from './upstream-run';
 import type { WelcomeOffer } from './welcome-promotion';
 import {
   creditUsage,
@@ -74,6 +75,7 @@ import {
 } from './welcome-seller';
 
 export interface SellerFreeExecutionOptions {
+  upstream?: OfferUpstream;
   welcome?: WelcomeOffer;
   receipts?: SellerReceiptOptions;
   telemetry?: {
@@ -346,10 +348,11 @@ async function generateResponse(
         onDelta,
       )
     : undefined;
+  const attempt = upstreamRequest(options, request.quote.offer.buyerNodeId);
   const uncounted = uncountedFreeAnswer(options, request.input, onRunningUsage);
   try {
     const result = await generateInference({
-      engine: options.engine,
+      engine: attempt?.engine ?? options.engine,
       cacheUsage: cacheUsageEnabled(request.quote.offer),
       ...(request.credit ? { reasoning: request.quote.offer.reasoning } : {}),
       input: { ...request.input, messages },
@@ -391,5 +394,6 @@ async function generateResponse(
     throw error;
   } finally {
     streaming?.stop();
+    attempt?.finish();
   }
 }

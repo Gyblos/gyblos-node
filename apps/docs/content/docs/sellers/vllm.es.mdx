@@ -18,8 +18,7 @@ No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los
   traen activado. El primer comando de abajo lo comprueba.
 - **Una cuenta de usuario normal** en ese equipo, no `root`. Usa la misma cuenta para todos los comandos.
 - **Node.js con npm**, solo para instalar el comando. El vendedor trae su propio entorno de ejecución.
-- **Salida a internet** por HTTPS y por el puerto UDP 7842. El vendedor no abre ningún puerto de entrada, así que
-  no cambias nada en tu router ni en tu firewall para el tráfico entrante.
+- **Acceso saliente por HTTPS y UDP 7842** si usas Iroh como en esta guía. Para trabajar sin UDP, revisa los requisitos de [HTTPS](/es/sellers/transports) antes de cambiar el firewall.
 - **Unos 0,02 SOL**, la moneda de Solana, para registrarte una vez. Puedes comprarlos en un exchange y enviarlos
   en el paso 7.
 - **Un modelo cuya licencia te permita vender su uso.**
@@ -77,6 +76,8 @@ gyblos --version
 
 ## 3. Configura [#configura]
 
+El comando usa Iroh. Si tu versión admite `--transport`, puedes [agregar HTTPS](/es/sellers/transports#https) al crear la configuración. Mantén `--url` apuntando a vLLM en loopback. Instala los archivos TLS tras crear las claves en el paso 4 y antes de ejecutar `gyblos doctor`.
+
 Este comando escribe los ajustes de tu vendedor en `~/.gyblos/config.toml`, con una oferta gratuita que queda sin
 publicar:
 
@@ -92,6 +93,13 @@ gyblos seller init \
   --per-buyer-cap 50000 \
   --no-publish
 ```
+
+Para una primera prueba, agrega `--max-concurrent-requests 1` si aparece en
+`gyblos --help`. Así el vendedor comparte un cupo entre todas las rutas. El
+vendedor desactiva el razonamiento automáticamente para el modelo Qwen3.6 del
+ejemplo. Si otro modelo necesita el ajuste de plantilla descrito más abajo,
+usa `--thinking chat_template` al configurarlo si está disponible. Comprueba
+el ID exacto del servidor, con sus mayúsculas y su prefijo si lo tiene.
 
 Antes de ejecutarlo, cambia estos valores por los de tu servidor:
 
@@ -354,6 +362,8 @@ Debes ver `listed in the index` en unos dos minutos. Las demás respuestas posib
 
 ## 9. Pruébalo como comprador [#prueba]
 
+Con `both`, [prueba cada transporte](/es/buyers/command-line#transport) con el mismo modelo gratuito y el mismo NodeId. El chat automático puede usar cualquiera de las dos rutas.
+
 Usa otro equipo, para probar el mismo camino que usa un comprador. La forma más simple es la
 [app de escritorio](/es/buyers/desktop-app): elige tu modelo y pregunta algo.
 
@@ -449,6 +459,10 @@ Los tokens de un modelo Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b
 tokens que informa vLLM, hasta un máximo que depende del largo del texto. Cómo funcionan los pagos, y qué hacer
 antes de volver a la oferta gratuita, está en [Cobra](/es/sellers/get-paid).
 
+Con el modelo Qwen3.6 del ejemplo, un stream de pago puede mostrar texto provisional mientras
+vLLM lo genera. El comprador verifica el resultado completo y firma al final. Recibir un fragmento
+de texto no implica una aprobación de pago. Este modelo no usa bloques de pago intermedios.
+
 ## 11. Protege tu GPU [#protege]
 
 ### Atiende a varios compradores a la vez [#varias-solicitudes]
@@ -468,9 +482,14 @@ Maximum concurrency for 65,536 tokens per request: 2.40x
 ```
 
 Significa que caben 2 solicitudes si las dos llenan todo el contexto. Ese es el número seguro. Las solicitudes
-reales suelen ser más cortas, así que puedes empezar ahí y subir, hasta 16 como máximo, mientras la velocidad siga
+reales suelen ser más cortas, así que puedes empezar ahí y subir mientras la velocidad siga
 siendo buena. Si el registro de vLLM muestra avisos `Preempt`, el número es demasiado alto: las respuestas se
 vuelven más lentas, pero no fallan.
+
+En `[limits]` puedes fijar de 1 a 500 solicitudes entre todas las ofertas. En `[[offers]]` puedes
+fijar de 1 a 16 para un modelo. Cada modelo hereda el límite compartido salvo que tenga uno menor.
+Si omites el ajuste global, suma los límites de los modelos, cuenta uno por cada modelo sin límite
+y aplica un máximo total de 16. Un canal de pago estándar sigue procesando una solicitud a la vez.
 
 No necesitas cambiar el límite propio de vLLM, `--max-num-seqs`, salvo que lo hayas puesto por debajo de tu número.
 

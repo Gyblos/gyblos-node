@@ -93,6 +93,10 @@ void test(
       f.resume(blockApproval(intent, await forged(voucher))),
       busy,
     );
+    await assert.rejects(f.resumeWindow(blockApproval(intent, voucher)), {
+      code: SESSION_CODES.BINDING,
+      remote: true,
+    });
     assert.equal(f.chainReads(), reads);
     const ack = await f.resume(blockApproval(intent, voucher));
     assert.equal(ack.cumulativeAtomic, '10');

@@ -17,25 +17,65 @@ import type {
 } from '@gyblos/protocol/payment-session';
 import { cacheUsageEnabled } from '@gyblos/protocol/pricing-v2';
 import { ReceiptChannelError } from '@gyblos/protocol/receipt-channel';
+import { splitReceiptAmounts } from '@gyblos/protocol/receipt-v3';
 import { conversationText, recordedFinishReason } from '@gyblos/protocol/tools';
 
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
+import type { ReceiptIntervals } from './batch-receipt-intervals';
 import type { PaidBuyerReceiptEvidence } from './receipt-buyer';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 
+function shareIncrement(
+  bill: SessionBill,
+  base: string,
+  protocolFeeBps: number,
+  share: keyof ReturnType<typeof settlementShares>,
+) {
+  const before = settlementShares(base, protocolFeeBps);
+  const after = settlementShares(bill.cumulativeAtomic, protocolFeeBps);
+  return BigInt(after[share]) - BigInt(before[share]);
+}
+export function billRevenue(
+  bill: SessionBill,
+  protocolFeeBps: number,
+  previous?: SessionBill,
+) {
+  const amount =
+    BigInt(bill.chargedAtomic) - BigInt(previous?.chargedAtomic ?? '0');
+  const base = String(BigInt(bill.cumulativeAtomic) - amount);
+  return shareIncrement(bill, base, protocolFeeBps, 'sellerAtomic');
+}
 export function sessionReceiptPayment(
   request: BatchExecutionRequest,
   terms: PaymentSessionTerms,
-  base: string,
+  start: string | ReceiptIntervals | undefined,
   bill: SessionBill,
 ): PaidReceiptPayment {
-  if (
-    BigInt(base) + BigInt(bill.chargedAtomic) !==
-    BigInt(bill.cumulativeAtomic)
-  )
+  if (start === undefined || bill.requestId !== request.requestId)
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
-  const before = settlementShares(base, terms.protocolFeeBps);
-  const after = settlementShares(bill.cumulativeAtomic, terms.protocolFeeBps);
+  const { baseAtomic, gaps } =
+    typeof start === 'string'
+      ? { baseAtomic: start, gaps: [] }
+      : start.finish(bill);
+  const channel = {
+    channelId: request.channelId,
+    payer: terms.buyer,
+    baseAtomic,
+    cumulativeAtomic: bill.cumulativeAtomic,
+    protocolFeeBps: terms.protocolFeeBps,
+  };
+  const amounts = gaps.length
+    ? splitReceiptAmounts({ ...channel, gaps })
+    : {
+        amountAtomic: String(
+          BigInt(bill.cumulativeAtomic) - BigInt(baseAtomic),
+        ),
+        feeAtomic: String(
+          shareIncrement(bill, baseAtomic, terms.protocolFeeBps, 'feeAtomic'),
+        ),
+      };
+  if (amounts.amountAtomic !== bill.chargedAtomic)
+    throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
   return {
     pricing: {
       kind: OFFER_PRICING_KINDS.PAID,
@@ -43,15 +83,8 @@ export function sessionReceiptPayment(
       network: terms.network,
       asset: terms.mint,
     },
-    amountAtomic: bill.chargedAtomic,
-    feeAtomic: String(BigInt(after.feeAtomic) - BigInt(before.feeAtomic)),
-    channel: {
-      channelId: request.channelId,
-      payer: terms.buyer,
-      baseAtomic: base,
-      cumulativeAtomic: bill.cumulativeAtomic,
-      protocolFeeBps: terms.protocolFeeBps,
-    },
+    ...amounts,
+    channel: gaps.length ? { ...channel, gaps } : channel,
   };
 }
 function sessionReceiptEvidence(

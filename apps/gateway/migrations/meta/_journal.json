@@ -1,0 +1,76 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798265213456,
+      "tag": "0000_gateway",
+      "breakpoints": false
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798312063954,
+      "tag": "0001_flat_zuras",
+      "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798313527996,
+      "tag": "0002_managed_inference",
+      "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798314919650,
+      "tag": "0003_managed_receipt_checks",
+      "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798482160616,
+      "tag": "0004_gateway_cohorts",
+      "breakpoints": false
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798514423656,
+      "tag": "0005_promotion_members",
+      "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798516744578,
+      "tag": "0006_managed_cached_input",
+      "breakpoints": false
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798520700078,
+      "tag": "0007_request_cached_input",
+      "breakpoints": false
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798527245219,
+      "tag": "0008_gateway_byok_operation",
+      "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798663487565,
+      "tag": "0009_gateway_analytics",
+      "breakpoints": false
+    }
+  ]
+}

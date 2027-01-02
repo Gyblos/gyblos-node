@@ -11,8 +11,10 @@ import type {
   BatchClientOptions,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from '@gyblos/transport-iroh/batch-client';
 
+import type { KeyExecutionRelease } from './buyer-api-key-state';
 import type { OPENING_PROGRESS_PHASES, OverbilledKind } from './constants';
 import type { BuyerReceiptEvidence } from './receipt-buyer';
 
@@ -33,7 +35,9 @@ interface BuyerBatchSessionOptionsBase<Remote extends BatchDestination> {
   credentialId?(requestId: string): string | undefined;
   stopping?(requestId: string): BuyerStopping | undefined;
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
-  unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
+  unsentRelease?(
+    requestId: string,
+  ): ((expected?: KeyExecutionRelease) => Promise<void>) | undefined;
   onDeclined?(askedAgain: boolean): Promise<void>;
   onUndelivered?(nodeId: string): void;
   onOverbilled?(nodeId: string, kind: OverbilledKind): void;
@@ -51,7 +55,7 @@ interface BuyerBatchSessionOptionsBase<Remote extends BatchDestination> {
   buyer: SessionBuyer;
   terms: Readonly<PaymentSessionTerms>;
   endpoint: BatchEndpoint<Remote>;
-  destination: Remote;
+  destination: BatchTarget<Remote>;
   now: () => number;
   transport?: BatchClientOptions;
   // Fail closed on prior unresolved payments; the active authorized session is tracked by its own journal.
@@ -75,6 +79,8 @@ export interface BuyerBatchContext<Remote extends BatchDestination> {
     typeof import('@gyblos/transport-iroh/batch-client').createBatchChannelClient<Remote>
   >;
   active: boolean;
+  completion?: Promise<void>;
+  lanes?: Set<BuyerBatchContext<Remote>>;
   closeInterrupted(): Promise<void>;
   lifetime: AbortController;
   // Every client this channel opened, to close and settle together.

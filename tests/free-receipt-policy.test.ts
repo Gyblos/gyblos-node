@@ -58,6 +58,10 @@ void test('receipt callback failure after inference never retries the prompt or 
 void test('streaming receipt evidence contains known bytes and null independent counts without content', async () => {
   const f = await freeSellerFixture();
   const request = await f.request();
+  request.quote = await signOfferV2(
+    { ...request.quote.offer, options: [CACHE_USAGE_OPTION] },
+    f.source.ownerSigner,
+  );
   let received: unknown;
   let clock = 0;
   const dependencies = {
@@ -76,7 +80,7 @@ void test('streaming receipt evidence contains known bytes and null independent 
       await delta?.('😀');
       return {
         text: 'é😀',
-        usage: { inputTokens: 4, outputTokens: 2 },
+        usage: { inputTokens: 4, outputTokens: 2, cachedInputTokens: 0 },
         finishReason: ENGINE_DONE_REASONS.STOP,
       };
     },
@@ -102,6 +106,8 @@ void test('streaming receipt evidence contains known bytes and null independent 
       'inputTokens' in received.observed &&
       'outputBytes' in received.observed,
   );
+  assert.ok('cachedInputTokens' in received);
+  assert.equal(received.cachedInputTokens, 0);
   assert.equal(received.observed.inputTokens, null);
   assert.equal(received.observed.outputBytes, 6);
   assert.equal(

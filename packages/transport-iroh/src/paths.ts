@@ -1,8 +1,6 @@
-// Classifies a connection's selected path as direct, relay or unknown, and decides what relay-only
-// allows. It reads one path snapshot per decision and never opens, closes or rebinds connections.
 import { isIP } from 'node:net';
 
-import type { Connection } from '@number0/iroh';
+import type { PeerConnection as Connection } from '@gyblos/protocol/peer';
 
 import { IP_FAMILIES, LOOPBACK, TRANSPORT_ROUTES } from './constants';
 import type { TransportRoute } from './types';
@@ -21,6 +19,10 @@ function selectedPath(connection: PathSource): PathSnapshot | undefined {
 }
 
 function routeOf(path: PathSnapshot | undefined): TransportRoute {
+  if (path?.isHttps)
+    return path.isIp && !path.isRelay
+      ? TRANSPORT_ROUTES.HTTPS
+      : TRANSPORT_ROUTES.UNKNOWN;
   if (path?.isIp && !path.isRelay) return TRANSPORT_ROUTES.DIRECT;
   if (path?.isRelay && !path.isIp) return TRANSPORT_ROUTES.RELAY;
   return TRANSPORT_ROUTES.UNKNOWN;

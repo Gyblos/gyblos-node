@@ -8,6 +8,7 @@ import {
   NODE_CONFIG_LIMITS,
   NODE_CONFIG_VERSION,
   OFFER_CURRENCIES,
+  SELLER_TRANSPORT_MODES,
 } from '@gyblos/node/constants';
 import { parseNodeConfig, parseTomlDocument } from '@gyblos/node/node-config';
 import { MODEL_CATALOG } from '@gyblos/protocol';
@@ -73,8 +74,59 @@ void test('the schema rejects every invalid fixture the validator rejects, excep
   }
 });
 
+void test('schema and validator agree on the HTTPS seller transport and its Iroh exclusions', () => {
+  const transport = BASE + '[transport]\n';
+  const endpoint = 'https_origin = "https://infer.example.com"\n';
+  const origin = 'mode = "https"\n' + endpoint;
+  const both = 'mode = "both"\n' + endpoint;
+  for (const [valid, entries] of [
+    [
+      true,
+      [
+        origin,
+        'mode = "iroh"',
+        both,
+        both + 'relay_only = false',
+        both + 'bind = "127.0.0.1:0"\nhttps_bind = "[::1]:443"',
+        origin + 'https_bind = "127.0.0.1:8443"',
+        origin + 'https_bind = "[::1]:65535"',
+      ],
+    ],
+    [
+      false,
+      [
+        endpoint,
+        'mode = "iroh"\n' + endpoint,
+        'mode = "https"',
+        'mode = "both"',
+        'mode = "unsupported"',
+        'https_bind = "127.0.0.1:8443"',
+        'mode = "https"\nhttps_origin = "http://infer.example.com"',
+        'mode = "https"\nhttps_origin = "https://infer.example.com/path"',
+        both + 'relay_only = true\nexternal_addr = "192.0.2.3:443"',
+        both + 'relay_only = true',
+        origin + 'https_bind = "localhost:443"',
+        origin + 'https_bind = "127.0.0.1:0"',
+        origin + 'https_bind = "127.0.0.1:65536"',
+        origin + 'relay_only = false',
+        origin + 'bind = "127.0.0.1:0"',
+        origin + 'external_addr = "192.0.2.20:443"',
+      ],
+    ],
+  ] as const)
+    for (const entry of entries) {
+      const toml = transport + entry;
+      assert.equal(validate(parse(toml)), valid, entry);
+      assert.equal(parseNodeConfig(toml).ok, valid, entry);
+    }
+});
+
 void test('schema vocabularies come from the canonical catalogs', () => {
   const root = schemaObject();
+  assert.deepEqual(
+    property(definition('transport'), 'mode')?.enum,
+    Object.values(SELLER_TRANSPORT_MODES),
+  );
   assert.deepEqual(property(root, 'version'), {
     description: property(root, 'version')?.description,
     type: 'integer',
@@ -200,4 +252,44 @@ void test('free.promo_required is a boolean in schema and validator and reaches 
       : 'missing',
     undefined,
   );
+});
+
+void test('the seller schema describes optional hosted caching and private model costs', () => {
+  const costs = 'input_per_mtok = "1", output_per_mtok = "2"';
+  const valid = (kind: string, extra: string, free = false) =>
+    validate(
+      parse(
+        BASE +
+          offer({
+            engine: `{ kind = "${kind}", url = "https://example.com/v1", context_tokens = 8192, prompt_cache = true }`,
+            ...(free && {
+              pricing:
+                'free = { daily_token_cap = 20000, per_buyer_cap = 1000 }',
+            }),
+            extra: `cost = { ${costs}${extra} }`,
+          }),
+      ),
+    );
+  assert.equal(valid('openai', ', target_margin_bps = 0'), true);
+  assert.equal(
+    valid(
+      'anthropic',
+      ', cache_write_per_mtok = "1.25", cached_input_per_mtok = "0.1"',
+    ),
+    true,
+  );
+  assert.equal(valid('anthropic', ''), false);
+  assert.equal(valid('openai', ', target_margin_bps = 10000'), false);
+  assert.equal(valid('openai', ', target_margin_bps = 3', true), false);
+  assert.equal(valid('openai', '', true), true);
+  assert.equal(valid('ollama', ''), false);
+  for (const kind of ['openai', 'anthropic', 'ollama']) {
+    const row = parse(
+      BASE +
+        offer({
+          engine: `{ kind="${kind}", url="https://example.com", context_tokens=4096, stream_options=false }`,
+        }),
+    );
+    assert.equal(validate(row), kind === 'openai');
+  }
 });

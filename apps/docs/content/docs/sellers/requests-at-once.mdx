@@ -17,9 +17,12 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 
 ## What the setting does [#what-it-does]
 
-- It is one number for the whole seller, from 1 to 16. Free, paid and welcome-credit requests of every offer
-  share it.
-- Each buyer still gets one answer at a time.
+If you [enable both routes](/en/sellers/transports) and choose 5, you can serve three buyers over Iroh and two over HTTPS at once. A sixth waits or gets a busy response on either route.
+
+- The limit under `[limits]` applies to all offers together, from 1 to 500. Free, paid and welcome-credit
+  requests share it.
+- A standard payment channel handles one request at a time. To run several on the same channel,
+  both sides must agree on a limit when opening it. Raising the engine limit alone won't enable this.
 - Your seller checks each offer's engine now and then. That check uses a free place, and a request that needs the
   place cancels it and waits for it to finish before using that place.
 - `1` means one request in total, even with several offers.
@@ -28,18 +31,21 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 
 ## Limit a model [#model-limit]
 
-Add `max_concurrent_requests = 2` directly under the model's `[[offers]]` line, before any nested tables.
-Choose from 1 to 16. With a shared limit of 5, that model can use two places and another model can use
-the three left. No model can exceed the shared limit. A model without its own setting inherits the shared
-limit or defaults to one. If you set only model limits, their sum determines the shared limit, up to 16.
-Version 0.1.0-beta.20 refuses a file with a model limit: upgrade before you add it, and remove it before going back.
+Add `max_concurrent_requests = 2` directly under `[[offers]]`, before any nested tables.
+Choose from 1 to 16. With a shared limit of 5, if that model uses two places, three remain for
+other offers. A shared limit of 1 also caps that model at one.
 
-Run `gyblos doctor` to check your settings. The seller can publish its configured limits. A limit
-doesn't tell buyers how many places are free now. Each payment channel still handles one request at a time.
+A model without its own setting inherits the shared limit, even when it exceeds 16. If you omit
+the shared limit, add the model limits, counting one per offer without a limit, up to 16 in total.
+For example, two models with limits of 10 can answer up to 16 requests together.
+
+Version 0.1.0-beta.20 refuses a file with a model limit. Upgrade before adding it and remove it
+before going back. Run `gyblos doctor` to check the effective limits. Buyers who request the
+seller's signed policy can see these limits. The number of places free changes with each request.
 
 ## What a buyer sees when you are full [#when-full]
 
-When every place is taken, your seller doesn't give a price. The buyer hasn't sent its question yet and pays nothing.
+When the requested model or the whole seller is full, your seller doesn't give a price. The buyer hasn't sent its question yet and pays nothing.
 The Gyblos app and the command line try another seller of the same model that can answer now, unless the buyer picked
 yours. A buyer that has a payment channel with you asks you again for about 3 seconds first.
 
@@ -60,11 +66,29 @@ A buyer with an open channel that isn't asking anything takes no place. So 16 bu
 seller that answers 5 at once. When all 16 are open, a new buyer can take the place of one that has not used its
 channel for 10 minutes ([Get paid](/en/sellers/get-paid)).
 
+### Simultaneous requests on one payment channel [#channel-window]
+
+Omit `session_window` to keep sequential payments. If both peers support concurrent requests,
+you can add `session_window = 4` under `[limits]`. Choose an integer from 2 to 500. The buyer and
+seller must agree on a window when opening a new channel. Only paid offers where both peers can
+recount the tokens qualify, and the request must have no callable tools.
+
+With a window of 4 and a generation limit of 2, your seller can generate two answers at once.
+The window leaves engine capacity, connection limits and the number of open channels unchanged.
+
+Open channels keep their agreed capacity. Before changing or removing `session_window`
+or downgrading, let active requests finish, close affected channels and reconcile outstanding
+payments. After settlement, the same buyer can open a new channel at the new capacity.
+Both sides retain the earlier charges.
+
 ## Connections [#connections]
 
-You don't need to set `max_connections`: it becomes 4 for each request, and at least 8. If you do set it, use at least 3
-for each request, or your seller won't start (`INVALID_LIMIT`). Each request can use three connections: one to
-ask for a price, one for the answer and one for its receipt.
+The seller defaults to four connections per place, with a minimum of 8 and a maximum of 64.
+A request can use one connection for the quote, one for the answer and one for the receipt.
+
+When you set a seller or model limit and the total exceeds one, allow at least three connections
+per place for the first 16. Five requests need 15 connections. From 16 requests up, the minimum
+stays at 48. Check `max_connections` and `global_requests_per_minute` if you see `INVALID_LIMIT`.
 
 ## Set your engine [#set-your-engine]
 
@@ -73,8 +97,7 @@ their time limit runs, and your seller can't tell.
 
 ### vLLM [#vllm]
 
-Usually there is nothing to set: vLLM accepts far more than 16 requests by default. Check only that you didn't
-start it with a `--max-num-seqs` below your number.
+Check `--max-num-seqs` and measure throughput with your context length and memory budget before increasing the limit.
 
 ### Ollama [#ollama]
 
@@ -98,7 +121,7 @@ requests` in its log:
 `nemotron_h_moe`, `nemotron_h_omni`
 
 `ollama show` followed by the model prints its architecture. Newer Ollama versions may not have this limit. With one
-of these models, set `max_concurrent_requests = 1`. Without it, two offers on that engine could be answered at the same
+of these models, set `max_concurrent_requests = 1` under `[limits]`. Without it, two offers on that engine could be answered at the same
 time, and one of them would wait inside the engine.
 
 ### Other engines [#other-engines]
@@ -158,9 +181,30 @@ that the engine read from its cache in the last 7 days. That summary stays on yo
 | llama.cpp server               | Nothing                                                       |
 | Ollama                         | Nothing, but use a recent version: older ones don't report it |
 | OpenAI-compatible provider API | Nothing, if the provider reports it                           |
-| Anthropic API                  | It shows 0%: Gyblos doesn't ask Anthropic to use its cache    |
+| Anthropic API                  | Set `prompt_cache = true` to request caching                  |
 
 An engine that doesn't report it shows `not reported by the engine`.
+
+### Ask a provider to cache a prefix [#provider-cache]
+
+In the model's existing `engine = { ... }` table, add `prompt_cache = true` and restart the seller.
+Leave it out or set it to `false` to send no hint. Some providers cache automatically either way.
+Check that the upstream model accepts the field before enabling it.
+
+- **Mistral and compatible APIs** (`kind = "openai"`). Gyblos supplies an opaque
+  `prompt_cache_key` that stays the same for the same buyer node and model until the seller
+  restarts. A shared gateway can represent many users with one buyer node. The hint helps route
+  repeated prefixes and cannot guarantee reuse or isolate users. [Mistral's caching guide](https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
+  When using the [Mistral Chat API](https://docs.mistral.ai/api/endpoint/chat), set
+  `stream_options = false` in the same engine table to omit the extra field. Verify that the
+  model returns final usage before you list it.
+- **Anthropic Messages** (`kind = "anthropic"`). Gyblos sets `cache_control` to `{"type":"ephemeral"}`
+  on the request. The default lifetime is five minutes. Writes can cost more than ordinary input.
+  Check your [provider rates](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+  and [set your write cost](/en/sellers/get-paid#model-margin) before enabling it.
+
+Your seller controls these hints. It ignores hints supplied by the buyer. To see whether reuse
+helped, compare the reported read counts and the estimated savings after writes.
 
 ## Check it [#check]
 

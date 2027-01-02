@@ -119,6 +119,7 @@ export function sessionSelection(
   choice?: BuyerSellerChoice,
   renewal?: ListingRenewal,
   answers?: Pick<ReturnType<typeof answeredSellers>, 'known' | 'watching'>,
+  channelWidth?: ReturnType<typeof makeManager>['channelWidth'],
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
   const { promoCode } = prepared.config;
@@ -126,6 +127,7 @@ export function sessionSelection(
   const { optionRefusals } = context.dependencies;
   const shared = {
     endpoint,
+    channelWidth,
     buyer,
     relayOnly,
     renewal,
@@ -170,7 +172,7 @@ export function sessionSelection(
         { pinnedNodeId: choice.nodeId, question: route.question },
       ).then((winner) => {
         verifyChosenOffer(choice, winner);
-        return { ...winner, seller: chosen.seller, unlisted: undefined };
+        return { ...chosen.attach(winner), unlisted: undefined };
       });
     }
     return select(

@@ -19,6 +19,7 @@ import {
   type CachedInputTotals,
 } from '@gyblos/node/cached-input';
 import { CACHED_INPUT } from '@gyblos/node/constants';
+import { readEarnings } from '@gyblos/node/offer-earnings';
 import { readStateFile } from '@gyblos/node/state-file';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -276,4 +277,14 @@ export async function readCachedInput(
   if (file.kind === 'missing') return [];
   const days = file.kind === 'read' ? parseCachedInput(file.text) : undefined;
   return days && recentCachedInput(days, now);
+}
+
+export function readSellerEarnings(
+  homeEnvironment: Readonly<Record<string, string | undefined>>,
+  now: number,
+) {
+  return readEarnings(
+    rolePathIn(homeEnvironment, P2P_ROLES.SELLER, ROLE_FILES.earnings),
+    now,
+  );
 }

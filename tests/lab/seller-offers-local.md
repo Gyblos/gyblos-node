@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory(prefix="gyb-offers-") as home:
 PY
 ```
 
+To exercise a mixed pair, keep Ollama on Qwen2.5 and point `GYBLOS_LAB_GGUF` at Qwen3-0.6B. The custom llama.cpp offer uses `thinking = "chat_template"` so its off setting also applies to the short readiness request. Both offers must become ready. A nonempty list of pending offer indices is a failure. Keep these runs separate and start each with a fresh validator.
+
 ## What a pass establishes
 
 - Both engines warm through their OpenAI-compatible APIs. One free Ollama generation and one priced llama.cpp generation run together. The seller enforces one slot for the free offer, two for the priced offer, and two across both. Released slots become available again.

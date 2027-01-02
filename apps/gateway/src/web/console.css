@@ -1,0 +1,91 @@
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.page-header p {
+  margin-top: 0.45rem;
+  max-width: 65ch;
+}
+.page-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: clamp(1.5rem, 2.6vw, 2.5rem) clamp(1.25rem, 3.4vw, 3.25rem);
+}
+.page-main:has(.playground) {
+  flex: 1;
+  min-height: 0;
+}
+.brand-mark {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+.summary-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 1.2rem 1.4rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.summary-cell strong {
+  font-size: clamp(1.4rem, 2.2vw, 2rem);
+  font-weight: 590;
+  line-height: 1.25;
+  letter-spacing: -0.05em;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.summary-cell small {
+  font-size: 0.75rem;
+}
+@media (max-width: 640px) {
+  .page-main {
+    padding: 1.25rem 1rem 2rem;
+    gap: 1.125rem;
+  }
+  .page-header {
+    gap: 0.875rem;
+  }
+  .page-header p {
+    font-size: 13px;
+  }
+  .summary-cell {
+    padding: 1rem 0.75rem;
+    font-size: 12px;
+  }
+  .summary-cell strong {
+    font-size: 1.25rem;
+  }
+  .summary-cell small {
+    font-size: 11px;
+  }
+}
+
+@media (width < 30rem) {
+  .summary-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.75rem;
+    padding: 0.875rem 1rem;
+  }
+  .summary-cell strong {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+  .summary-cell > span {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+}

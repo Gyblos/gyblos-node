@@ -165,10 +165,23 @@ async function closeWithVoucher(
   requireSettlementResponse(response, requirements.network);
   return sessionFail(SESSION_CODES.UNVERIFIED);
 }
-export async function closeBatch(context: BatchSellerContext) {
+export async function closeBatch(
+  context: BatchSellerContext,
+  requested = false,
+) {
   const { options, store } = context;
   const previous = store.read();
   if (previous.settlement) return previous.settlement;
+  if (
+    requested &&
+    previous.maxInFlight &&
+    previous.state === SESSION_STATES.OPEN &&
+    Object.values(previous.requests).some((row) => !row.accepted) &&
+    (!previous.blocks ||
+      context.blockExecutions.size ||
+      context.wholeExecutions.size)
+  )
+    sessionFail(SESSION_CODES.BUSY);
   if (!(await ownsChannel(context))) {
     const ended = await observeBatchSettlement(context);
     return ended ?? sessionFail(SESSION_CODES.UNVERIFIED);
@@ -208,7 +221,7 @@ export async function closeBatch(context: BatchSellerContext) {
     throw error;
   }
 }
-export async function requireServable(context: BatchSellerContext) {
+export function requireRecentChainRead(context: BatchSellerContext) {
   const { channels } = context.options;
   if (channels?.contested(context.store.read().channelId))
     sessionFail(SESSION_CODES.CLOSED);
@@ -221,6 +234,9 @@ export async function requireServable(context: BatchSellerContext) {
       SELLER_CHAIN_STALE,
       { value: true },
     );
+}
+export async function requireServable(context: BatchSellerContext) {
+  requireRecentChainRead(context);
   if (!(await ownsChannel(context))) sessionFail(SESSION_CODES.UNVERIFIED);
 }
 export function sellerPolls(
@@ -356,6 +372,7 @@ async function tickBatch(
     (unusedOpen
       ? unusedIdle
       : idle &&
+        (!state.maxInFlight || !unsigned) &&
         !generating &&
         ((state.state === SESSION_STATES.OPEN && requests.length === 0) ||
           unsigned ||

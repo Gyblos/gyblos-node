@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import { build, type BuildOptions } from 'esbuild';
 
+import { DESKTOP_CJS_DEFINE } from '@gyblos/desktop/package-constants';
+
 import { cliE2eLock } from './cli-e2e-port';
 import { cliE2eUntil } from './cli-e2e-wait';
 import {
@@ -95,6 +97,7 @@ async function buildJourney() {
     bundle: true,
     platform: 'node',
     format: 'cjs',
+    define: DESKTOP_CJS_DEFINE,
     external: ['electron', '@number0/iroh'],
     absWorkingDir: DESKTOP,
   } satisfies BuildOptions;

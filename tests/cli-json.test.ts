@@ -15,7 +15,7 @@ import {
   scenario,
   withOllama,
 } from './support/doctor-fixture';
-import { exampleFiles } from './support/node-config-fixtures';
+import { BASE, exampleFiles } from './support/node-config-fixtures';
 import { INVALID_FIXTURES } from './support/node-config-invalid';
 import {
   daemonReady,
@@ -301,3 +301,22 @@ void test('seller status --json without a role is a failure document', () =>
     },
     { role: false },
   ));
+
+void test('config validate previews effective margin prices without serializing upstream costs', async () => {
+  await withFile(
+    BASE +
+      '[[offers]]\nmodel = "sale-demo"\ncustom = true\nreasoning = ["off"]\nengine = { kind = "openai", url = "https://example.com/v1", context_tokens = 4096, prompt_cache = true }\nprice = { input_per_mtok = "1", output_per_mtok = "1", currency = "USDC" }\ncost = { input_per_mtok = "2.127", output_per_mtok = "3.129", target_margin_bps = 5000 }\n',
+    async (path) => {
+      const result = await run(
+        ['config', 'validate', '--config', path, '--json'],
+        { env: {}, cwd: process.cwd() },
+      );
+      assert.equal(result.code, 0, result.stdout);
+      assert.match(result.stdout, /4\.254/);
+      assert.doesNotMatch(
+        result.stdout,
+        /2\.127|3\.129|targetMarginBps|"cost"/,
+      );
+    },
+  );
+});

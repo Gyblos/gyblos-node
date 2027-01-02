@@ -110,6 +110,11 @@ export function parseLoginState(value: unknown): LoginState {
 
 export const RECOVERY_ENV = 'GYBLOS_DESKTOP_RECOVERY_ONLY';
 
+export const WELCOME_OFFER = {
+  valueUsdMicros: 5_000_000,
+  grantTtlDays: 30,
+} as const;
+
 export const WELCOME_STATUS = {
   ELIGIBLE: 'eligible',
   GRANTED: 'granted',

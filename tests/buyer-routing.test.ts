@@ -271,3 +271,111 @@ void test('a pooled paid route keeps receiving verified progress after selection
   );
   assert.equal(result.result, 'long answer');
 });
+
+void test('C02 negotiated routing keeps four paid owners and fences overflow', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const router = createBuyerRouter({
+    now: f.source.a.now,
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: f.quotes[0]!.offer.prices,
+    sharing: () => true,
+    windowSize: () => 4,
+    unresolved: async () => false,
+    reference: async () => undefined,
+  });
+  const release = batchDeferred<void>();
+  const full = batchDeferred<void>();
+  let n = 0;
+  const run = () =>
+    router.execute(
+      {
+        ...f.ports,
+        paid: async (w) => {
+          if (++n === 4) full.resolve();
+          await release.promise;
+          return w.nodeId;
+        },
+      },
+      t.signal,
+    );
+  const calls = Array.from({ length: 4 }, run);
+  const all = Promise.allSettled(calls);
+  try {
+    await Promise.race([
+      full.promise,
+      ...calls.map((p) => p.catch(() => undefined)),
+      new Promise<void>((resolve) => setTimeout(resolve, 3000).unref()),
+    ]);
+    assert.equal(n, 4);
+    await assert.rejects(run());
+  } finally {
+    release.resolve();
+    await all;
+    await router.close();
+  }
+  assert.ok((await all).every((r) => r.status === 'fulfilled'));
+});
+
+for (const onBusy of [BUYER_BUSY_POLICIES.WAIT, BUYER_BUSY_POLICIES.REROUTE]) {
+  void test(
+    'C02 a paid opening releases an already waiting call at verified dispatch for ' +
+      onBusy,
+    async (t) => {
+      const f = await fixture();
+      t.after(f.close);
+      const first = f.quotes[0]!.offer;
+      let shared = false;
+      const router = createBuyerRouter({
+        now: f.source.a.now,
+        policy: parseBuyerRoutingPolicy({ onBusy }),
+        pinnedNodeId: first.nodeId,
+        priceCeilings: first.prices,
+        sharing: (id) => id === first.nodeId && shared,
+        windowSize: () => (shared ? 2 : 1),
+        unresolved: async () => false,
+        noCandidates: () => true,
+        reference: async () => first.prices,
+      });
+      const open = batchDeferred<void>();
+      const ready = batchDeferred<void>();
+      const release = batchDeferred<void>();
+      const entered: number[] = [];
+      const ask = (n: number) =>
+        router.execute(
+          {
+            ...f.ports,
+            paid: async (winner, _, sending) => {
+              entered.push(n);
+              if (n === 1) {
+                ready.resolve();
+                await open.promise;
+                shared = true;
+              }
+              sending?.();
+              await release.promise;
+              return winner.nodeId;
+            },
+          },
+          AbortSignal.timeout(5000),
+        );
+      const pending = [ask(1)];
+      try {
+        await ready.promise;
+        pending.push(ask(2));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.deepEqual(entered, [1]);
+        open.resolve();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.deepEqual([...entered], [1, 2]);
+        assert.equal(router.activeRequests(), 2);
+      } finally {
+        open.resolve();
+        release.resolve();
+        await Promise.allSettled(pending);
+        await router.close();
+      }
+      assert.equal((await Promise.all(pending)).length, 2);
+    },
+  );
+}

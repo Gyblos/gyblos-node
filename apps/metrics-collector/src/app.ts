@@ -3,6 +3,7 @@
 import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
+import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 import { ipKey } from '@gyblos/runtime/ip-key';
 import { isJsonContentType } from '@gyblos/worker/json';
 import type { RateLimiter } from '@gyblos/worker/rate-limit';
@@ -109,6 +110,11 @@ function probeRoute(app: Hono, probe: MetricsCollectorOptions['probe']) {
   );
 }
 
+function health(context: Context) {
+  context.header(RECEIPT_V3.collectorHeader, String(RECEIPT_V3.version));
+  return context.json({ ok: true }, COLLECTOR_STATUS.OK);
+}
+
 export function createMetricsCollector(options: MetricsCollectorOptions) {
   const now = options.now ?? Date.now;
   const development = options.development === true;
@@ -136,9 +142,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
     finishHeaders(context);
   });
 
-  app.get(COLLECTOR_ROUTES.HEALTH, (context) =>
-    context.json({ ok: true }, COLLECTOR_STATUS.OK),
-  );
+  app.get(COLLECTOR_ROUTES.HEALTH, health);
 
   // Both upload routes share admission, body cap, error mapping and the write budget.
   const upload = (ingest: typeof ingestUpload) =>

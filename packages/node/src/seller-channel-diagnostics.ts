@@ -2,6 +2,8 @@
 // hold transactions, addresses or RPC URLs, so only a catalog code is kept: a typed error's code, or the
 // payment SDK's error name found on the error or its cause (a session layer may replace it with a
 // generic code and keep it as the cause).
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import {
   BATCH_SDK_DIAGNOSTIC_CODES,
   BATCH_SETTLE_CHAIN_ERRORS,
@@ -45,6 +47,35 @@ export type SellerChannelOperation =
   | BatchChannelRequest['method']
   | typeof CHANNEL.resumeBlock
   | typeof CHANNEL.topUp;
+const EXECUTION_PHASES = [
+  CHANNEL.modelPhase,
+  CHANNEL.streamPhase,
+  CHANNEL.writerPhase,
+] as const;
+type ExecutionPhase = (typeof EXECUTION_PHASES)[number];
+const executing = new AsyncLocalStorage<{ phase?: ExecutionPhase }>();
+
+export function sellerModelFailed() {
+  const attempt = executing.getStore();
+  if (attempt) attempt.phase ??= CHANNEL.modelPhase;
+}
+
+export function sellerStep<T>(phase: ExecutionPhase, work: () => Promise<T>) {
+  const attempt = executing.getStore();
+  if (!attempt) return work();
+  const failed = () => {
+    attempt.phase ??= phase;
+  };
+  try {
+    const result = work();
+    void Promise.resolve(result).catch(failed);
+    return result;
+  } catch (error) {
+    failed();
+    throw error;
+  }
+}
+
 const CODES = [
   ...Object.values(SESSION_CODES),
   ...Object.values(PAYMENT_ERROR_CODES),
@@ -125,7 +156,7 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
     createDiagnostics({
       component: CHANNEL.component,
       operation,
-      phases: [CHANNEL.phase],
+      phases: [CHANNEL.phase, ...EXECUTION_PHASES],
       codes: CODES,
       chainErrors: Object.values(BATCH_SETTLE_CHAIN_ERRORS),
       sink,
@@ -139,8 +170,11 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
     if (!byOperation.has(operation))
       byOperation.set(operation, create(operation));
     const report = byOperation.get(operation)!.start();
+    const attempt: { phase?: ExecutionPhase } = {};
     try {
-      return await work();
+      return await (operation === BATCH_METHODS.EXECUTE
+        ? executing.run(attempt, work)
+        : work());
     } catch (error) {
       try {
         const code =
@@ -148,7 +182,7 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
           typedCode(error) ??
           CHANNEL.unknownCode;
         report.report({
-          phase: CHANNEL.phase,
+          phase: attempt.phase ?? CHANNEL.phase,
           code,
           level: EXPECTED.includes(code)
             ? DIAGNOSTIC_LEVELS.WARN
@@ -159,7 +193,7 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
         const engine = engineFailureCode(error);
         if (engine)
           report.report({
-            phase: CHANNEL.phase,
+            phase: attempt.phase ?? CHANNEL.phase,
             code: engine,
             level: DIAGNOSTIC_LEVELS.ERROR,
           });

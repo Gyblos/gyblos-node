@@ -37,6 +37,18 @@ import {
   type ReceiptV2,
   type SellerReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
+import {
+  parseBuyerReceiptV3,
+  parseSellerReceiptV3,
+  RECEIPT_V3,
+  sellerReceiptDigestV3,
+  signBuyerReceiptV3,
+  signSellerReceiptV3,
+  verifyReceiptV3,
+  type BuyerReceiptV3,
+  type ReceiptV3,
+  type SellerReceiptV3,
+} from '@gyblos/protocol/receipt-v3';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { observedDisputes } from './receipt-evidence';
@@ -154,28 +166,40 @@ async function preparePaidBuyerReceipt(value: unknown) {
   const metering = receiptMember(input.metering, CONTROL_METERING_MODES);
   const context = receiptContext(input.context);
   const snapshot = observationSnapshot(context, input.observed);
+  const validate = (record: SellerReceiptV2 | SellerReceiptV3) => {
+    if (
+      !sameReceiptContext(context, receiptContextFromRecord(record)) ||
+      record.metering !== metering ||
+      record.usage.cachedInputTokens !== cachedInputTokens
+    )
+      return controlFail(CONTROL_CODES.POLICY);
+    matchPaidReceipt(record, payment);
+    const disputed = observedDisputes(record, snapshot.observed);
+    if (
+      snapshot.observed.inputTokens === null ||
+      snapshot.observed.outputTokens === null ||
+      disputed.length
+    )
+      return controlFail(CONTROL_CODES.POLICY);
+  };
+  if ('gaps' in payment.channel) {
+    const { seller } = await verifyReceiptV3({ seller: input.seller });
+    validate(seller.record);
+    const buyer = parseBuyerReceiptV3({
+      ...snapshot,
+      version: RECEIPT_V3.version,
+      sellerReceiptDigest: await sellerReceiptDigestV3(seller.record),
+    });
+    return { version: RECEIPT_V3.version, seller, buyer };
+  }
   const { seller } = await verifyReceiptV2({ seller: input.seller });
-  const record = seller.record;
-  if (
-    !sameReceiptContext(context, receiptContextFromRecord(record)) ||
-    record.metering !== metering ||
-    record.usage.cachedInputTokens !== cachedInputTokens
-  )
-    return controlFail(CONTROL_CODES.POLICY);
-  matchPaidReceipt(record, payment);
-  const disputed = observedDisputes(record, snapshot.observed);
-  if (
-    snapshot.observed.inputTokens === null ||
-    snapshot.observed.outputTokens === null ||
-    disputed.length
-  )
-    return controlFail(CONTROL_CODES.POLICY);
+  validate(seller.record);
   const buyer = parseBuyerReceiptV2({
     ...snapshot,
     version: RECEIPT_V2.version,
-    sellerReceiptDigest: await sellerReceiptDigestV2(record),
+    sellerReceiptDigest: await sellerReceiptDigestV2(seller.record),
   });
-  return { seller, buyer };
+  return { version: RECEIPT_V2.version, seller, buyer };
 }
 function receiptContextFromRecord(record: AnySellerReceipt) {
   return {
@@ -217,35 +241,43 @@ export function receiptTextSizes(
   };
 }
 
-export function buildPaidSellerReceipt(value: unknown): SellerReceiptV2 {
+export function buildPaidSellerReceipt(
+  value: unknown,
+): SellerReceiptV2 | SellerReceiptV3 {
   const input = controlObject(value, ['record', 'payment']);
   const payment = receiptPayment(input.payment);
-  const record = parseSellerReceiptV2({
-    ...sellerFields(input.record),
-    ...payment,
-    version: RECEIPT_V2.version,
-  });
+  const evidence = { ...sellerFields(input.record), ...payment };
+  const record =
+    'gaps' in payment.channel
+      ? parseSellerReceiptV3({ ...evidence, version: RECEIPT_V3.version })
+      : parseSellerReceiptV2({ ...evidence, version: RECEIPT_V2.version });
   matchPaidReceipt(record, payment);
   return record;
 }
 export async function createPaidSellerReceipt(
   value: unknown,
   signer: Signer,
-): Promise<ReceiptV2> {
-  return {
-    seller: await signSellerReceiptV2(buildPaidSellerReceipt(value), signer),
-  };
+): Promise<ReceiptV2 | ReceiptV3> {
+  const record = buildPaidSellerReceipt(value);
+  return record.version === RECEIPT_V3.version
+    ? { seller: await signSellerReceiptV3(record, signer) }
+    : { seller: await signSellerReceiptV2(record, signer) };
 }
 export async function buildPaidBuyerReceipt(
   value: unknown,
-): Promise<BuyerReceiptV2> {
+): Promise<BuyerReceiptV2 | BuyerReceiptV3> {
   return (await preparePaidBuyerReceipt(value)).buyer;
 }
 export async function createPaidBuyerReceipt(
   value: unknown,
   signer: Signer,
-): Promise<ReceiptV2> {
+): Promise<ReceiptV2 | ReceiptV3> {
   const prepared = await preparePaidBuyerReceipt(value);
+  if (prepared.version === RECEIPT_V3.version)
+    return {
+      seller: prepared.seller,
+      buyer: await signBuyerReceiptV3(prepared.buyer, signer),
+    };
   return {
     seller: prepared.seller,
     buyer: await signBuyerReceiptV2(prepared.buyer, signer),

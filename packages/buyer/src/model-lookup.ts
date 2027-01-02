@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { discoveryFeed, type BuyerTransport } from '@gyblos/config/network';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { NETWORK_CATALOG } from '@gyblos/node/catalog-constants';
 import {
@@ -66,7 +67,7 @@ function withFound(
 export function withModelLookup(
   catalog: CatalogRoutes,
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
-  baseUrl: string,
+  discovery: { baseUrl: string; transport?: BuyerTransport },
   sink?: DiagnosticSink,
 ): CatalogRoutes {
   const readFailed = readFailures(sink);
@@ -87,7 +88,8 @@ export function withModelLookup(
     try {
       await delay(Math.max(0, renewalWaitMs - elapsed));
       const offers = await readModelOffers({
-        baseUrl,
+        baseUrl: discovery.baseUrl,
+        ...discoveryFeed(discovery),
         model,
         network: solanaNetwork(request.network),
         fetch: globalThis.fetch,

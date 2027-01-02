@@ -21,6 +21,7 @@ import {
 } from './receipt-store-schema';
 import {
   receiptFingerprint,
+  receiptReservedBytes,
   type UploadEntry,
   type UploadState,
 } from './receipt-upload-state';
@@ -59,9 +60,7 @@ async function readEntry(
     uploadedAt:
       input.uploadedAt === null ? null : controlInteger(input.uploadedAt),
   };
-  if (
-    Buffer.byteLength(canonicalJson(entry)) > RECEIPT_UPLOAD.reservedEntryBytes
-  )
+  if (Buffer.byteLength(canonicalJson(entry)) > receiptReservedBytes(receipt))
     receiptUnavailable();
   return entry;
 }

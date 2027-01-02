@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "be459e2c-d6d5-412a-8103-297f5e1f64da",
+  "id": "2f6f7ba4-9ab1-40f4-9620-b70834511425",
   "prevId": "7859633a-3626-4c44-891f-2ae713eae564",
   "tables": {
     "discovery_catalog_periods": {
@@ -781,6 +781,20 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "https_proof": {
+          "name": "https_proof",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "https_sequence": {
+          "name": "https_sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -797,7 +811,9 @@
             "node_id",
             "catalog_digest",
             "issued_at",
-            "expires_at"
+            "expires_at",
+            "sequence",
+            "https_sequence"
           ],
           "isUnique": false
         }
@@ -1033,87 +1049,6 @@
           "value": "\"discovery_uptime\".\"slots\" between 1 and 4095"
         }
       }
-    },
-    "discovery_waiting_catalogs": {
-      "name": "discovery_waiting_catalogs",
-      "columns": {
-        "node_id": {
-          "name": "node_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "owner": {
-          "name": "owner",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "sequence": {
-          "name": "sequence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "digest": {
-          "name": "digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "signed_json": {
-          "name": "signed_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "seller_policy": {
-          "name": "seller_policy",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "models_json": {
-          "name": "models_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "discovery_waiting_by_expiry": {
-          "name": "discovery_waiting_by_expiry",
-          "columns": [
-            "expires_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     },
     "discovery_withdrawals": {
       "name": "discovery_withdrawals",

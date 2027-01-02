@@ -167,18 +167,48 @@ function secretMask(
   };
 }
 
+interface MaskHistory {
+  key: Buffer;
+  memory: SecretMemory;
+  refusals: SecretRefusals;
+}
+
+function maskHistory(key: Buffer): MaskHistory {
+  return { key, memory: secretMemory(), refusals: secretRefusals() };
+}
+
 export function secretMasks(
   identity: PersonalIdentity | undefined,
   declaredValues: readonly string[] = [],
-): (keyId?: string) => PersonalMask {
+): (keyId?: string, scope?: string | string[] | null) => PersonalMask {
   const personal = personalMask(identity);
   const key = randomBytes(SECRET_LIMITS.keyBytes);
   const declared = declaredPatterns(declaredValues);
-  const kept = new Map<string | undefined, [SecretMemory, SecretRefusals]>();
-  return (keyId) => {
-    const own = kept.get(keyId) ?? [secretMemory(), secretRefusals()];
-    kept.set(keyId, own);
-    const [memory, refusals] = own;
-    return refusals.around(secretMask(key, personal, declared, memory));
+  const local = new Map<string | undefined, MaskHistory>();
+  const shared = new Map<string, MaskHistory>();
+  const forTurn = (state: MaskHistory) =>
+    state.refusals.around(
+      secretMask(state.key, personal, declared, state.memory),
+    );
+  return (keyId, scope) => {
+    if (scope === undefined) {
+      const state = local.get(keyId) ?? maskHistory(key);
+      local.set(keyId, state);
+      return forTurn(state);
+    }
+    const id =
+      typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope)
+        ? JSON.stringify([keyId, scope])
+        : undefined;
+    const state =
+      (id === undefined ? undefined : shared.get(id)) ??
+      maskHistory(randomBytes(SECRET_LIMITS.keyBytes));
+    if (id) {
+      shared.delete(id);
+      shared.set(id, state);
+      if (shared.size > SECRET_LIMITS.sharedScopes)
+        shared.delete(shared.keys().next().value!);
+    }
+    return forTurn(state);
   };
 }

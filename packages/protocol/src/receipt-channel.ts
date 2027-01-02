@@ -22,6 +22,11 @@ import type { ReceiptV1 } from './receipt-types';
 import { parseBuyerReceiptV2, parseSellerReceiptV2 } from './receipt-v2-parser';
 import type { ReceiptV2 } from './receipt-v2-types';
 import { RECEIPT_V2 } from './receipt-v2/constants';
+import {
+  parseBuyerReceiptV3,
+  parseSellerReceiptV3,
+  RECEIPT_V3,
+} from './receipt-v3';
 
 export type * from './receipt-channel-types';
 export {
@@ -56,7 +61,14 @@ function envelope(value: unknown): ReceiptEnvelope {
     !!value && typeof value === 'object' && Object.hasOwn(value, 'buyer');
   const input = controlObject(value, ['seller', ...(buyer ? ['buyer'] : [])]);
   const seller = controlObject(input.seller, ['record', 'signature']);
-  return recordVersion(seller.record) === RECEIPT_V2.version
+  const version = recordVersion(seller.record);
+  if (version === RECEIPT_V3.version) {
+    return {
+      seller: signedPart(input.seller, parseSellerReceiptV3),
+      ...(buyer && { buyer: signedPart(input.buyer, parseBuyerReceiptV3) }),
+    };
+  }
+  return version === RECEIPT_V2.version
     ? envelopeV2(input, buyer)
     : envelopeV1(input, buyer);
 }
@@ -81,10 +93,17 @@ export function parseReceiptChannelRequest(
       'params',
     ]);
     if (input.method === RECEIPT_CHANNEL_METHODS.GET) {
+      const split =
+        !!input.params &&
+        typeof input.params === 'object' &&
+        Object.hasOwn(input.params, 'acceptVersion');
       const params = controlObject(input.params, [
         'executionRequestId',
         'requestDigest',
+        ...(split ? ['acceptVersion'] : []),
       ]);
+      if (split && params.acceptVersion !== RECEIPT_V3.version)
+        throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.VERSION);
       return {
         version: RECEIPT_CHANNEL.version,
         requestId,
@@ -95,6 +114,7 @@ export function parseReceiptChannelRequest(
             CONTROL_LIMITS.requestIdBytes,
           ),
           requestDigest: controlHex(params.requestDigest),
+          ...(split && { acceptVersion: RECEIPT_V3.version }),
         },
       };
     }

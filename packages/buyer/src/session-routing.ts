@@ -166,6 +166,7 @@ export function noCandidateLeft(error: unknown) {
 export function sessionRouter(
   context: Context,
   unresolved: (nodeId: string) => Promise<boolean>,
+  pool?: { sharing(nodeId: string): boolean; windowSize(): number },
 ) {
   const { prepared, endpoint, relayOnly, role } = context;
   if (role.role !== P2P_ROLES.BUYER) return sessionFail();
@@ -175,6 +176,8 @@ export function sessionRouter(
     pinnedNodeId: prepared.config.pinnedNodeId,
     priceCeilings: prepared.config.request.priceCeilings,
     unresolved,
+    sharing: pool?.sharing,
+    windowSize: pool?.windowSize,
     noCandidates: noCandidateLeft,
     reference: async (nodeId, signal, scope) => {
       const seller = prepared.config.sellers.find(

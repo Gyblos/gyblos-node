@@ -36,6 +36,7 @@ export async function batchNativeFinancial(
     signers?: Parameters<typeof nativeVm>[2];
     home?: string;
     depositAtomic?: string;
+    maxInFlight?: number;
   } = {},
 ) {
   const vm = await nativeVm(
@@ -112,6 +113,7 @@ export async function batchNativeFinancial(
   const buyerOptions: BatchBuyerOptions = {
     terms,
     payer: vm.payer,
+    maxInFlight: supplied.maxInFlight,
     now,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'buyer'),
     hints: async () => ({
@@ -133,6 +135,7 @@ export async function batchNativeFinancial(
   const sellerOptions: BatchSellerOptions = {
     terms,
     authorizer: vm.authorizer,
+    maxInFlight: supplied.maxInFlight,
     now,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     facilitator: batchFacilitatorFor(vm.signer, terms),

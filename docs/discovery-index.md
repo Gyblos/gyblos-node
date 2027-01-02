@@ -25,8 +25,8 @@ Routes sit at the root of the index host. The client base URL is
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                                 |
 | `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                                    |
-| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                                  |
-| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)). |
+| `GET /v1/models`                   | List models from live sellers, ordered by seller count.                                                       |
+| `GET /v1/models/catalog`           | The Iroh list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)). |
 | `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                            |
 | `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                     |
 | `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                        |
@@ -38,6 +38,13 @@ Routes sit at the root of the index host. The client base URL is
 | `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
 | `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
 | `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                                             |
+
+The [transport selector](discovery.md#transport-selection) on `/v1/sellers` and
+`/v1/models` defaults to the Iroh view. `transport=https` selects sellers with a
+current signed HTTPS route. `transport=auto` includes all three modes without
+double counting sellers. Only the explicit seller queries return the proof
+containing the public origin. The index validates that proof on each presence
+publication.
 
 Common behavior:
 
@@ -276,9 +283,11 @@ Rate limits:
   `/v1/profile/<NodeId>` keep `200` answers in the Workers Cache API
   (`caches.default`, per Cloudflare location) for 10 seconds, matching their
   `max-age`. Keys are normalized:
-  - sellers: `cursor`, the effective `limit` (so `limit=5000` and `limit=200`
-    share an entry), `model` and, when requested, `policy=1`, in that order.
-  - models, model catalog and network: the route alone;
+  - Seller pages use `cursor`, the effective `limit` (so `limit=5000` and
+    `limit=200` share an entry), `model` and the optional `policy=1` and
+    `transport` parameters, in that order.
+  - Models use the route and the optional `transport` parameter.
+  - The model catalog and network use the route alone.
   - uptime: `?node=<NodeId>`, however the query was spelled;
   - network history: `start`, `end` and `cuts`, as the only accepted spelling;
   - offer history: `?node=<NodeId>` or `?model=<model>`, then the effective
@@ -414,12 +423,12 @@ is `400 INVALID_QUERY`):
   NodeId appears only once it publishes. Unpublishing does not remove a seller
   from this list: a registered one stays listed, and any other until 30 days
   after its last presence.
-- **`state`.** `online`: a live presence references its live, non-withdrawn
-  catalog, exactly as `/v1/sellers` would list it. `unpublished`: never seen, or
-  its stored catalog is withdrawn (`unpublish`). The index keeps a withdrawn
-  catalog only until it expires (at most one catalog lifetime); after that a
-  seller seen before shows as `offline`. `offline`: seen before, with no live
-  presence now.
+- **`state`.** A seller is `online` when a live presence references its live,
+  non-withdrawn catalog, as in `/v1/sellers?model=<id>&transport=auto`. A seller
+  is `unpublished` if the index has never seen it or its stored catalog is
+  withdrawn. The index retains a withdrawn catalog until it expires, at most one
+  catalog lifetime. A previously seen seller without a live presence then shows
+  as `offline`.
 - **Fields.** `firstSeenAt` and `lastSeenAt` are the [uptime](#uptime) sightings
   (`lastSeenAt` is `null` when none falls within the last 30 days). `models`
   lists the catalog's model ids while `online`, and is empty otherwise. `github`
@@ -452,8 +461,8 @@ is `400 INVALID_QUERY`):
 
 ## Model catalog
 
-`GET /v1/models/catalog` takes no parameters and returns the `/v1/models` list
-(at most 500 models) with four more fields per model:
+`GET /v1/models/catalog` takes no parameters and returns the default
+`/v1/models` list (at most 500 models) with four more fields per model.
 
 ```json
 {
@@ -598,6 +607,20 @@ that start at its own midnight:
   (one per NodeId and hour seen) and heartbeat rows of at most 24 hours, usually
   one or two. A cron run reads the hourly rows of the last 92 days and the
   uptime and heartbeat rows of the hours it summarizes.
+
+## Live offer limits and campaign eligibility
+
+Request the [seller policy declaration](#seller-policy-declarations) to read the
+shared generation limit, effective per-model limits and welcome-credit
+eligibility. The [seller configuration](configuration.md#seller-limits)
+determines these ceilings. An offer can still be busy or have exhausted its
+private daily budget.
+
+The signed catalog and price history carry the regular input and output rates. A
+[negotiated cache rate](payment-sessions.md#cache-reads) belongs to a signed
+quote. The index receives neither that rate nor per-request usage counts.
+Changing only a policy declaration or a negotiated cache rate leaves the public
+price history period open.
 
 ## Offer history
 
@@ -959,11 +982,19 @@ stored or logged.
 - A publish is one D1 batch (one transaction) that admits the high-water mark
   and NodeId quota together before writing the record. A failed batch rolls both
   back.
+- Migration `0017_seller_https_routes` adds the separate proof and its sequence
+  to the presence table. A null `https_sequence` selects Iroh. A positive value
+  records HTTPS alone and a negative value records both transports. A proof is
+  current only when the absolute value equals the strictly positive v2 presence
+  sequence. This keeps transport filtering in the covering index and prevents an
+  older writer that only updates the presence from reviving a stale route. Older
+  readers that check equality still list dual sellers over Iroh. The signed v2
+  sequence itself always remains positive.
 - Listing is two-phase. A `page` CTE walks `discovery_catalog_models_by_model`
   in NodeId order from the cursor (no sort) and filters and limits only keys,
-  digests and times from covering indexes, then reads the signed JSON of the
-  page rows by primary key, at most `limit + 1` catalog and presence blobs. The
-  cursor is the last NodeId of the page.
+  digests, sequences and times from covering indexes, then reads the signed JSON
+  of the page rows by primary key, at most `limit + 1` catalog and presence
+  blobs. The cursor is the last NodeId of the page.
 - Writes update in place: catalog, presence and withdrawal rows are upserted
   under the high-water guard, and a catalog republish writes only the model ids
   that changed. The model ids are one bound JSON value, so their number does not
@@ -992,25 +1023,26 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 Migrations, applied in order:
 
-| Migration                     | Change                                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `0001_discovery_index.sql`    | Record tables and their indexes.                                                                           |
-| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).                                 |
-| `0003_registrations.sql`      | Registration tables.                                                                                       |
-| `0004_uptime.sql`             | Uptime tables.                                                                                             |
-| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).                               |
-| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.                    |
-| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.                        |
-| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                                          |
-| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                                           |
-| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.                            |
-| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history.                   |
-| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                                   |
-| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                                  |
-| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
-| `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
-| `0016_seller_policy.sql`      | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
-| `0017_catalog_renewals.sql`   | Catalogs that wait for their presence. Apply before deploying the updated index, or every publish fails.   |
+| Migration                      | Change                                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `0001_discovery_index.sql`     | Record tables and their indexes.                                                                           |
+| `0002_listing_indexes.sql`     | Covering listing indexes (index-only; listing answers `503` without them).                                 |
+| `0003_registrations.sql`       | Registration tables.                                                                                       |
+| `0004_uptime.sql`              | Uptime tables.                                                                                             |
+| `0005_node_publish_quota.sql`  | The NodeId publish window and counter (publishing answers `503` without it).                               |
+| `0006_presence_version.sql`    | Current presence release and attested sequence. Apply before rolling out the new index.                    |
+| `0007_github_claims.sql`       | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.                        |
+| `0008_claim_signature.sql`     | The node signature of each GitHub claim, served by its GET route.                                          |
+| `0009_seller_profiles.sql`     | Seller display names. Apply before deploying the profile routes.                                           |
+| `0010_offer_history.sql`       | Offer history. Apply before deploying it, or catalog publishes fail with `503`.                            |
+| `0011_network_history.sql`     | The index heartbeat and daily network summaries. Apply before deploying network history.                   |
+| `0012_model_registry.sql`      | The model registry. Without it the catalog answers from the rules alone.                                   |
+| `0013_network_hours.sql`       | Hourly network summaries. Apply before deploying network history windows.                                  |
+| `0014_drop_network_days.sql`   | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
+| `0015_open-registrations.sql`  | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
+| `0016_seller_policy.sql`       | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
+| `0017_seller_https_routes.sql` | Seller HTTPS routes. Apply before deploying the updated index.                                             |
+| `0018_catalog_renewals.sql`    | Catalogs that wait for their presence. Apply before deploying the updated index, or every publish fails.   |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1228,18 +1260,19 @@ to that exact catalog. A missing or invalid declaration leaves policy unknown.
 Neither internal budgets nor engine credentials belong here.
 
 `GET /v1/sellers?model=<model>&policy=1` requests the declaration as an optional
-`policy` string on each seller entry. The response cache distinguishes this
-query. The ordinary page still contains only the signed catalog and presence per
-seller. The HTTP adapter opts in with `includePolicy: true` and checks the proof
-again. An older index may reject this query, so use the ordinary query for mixed
-deployments. Eligibility never authorizes credit, and capacity offers no
-guarantee that a slot is free.
+`policy` string on each seller entry. The query also accepts `transport=https`
+or `transport=auto`. The cache distinguishes both selectors. The ordinary page
+still contains only the signed catalog and presence per seller. The HTTP adapter
+opts in with `includePolicy: true` and checks the proof again. An older index
+may reject this query, so use the ordinary query for mixed deployments.
+Eligibility never authorizes credit, and capacity offers no guarantee that a
+slot is free.
 
 Before deploying the updated index, apply the generated `0016_seller_policy.sql`
 migration through the existing D1 procedure with operator approval. Its nullable
-`discovery_catalogs.seller_policy` column follows the latest catalog. Existing
-rows need no backfill. Replacing a catalog without a declaration clears the old
-proof.
+`discovery_catalogs.seller_policy` column follows the listed catalog, so a
+renewal keeps the previous policy until its presence arrives. Existing rows need
+no backfill. Replacing a catalog without a declaration clears the old proof.
 
 ## Seller release declarations
 

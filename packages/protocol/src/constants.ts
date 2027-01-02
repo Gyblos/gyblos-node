@@ -162,6 +162,12 @@ export type TokenizerArtifactLayout =
 
 // Control contracts are additive; HTTP v2 is reserved, never registered by this package.
 export const CONTROL_ALPN = 'gyblos/control/1';
+export const CONTROL_REFUSAL = {
+  closeCode: 2n,
+  limit: 'limit',
+  busy: 'busy',
+  maxDigits: 5,
+} as const;
 export const CONTROL_PAID_ALPN = 'gyblos/http/2';
 export const CONTROL_VERSION = 1;
 export const CONTROL_ACCESS_VERSION = 2;
@@ -216,6 +222,12 @@ export const SELLER_VERSION = {
   header: 'Gyblos-Seller-Version',
   domain: 'gyblos/seller-version/v1\n',
   maxCharacters: 64,
+} as const;
+export const SELLER_HTTPS = {
+  domain: 'gyblos/seller-https/v1\n',
+  transport: 'transport',
+  auto: 'auto',
+  dualPrefix: 'both:',
 } as const;
 export const PUBLIC_V2_DOMAINS = {
   [PUBLIC_RECORD_KINDS.CATALOG]: 'gyblos/catalog/v2\n',

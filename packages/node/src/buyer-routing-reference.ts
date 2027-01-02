@@ -96,13 +96,15 @@ export function nextQuoteCeilings(
 
 export interface RaisedCeilings {
   priceCeilings: TokenPricesV2;
+  freeCeilings?: TokenPricesV2;
   raised?: { nodeId: string; others: TokenPricesV2 };
   quoted?: { nodeId: string; prices: TokenPricesV2 };
 }
 export function ceilingsFor(
-  { priceCeilings, raised }: RaisedCeilings,
+  { priceCeilings, raised, freeCeilings }: RaisedCeilings,
   nodeId: string | undefined,
 ) {
+  if (freeCeilings) return freeCeilings;
   return raised && raised.nodeId !== nodeId
     ? lowestPrices(raised.others, priceCeilings)
     : priceCeilings;

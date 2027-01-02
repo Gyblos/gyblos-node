@@ -107,6 +107,15 @@ async function nextBlock(state: BlockReader) {
     ? state.verifier.acceptSealed(frame)
     : state.verifier.accept(frame);
 }
+async function confirmCheckpoint(state: BlockReader, frame: SessionBlockFrame) {
+  const bytes = encodeSessionBlock(frame);
+  state.outgoing(bytes.length);
+  await state.stage(
+    state.stream.send.writeAll([...bytes]),
+    IROH_DEADLINES.egressMs,
+  );
+  state.check();
+}
 async function approveBlock(
   state: BlockReader,
   block: SessionCheckpoint | SessionSealed,
@@ -158,6 +167,8 @@ async function approveBlock(
       BATCH_SESSION_DEFAULTS.operationMs,
     );
     state.check();
+    if (state.options.verification.channelTotal)
+      await confirmCheckpoint(state, ack);
   } catch (error) {
     if (block.kind === SESSION_BLOCK_KINDS.CHECKPOINT)
       await signedText(state.onDelta, block.text, signing);
@@ -267,6 +278,13 @@ export async function readBatchBlocks(
       if (block.kind === SESSION_BLOCK_KINDS.SEALED)
         return await completeTranscript(state, await revealBlock(state));
       await deliver(state, block);
+      if (state.options.verification.channelTotal)
+        await confirmCheckpoint(state, {
+          ...state.binding,
+          version: SESSION_BLOCKS.version,
+          index: state.index,
+          kind: SESSION_BLOCK_KINDS.PROGRESS,
+        });
       state.index++;
     }
   } finally {

@@ -140,7 +140,7 @@ void test('seller init: on a terminal it asks each missing value, in order, and 
       'Variable holding the API key [ANTHROPIC_API_KEY]: ',
       'Free tokens per day, all buyers [200000]: ',
       'Free tokens per buyer per day [50000]: ',
-      'List this seller in the public discovery index? [y/N]: ',
+      'Use Iroh and list this seller in public discovery? [y/N] Or type https or both to configure HTTPS first: ',
     ]);
     const { file, settings } = await configOf(join(directory, 'config.toml'));
     assert.equal(file.discovery?.publish, true);

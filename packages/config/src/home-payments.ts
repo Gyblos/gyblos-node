@@ -1,6 +1,10 @@
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 
 import {
+  DEFAULT_HOMES,
+  HOME_ENVIRONMENT,
+  homeLayout,
+  ROLE_DIRECTORIES,
   ROLE_FILES,
   rolePathIn,
   type HomeEnvironment,
@@ -110,5 +114,39 @@ export function batchSellerBuyerPaths(
     state: join(directory, BATCH_SESSION_FILES.state),
     lock: join(directory, BATCH_SESSION_FILES.lock),
     scan: join(directory, BATCH_SESSION_FILES.scan),
+  };
+}
+
+const MERCHANT_JOURNAL = 'merchant-batches-v1.sqlite';
+export function merchantSessionPathsIn(
+  environment: HomeEnvironment,
+  role: HomeRole,
+) {
+  const value = environment.GATEWAY_MERCHANT_HOME;
+  if (!value || !isAbsolute(value))
+    throw new TypeError('A dedicated merchant home is required');
+  const root = resolve(value);
+  const location = root.split(sep);
+  if (
+    root === parse(root).root ||
+    location.includes(dirname(DEFAULT_HOMES.product)) ||
+    location.includes(DEFAULT_HOMES.packaged) ||
+    root === resolve(homeLayout(environment).root)
+  )
+    throw new TypeError('The merchant home must be isolated');
+  const home = { [HOME_ENVIRONMENT.product]: root };
+  const layout = homeLayout(home);
+  const buyer = role === ROLE_DIRECTORIES.buyer;
+  const paths = batchSessionPathsIn(home, role);
+  return {
+    home,
+    root,
+    paths,
+    roleDirectory: layout.roles[role],
+    otherDirectory: buyer ? layout.roles.seller : layout.roles.buyer,
+    runtimeLock: buyer
+      ? batchPoolPathsIn(home).runtimeLock
+      : batchSellerPathsIn(home).lock,
+    journalPath: join(paths.directory, MERCHANT_JOURNAL),
   };
 }

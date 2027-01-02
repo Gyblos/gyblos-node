@@ -1,4 +1,5 @@
 // Validates detached private v2 offer structure; payment admission and request matching stay outside.
+import { SESSION_BLOCKS } from './batch/blocks';
 import {
   CONTROL_AVAILABILITY,
   CONTROL_CODES,
@@ -130,6 +131,21 @@ const OFFER_KEYS = [
   'meteringMode',
   'availability',
 ];
+function windowFields(
+  input: Record<string, unknown>,
+  options?: readonly string[],
+) {
+  if (!options?.includes(SESSION_BLOCKS.windowOption))
+    return Object.hasOwn(input, 'blockWindow') ? controlFail() : {};
+  if (
+    input.meteringMode !== CONTROL_METERING_MODES.RECOUNTED ||
+    input.maxAtomic === '0'
+  )
+    return controlFail();
+  return {
+    blockWindow: controlInteger(input.blockWindow, 2, SESSION_BLOCKS.maxWindow),
+  };
+}
 export function parseOfferV2(value: unknown): InferenceOfferV2 {
   const present = (key: string) =>
     !!value && typeof value === 'object' && Object.hasOwn(value, key);
@@ -138,6 +154,7 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
   const optional = present('options');
   const input = controlObject(value, [
     ...OFFER_KEYS,
+    ...(present('blockWindow') ? ['blockWindow'] : []),
     ...(profiled ? ['profile'] : []),
     ...(authenticated ? ['buyerAccess'] : []),
     ...(optional ? ['options'] : []),
@@ -161,6 +178,7 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
   const capabilities = capabilitiesV2(input.capabilities);
   const options = optional ? parseOptionNames(input.options) : undefined;
   return {
+    ...windowFields(input, options),
     ...(authenticated ? { buyerAccess: true as const } : {}),
     ...(profiled ? { profile: controlProfile(input.profile) } : {}),
     ...(options && { options }),

@@ -71,10 +71,29 @@ async function writeBlock(
   }
   state.check();
 }
+async function confirmCheckpoint(
+  state: BlockWriter,
+  expected: SessionBlockFrame,
+) {
+  const frame = await readSessionBlock(
+    state.stream,
+    Math.min(CONTROL_LIMITS.requestBytes, state.received.remaining()) -
+      CONTROL_LIMITS.prefixBytes,
+    state.check,
+    state.stage,
+    BATCH_SESSION_DEFAULTS.operationMs,
+    readBatchReset,
+  );
+  const bytes = encodeSessionBlock(frame);
+  state.received(bytes.length);
+  if (!Buffer.from(bytes).equals(encodeSessionBlock(expected)))
+    return batchFail(SESSION_CODES.BINDING);
+}
 async function exchangeCheckpoint(
   state: BlockWriter,
   value: SessionCheckpoint,
   accept: Parameters<BatchBlockExchange>[1],
+  acknowledged?: () => void,
 ) {
   if (state.active || state.ended || state.failed)
     return batchFail(SESSION_CODES.BUSY);
@@ -125,6 +144,17 @@ async function exchangeCheckpoint(
     );
     state.check();
     await writeBlock(state, ack, revealBytes + BATCH_STREAM.errorReserveBytes);
+    if (acknowledged) {
+      await confirmCheckpoint(state, ack);
+      acknowledged();
+      if (!value.terminal)
+        await confirmCheckpoint(state, {
+          ...state.binding,
+          version: SESSION_BLOCKS.version,
+          index: state.index,
+          kind: SESSION_BLOCK_KINDS.PROGRESS,
+        });
+    }
     if (value.terminal) await writeBlock(state, value);
     state.ended = value.terminal !== null;
     state.index++;
@@ -191,7 +221,8 @@ export async function streamBatchBlocks(
       peer,
       signal,
       undefined,
-      (value, accept) => exchangeCheckpoint(state, value, accept),
+      (value, accept, acknowledged) =>
+        exchangeCheckpoint(state, value, accept, acknowledged),
       true,
       undefined,
       engineProgress(request, () => progress(state)),

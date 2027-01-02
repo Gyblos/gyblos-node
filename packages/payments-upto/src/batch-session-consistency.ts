@@ -2,7 +2,7 @@
 import { canonicalJson } from '@gyblos/protocol';
 import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
-import { coherentBlocks } from './batch-block-state';
+import { blockCharge, coherentBlocks } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchRecord } from './batch-session-types';
@@ -44,6 +44,7 @@ export function coherentRecord(record: BatchRecord) {
     (sum, request) => sum + BigInt(request.bill!.chargedAtomic),
     coherentBlocks(record) + BigInt(record.folded?.atomic ?? '0'),
   );
+  checkWindow(record, pending.length, committed);
   const signed =
     committed +
     pending.reduce(
@@ -83,4 +84,19 @@ export function coherentRecord(record: BatchRecord) {
           BigInt(confirmedDeposit(record))))
   )
     sessionFail();
+}
+
+function checkWindow(
+  record: BatchRecord,
+  pendingCount: number,
+  committed: bigint,
+) {
+  if (!record.maxInFlight) return;
+  const holds = Object.values(record.requests).filter((row) => !row.accepted);
+  if (pendingCount > 1 || holds.length > record.maxInFlight) sessionFail();
+  const exposure = holds.reduce((total, row) => {
+    const block = record.blocks?.[row.requestId];
+    return total + BigInt(row.maxAtomic) - (block ? blockCharge(block) : 0n);
+  }, committed);
+  if (exposure > BigInt(confirmedDeposit(record))) sessionFail();
 }

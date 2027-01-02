@@ -4,20 +4,89 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import { generateKeyPairSigner } from '@solana/kit';
+
+import { MAINNET, MAINNET_USDC } from '@gyblos/config';
+import { singleControlOffer } from '@gyblos/node/control-offers';
+import { prepareSellerControl } from '@gyblos/node/control-startup';
+import {
+  CONTROL_CODES,
+  OFFER_PRICING_KINDS,
+  PUBLIC_RECORD_KINDS,
+} from '@gyblos/protocol/constants';
 import type {
   ControlResponse,
   PublicCatalogV2,
 } from '@gyblos/protocol/control-types';
 import { catalogDigestV2 } from '@gyblos/protocol/public-v2';
 
-import { PUBLIC_TEST_NOW } from './support/public-records';
+import { PUBLIC_TEST_NOW, publicFixture } from './support/public-records';
 import { offerControlFixture } from './support/seller-offer-control';
+import { fakeLiveOffer } from './support/seller-offers';
 
 const TRIGGER_MICROTASK_HOPS = 8;
 
 const code = (response: ControlResponse) =>
   'error' in response ? response.error?.code : undefined;
+
+void test('seller catalogs isolate private costs, model policy and negotiated cache pricing', async () => {
+  const { live } = fakeLiveOffer(0, PUBLIC_TEST_NOW);
+  const { catalog, signer } = publicFixture();
+  const { nodeId } = catalog;
+  const { modelId, reasoning } = live.offer;
+  const owner = await generateKeyPairSigner();
+  const read = async () => {
+    const { records } = await prepareSellerControl({
+      owner,
+      nodeId,
+      nodeSigner: signer,
+      mint: MAINNET_USDC,
+      network: MAINNET,
+      payTo: owner.address,
+      feePayer: owner.address,
+      authorizer: owner.address,
+      endpoint: { relayUrl: null, directAddresses: [] },
+      relayOnly: false,
+      sequence: { next: async () => 1 },
+      now: () => PUBLIC_TEST_NOW,
+      offers: singleControlOffer(live),
+    });
+    const { record } = records.current();
+    assert.ok(record.kind === PUBLIC_RECORD_KINDS.CATALOG);
+    const model = record.models[0]!;
+    assert.ok(!Object.hasOwn(model, 'promotionBudgetUsdMicros'));
+    return model;
+  };
+  const legacy = await read();
+  const pluginSelection = {
+    ...live.selection,
+    maxConcurrentRequests: 9,
+    acceptsGyblosCredits: true,
+    profiles: ['unknown-v2'],
+  };
+  live.selection = pluginSelection;
+  live.offer = { ...live.offer, maxConcurrentRequests: 3 };
+  assert.deepEqual(await read(), legacy);
+  live.offer = {
+    kind: OFFER_PRICING_KINDS.PAID,
+    modelId,
+    reasoning,
+    prices: { inputAtomicPerMtok: '100', outputAtomicPerMtok: '200' },
+  };
+  const priced = await read();
+  live.minimumNetPrices = {
+    inputAtomicPerMtok: '70',
+    outputAtomicPerMtok: '150',
+    cachedInputAtomicPerMtok: '10',
+  };
+  live.offer = {
+    ...live.offer,
+    promotionBudgetUsdMicros: 120000,
+    maxConcurrentRequests: 3,
+    prices: { ...live.offer.prices, cachedInputAtomicPerMtok: '25' },
+  };
+  assert.deepEqual(await read(), priced);
+});
 
 void test('a failed offer leaves the catalog; its quotes are MODEL while the other offer still quotes', async () => {
   const run = await offerControlFixture();

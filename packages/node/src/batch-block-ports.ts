@@ -1,7 +1,9 @@
 // Runtime capability checks keep existing session adapters usable without pretending they support blocks.
-import type {
-  SessionBuyer,
-  SessionSeller,
+import {
+  SESSION_STATES,
+  type PaymentSessionTerms,
+  type SessionBuyer,
+  type SessionSeller,
 } from '@gyblos/protocol/payment-session';
 import type {
   SessionBlockBuyer,
@@ -39,4 +41,27 @@ export function isBlockSeller(
     'resumeBlock' in seller &&
     typeof seller.resumeBlock === 'function'
   );
+}
+
+export function sellerBlockProfile(
+  session: SessionSeller,
+  terms: Readonly<PaymentSessionTerms>,
+  now: () => number,
+) {
+  const width = isBlockSeller(session) ? session.blockWindow : undefined;
+  if (!width || width <= 1) return {};
+  return {
+    blockWindow: width,
+    fundedWindow(peer: string) {
+      if (peer !== terms.buyerNodeId) return undefined;
+      const snapshot = session.snapshot();
+      if (
+        !snapshot.channelId ||
+        snapshot.state !== SESSION_STATES.OPEN ||
+        snapshot.expiresAt <= now()
+      )
+        return undefined;
+      return { channelId: snapshot.channelId, terms, width };
+    },
+  };
 }

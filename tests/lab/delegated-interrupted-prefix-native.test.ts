@@ -6,12 +6,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { BUYER_SELECTION, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
-import { batchPoolPathsIn, batchSessionPathsIn } from '@gyblos/config';
+import { batchPoolPathsIn } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import {
-  inspectBatchPool,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
@@ -21,19 +18,21 @@ import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
   OFFER_PRICING_KINDS,
-  P2P_ROLES,
 } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 
 import { acceptanceWait } from '../support/acceptance-wait';
 import { blockTestMeter } from '../support/batch-block-product';
 import {
   assertBlockedFollowup,
+  assertDeliveredStop,
   interruptedCases,
   interruptedClose,
+  interruptedSeller,
 } from '../support/delegated-interruption';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import {
@@ -60,6 +59,7 @@ for (const [scenario, name] of interruptedCases)
         undefined,
         {
           meter: { ...blockTestMeter, output: blockTestMeter.count },
+          stopUnavailable: scenario !== 'stopped',
           contextTokens: 64000,
           maxTokens: 160,
           observe: () => {},
@@ -97,6 +97,10 @@ for (const [scenario, name] of interruptedCases)
         cut.abort();
         await host.close();
       });
+      assert.equal(
+        host.binding.protocols()[0]?.includes(SESSION_STOP.alpn),
+        scenario === 'stopped',
+      );
       const { delegated, owner } = await buyerClient(host, request, '10000');
       const url = host.buyer().url;
       const policy = parseBuyerApiPolicy(
@@ -140,16 +144,15 @@ for (const [scenario, name] of interruptedCases)
       if (restart) host.finance.refuseClose(true);
       assert.ok(sellerStopped);
       await sellerStopped;
+      if (scenario === 'stopped')
+        return assertDeliveredStop(status, host.finance, () => dispatches);
       if (restart) await host.restartBuyer();
       if (cooperative) {
         await acceptanceWait(
           async () =>
             host.finance.calls.includes('refund') &&
-            (
-              await inspectBatchSession(
-                batchSessionPathsIn(process.env, P2P_ROLES.SELLER),
-              )
-            )?.snapshot.state === SESSION_STATES.CLOSED,
+            (await interruptedSeller())?.snapshot.state ===
+              SESSION_STATES.CLOSED,
           AbortSignal.timeout(10000),
         );
         await acceptanceWait(async () => {
@@ -166,9 +169,7 @@ for (const [scenario, name] of interruptedCases)
           async () => (await status()).blocked,
           AbortSignal.timeout(10000),
         );
-      const stored = await inspectBatchSession(
-        batchSessionPathsIn(process.env, P2P_ROLES.SELLER),
-      );
+      const stored = await interruptedSeller();
       assert.ok(stored?.snapshot.channelId);
       const { channelId, cumulativeAtomic } = stored.snapshot;
       assert.equal(cumulativeAtomic, '136');

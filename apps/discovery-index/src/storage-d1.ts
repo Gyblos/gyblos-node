@@ -57,6 +57,7 @@ function sellerRow(row: D1Row): SellerRow {
     catalogJson: text(row.catalogJson),
     ...(typeof row.policy === 'string' && { policy: row.policy }),
     presenceJson: text(row.presenceJson),
+    ...(row.httpsProof != null && { httpsProof: text(row.httpsProof) }),
   };
 }
 
@@ -136,8 +137,8 @@ export function createD1Storage(client: D1Database): DiscoveryStorage {
     },
     activeVersions: (now, limit, nodeId) =>
       readActiveVersions(database, now, limit, nodeId),
-    async models(now, limit) {
-      return (await modelsQuery(database, now, limit)).map(modelRow);
+    async models(now, limit, transport) {
+      return (await modelsQuery(database, now, limit, transport)).map(modelRow);
     },
     async catalogStatus(now, limit, maxModels) {
       // One row past each cap tells whether the cap cut the answer.

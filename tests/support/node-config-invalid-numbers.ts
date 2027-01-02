@@ -123,7 +123,7 @@ export const NUMBER_FIXTURES: readonly InvalidConfigFixture[] = [
   },
   {
     name: 'more requests at once than the ceiling',
-    toml: `${BASE}[limits]\nmax_concurrent_requests = 17\n`,
+    toml: `${BASE}[limits]\nmax_concurrent_requests = 501\n`,
     code: 'INVALID_LIMIT',
     path: 'limits.max_concurrent_requests',
   },

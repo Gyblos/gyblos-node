@@ -4,9 +4,16 @@ import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
+  SELLER_HTTPS,
   SELLER_POLICY,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
+import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
+import {
+  hasIrohMarker,
+  verifiedSellerHttpsOrigin,
+  type DiscoveryTransport,
+} from '@gyblos/protocol/https-route';
 import { parsePublicV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
 import {
   verifiedSellerPolicy,
@@ -22,13 +29,16 @@ import {
 } from './constants';
 import { discoveryFail } from './errors';
 import {
+  checkTransport,
   failStatus,
   indexUrl,
   isPlainObject,
   readJson,
   timeoutOf,
+  transportQuery,
   withDeadline,
   type IndexRequest,
+  type TransportFilter,
 } from './http';
 
 // Shaped for selectSellers: the caller adds `badge` and `openChannel` to form a KnownSeller.
@@ -36,9 +46,11 @@ export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   presence: NonNullable<KnownSeller['presence']>;
   withdrawal: null;
   policy?: SellerPolicy;
+  httpsOrigin?: string;
+  irohAvailable?: boolean;
 };
 
-export interface FetchSellersInput extends IndexRequest {
+export interface FetchSellersInput extends IndexRequest, TransportFilter {
   model: string;
   // Clock used to check record lifetimes once the response has been read.
   now: () => number;
@@ -64,6 +76,7 @@ const MODEL_PATTERN =
 const CURSOR_PATTERN = /^[A-Za-z0-9._~-]+$/;
 const RESPONSE_KEYS = ['sellers', 'next', 'generatedAt'] as const;
 const ENTRY_KEYS = ['catalog', 'presence'] as const;
+const HTTPS_ENTRY_KEYS = [...ENTRY_KEYS, 'httpsProof'] as const;
 
 function checkModel(value: unknown): string {
   if (
@@ -130,6 +143,7 @@ interface VerifyContext {
   includePolicy?: boolean;
   model: string;
   now: number;
+  transport: DiscoveryTransport | undefined;
   lastSequence: LastSequence | undefined;
 }
 
@@ -149,12 +163,19 @@ async function verifyEntry(
   entry: unknown,
   context: VerifyContext,
 ): Promise<DiscoveredSeller | null> {
-  const { model, now } = context;
+  const { model, now, transport } = context;
+  const routed =
+    transport === HTTPS_PEER.scheme ||
+    (transport === SELLER_HTTPS.auto &&
+      typeof entry === 'object' &&
+      entry !== null &&
+      Object.hasOwn(entry, 'httpsProof'));
+  const keys = routed ? HTTPS_ENTRY_KEYS : ENTRY_KEYS;
   if (
-    !isPlainObject(entry, ENTRY_KEYS) &&
+    !isPlainObject(entry, keys) &&
     !(
       context.includePolicy &&
-      isPlainObject(entry, [...ENTRY_KEYS, SELLER_POLICY.query])
+      isPlainObject(entry, [...keys, SELLER_POLICY.query])
     )
   )
     return null;
@@ -186,7 +207,30 @@ async function verifyEntry(
           entry.policy,
         )
       : undefined;
-    return { catalog, presence, withdrawal: null, ...(policy && { policy }) };
+    const listing = {
+      catalog,
+      presence,
+      withdrawal: null,
+      ...(policy && { policy }),
+    };
+    if (!routed) return listing;
+    if (
+      typeof entry.httpsProof !== 'string' ||
+      !isPlainObject(entry.presence, ['record', 'signature']) ||
+      typeof entry.presence.signature !== 'string'
+    )
+      return null;
+    const httpsOrigin = await verifiedSellerHttpsOrigin(
+      { record: presence, signature: entry.presence.signature },
+      entry.httpsProof,
+    );
+    return httpsOrigin
+      ? {
+          ...listing,
+          httpsOrigin,
+          ...(hasIrohMarker(entry.httpsProof) && { irohAvailable: true }),
+        }
+      : null;
   } catch (error) {
     if (error instanceof ControlError) return null;
     throw error;
@@ -242,10 +286,11 @@ export async function fetchSellers(
   )
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const model = checkModel(input.model);
+  const transport = checkTransport(input);
   const limit = checkLimit(input.limit);
   if (input.cursor !== undefined && !isCursor(input.cursor))
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  const url = indexUrl(
+  const base = indexUrl(
     input.baseUrl,
     DISCOVERY_PATHS.sellers,
     sellersQuery(model, limit, input.cursor) +
@@ -254,51 +299,65 @@ export async function fetchSellers(
         : ''),
   );
   const request = {
-    url,
+    url: base + transportQuery(transport, '&'),
     init: { method: 'GET', headers: { accept: 'application/json' } },
     fetch: input.fetch,
     timeoutMs: timeoutOf(input.timeoutMs),
     signal: input.signal,
   };
-  const page = await withDeadline(request, async (response, aborted) => {
-    if (response.status === HTTP_STATUS.BAD_REQUEST)
-      failStatus(response, DISCOVERY_ERROR_CODES.INVALID_QUERY);
-    if (response.status !== HTTP_STATUS.OK)
-      failStatus(
+  const { page, legacy } = await withDeadline(
+    request,
+    async (response, aborted, legacy) => {
+      if (response.status === HTTP_STATUS.BAD_REQUEST)
+        failStatus(response, DISCOVERY_ERROR_CODES.INVALID_QUERY);
+      if (response.status !== HTTP_STATUS.OK)
+        failStatus(
+          response,
+          STATUS_ERROR_MAP.get(response.status) ??
+            DISCOVERY_ERROR_CODES.HTTP_STATUS,
+        );
+      const body = await readJson(
         response,
-        STATUS_ERROR_MAP.get(response.status) ??
-          DISCOVERY_ERROR_CODES.HTTP_STATUS,
+        DISCOVERY_LIMITS.maxSellersResponseBytes,
+        aborted,
       );
-    const body = await readJson(
-      response,
-      DISCOVERY_LIMITS.maxSellersResponseBytes,
-      aborted,
-    );
-    return checkPage(body, limit);
-  });
+      return { page: checkPage(body, limit), legacy };
+    },
+    transport === SELLER_HTTPS.auto ? base : undefined,
+  );
   const now = input.now();
   if (!Number.isSafeInteger(now) || now < 0)
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   return verifyPage(page, {
     model,
     now,
-    lastSequence: input.lastSequence,
     includePolicy: input.includePolicy,
+    transport: legacy ? undefined : transport,
+    lastSequence: input.lastSequence,
   });
 }
 
 // Model names are discovery hints. The seller pages still verify each signed listing.
 export async function fetchModels(
-  input: Pick<FetchSellersInput, 'baseUrl' | 'fetch' | 'timeoutMs' | 'signal'>,
+  input: Pick<
+    FetchSellersInput,
+    'baseUrl' | 'fetch' | 'timeoutMs' | 'signal' | 'https' | 'auto'
+  >,
 ): Promise<string[]> {
+  const requested = checkTransport(input);
+  const base = indexUrl(input.baseUrl, DISCOVERY_PATHS.models);
   return withDeadline(
     {
       ...input,
-      url: indexUrl(input.baseUrl, DISCOVERY_PATHS.models),
+      url: base + transportQuery(requested, '?'),
       init: { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs: timeoutOf(input.timeoutMs),
     },
-    async (response, aborted) => {
+    async (response, aborted, legacy) => {
+      const transport = legacy ? undefined : requested;
+      const keys = transport
+        ? ['models', 'generatedAt', SELLER_HTTPS.transport]
+        : ['models', 'generatedAt'];
       if (response.status !== HTTP_STATUS.OK)
         failStatus(
           response,
@@ -311,7 +370,8 @@ export async function fetchModels(
         aborted,
       );
       if (
-        !isPlainObject(body, ['models', 'generatedAt']) ||
+        !isPlainObject(body, keys) ||
+        (transport && body[SELLER_HTTPS.transport] !== transport) ||
         !Array.isArray(body.models)
       )
         return discoveryFail(DISCOVERY_ERROR_CODES.MALFORMED_RESPONSE);
@@ -323,5 +383,6 @@ export async function fetchModels(
       }
       return [...names];
     },
+    requested === SELLER_HTTPS.auto ? base : undefined,
   );
 }

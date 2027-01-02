@@ -740,6 +740,16 @@ either limit. A recorded answer approval counts toward the budget while
 settlement is pending. The buyer supplies the deposit and duration shown in the
 confirmation.
 
+## Optional local chat timing
+
+Set `GYBLOS_DESKTOP_ANALYTICS=1` in the environment of a new app process to
+record aggregate chat outcomes and timings in `analytics/desktop.json` under the
+app profile. The main process records accepted content deltas. The renderer does
+not load the SDK. The
+[local timing contract](gateway-analytics-plan.md#local-client-summaries) covers
+the rolling window, metrics, failure handling and deletion. This option defaults
+off and does not change receipt uploads.
+
 ## Network contact
 
 The renderer has no network access. The host process makes these contacts:
@@ -1056,7 +1066,11 @@ Billing, and the wallet restored from its file on a second computer. A second
 case gives a wallet only one deposit and asks two sellers in turn: the first
 channel closes on its own to pay for the second, and that money may count only
 once. A third stops an answer halfway and asks the same seller again. A fourth
-checks that the app never sends a draft or picks a paid offer by itself.
+checks that the app never sends a draft or picks a paid offer by itself. Holding
+Enter in quick actions must leave the draft untouched. The buyer then replaces
+it with a new question and sends that once. The journey waits for the exact
+balance and open channel amount with nothing still opening, then checks that the
+same funds appear only once.
 
 The other files walk one situation each, with a wallet that holds about one
 deposit: three models in turn with Auto, and with sellers chosen by hand; two

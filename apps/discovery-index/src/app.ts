@@ -199,19 +199,21 @@ function readRoutes(app: Hono<IndexEnv>, settings: IndexSettings) {
   app.get(
     INDEX_ROUTES.MODELS,
     cachedRead(settings, async (context) => {
-      parseModelsQuery(context.req.url);
       const url = new URL(context.req.url);
+      const transport = parseModelsQuery(url, true);
+      const query = transport ? '?' + url.searchParams.toString() : '';
       return {
-        key: `${url.origin}${INDEX_ROUTES.MODELS}`,
-        body: () => modelsPage(context.get('storage'), settings.now()),
+        key: `${url.origin}${INDEX_ROUTES.MODELS}${query}`,
+        body: () =>
+          modelsPage(context.get('storage'), settings.now(), transport),
       };
     }),
   );
   app.get(
     INDEX_ROUTES.MODEL_CATALOG,
     cachedRead(settings, async (context) => {
-      parseModelsQuery(context.req.url);
       const url = new URL(context.req.url);
+      parseModelsQuery(url);
       return {
         key: `${url.origin}${INDEX_ROUTES.MODEL_CATALOG}`,
         body: () => modelCatalogPage(context.get('storage'), settings),

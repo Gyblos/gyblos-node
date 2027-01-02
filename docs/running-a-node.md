@@ -27,8 +27,8 @@ On this page:
 - [Buyer](#buyer): [`config.toml`](#optional-buyer-config-toml-and-discovery),
   [free endpoint](#free-v2-buyer-endpoint),
   [paid endpoint](#paid-v2-buyer-endpoint)
-- [Control queries](#control-queries), [Relays](#relays),
-  [Relay-only and privacy](#relay-only-and-privacy),
+- [Control queries](#control-queries), [Peer transports](transports.md),
+  [Relays](#relays), [Relay-only and privacy](#relay-only-and-privacy),
   [Free execution on the seller](#free-v2-seller-execution),
   [Receipts](#private-free-inference-receipts),
   [Environment variables](#other-settings)
@@ -186,6 +186,7 @@ setup on every run for this reason.
 | `hidden-values.txt`                                 | buyer  | Optional values to hide from sellers, one per line ([ADR 0101](adr/0101-hide-recognized-keys.md)).                     |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
+| `offer-earnings.json`                               | seller | Optional private model cost, revenue and savings estimates over seven UTC days ([Seller status](#seller-status)).      |
 | `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
@@ -256,20 +257,37 @@ for an offer, see [Get paid](https://docs.gyblos.com/en/sellers/get-paid).
 
 ### `seller init`
 
+When supported by the engine, `--thinking chat_template` writes the thinking
+switch for a vLLM chat template and `--thinking enable_thinking` writes the
+top-level OpenAI-compatible switch. Both apply to `--engine openai` only. Set
+`--max-concurrent-requests 1` to accept one generation at a time across all
+offers and [transports](transports.md). Omitting either option keeps the
+original defaults. Check `gyblos --help` on the installed build.
+
 Without a terminal, `seller init` takes flags and defaults: `--engine`, `--url`,
 `--model`, `--upstream-model`, `--context-tokens`, `--api-key-env <NAME>|none`,
-`--daily-cap`, `--per-buyer-cap`, `--network mainnet|devnet`, `--publish` or
-`--no-publish`, and `--force`. Without `--network`, a home whose `config.toml`
-or seller role (`seller/role.json` in the home, which is `GYBLOS_HOME` or the
-default `.local/gyblos` folder of a source checkout) is on devnet, or cannot be
-read, is left as it was: the command stops and writes nothing, even with
-`--force`. Pass `--network` with that home's network to continue it. It writes
-the file with mode 0600, because an engine URL may carry a key in its path. It
-replaces an existing file only with `--force` and never writes through a
-symlink. It writes nothing when the file format or startup's offer rules would
-refuse the values. It handles no secret: API keys and the optional relay token
-stay in the environment or `seller.env`, and it prints only their variable
-names. `examples/seller-daemon.toml` is an equivalent file to copy instead.
+`--thinking`, `--max-concurrent-requests`, `--daily-cap`, `--per-buyer-cap`,
+`--transport iroh|https|both`, `--https-origin`, `--https-bind`,
+`--network mainnet|devnet`, `--publish` or `--no-publish`, and `--force`.
+Without `--network`, a home whose `config.toml` or seller role
+(`seller/role.json` in the home, which is `GYBLOS_HOME` or the default
+`.local/gyblos` folder of a source checkout) is on devnet, or cannot be read, is
+left as it was: the command stops and writes nothing, even with `--force`. Pass
+`--network` with that home's network to continue it. It writes the file with
+mode 0600, because an engine URL may carry a key in its path. It replaces an
+existing file only with `--force` and never writes through a symlink. It writes
+nothing when the file format or startup's offer rules would refuse the values.
+It handles no secret: API keys and the optional relay token stay in the
+environment or `seller.env`, and it prints only their variable names.
+`examples/seller-daemon.toml` is an equivalent file to copy instead.
+
+See [peer transports](transports.md) before enabling HTTPS. An HTTPS or
+dual-mode initialization can report `data.transportMode` in `--json`. The
+default and explicit Iroh modes keep the legacy configuration format. In an
+interactive run without transport or publication flags, the listing question
+also accepts `https` or `both` to set up the origin and listener before a
+separate publication decision. Choosing HTTPS grants no consent to publish the
+hostname.
 
 ### Engine on the same machine
 
@@ -432,6 +450,14 @@ pnpm gyblos seller status
 pnpm gyblos seller status --online
 ```
 
+A ready daemon can report `data.daemon.transportMode` in JSON for HTTPS or dual
+mode. The mode does not include the origin, listener or TLS credentials. The
+online lookup uses `transport=https` for an HTTPS-only seller, `transport=auto`
+for both and the legacy query for Iroh. If a dual seller starts on only one
+route, `data.daemon.configuredTransportMode` stays `both`,
+`data.daemon.degraded` is true and `data.daemon.transportMode` names the working
+listener. The lookup follows the active mode.
+
 `seller status` is read-only and uses the same `GYBLOS_HOME` and `config.toml`
 as `node:start`. `--online` also looks this NodeId up in the discovery index,
 paging it by the served model names. While the index refuses or fails this
@@ -466,6 +492,32 @@ local. Only a count for the individual answer can affect a
 [receipt](receipts.md). With `--json` the same totals are in `cachedInput`,
 which is `null` when the file cannot be read. A seller that starts with an
 unreadable file counts again from zero.
+
+For offers with [cost estimates enabled](configuration.md#cost), check
+`estimated earnings` in `gyblos seller status`. The private
+`offer-earnings.json` keeps up to 224 rows, one per model and UTC day, each with
+totals and its latest sample. The window includes today and the previous six
+days. The seller estimates costs from provider usage at the rates in effect for
+that generation. Reads and writes replace regular input in the calculation.
+Cache savings compare that cost with charging all input at the ordinary cost.
+Expensive writes can produce negative savings.
+
+For a completed channel bill the estimate sums the increase in the seller's
+share at each checkpoint for the request. The payment program rounds the fee and
+the seller's share down separately. The seller estimate excludes the rounding
+remainder. Buyer approval may still be pending. An unapproved bill can overstate
+revenue. Free and welcome requests generate zero channel revenue. The profit is
+revenue less cost. Missing measurements or a missing terminal bill leave gaps.
+Check coverage before comparing with invoices. No external billing account is
+queried.
+
+With `--json`, `estimatedEarnings` reports each model's `reported` and `missing`
+counts, `totals` and `latest`. A missing latest sample gives `null`. The field
+is omitted when there are no recent rows. An unreadable file gives `null`.
+Amounts use integer strings in units of 10^-12 USD. `marginBps` truncates gross
+profit divided by revenue in basis points toward zero, with `null` for zero
+revenue. A negative profit sets `loss`. Estimates never authorize a charge or
+establish that the seller received funds.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -1046,10 +1098,10 @@ pnpm buyer:chat
 To serve OpenAI- and Anthropic-compatible clients instead, run one of these
 endpoints on `127.0.0.1:4031`:
 
-| Command           | What it executes                                                         | Token                | Concurrency                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One at a time; up to two on different sellers with [multi-seller sessions](payment-sessions.md#multiple-sellers-and-shared-authority) |
-| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | `api-token` required | Up to two at once, each on a different seller                                                                                         |
+| Command           | What it executes                                                         | Token                | Concurrency                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One per sequential channel, up to two across [sellers](payment-sessions.md#multiple-sellers), or the negotiated [concurrent window](payment-sessions.md#concurrent-block-sessions) |
+| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | `api-token` required | Up to two at once, each on a different seller                                                                                                                                      |
 
 Both use the same `config.toml`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
@@ -1083,6 +1135,11 @@ The automatic buyer can also issue bounded API keys
 ([payment-sessions.md](payment-sessions.md)).
 
 ### Optional buyer config.toml and discovery
+
+The buyer defaults to `GYBLOS_BUYER_TRANSPORT=auto`. See the
+[routing rules](transports.md#buyer-routing-and-discovery) for verified origins,
+explicit `iroh` or `https` modes, manual `[[sellers]]` settings (`https_origin`,
+`iroh_available`) and limits on fallback.
 
 `config.toml` in the buyer home (`$GYBLOS_HOME/buyer`, default
 `.local/gyblos/buyer`) is the buyer's whole policy, in TOML (schema
@@ -1259,15 +1316,16 @@ without it, and the desktop app removes it by itself when it starts the buyer.
 The desktop app also records the prices of each listing you choose. When it
 prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
 entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
-`input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
-again replaces its prices. The file keeps at most 256 entries: the desktop app
-does not record a new listing once the file is full. The buyer refuses a file
-that lists the same owner, seller and model twice. The command-line buyer
-(`chat` and `start`) and the desktop app's Auto route write these entries too.
-For this run, `chat` and `start` can use `--auto-price-ceilings` to authorize
-paid Auto within the configured rates without reading or writing these rows.
-With `--seller <nodeId>`, `--price-tolerance 5` allows up to 5% above each
-stored rate without raising the baseline. Choose one option at most, including
+`input_usdc_per_mtok` and `output_usdc_per_mtok`. A negotiated cache rate
+belongs to the signed quote. Choosing the same listing again replaces its
+prices. The file keeps at most 256 entries: the desktop app does not record a
+new listing once the file is full. The buyer refuses a file that lists the same
+owner, seller and model twice. The command-line buyer (`chat` and `start`) and
+the desktop app's Auto route write these entries too. For this run, `chat` and
+`start` can use `--auto-price-ceilings` to authorize paid Auto within the
+configured rates without reading or writing these rows. With
+`--seller <nodeId>`, `--price-tolerance 5` allows up to 5% above each stored
+rate without raising the baseline. Choose one option at most, including
 `--accept-price-change`. See [payment sessions](payment-sessions.md).
 
 With the default policy, the first price of a seller and model is written before
@@ -1366,6 +1424,19 @@ details matter when you change or debug the endpoint:
   `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
   the answer. Masking applies to both streams; stop sequences cut only the
   answer. Only the answer enters CLI history.
+- **Cache usage.** When both peers
+  [agree to cache accounting](payment-sessions.md#cache-reads), free, welcome
+  and paid answers can carry a validated `cachedInputTokens` count, even without
+  a separate cache rate. The total input includes these tokens. Zero means the
+  engine reported no reads. An omitted count means unknown. For a completed paid
+  answer without a cache price or valid count, regular input pricing applies.
+  Free offers stay free. In Chat Completions read
+  `usage.prompt_tokens_details.cached_tokens`. Responses uses
+  `usage.input_tokens_details.cached_tokens` and omits the details when
+  unreported. Messages separates `usage.cache_read_input_tokens` from
+  `usage.input_tokens`. Add them for the total in that format. The command line
+  prints the count when known. With `gyblos buyer chat --json` look for
+  `data.usage.cachedInputTokens`.
 - **Request bounds.** A conversation holds at most 1024 messages and 1 MiB of
   text; above 256 KiB only a paid seller can answer it
   ([long conversations](payment-sessions.md#long-conversations)). A body
@@ -1658,14 +1729,14 @@ engine that never finishes keeps the offer out of selection indefinitely. See
 [discovery.md](discovery.md#model-readiness) for timing and cancellation limits.
 
 The programmatic `@gyblos/buyer/control` client connects to one chosen seller
-with a caller-owned Iroh endpoint and independently confirmed owner, NodeId and
+with a caller-owned peer endpoint and independently confirmed owner, NodeId and
 relay policy. `getCatalog`, `getPresence` and `requestOffer` verify request
 correlation, signatures and exact quote terms. It does not choose a seller. Call
 `close()` when finished; the endpoint stays owned by the caller. There is no
 control CLI.
 
 A seller that requests proof of a buyer session receives a short-lived
-credential bound to the buyer's Iroh node. The buyer waits for a matching
+credential bound to the buyer's node identity. The buyer waits for a matching
 control challenge before presenting it. The seller verifies it locally. Keep the
 credential private. The signed quote records only that access was verified and
 expires no later than the proof.
@@ -1690,6 +1761,9 @@ bypass verification.
 
 ## Relays
 
+The following settings apply to Iroh. [HTTPS-only peers](transports.md) do not
+require relays.
+
 - Default relays: `https://na1.relay.gyblos.com/` and
   `https://na2.relay.gyblos.tech/`, with QUIC address discovery on UDP 7842.
   Each endpoint keeps the lowest-latency relay as its home relay and moves to
@@ -1712,7 +1786,10 @@ bypass verification.
 
 ## Relay-only and privacy
 
-A direct connection shows each peer's IP address to the other.
+A direct connection can expose each peer's IP address to the other. Requiring
+relay-only on the seller excludes HTTPS and dual mode. Requiring it on the buyer
+restricts `auto` to Iroh relays and conflicts with
+`GYBLOS_BUYER_TRANSPORT=https`.
 
 - `GYBLOS_RELAY_ONLY=1` (seller): binds loopback only, advertises no direct
   addresses and rejects an observed non-loopback direct path.
@@ -1896,6 +1973,7 @@ page but not listed there:
 | `GYBLOS_UPDATE_CHECK`     | `0` turns off the update check of the seller and buyer commands and daemon. |
 | `GYBLOS_COLLECTOR_URL`    | Collector base URL; https, or http on loopback only.                        |
 | `GYBLOS_OBSERVATIONS`     | `off` stops uploading telemetry observations.                               |
+| `GYBLOS_BUYER_TRANSPORT`  | [Peer transport](transports.md), `auto` (default), `iroh` or `https`.       |
 | `GYBLOS_BUYER_RELAY_ONLY` | Buyer relay-only mode ([Relay-only and privacy](#relay-only-and-privacy)).  |
 
 Ports: the buyer endpoint listens on `127.0.0.1:4031`; the seller reaches its

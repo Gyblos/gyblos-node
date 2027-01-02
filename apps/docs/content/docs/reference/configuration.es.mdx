@@ -48,6 +48,11 @@ Espera `OK`. Si no, corrige cada código de problema en su ruta de clave. `confi
 y el entorno. `gyblos doctor` además comprueba que el vendedor puede arrancar con este archivo y prueba su
 motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configuración-montada).
 
+Si defines `transport.mode` o `limits.max_concurrent_requests`, la validación los muestra como
+`transportMode` y `maxConcurrentRequests` en texto y JSON. Con HTTPS como único transporte se omiten
+los ajustes de relay que el vendedor no usa. Consulta el [estado del vendedor](/es/sellers/transports)
+para comprobar qué vías están activas.
+
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
 - `version = 1` y `[node] network` son obligatorios: `"mainnet"` para [mainnet](/es/sellers/get-paid#mainnet),
@@ -64,11 +69,14 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 | `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto, el índice de `node.network` (abajo)                                                                    |
 | `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/", "https://na2.relay.gyblos.tech/"]`; sin ruta, query, credenciales ni duplicados |
 | `relays.relay_token_env`  | Nombre de la variable con un token de relay; por defecto `"GYBLOS_RELAY_TOKEN"`. Solo para un relay que exija token                                     |
-| `transport.relay_only`    | Booleano; por defecto `false`. Llega a los compradores solo mediante un relay; no lo combines con `external_addr`                                       |
+| `transport.mode`          | `"iroh"` por defecto, `"https"` o `"both"`. Consulta [Conecta compradores](/es/sellers/transports)                                                      |
+| `transport.https_origin`  | Obligatorio para HTTPS y ambos. Dominio DNS público en minúsculas con `https://`, sin puerto, barra final, ruta ni credenciales                         |
+| `transport.https_bind`    | Solo si usas HTTPS. IP literal y puerto 1 a 65535, IPv6 entre corchetes. Por defecto `127.0.0.1:8443`                                                   |
+| `transport.relay_only`    | Booleano, por defecto `false`. Exige solo Iroh. Incompatible con HTTPS o `external_addr`                                                                |
 | `transport.bind`          | `ip:port` literal opcional para escuchar; IPv6 entre corchetes; el puerto puede ser `0`                                                                 |
 | `transport.external_addr` | `ip:port` opcional para anunciar; puerto de 1 a 65535                                                                                                   |
 | `telemetry.file`          | Booleano; por defecto `false`. Escribe archivos privados de telemetría sin contenido en este equipo; no envía nada                                      |
-| `diagnostics.enabled`     | Booleano; por defecto `true`. Registra diagnósticos del comprador y fallos de canal del vendedor                                                        |
+| `diagnostics.enabled`     | Booleano; por defecto `true`. Registra diagnósticos del comprador y fallos de canales o de transporte del vendedor                                      |
 | `diagnostics.level`       | `debug`, `info`, `warn` o `error`; por defecto `warn`                                                                                                   |
 | `buyer.relay_only`        | Booleano; por defecto `false`. Un ajuste del comprador; el vendedor lo ignora                                                                           |
 
@@ -88,16 +96,23 @@ La subida al recolector de métricas no tiene clave en `config.toml`; consulta l
 
 ### Capacidad [#capacidad-del-vendedor]
 
-Todas las claves de `[limits]` son opcionales y solo se definen en el archivo. Estos conteos son enteros, de al menos 1:
+Las claves de `[limits]` son opcionales y solo se definen en el archivo. Usa enteros desde 1,
+salvo `session_window`, que empieza en 2.
 
 | Clave                        | Por defecto            | Máximo | Significado                                                      |
 | ---------------------------- | ---------------------- | ------ | ---------------------------------------------------------------- |
-| `max_concurrent_requests`    | 1 por oferta           | 16     | Solicitudes respondidas al mismo tiempo, entre todas las ofertas |
+| `max_concurrent_requests`    | 1 por oferta           | 500    | Solicitudes respondidas al mismo tiempo, entre todas las ofertas |
 | `max_connections`            | 8                      | 64     | Conexiones abiertas de compradores                               |
 | `requests_per_minute`        | 120 pagadas, 30 gratis | 120    | Respuestas por NodeId de comprador por minuto                    |
 | `global_requests_per_minute` | 330                    | 1024   | Respuestas entre todos los compradores por minuto                |
 | `max_free_buyers_per_day`    | 1024                   | 65536  | Compradores distintos entre todas las ofertas gratis por día UTC |
 | `max_sessions`               | 16                     | 16     | Sesiones de pago reutilizables abiertas a la vez (no conexiones) |
+| `session_window`             | Sin definir            | 500    | Solicitudes de pago simultáneas por canal negociado              |
+
+Configura `session_window` de 2 a 500 solo para habilitar la
+[negociación de una ventana](/es/sellers/requests-at-once#ventana-del-canal) en canales nuevos.
+Si lo omites, el canal funciona de forma secuencial. Los canales existentes conservan sus condiciones.
+Ciérralos y concilia los pagos pendientes antes de cambiar o quitar la opción o volver a una versión anterior.
 
 Sin `requests_per_minute`, un comprador tiene 30 solicitudes por minuto, y hasta 120 cuando tu vendedor las responde y
 las cobra. Si la defines, ese número vale igual para las gratuitas y las pagadas. A un comprador que llega al límite se
@@ -108,14 +123,13 @@ defecto de las claves omitidas (30 para `requests_per_minute`). Una solicitud es
 que la rodean no cuentan. Doctor imprime los límites efectivos. Son independientes de los límites de tokens
 de cada oferta.
 
-`max_concurrent_requests` cuenta juntas las solicitudes gratuitas, pagadas y con crédito de bienvenida; `1` significa
-una en total. Tu motor debe aceptar la misma cantidad: consulta
-[Cuántas solicitudes a la vez](/es/sellers/requests-at-once).
-Sin ella, cada oferta responde una solicitud a la vez salvo que fijes su propio límite. Cuando tu vendedor puede responder más de
-una, dos valores por defecto suben si los omites:
+El límite de `[limits]` cuenta juntas las solicitudes gratuitas, pagadas y con crédito de bienvenida.
+Para [limitar un modelo](/es/sellers/requests-at-once#limite-del-modelo), usa `max_concurrent_requests`
+en `[[offers]]`. Con más de una solicitud a la vez, revisa dos valores por defecto.
 
-- `max_connections` pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al
-  menos 3 por cada solicitud: consulta [Conexiones](/es/sellers/requests-at-once#conexiones).
+- `max_connections` asigna 4 conexiones por lugar, entre 8 y 64 en total. Si configuras un límite
+  compartido o por modelo, reserva al menos 3 por lugar para los primeros 16. El mínimo se mantiene
+  en 48 a partir de 16 lugares. Consulta [Conexiones](/es/sellers/requests-at-once#conexiones).
 - `global_requests_per_minute` pasa a cubrir todas esas conexiones, incluso por encima de 1024. Si recibes
   `INVALID_LIMIT` en esta clave, quítala del archivo.
 
@@ -142,7 +156,7 @@ puede impedir que el vendedor alcance ese mínimo y provocar `INVALID_LIMIT`.
 Solo las ofertas de pago admiten `[offers.promotions]`. Un vendedor autorizado puede activar
 `accepts_gyblos_credits = true` con el campo obligatorio `daily_budget_usd`, un importe positivo en USD
 entre comillas de hasta `"9007199254.740991"` con seis decimales de precisión. En otro caso omite el presupuesto.
-Los créditos están desactivados por defecto en cada modelo. La versión 0.1.0-beta.20 rechaza un archivo con
+Los créditos están desactivados por defecto en cada modelo. El presupuesto queda en tu equipo. La versión 0.1.0-beta.20 rechaza un archivo con
 `[offers.promotions]` o con `max_concurrent_requests` propio de un modelo: actualiza antes de agregarlos y quítalos
 antes de volver a ella. Consulta los demás requisitos en
 [Créditos de bienvenida](/es/sellers/get-paid#creditos-de-bienvenida).
@@ -194,6 +208,31 @@ Hasta que se aprueba la parte final de una respuesta, la diferencia entre ambos 
 sin pagar, así que un precio en caché más bajo aumenta lo que puedes dejar de cobrar.
 Una respuesta detenida antes de su medición ya puede contener el texto completo.
 
+`engine.prompt_cache` es un booleano opcional, desactivado por defecto. Solo se admite con `openai`
+y `anthropic`. Consulta [la caché del proveedor](/es/sellers/requests-at-once#cache-del-proveedor)
+antes de activarlo.
+
+Con `kind = "openai"`, `engine.stream_options` vale `true` por defecto. Usa `false` solo si la API
+informa del consumo por defecto y no acepta el campo `stream_options`. El vendedor sigue
+transmitiendo la respuesta y exige los conteos finales de consumo.
+
+### Costes privados por modelo [#costes-por-modelo]
+
+Añade `[offers.cost]` a una oferta gratuita o de pago para estimar su rentabilidad. Escribe los
+costes en USD por millón de tokens como decimales no negativos entre comillas, con la misma
+precisión que los precios.
+
+| Campo                               | Significado                                                                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `input_per_mtok`, `output_per_mtok` | Costes obligatorios de la entrada normal y la salida                                                                                    |
+| `cached_input_per_mtok`             | Coste de una lectura de caché. Por defecto, el de la entrada normal                                                                     |
+| `cache_write_per_mtok`              | Coste de una escritura. Por defecto, el de la entrada normal. Obligatorio si incluyes esta tabla y el motor de Anthropic solicita caché |
+| `target_margin_bps`                 | Entero opcional de 0 a 9999 para ofertas de pago. Cero cubre los costes configurados. Omítelo para mantener los precios sin cambios     |
+
+El objetivo se aplica cuando el vendedor carga la oferta. Si omites el precio de lectura de caché,
+no se añade uno y el precio normal cubre tanto lecturas como escrituras. Conserva `price` o `free`
+y [comprueba las tarifas resultantes](/es/sellers/get-paid#margen-por-modelo).
+
 ### Motores [#compatibilidad-de-motores-al-iniciar]
 
 - **Ollama:**
@@ -231,6 +270,7 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 | `GYBLOS_OBSERVATIONS`       | `off` deja de subir observaciones de telemetría; los recibos se siguen subiendo                                                                                                                                                                      |
 | `GYBLOS_COLLECTOR_URL`      | Otro recolector de métricas (HTTPS, o HTTP en loopback); cualquier otro valor desactiva la subida                                                                                                                                                    |
 | `GYBLOS_UPDATE_CHECK`       | `0` impide que los comandos `gyblos seller` y `gyblos buyer` y el vendedor busquen una versión más nueva                                                                                                                                             |
+| `GYBLOS_BUYER_TRANSPORT`    | Elección del [comprador](/es/buyers/command-line#transport). `auto` por defecto, `iroh` o `https`                                                                                                                                                    |
 | `GYBLOS_BUYER_RELAY_ONLY`   | Un ajuste del comprador; el vendedor lo ignora                                                                                                                                                                                                       |
 | `GYBLOS_RPC_URL`            | Debe ser `https`, o `http` en `localhost`, `127.0.0.1` o `[::1]`. El vendedor en marcha lo ignora, porque su archivo de rol fija el RPC; lo leen la primera ejecución del instalador y [`gyblos seller rpc set`](/es/sellers/beta-guide#cambiar-rpc) |
 

@@ -157,6 +157,18 @@ open for packaged peers and deployed services.
       test the candidate with a synthetic future peer. In later CI use immutable
       released artifacts. A historical build compiled against current
       dependencies is supplementary evidence.
+- [x] Run all nine combinations of beta 21, beta 22 and the candidate using
+      [pinned sources](#released-source-rehearsal). A sequential channel
+      survives a restart without replacing its terms. Keep the signed window
+      disabled unless both participants agree.
+- [x] Check the [macOS CLI journal readers](#packaged-cli-readers) on fresh
+      copies written by beta 21 and candidate sources. Run both the public beta
+      22 CLI and the local CLI against beta 21. Distinguish an available refund
+      estimate from an uncertain amount. Verify byte-for-byte preservation.
+- [x] Check the [packaged macOS Desktop buyer](#packaged-desktop-buyers) against
+      beta 21 in both directions. Test the published beta 22 app and the local
+      build separately. Use empty, active and uncertain pools. Verify that an
+      outstanding channel still protects its deposit after restart.
 - [ ] Run the [release matrix](#release-matrix) before onboarding external
       sellers. Verify packaged CLI and Desktop on supported systems, including
       restart during an open channel. Attach results to the reviewed release
@@ -164,36 +176,116 @@ open for packaged peers and deployed services.
 
 ### Concurrency
 
-- [ ] Require explicit agreement on the channel profile before opening. Keep the
-      sequential path. Pin the channel terms and bind each request to its own
-      identity, reservation and verified usage. Reuse a deposit across requests.
-      Only signed verified consumption is collectible.
-- [ ] Run bursts of 1, 2, 8, 16 and 32 real requests where the seller permits.
+- [x] Require [signed agreement](../tests/batch-window-negotiation.test.ts) on
+      the channel profile before opening. Keep the sequential path. Pin the
+      channel terms and bind each request to its own identity, reservation and
+      verified usage. Reuse a deposit across requests. Only signed verified
+      consumption is collectible. Check
+      [approval and recovery](../tests/lab/managed-channel-local.ts) and
+      [sequential compatibility](../tests/lab/channel-beta21.ts).
+- [x] Run bursts of 1, 2, 8, 16 and 32 real requests where the seller permits.
       Measure higher limits separately with controlled workloads. Compare direct
       and network throughput, first token and completion latency. Cancel one
       request, stop an engine and restart each side. Verify other users continue
       and uncertain amounts stay recoverable.
+      [Paired local bursts](managed-channel-lab.md#first-visible-text-and-model-changes)
+      compare both engines on one channel per profile. Check
+      [configured limits](../tests/lab/channel-capacity.ts) separately through
+      500 controlled admissions, including refusal at the next slot. Combine
+      [three streams and cancellation](../tests/lab/channel-local-blocks.ts),
+      [two streams interrupted by a process exit](../tests/lab/channel-engine-restart.ts)
+      and [both peers restarting](../tests/lab/channel-approval-recovery.ts).
+      Require zero new deposits on reuse of an open channel. Withhold uncertain
+      releases until verified. The
+      [performance targets](channel-acceptance.md#concurrency-and-cancellation)
+      and the release matrix remain separate.
 
 ### Transports
 
+- [x] Exercise the production HTTPS and Iroh adapters in one process with
+      [shared admission](../tests/lab/channel-transports.ts) and the
+      [signed route resolver](../tests/transport-auto-recovery.test.ts). Across
+      all four fixed recovery pairs, preserve the same approved prefix and
+      verified receipt. In automatic mode block recovery until a signed
+      announcement authorizes a reachable route.
+- [x] Check the [hosted catalog](../tests/gateway-https-host.test.ts),
+      [two shared spending keys](../tests/gateway-buyer-transport.test.ts) and
+      [independent buyers](../tests/https-iroh-buyers.test.ts). One seller's
+      capacity and fee schedule apply across listeners.
 - [ ] Verify Iroh only, HTTPS only and dual sellers with a direct buyer and with
       the Gateway. Check the authenticated identity, quote, channel and receipt
       across interruption. A lost response after dispatch triggers
       reconciliation. Never repeat generation to downgrade or change transport.
-- [ ] Exercise vLLM, Ollama and an OpenAI-compatible upstream with synthetic
-      inputs. Record actual model and hardware limits, token accounting and
-      streaming behavior separately for each engine.
+      Require a
+      [saved seller receipt under load](gateway-free-acceptance.md#gateway-clients-and-seller-routes)
+      and repeat on the intended packaged clients.
+- [x] Exercise the
+      [nine local engine and route combinations](managed-channel-lab.md#local-engine-routes)
+      on Qwen3-0.6B. Use one seller position, two keys, JSON and SSE with
+      Ollama, llama.cpp and CPU vLLM. Check independent input metering, channel
+      accounting and credits. Repeat with two accounts sharing a cold channel.
+      Verify all callers enter within the negotiated capacity, the healthy Iroh
+      route uses the window protocol and the HTTPS listener respects the same
+      model limits. Check
+      [listener shutdown](../tests/https-listener-lifecycle.test.ts) and
+      [capacity derivation](../tests/seller-model-transport-capacity.test.ts).
+      Validate external providers and target capacity separately.
 
 ### Managed buyers
 
-- [ ] Use the same network contracts as direct buyers. Test sign-in, key
-      creation, revocation, shared buyer isolation and per-request credits.
-      Simulate separately priced routes and upstream credentials owned by the
-      caller. Reconcile the buyer ledger with signed seller usage.
-- [ ] Rehearse a paid seller benchmark with a local validator, synthetic
-      balances, a real inference engine and a configured spend cap. Include
-      settlement, receipt recovery and a balance check after restart. A local
-      rehearsal cannot establish live payment readiness.
+- [x] Run the [bundled local Worker](../tests/lab/gateway-workerd.ts) and
+      [four sandboxed coding clients](../tests/lab/gateway-coding-clients.ts).
+      Verify key and billing scope, cached input, revocation and isolation of
+      both accounts. The local identity issuer and upstream are fixtures. Check
+      [buffered responses and capture](../tests/gateway-clients-fallback.test.ts)
+      separately from
+      [stream termination](../tests/gateway-responses-terminal.test.ts).
+- [x] Exercise [all four coding clients](../tests/lab/gateway-agent-engine.ts)
+      over a signed sequential Iroh channel, llama.cpp and LiteSVM. Match the
+      Activity charge to the request and ledger entry. Require one generation
+      and check key revocation on each client's route.
+- [x] Reconcile
+      [concurrent managed usage](../tests/lab/managed-channel-local.ts) with
+      three approvals, one deposit, cancellation isolation, recovery and no
+      remaining holds on a local validator with CPU vLLM.
+- [x] Exercise the
+      [two-account credit path](gateway-free-acceptance.md#independent-real-engine-check)
+      over Iroh with a local issuer and CPU vLLM. Verify signed promotional
+      amounts, true zero-price calls, per-key metrics and revocation.
+- [x] Use the same network contracts as direct buyers. The
+      [invited Worker](../tests/lab/gateway-managed-workerd.ts) uses a local
+      OAuth issuer, two accounts, two keys and a single native buyer over Iroh.
+      Check an empty balance, two simultaneous reservations, BYOK isolation, key
+      revocation and replay after a delegated buyer restart. For each price,
+      match four captures to individual approvals read back by request ID and
+      four bilateral receipts from the local peers. Reconcile the buyer-signed
+      cumulative amount on the local validator. The
+      [packaged procedure](managed-channel-lab.md#packaged-readers-on-the-managed-channel)
+      adds two sequential cases using journal copies before and after
+      settlement. Verify [separate tariffs](../tests/gateway-managed.test.ts)
+      with simulated approvals. Follow the
+      [lab procedure](managed-channel-lab.md#invited-worker). Public
+      registration keeps its separate funding policy. In the
+      [two-seller exercise](managed-channel-lab.md#two-seller-preproduction-rehearsal),
+      reuse one key across both local channels. Compare each engine with and
+      without a discounted cache rate. Verify the signed amounts and Activity
+      after restart. This evidence applies to preproduction. Retain the
+      [priced installation check](network-compatibility-cache.md#rollout).
+- [x] Compare
+      [three approval profiles](managed-channel-lab.md#cpu-profile-comparison)
+      on a single local CPU buyer. Reconcile each signed increment, settlement
+      and refund. Record opening separately from time to first visible text.
+- [x] Rehearse the [seller benchmark](../tests/lab/multiplychain-local.ts) with
+      CPU vLLM, a local validator, synthetic balances and one spend cap across
+      all seven requests. Check
+      [negative cases](../tests/lab/multiplychain-recovery.test.ts). Reopen the
+      payment journals and receipt queue, match both signed observations per
+      request and reconcile settlement against the buyer balance. In each of the
+      three local profiles require seven pairs, 574 approved units, 999,426
+      returned and 1,999,426 remaining for the buyer at the fixture rates and
+      token counts. Follow the
+      [recovery checks](managed-channel-lab.md#recover-the-local-benchmark). A
+      local rehearsal cannot establish live payment readiness.
 
 ## Release matrix
 
@@ -217,3 +309,102 @@ buyer and lab homes, use the pinned toolchain from [AGENTS.md](../AGENTS.md).
 ```sh
 node --import tsx --test tests/discovery-index-client.test.ts tests/control-model-profiles.test.ts tests/control-vectors.test.ts tests/control-public-v2.test.ts tests/buyer-sellers-cli.test.ts tests/desktop-network-catalog-profiles.test.ts tests/desktop-catalog-shown.test.ts tests/model-verifier-quotes.test.ts tests/seller-probe.test.ts
 ```
+
+### Released source rehearsal
+
+Run the [nine buyer and seller combinations](../tests/lab/channel-beta21.ts) in
+an isolated checkout with temporary buyer and lab homes, native Iroh loopback
+and the local Git objects for both public releases. Each side uses one of the
+two pinned sources or the candidate in the checkout.
+
+| Tag              | Commit                                     |
+| ---------------- | ------------------------------------------ |
+| `v0.1.0-beta.21` | `18d19e05e4e56319cb775ca4d3bf9fa6c7f0031a` |
+| `v0.1.0-beta.22` | `c5cd00ca09ced5c73b1ce54f357cb0ee588f6d39` |
+
+```sh
+node --import tsx --test tests/lab/channel-beta21.ts
+```
+
+- A local discovery index carries a signed catalog with a future profile and a
+  future-only sibling. Check selection, cache price, signature and digest
+  binding. Only two candidate peers may negotiate a signed window. Both public
+  releases must reject a quote with that window.
+- Direct free and promotional calls exercise the original framed responses and
+  streaming events with a synthetic engine. Use the local credit Worker with
+  SQLite to check an empty balance, one reservation, one report and the actual
+  charge in three cases. Check omitted cache usage, measured cache at the
+  regular rate and measured cache at a zero rate in both response modes.
+- Priced calls use native Iroh on `gyblos/session/6`. Keep one synthetic deposit
+  across a complete response and a stream. Restart both endpoints on the
+  candidate using their existing identities and journals, check the channel
+  identifier, terms and approved amount, then stream again and reconcile the
+  final charge and refund.
+
+The rehearsal compiles pinned package sources with the checkout's installed
+dependencies. It does not certify distributed binaries, simulate a crash during
+generation, contact a live service or settle on a blockchain. Keep the packaged
+release checks above open until they run on the actual artifacts.
+
+### Packaged CLI readers
+
+Use verified macOS arm64 artifacts outside any working profile and the native
+Node version required for the checkout. The
+[reader test](../tests/lab/channel-cli-reader.ts) expects absolute paths inside
+the temporary directory. It denies network access to each CLI and uses a
+separate copy of each journal for each reader.
+
+```sh
+GYBLOS_LAB_BETA21_CLI="$BETA21" GYBLOS_LAB_CANDIDATE_CLI="$CANDIDATE" \
+  node --import tsx --test --test-concurrency=1 tests/lab/channel-cli-reader.ts
+```
+
+The reference is the public `gyblos@0.1.0-beta.21` npm CLI. Verify package
+integrity, platform and version. In a temporary installation include the
+matching `@gyblos/seller-darwin-arm64` package and its exact Iroh dependency and
+platform binding. Check that the reference reports its version inside the
+isolated test environment. First set the candidate path to the verified public
+`gyblos@0.1.0-beta.22` CLI with its own matching packages. Then repeat with a
+local candidate built from the worktree with `tooling/native-build-cli.ts`, the
+host Node binary and an isolated output directory. Leaving out the second path
+tests the source candidate only. Require matching `buyer channels --json`
+results from both executables on both writers. Each writer creates one active
+sequential channel and one separate case with a pending request. Require 80
+approved on a 10,000 deposit, a refund estimate of 9,920 only for the settled
+requests, and no estimate while a third request remains unresolved. Compare
+names and hashes before and after every read. This covers read compatibility.
+Distribution still requires the actual binaries to own, reopen, use and settle
+their channel after restart on each supported platform.
+
+### Packaged Desktop buyers
+
+Verify the macOS arm64 checksums against the published beta 21 and beta 22
+releases. Keep the signed beta 21 app as the reference. Set the candidate path
+to the published beta 22 app, then repeat with the separate local build using an
+ad hoc signature. Both candidates carry the beta 22 manifest version. Record
+their provenance separately. Put each extracted `Gyblos.app` in its own private
+directory under the canonical system temporary directory. Set the variables
+below to absolute paths. Install the project's pinned Electron. The
+[utility process test](../tests/lab/channel-desktop-reader.ts) checks both app
+signatures and exact manifest versions before executing the buyer service from
+each packaged archive. The test driver uses a separate Electron host with
+network access denied and writes restricted to its disposable directory.
+
+```sh
+GYBLOS_LAB_BETA21_DESKTOP="$PREVIOUS_APP" \
+GYBLOS_LAB_CANDIDATE_DESKTOP="$CANDIDATE_APP" \
+  node --import tsx --test --test-concurrency=1 tests/lab/channel-desktop-reader.ts
+```
+
+Use both writers and three states for six comparisons. A restarted buyer must
+read the three-channel limit saved by the previous process. A lower deposit is
+accepted for an empty pool. With an open or uncertain channel both versions must
+refuse it, preserve the original deposit and leave every pool file unchanged.
+Together with the four CLI comparisons this covers ten offline transitions. For
+a settled channel, follow the
+[managed channel test](managed-channel-lab.md#packaged-readers-on-the-managed-channel).
+Record the first observation of closure, recheck the exact used and returned
+amounts with the CLI pair, and require both Desktop versions to accept a smaller
+deposit without changing that recorded history. Launching the complete signed
+apps, exercising an active stream through restart and reconciling on the
+supported platforms remain release checks.

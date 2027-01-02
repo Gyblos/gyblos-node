@@ -237,6 +237,7 @@ void test(
       conversation: {
         ...LONG_ANSWER,
         meter: { ...blockTestMeter, output: blockTestMeter.count },
+        stopUnavailable: true,
         generate: async (input) => {
           if (++questions > 1) {
             setTimeout(() => cut.abort(), 500);

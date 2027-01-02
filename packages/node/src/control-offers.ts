@@ -18,6 +18,7 @@ export interface ControlOffer extends Pick<
   | 'tools'
   | 'readingTokensPerSecond'
 > {
+  minimumNetPrices?: QuoteModel['minimumPrices'];
   // The listing: from config.toml in the daemon, chosen by the caller in lab acceptance.
   offer: SellerCatalogOffer;
   // This offer's own readiness; each quote is bound to it.
@@ -54,6 +55,13 @@ export function quoteModel(
     protocolFeeBps,
   );
   return {
+    ...(offer.minimumNetPrices &&
+      offer.offer.kind === OFFER_PRICING_KINDS.PAID && {
+        minimumPrices: listedPrices(
+          { ...offer.offer, prices: offer.minimumNetPrices },
+          protocolFeeBps,
+        ),
+      }),
     selection: { ...offer.selection },
     model: offer.model,
     capabilities: offer.capabilities,

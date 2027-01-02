@@ -48,6 +48,10 @@ Expect `OK`. Otherwise, fix each reported issue code at its key path. `config va
 and the environment. `gyblos doctor` also checks that the seller can start with this file and probes its
 engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configuration).
 
+If you set `transport.mode` or `limits.max_concurrent_requests`, validation shows these as
+`transportMode` and `maxConcurrentRequests` in text and JSON. With HTTPS only, the summary omits
+unused seller relay settings. Check [seller status](/en/sellers/transports) for live listeners.
+
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required: `"mainnet"` for [mainnet](/en/sellers/get-paid#mainnet),
@@ -64,11 +68,14 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 | `discovery.url`           | HTTPS, or loopback HTTP, base URL; default: the index of `node.network` (below)                                                                |
 | `relays.urls`             | 1 to 8 HTTPS origins; default `["https://na1.relay.gyblos.com/", "https://na2.relay.gyblos.tech/"]`; no path, query, credentials or duplicates |
 | `relays.relay_token_env`  | Name of the variable holding a relay token; default `"GYBLOS_RELAY_TOKEN"`. Only for a relay that requires a token                             |
-| `transport.relay_only`    | Boolean; default `false`. Reach buyers only through a relay; don't combine with `external_addr`                                                |
+| `transport.mode`          | `"iroh"` by default, `"https"` or `"both"`. See [Connect buyers](/en/sellers/transports)                                                       |
+| `transport.https_origin`  | Required for HTTPS and both. Lowercase public DNS name with `https://`, without a port, trailing slash, path or credentials                    |
+| `transport.https_bind`    | Only with HTTPS enabled. Literal IP and port 1 to 65535, bracketed IPv6. Defaults to `127.0.0.1:8443`                                          |
+| `transport.relay_only`    | Boolean, default `false`. Requires Iroh only. Incompatible with HTTPS or `external_addr`                                                       |
 | `transport.bind`          | Optional literal `ip:port` to bind; IPv6 in brackets; port may be `0`                                                                          |
 | `transport.external_addr` | Optional `ip:port` to advertise; port 1 to 65535                                                                                               |
 | `telemetry.file`          | Boolean; default `false`. Writes private, content-free telemetry files on this machine; sends nothing                                          |
-| `diagnostics.enabled`     | Boolean; default `true`. Write local diagnostics for the buyer and for failed seller payment-channel attempts                                  |
+| `diagnostics.enabled`     | Boolean; default `true`. Record buyer diagnostics and seller channel or listener failures                                                      |
 | `diagnostics.level`       | `debug`, `info`, `warn` or `error`; default `warn`                                                                                             |
 | `buyer.relay_only`        | Boolean; default `false`. A buyer setting; the seller ignores it                                                                               |
 
@@ -88,16 +95,23 @@ and [Data and privacy](/en/reference/data-and-privacy).
 
 ### Capacity [#seller-capacity]
 
-All `[limits]` keys are optional and only set in the file. These counts are integers, at least 1:
+All `[limits]` keys are optional and set only in the file. Counts start at 1 except for
+`session_window`, which starts at 2.
 
 | Key                          | Default           | Maximum | Meaning                                                  |
 | ---------------------------- | ----------------- | ------- | -------------------------------------------------------- |
-| `max_concurrent_requests`    | 1 per offer       | 16      | Requests answered at the same time, across all offers    |
+| `max_concurrent_requests`    | 1 per offer       | 500     | Requests answered at the same time, across all offers    |
 | `max_connections`            | 8                 | 64      | Open buyer connections                                   |
 | `requests_per_minute`        | 120 paid, 30 free | 120     | Answers per buyer NodeId per minute                      |
 | `global_requests_per_minute` | 330               | 1024    | Answers across all buyers per minute                     |
 | `max_free_buyers_per_day`    | 1024              | 65536   | Distinct buyers across all free offers per UTC day       |
 | `max_sessions`               | 16                | 16      | Reusable payment sessions open at once (not connections) |
+| `session_window`             | Unset             | 500     | Simultaneous paid requests per negotiated channel        |
+
+Set `session_window` from 2 to 500 to enable
+[window negotiation](/en/sellers/requests-at-once#channel-window) on new channels.
+Omit it for sequential channels. Existing channels retain their agreed terms. Close them and
+reconcile any unresolved payments before changing or removing this option or downgrading.
 
 Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to 120 when your seller answers and
 charges them. If you set it, that number applies to free and paid requests alike. A buyer that reaches the limit
@@ -107,13 +121,13 @@ is told how long is left, and your seller is not marked as failing.
 omitted keys (30 for `requests_per_minute`). A request is one answer: the quote, catalog and receipt calls around it don't count. Doctor
 prints the effective limits. They are separate from the token caps of each offer.
 
-`max_concurrent_requests` counts free, paid and welcome-credit requests together; `1` means one in total. Your
-engine must accept as many: see [How many requests at once](/en/sellers/requests-at-once).
-Without it, each offer defaults to one request unless you set a model limit. When your seller can answer more than one,
-two defaults rise if you leave them out:
+The shared limit in `[limits]` counts free, paid and welcome-credit requests together.
+To [limit a model](/en/sellers/requests-at-once#model-limit), use `max_concurrent_requests` in
+`[[offers]]`. When you serve more than one request at a time, check two defaults.
 
-- `max_connections` becomes 4 for each request, and at least 8. If you set it, use at
-  least 3 for each request: see [Connections](/en/sellers/requests-at-once#connections).
+- `max_connections` allows 4 connections per place, between 8 and 64 in total. When you set a
+  seller or model limit, allow at least 3 per place for the first 16. The minimum stays at 48
+  from 16 places up. See [Connections](/en/sellers/requests-at-once#connections).
 - `global_requests_per_minute` becomes enough for all those connections, even above 1024. If you get
   `INVALID_LIMIT` on this key, remove it from the file.
 
@@ -139,7 +153,7 @@ that minimum and cause `INVALID_LIMIT`.
 
 Only paid offers can use `[offers.promotions]`. A designated seller can set `accepts_gyblos_credits = true`
 with a required `daily_budget_usd`, a positive USD string up to `"9007199254.740991"` with six decimal places
-of precision. Otherwise omit the budget. Credits are off by default for each model.
+of precision. Otherwise omit the budget. Credits are off by default for each model. The budget stays on your machine.
 Version 0.1.0-beta.20 refuses a file with `[offers.promotions]` or a model's own `max_concurrent_requests`: upgrade
 before you add them, and remove them before going back to it.
 See [Welcome credits](/en/sellers/get-paid#welcome-credits) for the other requirements.
@@ -188,6 +202,30 @@ part of an answer is approved, the difference between both input prices is also 
 raises the amount you can be left without. An answer stopped before its measurement can already hold the complete
 text.
 
+`engine.prompt_cache` is an optional boolean, off by default. It applies only to `openai` and
+`anthropic`. Read [provider cache controls](/en/sellers/requests-at-once#provider-cache) before
+turning it on.
+
+With `kind = "openai"`, `engine.stream_options` defaults to `true`. Set it to `false` only if the API
+reports usage by default and does not accept the `stream_options` field. Streaming stays enabled.
+The seller still requires the final usage counts.
+
+### Private costs per model [#model-costs]
+
+Add `[offers.cost]` to a free or paid offer to estimate its profitability. Use quoted nonnegative
+decimals in USD per million tokens with the same precision as prices.
+
+| Field                               | Meaning                                                                                                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `input_per_mtok`, `output_per_mtok` | Required costs for ordinary input and output                                                                                        |
+| `cached_input_per_mtok`             | Cost of a cache read, defaults to the ordinary input cost                                                                           |
+| `cache_write_per_mtok`              | Cost of a write, defaults to the ordinary input cost. Required when this table is present and the Anthropic engine requests caching |
+| `target_margin_bps`                 | Optional integer from 0 to 9999 for paid offers. Zero covers configured costs. Omit to leave prices unchanged                       |
+
+A target applies when the seller loads the offer. It never adds a cache read price to an offer
+that omits one. The regular price then covers reads as well as writes. Keep `price` or `free`
+in place and [check the resulting rates](/en/sellers/get-paid#model-margin).
+
 ### Engines [#engine-compatibility-at-startup]
 
 - **Ollama:**
@@ -225,6 +263,7 @@ doesn't reach the container. The native service also reads only its `seller.env`
 | `GYBLOS_OBSERVATIONS`       | `off` stops uploading telemetry observations; receipts still upload                                                                                                                                                                   |
 | `GYBLOS_COLLECTOR_URL`      | Another metrics collector (HTTPS, or HTTP on loopback); any other value turns uploading off                                                                                                                                           |
 | `GYBLOS_UPDATE_CHECK`       | `0` stops the `gyblos seller` and `gyblos buyer` commands and the seller from checking for a newer release                                                                                                                            |
+| `GYBLOS_BUYER_TRANSPORT`    | [Buyer choice](/en/buyers/command-line#transport). `auto` by default, `iroh` or `https`                                                                                                                                               |
 | `GYBLOS_BUYER_RELAY_ONLY`   | A buyer setting; the seller ignores it                                                                                                                                                                                                |
 | `GYBLOS_RPC_URL`            | Must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`. Ignored by the running seller, whose role file sets the RPC; read by the installer's first run and by [`gyblos seller rpc set`](/en/sellers/beta-guide#change-rpc) |
 

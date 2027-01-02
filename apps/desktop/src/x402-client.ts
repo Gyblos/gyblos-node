@@ -15,6 +15,7 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { requestAgentEndpoint } from './agent-endpoint';
 import { desktopBuyerFailure } from './buyer-error';
+import { measureReply, type desktopAnalytics } from './client-analytics';
 import {
   desktopWalletBalance,
   inspectDesktopChannel,
@@ -59,7 +60,7 @@ export class X402Client {
   private closed = false;
   private controller: DesktopChatRequest | null = null;
   private requestId: string | null = null;
-  private pending: Promise<unknown> | null = null;
+  private pending: ReturnType<X402Client['execute']> | null = null;
   listen?: ListenBuyer;
   private readonly keyRequests = new Map<Promise<unknown>, AbortController>();
   constructor(
@@ -68,6 +69,7 @@ export class X402Client {
     private readonly network: SolanaNetwork,
     private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
     private readonly credit?: CreditPort,
+    private readonly analytics?: ReturnType<typeof desktopAnalytics>,
   ) {}
   async welcome(policy: BuyerApiPolicy) {
     return (
@@ -234,26 +236,24 @@ export class X402Client {
     if (!prompt.trim() || Buffer.byteLength(prompt) > DESKTOP_X402.MAX_PROMPT)
       return Promise.reject(new Error('Message is empty or too large'));
     this.busy = true;
-    const connection = this.connection;
-    const controller = new DesktopChatRequest(
+    this.controller = new DesktopChatRequest(
       replacementConfirmed,
       this.listen,
       onSellerBusy,
     );
-    this.controller = controller;
     this.requestId = id;
-    const work = this.execute(
-      connection,
+    const reply = measureReply(this.analytics, this.controller, onDelta);
+    this.pending = this.execute(
+      this.connection,
       id,
       prompt,
-      controller,
-      onDelta,
+      this.controller,
+      reply.delta,
       choice,
       route,
       renew,
     );
-    this.pending = work;
-    return controller.settled(work).finally(() => {
+    return reply.observe(this.controller.settled(this.pending)).finally(() => {
       this.busy = false;
       this.controller = null;
       this.requestId = null;

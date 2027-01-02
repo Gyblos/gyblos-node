@@ -49,7 +49,12 @@ export type Work = (
   model: RoutedModel | undefined,
 ) => Promise<void>;
 
-export async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
+export async function line(
+  t: TestContext,
+  keyCount = 1,
+  requestMs = 60_000,
+  windowSize?: () => number,
+) {
   const keys = await createBuyerApiKeys({
     scope,
     files: { read: async () => undefined, write: async () => {} },
@@ -89,6 +94,7 @@ export async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
     {
       selection: { modelId: MODEL, variant: null, quantization: null },
       maxTokens: 10,
+      windowSize,
     },
     {
       port: 0,

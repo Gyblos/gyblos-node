@@ -32,7 +32,7 @@ import { sessionRig } from './support/batch-session';
 const REFUSED = { code: SESSION_CODES.UNAVAILABLE };
 const names = async (path: string) => (await readdir(dirname(path))).sort();
 
-async function cutPool(t: TestContext) {
+async function cutPool(t: TestContext, width?: number) {
   const rig = await sessionRig();
   t.after(rig.dispose);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'pool') });
@@ -46,7 +46,7 @@ async function cutPool(t: TestContext) {
       },
     });
   const pool = await open();
-  await pool.allocate(rig.terms);
+  await pool.allocate(rig.terms, width);
   await pool.dispose();
   const index: { entries: { ready: boolean }[] } = JSON.parse(
     await readFile(paths.state, 'utf8'),
@@ -57,8 +57,8 @@ async function cutPool(t: TestContext) {
   return { rig, paths, state, open };
 }
 
-async function cutRegistry(t: TestContext) {
-  const { rig, state: journal } = await cutPool(t);
+async function cutRegistry(t: TestContext, width?: number) {
+  const { rig, state: journal } = await cutPool(t, width);
   const paths = batchSellerPathsIn({ GYBLOS_HOME: join(rig.root, 'seller') });
   const { buyerNodeId } = rig.terms;
   const { state } = batchSellerBuyerPaths(paths, buyerNodeId);
@@ -71,7 +71,14 @@ async function cutRegistry(t: TestContext) {
     paths.state,
     JSON.stringify({
       version: 1,
-      entries: [{ buyerNodeId, legacy: false, prepared: rig.terms }],
+      entries: [
+        {
+          buyerNodeId,
+          legacy: false,
+          prepared: rig.terms,
+          preparedWindow: width,
+        },
+      ],
     }),
     { mode: FILE_MODES.privateFile },
   );
@@ -85,7 +92,7 @@ async function cutRegistry(t: TestContext) {
       rpcUrl: 'http://127.0.0.1:9',
       maxSessions: 2,
     });
-  return { state, open };
+  return { state, open, buyerNodeId };
 }
 
 void test('a buyer pool finishes the journal that a stop left with two names, and reading it does not', async (t) => {
@@ -107,6 +114,38 @@ void test('a seller registry opens with the journal that a stop left with two na
   await link(state, privateTemporaryPath(state));
   const registry = await open();
   await registry.dispose();
+});
+
+void test('R01 a buyer preserves the four-slot journal across an interrupted publication', async (t) => {
+  const { state, open } = await cutPool(t, 4);
+  const before = await readFile(state, 'utf8');
+  assert.partialDeepStrictEqual(JSON.parse(before), { maxInFlight: 4 });
+  await link(state, privateTemporaryPath(state));
+  assert.equal((await names(state)).length, 2);
+  for (let restart = 0; restart < 2; restart++) {
+    const pool = await open();
+    await pool.dispose();
+    assert.equal(await readFile(state, 'utf8'), before);
+    assert.equal((await names(state)).length, 1);
+  }
+});
+
+void test('R01 a seller releases its never-funded four-slot preparation after interrupted publication', async (t) => {
+  const { state, open, buyerNodeId } = await cutRegistry(t, 4);
+  const temporary = privateTemporaryPath(state);
+  await link(state, temporary);
+  for (let restart = 0; restart < 2; restart++) {
+    const registry = await open();
+    try {
+      assert.deepEqual(await registry.list(), []);
+      assert.equal(await registry.permits(buyerNodeId), true);
+      assert.equal(await registry.backend(buyerNodeId).inspect(), undefined);
+    } finally {
+      await registry.dispose();
+    }
+    for (const path of [state, temporary])
+      await assert.rejects(readFile(path), { code: 'ENOENT' });
+  }
 });
 
 for (const [store, cut] of [

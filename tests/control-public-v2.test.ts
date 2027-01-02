@@ -152,3 +152,20 @@ void test('public v2 signing refuses a signer whose key does not match the recor
     code: CONTROL_CODES.SIGNATURE,
   });
 });
+
+void test('public v2 keeps per-offer policy and promotional budgets outside the signed catalog', async () => {
+  const { catalog, nodeSigner } = await controlFixture();
+  const model = catalog.models[0]!;
+  for (const fields of [
+    { maxConcurrentRequests: 1 },
+    { acceptsGyblosCredits: true },
+    { maxConcurrentRequests: 2, acceptsGyblosCredits: true },
+    { promotionBudgetUsdMicros: 1 },
+  ]) {
+    const record = { ...catalog, models: [{ ...model, ...fields }] };
+    assert.throws(() => parsePublicV2(record), { code: CONTROL_CODES.INVALID });
+    await assert.rejects(signPublicV2(record, nodeSigner), {
+      code: CONTROL_CODES.INVALID,
+    });
+  }
+});

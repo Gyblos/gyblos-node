@@ -28,16 +28,19 @@ export interface PublishRecordInput extends IndexRequest {
   record: SignedPublicV2;
   versionProof?: string;
   policyProof?: string;
+  httpsProof?: string;
 }
 
 export interface PublishRecordResult {
   ok: true;
 }
 
-function publishBody(record: unknown): string {
+function publishBody(record: unknown, httpsProof?: string): string {
   if (!isPlainObject(record, ['record', 'signature']))
     return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  const body = JSON.stringify({ record });
+  if (httpsProof !== undefined && typeof httpsProof !== 'string')
+    return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
+  const body = JSON.stringify({ record, httpsProof });
   if (
     new TextEncoder().encode(body).byteLength >
     DISCOVERY_LIMITS.maxPublishBodyBytes
@@ -86,7 +89,7 @@ export async function publishRecord(
   if (!input || typeof input !== 'object')
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const url = indexUrl(input.baseUrl, DISCOVERY_PATHS.records);
-  const body = publishBody(input.record);
+  const body = publishBody(input.record, input.httpsProof);
   const request = {
     url,
     signal: input.signal,

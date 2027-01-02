@@ -319,6 +319,7 @@ export interface NativeBuild {
   out: string;
   // This machine's Node binary, only for a host build.
   node?: string;
+  withoutIroh?: boolean;
 }
 
 export async function buildNative(options: NativeBuild) {
@@ -331,7 +332,8 @@ export async function buildNative(options: NativeBuild) {
   try {
     await bundle(root);
     await stageNode(root, options.target, options.node);
-    await stageIroh(root, options.target, host && Boolean(options.node));
+    if (!options.withoutIroh)
+      await stageIroh(root, options.target, host && Boolean(options.node));
     const launcher = join(root, nativeLayout(options.target).launcher);
     await mkdir(dirname(launcher), { recursive: true });
     await writeFile(

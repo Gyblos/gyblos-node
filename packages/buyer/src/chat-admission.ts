@@ -1,15 +1,47 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { chatApi, defaultChatApi, type ChatApi } from './chat-api';
 import { replyError } from './chat-errors';
+import type { ChatSettings } from './chat-route-input';
 import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import type { createDesktopApi } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
 import { OversizedRequest } from './free-chat-error';
+import { managedAdmission, type ManagedAccess } from './managed-chat';
+import { MANAGED_CHAT } from './managed-constants';
 import { queuedRequest } from './queued-cancellation';
+import { routeVisibility } from './route-visibility';
+
+export type EndpointSettings = ChatSettings & {
+  paidAnswers?: boolean;
+  pinnedNodeId?: string;
+};
+export function visibleSettings(
+  settings: EndpointSettings,
+  keyId: string | undefined,
+  apiKeys: BuyerApiKeys | undefined,
+  policy: BuyerApiPolicy | undefined,
+) {
+  const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
+  return {
+    visible: {
+      ...settings,
+      freeOnlyCaller: freeOnly,
+      routeVisible: routeVisibility(freeOnly, settings.paidAuto === true),
+    },
+    access: {
+      keyId,
+      apiKeys,
+      policy,
+      pinnedNodeId: settings.pinnedNodeId,
+      delegated: !!keyId && !freeOnly && !!settings.paidAnswers,
+    },
+  };
+}
 
 function isJson(request: IncomingMessage) {
   const type = request.headers['content-type']?.split(';')[0]?.trim();
@@ -54,12 +86,16 @@ export function admitChat(
   desktop: ReturnType<typeof createDesktopApi>,
   owner: boolean,
   full: boolean,
+  access: ManagedAccess,
 ) {
+  const managed = managedAdmission(request, response, access);
+  if (managed === false) return;
   const channelRoute =
     request.url?.split('?')[0] === BUYER_API.CHANNEL_CHAT_PATH;
-  const localApi = desktop.accepts(request, isJson(request))
-    ? defaultChatApi
-    : undefined;
+  const localApi =
+    managed || desktop.accepts(request, isJson(request))
+      ? defaultChatApi
+      : undefined;
   const ownerChat = Boolean(owner && localApi);
   const selectedSellerAllowed = ownerChat && channelRoute;
   const cancellation = ownerChat
@@ -73,5 +109,13 @@ export function admitChat(
     return;
   }
   const api = admit(request, response, full, localApi);
-  return api && { api, selectedSellerAllowed, cancellation };
+  const header = request.headers[MANAGED_CHAT.maskScope];
+  const maskScope = managed
+    ? (header ?? null)
+    : access.keyId === undefined
+      ? header
+      : undefined;
+  return (
+    api && { api, selectedSellerAllowed, cancellation, managed, maskScope }
+  );
 }

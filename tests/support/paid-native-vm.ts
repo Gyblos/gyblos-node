@@ -88,6 +88,7 @@ export async function nativeVm(
   requestedNetwork: Network = SOLANA_MAINNET_CAIP2,
   supplied: {
     payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
+    authorizer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     mint?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     treasury?: string;
     usdc?: boolean;
@@ -118,7 +119,7 @@ export async function nativeVm(
   let lastValidBlockHeight = 500_000_000n;
   const payer = supplied.payer ?? (await generateKeyPairSigner());
   const feePayer = await generateKeyPairSigner();
-  const authorizer = await generateKeyPairSigner();
+  const authorizer = supplied.authorizer ?? (await generateKeyPairSigner());
   const seller = await generateKeyPairSigner();
   const fee = supplied.treasury
     ? { address: address(supplied.treasury) }

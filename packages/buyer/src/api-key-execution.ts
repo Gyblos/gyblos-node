@@ -40,6 +40,13 @@ import type {
   ChatResult,
   FreeChatStreamExecutor,
 } from './free-sse';
+import {
+  checkManagedQuote,
+  managedBinding,
+  managedPermission,
+  type BoundOperation,
+  type ManagedLimit,
+} from './managed-permission';
 import type { RoutedModel } from './model-routes';
 
 export function reserveApiKey(
@@ -56,6 +63,7 @@ async function reserveMaximum(
   signal?: AbortSignal,
 ) {
   if (!operation) return;
+  checkManagedQuote(operation, quote);
   operation.signal.throwIfAborted();
   signal?.throwIfAborted();
   await operation.reserve({
@@ -93,7 +101,7 @@ export async function executeApiKeyFree(
   return result;
 }
 export async function executeApiKeySession<T>(
-  operation: BuyerApiKeyOperation | undefined,
+  operation: BoundOperation | undefined,
   nodeId: string,
   execute: () => Promise<T>,
 ) {
@@ -113,11 +121,27 @@ export async function executeApiKeySession<T>(
       error instanceof PaidUndeliveredError &&
       error.nodeId === nodeId &&
       operation?.reserved()
-    )
-      await operation.complete(
-        error.approval.approvedAtomic,
-        BUYER_KEY_CHARGE.APPROVED,
-      );
+    ) {
+      const { managed } = operation;
+      const amount = error.approval.approvedAtomic;
+      if (
+        managed &&
+        error.revealed &&
+        !error.remote &&
+        (error.code === PAID_EXECUTION_CODES.INTERNAL ||
+          error.code === PAID_EXECUTION_CODES.TIMEOUT)
+      ) {
+        await operation
+          .complete(amount, BUYER_KEY_CHARGE.APPROVED, {
+            failure: error,
+            requestId: managed.requestId,
+            bindingDigest: managedBinding(managed),
+          })
+          .catch(() => {
+            throw error;
+          });
+      } else await operation.complete(amount, BUYER_KEY_CHARGE.APPROVED);
+    }
     // Only locally proven unsent requests release their matching reservation.
     if (
       (error instanceof InsufficientWalletBalanceError ||
@@ -147,11 +171,24 @@ function charge(payment: ChatPayment) {
 async function complete(
   operation: BuyerApiKeyOperation,
   payment: ChatPayment | undefined,
+  managed?: ManagedLimit,
+  answer?: ChatResult,
 ) {
   if (!operation.reserved()) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   if (payment) {
     const result = charge(payment);
-    await operation.complete(result.atomic, result.kind);
+    await operation.complete(
+      result.atomic,
+      result.kind,
+      managed && payment.session && answer
+        ? {
+            session: payment.session,
+            bindingDigest: managedBinding(managed),
+            usage: answer.usage,
+            finishReason: answer.finishReason,
+          }
+        : undefined,
+    );
   } else {
     if (operation.maximum() !== '0')
       return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
@@ -159,12 +196,13 @@ async function complete(
   }
 }
 export async function recordApiKeyPayment(
-  operation: BuyerApiKeyOperation | undefined,
+  operation: BoundOperation | undefined,
   payment: ChatPayment,
+  answer?: ChatResult,
 ) {
   if (!operation || operation.completed()) return;
   if (payment.verdict === SESSION_VERDICTS.APPROVED)
-    await complete(operation, payment);
+    await complete(operation, payment, operation.managed, answer);
 }
 export class KeyQuestionHeld extends Error {
   constructor(
@@ -201,6 +239,7 @@ export async function executeApiKey(
     signal: AbortSignal,
     operation?: BuyerApiKeyOperation,
   ) => Promise<ChatResult>,
+  managed?: ManagedLimit,
 ) {
   try {
     void keys?.reconcileAbandoned().catch(() => undefined);
@@ -214,11 +253,22 @@ export async function executeApiKey(
     throw error;
   }
   if (!keys || !keyId) return execute(signal);
-  const operation = keys.operation(keyId);
+  const operation = keys.operation(
+    keyId,
+    managed && {
+      requestId: managed.requestId,
+      bindingDigest: managedBinding(managed),
+      signal,
+    },
+  );
   const current = AbortSignal.any([signal, operation.signal]);
   try {
-    const result = await execute(current, operation);
-    if (!operation.completed()) await complete(operation, result.payment);
+    const result = await execute(
+      current,
+      managedPermission(operation, managed),
+    );
+    if (!operation.completed())
+      await complete(operation, result.payment, managed, result);
     return result;
   } catch (error) {
     // A verified free route cannot create a financial obligation. Paid errors remain under review.
@@ -246,6 +296,7 @@ export function buyerApiKeyExecutors(
     permission?: BuyerApiKeyOperation,
   ) => Promise<ChatResult>,
   stream?: FreeChatStreamExecutor,
+  managed?: ManagedLimit,
 ) {
   return {
     execute: (
@@ -254,8 +305,13 @@ export function buyerApiKeyExecutors(
       _delta?: undefined,
       model?: RoutedModel,
     ) =>
-      executeApiKey(keys, keyId, signal, (current, permission) =>
-        execute(input, current, undefined, model, permission),
+      executeApiKey(
+        keys,
+        keyId,
+        signal,
+        (current, permission) =>
+          execute(input, current, undefined, model, permission),
+        managed,
       ),
     stream: stream
       ? (
@@ -268,8 +324,13 @@ export function buyerApiKeyExecutors(
           ) => Promise<void>,
           model?: RoutedModel,
         ) =>
-          executeApiKey(keys, keyId, signal, (current, permission) =>
-            stream(input, current, onDelta, model, permission),
+          executeApiKey(
+            keys,
+            keyId,
+            signal,
+            (current, permission) =>
+              stream(input, current, onDelta, model, permission),
+            managed,
           )
       : undefined,
   };

@@ -18,6 +18,10 @@ import {
   parseReceiptPaymentChannel,
   type SellerReceiptV2,
 } from '@gyblos/protocol/receipt-v2';
+import {
+  parseSplitReceiptChannel,
+  type SellerReceiptV3,
+} from '@gyblos/protocol/receipt-v3';
 
 import { chargeUsageV2 } from './pricing-v2';
 import type { PaidReceiptPayment } from './receipts-types';
@@ -46,7 +50,12 @@ export function receiptPayment(value: unknown): PaidReceiptPayment {
     },
     amountAtomic: controlAtomic(input.amountAtomic),
     feeAtomic: controlAtomic(input.feeAtomic),
-    channel: parseReceiptPaymentChannel(input.channel),
+    channel:
+      input.channel &&
+      typeof input.channel === 'object' &&
+      Object.hasOwn(input.channel, 'gaps')
+        ? parseSplitReceiptChannel(input.channel)
+        : parseReceiptPaymentChannel(input.channel),
   };
   if (BigInt(result.feeAtomic) > BigInt(result.amountAtomic))
     return controlFail();
@@ -54,7 +63,7 @@ export function receiptPayment(value: unknown): PaidReceiptPayment {
 }
 
 export function matchPaidReceipt(
-  record: SellerReceiptV2,
+  record: SellerReceiptV2 | SellerReceiptV3,
   payment: PaidReceiptPayment,
 ): void {
   if (

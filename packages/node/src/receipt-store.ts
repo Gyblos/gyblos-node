@@ -10,6 +10,7 @@ import {
   sellerReceiptDigestByVersion,
   verifyReceiptByVersion,
 } from '@gyblos/protocol/receipt';
+import { RECEIPT_V3 } from '@gyblos/protocol/receipt-v3';
 import type {
   ReceiptStore,
   ReceiptStoreKey,
@@ -32,6 +33,7 @@ import { uploadMatches } from './receipt-upload-journal';
 import {
   orderedReceiptEntries,
   receiptFingerprint,
+  receiptReservedBytes,
   trimUploaded,
   uploadHealth,
   type UploadEntry,
@@ -50,6 +52,7 @@ export interface LocalReceiptStore extends ReceiptStore {
   listPending(
     limit?: number,
     signal?: AbortSignal,
+    legacyOnly?: boolean,
   ): Promise<ReceiptUploadCursor[]>;
   markUploaded(
     cursor: Pick<ReceiptUploadCursor, 'key' | 'fingerprint'>,
@@ -141,10 +144,7 @@ async function updateReceipt(
       receipt,
       uploadedAt: null,
     };
-    if (
-      Buffer.byteLength(canonicalJson(entry)) >
-      RECEIPT_UPLOAD.reservedEntryBytes
-    )
+    if (Buffer.byteLength(canonicalJson(entry)) > receiptReservedBytes(receipt))
       receiptUnavailable();
     const entries = new Map(state.entries);
     entries.set(key, entry);
@@ -174,6 +174,21 @@ async function updateReceipt(
   }, signal);
 }
 
+function pendingCursor(entry: UploadEntry): ReceiptUploadCursor {
+  const record = entry.receipt.seller.record;
+  return {
+    key: {
+      executionRequestId: record.requestId,
+      requestDigest: record.requestDigest,
+      buyerNodeId: record.buyerNodeId,
+      sellerNodeId: record.sellerNodeId,
+    },
+    fingerprint: receiptFingerprint(entry.receipt),
+    storedAt: entry.storedAt,
+    receipt: structuredClone(entry.receipt),
+  };
+}
+
 function uploadCursor(
   journal: ReturnType<typeof receiptJournal>,
 ): Pick<
@@ -182,26 +197,22 @@ function uploadCursor(
 > {
   const context = journal.context;
   return {
-    async listPending(limit = RECEIPT_UPLOAD.pageSize, signal) {
+    async listPending(
+      limit = RECEIPT_UPLOAD.pageSize,
+      signal,
+      legacyOnly = false,
+    ) {
       const count = controlInteger(limit, 1, RECEIPT_UPLOAD.maxPageSize);
       const loaded = await journal.read(signal);
       return orderedReceiptEntries(loaded.state)
-        .filter((entry) => entry.uploadedAt === null)
+        .filter(
+          (entry) =>
+            entry.uploadedAt === null &&
+            (!legacyOnly ||
+              entry.receipt.seller.record.version !== RECEIPT_V3.version),
+        )
         .slice(0, count)
-        .map((entry) => {
-          const record = entry.receipt.seller.record;
-          return {
-            key: {
-              executionRequestId: record.requestId,
-              requestDigest: record.requestDigest,
-              buyerNodeId: record.buyerNodeId,
-              sellerNodeId: record.sellerNodeId,
-            },
-            fingerprint: receiptFingerprint(entry.receipt),
-            storedAt: entry.storedAt,
-            receipt: structuredClone(entry.receipt),
-          };
-        });
+        .map(pendingCursor);
     },
     async markUploaded(cursor, confirmedAt, signal) {
       const key = lookupKey(cursor.key);

@@ -27,6 +27,7 @@ export interface BatchPoolEntry extends Pick<
   stored: BatchStoredSession | undefined;
 }
 export interface BatchPoolOptions {
+  maxInFlight?: number;
   paths: BatchPoolPaths;
   totalDepositAtomic?: string;
   now: () => number;
@@ -42,12 +43,16 @@ export interface PoolTopUp extends ChannelTopUp {
 }
 export interface BatchBuyerPool {
   list(): Promise<BatchPoolEntry[]>;
-  allocate(terms: PaymentSessionTerms): Promise<BatchPoolEntry>;
+  allocate(
+    terms: PaymentSessionTerms,
+    blockWindow?: number,
+  ): Promise<BatchPoolEntry>;
   renew(
     nodeId: string,
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     retire: boolean,
+    maxInFlight?: number,
   ): Promise<void>;
   admitRenewal(
     nodeId: string,

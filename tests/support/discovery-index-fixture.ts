@@ -212,6 +212,7 @@ async function storageOf(kind: HarnessKind) {
 }
 
 export interface PublishOptions {
+  httpsProof?: string;
   limiters?: Partial<Record<DiscoveryLimiterName, FakeLimiter>>;
   headers?: Record<string, string>;
   raw?: BodyInit;
@@ -256,7 +257,7 @@ export async function indexHarness(
   }
   function publish(
     signed: unknown,
-    { limiters, headers = {}, raw }: PublishOptions = {},
+    { limiters, headers = {}, raw, httpsProof }: PublishOptions = {},
   ) {
     const init: RequestInit & { duplex: 'half' } = {
       method: 'POST',
@@ -265,7 +266,7 @@ export async function indexHarness(
         'CF-Connecting-IP': CLIENT_IP,
         ...headers,
       },
-      body: raw ?? JSON.stringify({ record: signed }),
+      body: raw ?? JSON.stringify({ record: signed, httpsProof }),
       duplex: 'half',
     };
     return call('/v1/records', init, limiters);

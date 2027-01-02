@@ -44,6 +44,10 @@ type ExecuteRequest = Extract<
   { method: typeof BATCH_METHODS.EXECUTE }
 >;
 
+export function usesWindow(method: BatchChannelRequest['method']) {
+  return method === BATCH_METHODS.OPEN || PAID_QUESTIONS.includes(method);
+}
+
 export function isLongRequest(request: BatchChannelRequest) {
   if (request.method === BATCH_METHODS.PREPARE)
     return request.params.agentLimits === true;
@@ -306,9 +310,10 @@ export function observeOutput(
       ? (
           checkpoint: Parameters<BatchBlockExchange>[0],
           accept: Parameters<BatchBlockExchange>[1],
+          acknowledged?: () => void,
         ) =>
           deliver(!checkpoint.terminal && Boolean(checkpoint.text), () =>
-            blocks(checkpoint, accept),
+            blocks(checkpoint, accept, acknowledged),
           )
       : undefined,
   };

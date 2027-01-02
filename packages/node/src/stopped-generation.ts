@@ -301,6 +301,7 @@ export function createSellerStops() {
     ) {
       if (request.method !== BATCH_METHODS.EXECUTE) return work();
       const key = keyOf(peer, request.params);
+      if (running.has(key)) return batchFail(SESSION_CODES.BUSY);
       const halt = new AbortController();
       running.set(key, { peer, halt });
       try {

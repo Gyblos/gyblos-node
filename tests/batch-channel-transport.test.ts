@@ -358,3 +358,34 @@ void test('a legal response whose JSON escapes exceed the frame produces a stati
     remote: true,
   });
 });
+
+void test('a window permit still requires ordinary control admission for a snapshot and releases on denial', async () => {
+  const wire = memory(encodeControlFrame(request, BATCH_CHANNEL.requestBytes));
+  const events: string[] = [];
+  await serveBatchChannelStream(
+    wire.stream,
+    {
+      async exchange() {
+        events.push('exchange');
+        throw new Error('unexpected');
+      },
+    },
+    '34'.repeat(32),
+    () => events.push('close'),
+    new AbortController().signal,
+    () => ({
+      release: () => events.push('released'),
+      launch(value) {
+        assert.equal(value?.method, BATCH_METHODS.SNAPSHOT);
+        events.push('classified');
+        return false;
+      },
+      async control() {
+        events.push('control');
+        throw new Error('denied');
+      },
+    }),
+  );
+  assert.deepEqual(events, ['classified', 'control', 'close', 'released']);
+  assert.equal(wire.written.length, 0);
+});

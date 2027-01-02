@@ -3,6 +3,7 @@
   "pages": [
     "beta-guide",
     "vllm",
+    "transports",
     "register-publish",
     "models-offers",
     "requests-at-once",

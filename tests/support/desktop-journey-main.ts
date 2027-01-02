@@ -288,6 +288,12 @@ async function perform(command: JourneyCommand): Promise<unknown> {
       return true;
     case C.HOLD_ENTER:
       return holdEnter(webContents, command.ms);
+    case C.MOVE:
+      return webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: command.x,
+        y: command.y,
+      });
     case C.CLICK: {
       const at = { x: command.x, y: command.y };
       webContents.sendInputEvent({ type: 'mouseMove', ...at });

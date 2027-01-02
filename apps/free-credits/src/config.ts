@@ -15,6 +15,7 @@ import {
 export interface CreditConfig extends CreditOfferTerms {
   allowsClaim: (account: number) => boolean;
   authPublicKey: string;
+  gateway?: { publicKey: string; buyers: ReadonlySet<string> };
   grantPublicKey: string;
   designatedSellers: string[];
 }
@@ -53,7 +54,7 @@ function address(value: string | null): string | null {
   }
 }
 
-function sellers(raw: string | null): string[] | null {
+function addresses(raw: string | null): string[] | null {
   if (raw === null) return [];
   const list: string[] = [];
   for (const entry of raw.split(',').map((item) => item.trim())) {
@@ -83,12 +84,39 @@ function claimAccess(raw: unknown): CreditConfig['allowsClaim'] {
   return (account) => accounts.has(account);
 }
 
+function gatewayIssuer(
+  vars: Record<string, unknown>,
+  authPublicKey: string | null,
+  grantPublicKey: string | null,
+): CreditConfig['gateway'] | null {
+  if (
+    vars[CREDIT_VARS.GATEWAY_PUBLIC_KEY] === undefined &&
+    vars[CREDIT_VARS.GATEWAY_BUYERS] === undefined
+  )
+    return undefined;
+  const publicKey = address(text(vars, CREDIT_VARS.GATEWAY_PUBLIC_KEY));
+  const nodes = addresses(text(vars, CREDIT_VARS.GATEWAY_BUYERS));
+  if (
+    !publicKey ||
+    publicKey === authPublicKey ||
+    publicKey === grantPublicKey ||
+    !nodes?.length
+  )
+    return null;
+  const buyers = new Set(nodes);
+  return buyers.size === nodes.length ? { publicKey, buyers } : null;
+}
+
 export function parseCreditConfig(
   vars: Record<string, unknown>,
 ): CreditConfig | null {
   const authPublicKey = address(text(vars, CREDIT_VARS.AUTH_PUBLIC_KEY));
   const grantPublicKey = address(text(vars, CREDIT_VARS.GRANT_PUBLIC_KEY));
-  const designatedSellers = sellers(text(vars, CREDIT_VARS.DESIGNATED_SELLERS));
+  const designatedSellers = addresses(
+    text(vars, CREDIT_VARS.DESIGNATED_SELLERS),
+  );
+  const gateway = gatewayIssuer(vars, authPublicKey, grantPublicKey);
+  if (gateway === null) return null;
   let models: readonly string[] = CREDIT_DEFAULTS.models;
   if (vars[CREDIT_VARS.MODELS] !== undefined) {
     const raw = text(vars, CREDIT_VARS.MODELS);
@@ -143,6 +171,7 @@ export function parseCreditConfig(
   return {
     allowsClaim: claimAccess(vars[CREDIT_BINDINGS.CLAIM_ACCESS]),
     authPublicKey,
+    ...(gateway && { gateway }),
     grantPublicKey,
     designatedSellers,
     models,

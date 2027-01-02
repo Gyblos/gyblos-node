@@ -9,6 +9,7 @@ import {
 } from '@gyblos/protocol/session-blocks';
 import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
 
+import { blockProduct } from './support/batch-block-product';
 import { batchLoopback } from './support/batch-loopback';
 import { sessionRig } from './support/batch-session';
 import { blockIntent } from './support/session-block-intent';
@@ -75,4 +76,34 @@ void test('a fresh connection recovers the same stored block approval twice with
   }
   assert.equal(executions, 0);
   assert.deepEqual(f.calls, ['deposit']);
+});
+
+void test('a recovered window ACK releases the prefix and keeps its deposit reusable', async (t) => {
+  const f = await blockProduct({ settleInterrupted: true, maxInFlight: 2 });
+  t.after(f.close);
+  const original = f.f.seller().acceptBlock.bind(f.f.seller());
+  t.mock.method(
+    f.f.seller(),
+    'acceptBlock',
+    async (...args: Parameters<typeof original>) => {
+      await original(...args);
+      throw new Error('Synthetic lost ACK');
+    },
+  );
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(1), f.offers.input),
+  );
+  await f.buyer.settled();
+  await f.wire.settled();
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '32');
+  assert.equal(f.f.seller().snapshot().cumulativeAtomic, '32');
+  assert.deepEqual(f.f.calls, ['deposit']);
+  assert.equal(await f.buyer.recoverApproval(), true);
+  t.mock.restoreAll();
+  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+  assert.deepEqual(f.f.calls, ['deposit']);
+  await f.buyer.execute(await f.offers.quote(2), f.offers.input);
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '112');
+  assert.equal(f.offers.generations(), 2);
+  assert.deepEqual(f.f.calls, ['deposit']);
 });

@@ -16,27 +16,21 @@ import {
 
 import { batchOpeningAbsent, returnedOpening } from './batch-opening-proof';
 import {
-  chargedQuestion,
+  closedParts,
   cutQuestion,
   priorBatchSpent,
   renewalLimitReached,
-  unfinishedParts,
 } from './batch-session-archive';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
 import { rechargedAmounts } from './batch-session-deposit';
 import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
+import { readJournal } from './batch-session-journal';
 import { emptyPreparation } from './batch-session-opening-release';
 import { requestLimitReached } from './batch-session-released-requests';
-import type {
-  BatchGeneration,
-  BatchPaths,
-  BatchRecord,
-} from './batch-session-types';
+import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
-
-type Generation = BatchRecord | BatchGeneration;
 
 export interface BatchStoredSession {
   terms: PaymentSessionTerms;
@@ -54,6 +48,9 @@ export interface BatchStoredSession {
   renewalLimitReached?: true;
   requestLimitReached?: true;
   pendingRequestId?: string;
+  availableBlockSlot?: boolean;
+  liveBlockRequests?: string[];
+  blockWindow?: number;
   approvedRequestId?: string;
   pending: boolean;
   recoverable: boolean;
@@ -96,7 +93,7 @@ async function readRecord(paths: BatchPaths, generationChannelId?: string) {
       BATCH_SESSION_DEFAULTS.stateBytes,
     );
     if (text === undefined) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    const record = projectRecord(JSON.parse(text));
+    const record = projectRecord(readJournal(text));
     return {
       record: generationChannelId
         ? retiredBatchGeneration(record, generationChannelId)
@@ -128,20 +125,6 @@ export async function inspectBatchSession(
   if (!read) return undefined;
   return storedBatchSession(read.record);
 }
-const settledAbove = ({ cumulativeAtomic, settlement }: Generation) =>
-  !!settlement && BigInt(settlement.chargedAtomic) > BigInt(cumulativeAtomic);
-function owesNoPart(record: Generation) {
-  if (settledAbove(record)) return true;
-  const parts = unfinishedParts(record);
-  return (
-    record.state === SESSION_STATES.CLOSED &&
-    !!record.settlement &&
-    parts?.questionDigest !== undefined &&
-    parts.pending !== null &&
-    record.settlement.chargedAtomic ===
-      (parts.accepted?.bill.cumulativeAtomic ?? parts.baseAtomic)
-  );
-}
 function endedLastAnswer(
   { state, settlement }: BatchRecord,
   last: BatchRecord['requests'][string] | undefined,
@@ -153,12 +136,6 @@ function endedLastAnswer(
   return (
     charged === total || charged === total - BigInt(last.bill.chargedAtomic)
   );
-}
-function settledQuestion(record: Generation) {
-  return record.settlement?.chargedAtomic === record.cumulativeAtomic &&
-    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
-    ? chargedQuestion(record)
-    : undefined;
 }
 function openQuestion(record: BatchRecord) {
   const partialQuestion =
@@ -234,32 +211,61 @@ function earlierChannels({ history = [] }: BatchRecord) {
   };
 }
 
+function pendingSlot(
+  record: BatchRecord,
+  pending: readonly { requestId: string }[],
+) {
+  const ids = pending.map((request) => request.requestId);
+  const blocks = record.blocks;
+  const active =
+    record.maxInFlight &&
+    blocks &&
+    ids.length > 0 &&
+    ids.length < record.maxInFlight &&
+    record.state === SESSION_STATES.OPEN &&
+    ids.every((id) => blocks[id] && !blocks[id].pending);
+  return {
+    ...(ids.length === 1 && { pendingRequestId: ids[0] }),
+    ...(active && { availableBlockSlot: true, liveBlockRequests: ids }),
+  };
+}
+
+function interruptedApproval(
+  record: BatchRecord,
+  interrupted: BatchRecord['requests'][string] | undefined,
+) {
+  return interrupted?.bill &&
+    !record.blocks?.[interrupted.requestId] &&
+    interrupted.bill.chargedAtomic !== '0' &&
+    interrupted.bill.cumulativeAtomic === record.cumulativeAtomic &&
+    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
+    ? interrupted.requestId
+    : undefined;
+}
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
-  const partial = settledQuestion(record);
+  const closed = closedParts(record);
   const interruptedQuestions = [
     ...(record.archive?.questions ?? []),
-    ...[...(record.history ?? []), record].flatMap(
-      (entry) => chargedQuestion(entry) ?? [],
+    ...(record.history ?? []).flatMap(
+      (entry) => closedParts(entry)?.questions ?? [],
     ),
+    ...(closed?.questions ?? []),
   ];
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
   const interrupted = pending.length === 1 ? pending[0] : undefined;
-  const approvedRequestId =
-    interrupted?.bill &&
-    !record.blocks?.[interrupted.requestId] &&
-    interrupted.bill.chargedAtomic !== '0' &&
-    interrupted.bill.cumulativeAtomic === record.cumulativeAtomic &&
-    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
-      ? interrupted.requestId
-      : undefined;
+  const approvedRequestId = interruptedApproval(record, interrupted);
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const nothingOwed =
-    owesNoPart(record) || endedLastAnswer(record, interrupted);
+    closed?.resolved ||
+    (!!record.settlement &&
+      BigInt(record.settlement.chargedAtomic) >
+        BigInt(record.cumulativeAtomic)) ||
+    endedLastAnswer(record, interrupted);
   const recoverable =
     !notCreated &&
-    !partial &&
     !nothingOwed &&
     pending.some(
       (request) =>
@@ -278,7 +284,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     !recoverable;
   return {
     ...reachedLimits(record),
-    ...(interrupted && { pendingRequestId: interrupted.requestId }),
+    ...(record.maxInFlight && { blockWindow: record.maxInFlight }),
+    ...pendingSlot(record, pending),
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...openQuestion(record),

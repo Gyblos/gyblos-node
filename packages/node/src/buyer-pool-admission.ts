@@ -27,16 +27,21 @@ import { bounded, trackOperation } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
 import { createBlock, createRecoveries } from './session-pool-block';
+import { occupiedSlots, openingQueue } from './session-pool-opening-queue';
 
 export interface PoolLease {
   requestId: string;
   registered: boolean;
   running: boolean;
   sent: boolean;
+  children: Map<string, PoolLease>;
+  joined?: boolean;
+  finished?: boolean;
 }
 function createLease(requestId: string): PoolLease {
   return {
     requestId,
+    children: new Map(),
     registered: false,
     running: true,
     sent: false,
@@ -131,16 +136,46 @@ function prepareSeller<T>(
     }),
   );
 }
-function createOwners(
-  leases: ReadonlyMap<string, PoolLease>,
-  preparing: ReadonlyMap<string, SellerPreparation>,
+function poolOwners(
+  leases: Map<string, PoolLease>,
+  closing: () => boolean,
+  gate: ReturnType<typeof createSummaryGate>,
+  blockState: ReturnType<typeof createBlock>,
 ) {
   return {
-    ownsRequest: (id: string | null, seller: string) =>
-      ownsRequest(leases.get(seller), id) ||
-      (id !== null && preparing.get(seller)?.requestId === id),
-    opensSeller: (seller: string) =>
-      preparing.has(seller) || leases.get(seller)?.running === true,
+    enter(id: string, requestId: string, width: number) {
+      if (closing()) return forbid();
+      if (gate.touching(id)) throw new UnsentSellerBusyError(id, true);
+      const active = leases.get(id);
+      if (!active && leases.size >= BUYER_LIMITS.maxConcurrent) return forbid();
+      const lease = createLease(requestId);
+      if (active) {
+        if (blockState.isBlocked(id)) return sessionFail(blockState.reason(id));
+        if (
+          occupiedSlots(active) >= width ||
+          active.children.has(requestId) ||
+          !active.sent ||
+          !active.running ||
+          active.requestId === requestId
+        )
+          return forbid();
+        lease.joined = true;
+        active.children.set(requestId, lease);
+        return lease;
+      }
+      leases.set(id, lease);
+      return lease;
+    },
+    leave(id: string, lease: PoolLease) {
+      const root = leases.get(id);
+      if (!root) return;
+      lease.finished = true;
+      root.children.delete(lease.requestId);
+      if (root.finished && !root.children.size) {
+        gate.reserved.delete(id);
+        leases.delete(id);
+      }
+    },
   };
 }
 export function createPoolAdmissions() {
@@ -159,26 +194,24 @@ export function createPoolAdmissions() {
     () => closing,
     preparing,
   );
-  const owners = createOwners(leases, preparing);
+  const owners = poolOwners(leases, () => closing, gate, blockState);
+  const opening = openingQueue(leases, owners.enter);
   return {
     leases,
     ...gate,
-    owners,
-    ...owners,
+    opensSeller: (seller: string) =>
+      preparing.has(seller) || leases.get(seller)?.running === true,
+    ownsRequest: (id: string | null, seller: string) =>
+      ownsRequest(leases.get(seller), id) ||
+      (id !== null && ownsRequest(leases.get(seller)?.children.get(id), id)) ||
+      (id !== null && preparing.get(seller)?.requestId === id),
     prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
-    enter(id: string, requestId: string) {
-      if (closing) return forbid();
-      if (gate.touching(id)) throw new UnsentSellerBusyError(id, true);
-      if (leases.has(id) || leases.size >= BUYER_LIMITS.maxConcurrent)
-        return forbid();
-      const lease = createLease(requestId);
-      leases.set(id, lease);
-      return lease;
-    },
+    acquire: opening.acquire,
+    advance: opening.advance,
     leave(id: string, lease: PoolLease) {
-      gate.reserved.delete(id);
-      if (leases.get(id) === lease) leases.delete(id);
+      owners.leave(id, lease);
+      opening.advance(id);
     },
     resolving: expiries.resolving,
     expire: (id: string, run: () => Promise<void>) =>
@@ -191,13 +224,11 @@ export function createPoolAdmissions() {
         ? Promise.resolve()
         : expiries.run(id, run),
     beforeExecute(id: string, requestId: string) {
-      const lease = leases.get(id);
-      if (
-        !lease ||
-        !ownsRequest(lease, requestId) ||
-        blockState.isBlocked(id) ||
-        closing
-      )
+      const root = leases.get(id);
+      const lease =
+        root?.requestId === requestId ? root : root?.children.get(requestId);
+      if (!lease || lease.finished) return forbid();
+      if (!ownsRequest(lease, requestId) || blockState.isBlocked(id) || closing)
         return sessionFail(blockState.reason(id));
       lease.sent = true;
     },
@@ -318,8 +349,9 @@ export async function checkPoolBudget(
 export function allocateFunded(
   pool: BatchBuyerPool,
   terms: PaymentSessionTerms,
+  window?: number,
 ) {
-  return walletRefusal(() => pool.allocate(terms));
+  return walletRefusal(() => pool.allocate(terms, window));
 }
 export async function poolChannelBackend(
   pool: BatchBuyerPool,
@@ -342,11 +374,11 @@ export async function poolChannelBackend(
           sign,
           signal,
         )),
-    renew: (channelId, terms, switchSeller, retire) =>
+    renew: (channelId, terms, switchSeller, retire, _pooled, maxInFlight) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)
         : walletRefusal(() =>
-            pool.renew(id, channelId, terms, retire === true),
+            pool.renew(id, channelId, terms, retire === true, maxInFlight),
           ),
   };
 }

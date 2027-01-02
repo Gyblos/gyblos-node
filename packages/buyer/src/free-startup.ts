@@ -1,5 +1,5 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
-import { BUYER_LIMITS, BUYER_RELAY_ONLY_ENV } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
   BUYER_AUTH_ORIGIN,
@@ -22,9 +22,10 @@ import {
 } from '@gyblos/node/telemetry-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import type { BuyerEndpoint } from '@gyblos/protocol/peer';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
-import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
+import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
@@ -38,6 +39,8 @@ import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
+import { openBuyerPeer } from './peer';
+import { pinnedFallback } from './pinned-policy';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
 import { routedRpc } from './rpc-route';
@@ -48,7 +51,6 @@ import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
   buyerHiddenValues,
-  buyerNodeSecret,
   buyerRole,
   buyerSelection,
   checkFreeRequest,
@@ -64,7 +66,7 @@ export type BuyerExecutionFactory = (context: {
   rpcFetch?: BuyerRuntimePorts['rpcFetch'];
   prepared: Awaited<ReturnType<typeof buyerSelection>>;
   role: RoleConfig;
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>;
+  endpoint: BuyerEndpoint;
   relayOnly: boolean;
   dependencies: FreeBuyerDependencies;
   diagnostics?: DiagnosticSink;
@@ -94,6 +96,7 @@ export type BuyerExecutionFactory = (context: {
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;
   parallel?: number;
+  windowSize?: () => number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
@@ -113,11 +116,9 @@ export {
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
+type BuyerConfig = Awaited<ReturnType<typeof buyerSelection>>['config'];
 function freeChat(
-  {
-    selection,
-    maxTokens,
-  }: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  { selection, maxTokens }: BuyerConfig['request'],
   url: string,
   token: string,
 ) {
@@ -127,7 +128,7 @@ function freeChat(
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.
 async function closeBuyerResources(
   receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined,
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
+  endpoint: BuyerEndpoint,
   telemetry: ReturnType<typeof createLocalTelemetry>,
   host?: Pick<Awaited<ReturnType<typeof startFreeBuyerHttp>>, 'close'>,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
@@ -157,7 +158,7 @@ async function closeBuyerResources(
 
 function buyerHttp(
   run: Awaited<ReturnType<BuyerExecutionFactory>>['execute'],
-  config: Awaited<ReturnType<typeof buyerSelection>>['config'],
+  config: BuyerConfig,
   token: string,
   port?: number,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
@@ -173,6 +174,8 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
+        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
+        windowSize: execution?.windowSize,
         parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         paidAnswers: session !== undefined && request.maxAtomic !== '0',
@@ -216,7 +219,7 @@ function buyerHost(
   host: Awaited<ReturnType<typeof startFreeBuyerHttp>>,
   chat: OwnedChat,
   receipts: ReturnType<typeof createBuyerReceiptRuntime>,
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
+  endpoint: BuyerEndpoint,
   telemetry: ReturnType<typeof createLocalTelemetry>,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
 ) {
@@ -282,15 +285,9 @@ async function startOwnedFreeBuyer(
   prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
   checkFreeRequest(request);
-  const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
-  const endpoint = await (options.bind ?? bindEndpoint)(
-    await buyerNodeSecret(),
-    {
-      relayOnly,
-      http: false,
-      bindAddress: relayOnly ? undefined : process.env.GYBLOS_IROH_BIND,
-      externalAddress: process.env.GYBLOS_IROH_EXTERNAL_ADDR || undefined,
-    },
+  const { endpoint, relayOnly, signer } = await openBuyerPeer(
+    role.nodeId,
+    options.bind,
   );
   const { telemetry, uploads } = buyerTelemetry(
     telemetryEnabled,
@@ -300,9 +297,7 @@ async function startOwnedFreeBuyer(
   let receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined;
   let execution: Awaited<ReturnType<BuyerExecutionFactory>> | undefined;
   try {
-    if (endpoint.id().toString() !== role.nodeId)
-      refuse(FREE_BUYER_STARTUP.NODE_KEY);
-    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, uploads);
+    receipts = buyerReceipts(endpoint, role.nodeId, signer, relayOnly, uploads);
     const dependencies = freeBuyerDependencies(prepared, {
       receipts,
       telemetry: telemetry.sink,

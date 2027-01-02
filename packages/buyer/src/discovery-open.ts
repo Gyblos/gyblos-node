@@ -1,3 +1,4 @@
+import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import type { DiscoveredSeller } from '@gyblos/discovery-http';
 
 import { BUYER_DISCOVERY, BUYER_SELECTION } from './constants';
@@ -19,7 +20,20 @@ export interface OpenOptions {
   ) => Promise<boolean[]>;
   unanswered?: ReadonlySet<string>;
   openRelay?: string;
+  allowOpen?: boolean;
   excluded?: ReadonlySet<string>;
+}
+export function canDiscoverOpen(
+  discovery: BuyerDiscoveryConfig | undefined,
+  options: OpenOptions,
+) {
+  return !!(
+    discovery?.open &&
+    options.allowOpen !== false &&
+    (options.openRelay ||
+      discovery.transport === BUYER_TRANSPORT.HTTPS ||
+      discovery.transport === BUYER_TRANSPORT.AUTO)
+  );
 }
 export interface OpenRun {
   discovered: Map<string, StaticControlSeller>;
@@ -42,8 +56,12 @@ export async function verifyOpen(
   ) => Promise<void>,
 ) {
   const { verifyIdentity, verifyIdentities, openRelay } = options;
-  if (!config.discovery.open || !config.identity || !verifyIdentity) return;
-  if (!openRelay) return;
+  if (
+    !canDiscoverOpen(config.discovery, options) ||
+    !config.identity ||
+    !verifyIdentity
+  )
+    return;
   const width = verifyIdentities ? BUYER_DISCOVERY.openLookupConcurrency : 1;
   let cursor = 0;
   while (cursor < drawn.length) {
@@ -68,7 +86,10 @@ export async function verifyOpen(
       const seller = {
         owner,
         nodeId,
-        relayUrl: openRelay,
+        relayUrl:
+          config.discovery.transport === BUYER_TRANSPORT.HTTPS
+            ? null
+            : (openRelay ?? null),
         directAddresses: [],
       };
       batch.push({ seller, entries });

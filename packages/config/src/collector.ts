@@ -19,6 +19,7 @@ export const RECEIPT_UPLOADER = {
   retryMs: 60_000,
   maxRetryMs: 3_600_000,
   maxRefused: 200,
+  healthPath: '/health',
   receiptsPath: '/receipts',
   observationsPath: '/observations',
 } as const;

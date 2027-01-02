@@ -28,6 +28,7 @@ export async function switchTo(
   journey: Journey,
   model: string,
   strategy: JourneyStrategy,
+  question?: string,
 ) {
   const { screen, report, network, address } = journey;
   const { total } = await network.truth(address);
@@ -35,13 +36,26 @@ export async function switchTo(
   if (!(await chat.pick(model, strategy)))
     throw new Error(`${model} could not be chosen.`);
   await report.capture(screen, `${model}-chosen`);
-  await moveTo(journey, model, total);
+  await moveTo(journey, model, total, question);
 }
 
-async function moveTo(journey: Journey, model: string, total: bigint) {
+async function moveTo(
+  journey: Journey,
+  model: string,
+  total: bigint,
+  question = `question for ${model}`,
+) {
   const { screen, report, network, ledger } = journey;
   const chat = journeyChat(screen, report, network);
-  if (await chat.answered(model, `question for ${model}`)) {
+  const sent = Date.now();
+  if (await chat.answered(model, question)) {
+    const received = network.receivers(sent);
+    report.expect(
+      'only the selected model received the question',
+      received.length === 1 && received[0] === model,
+      received.join(', ') || 'none',
+      model,
+    );
     for (const open of [...ledger.open.keys()]) closeLedger(ledger, open);
     const deposit = total < JOURNEY_DEPOSIT ? total : JOURNEY_DEPOSIT;
     chargeLedger(ledger, model, network.cost(model), deposit);
@@ -61,6 +75,10 @@ export const switchJourney =
       await step(`ask model ${index + 1}, ${strategy}`, () =>
         switchTo(journey, model, strategy),
       );
+    const first = models[0]!;
+    await step(`return to the first model, ${strategy}`, () =>
+      switchTo(journey, first, strategy, `another question for ${first}`),
+    );
     await report.unwatch();
     return journey.app;
   };

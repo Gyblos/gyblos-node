@@ -53,6 +53,7 @@ export const BATCH_SESSION_DEFAULTS = {
   closedConfirmMs: 60 * 1000,
   settledRecheckSeconds: 5,
   maxPendingOperations: 32,
+  maxActiveRequests: 500,
   maxSessions: 16,
   maxWalletChannels: 99,
   maxChannels: 5,
@@ -62,6 +63,8 @@ export const BATCH_SESSION_DEFAULTS = {
   maxChannelRequests: 65_536,
   // Soft checkpoint target measured with the pinned tokenizer; an indivisible prefix can be larger.
   blockTargetTokens: 64,
+  firstWindowBlockTargetTokens: 8,
+  earlyBlockMaxInFlight: 128,
   stateBytes: 512 * 1024,
   minDepositAtomic: '10000',
   minDepositUsdc: '0.01',

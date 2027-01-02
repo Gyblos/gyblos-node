@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
+import {
+  NODE_CONFIG_FILENAME,
+  SELLER_TRANSPORT_MODES,
+} from '@gyblos/node/constants';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { terminalPrompt, type CliContext } from './cli-context';
@@ -20,8 +23,7 @@ import { ENTRY_COMMANDS } from './entry';
 export type { CliContext } from './cli-context';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
-export const USAGE =
-  'Usage: gyblos <command> [options]\n\nSet up:\n  gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--network mainnet|devnet] [--publish|--no-publish] [--force] [--json]\n  gyblos setup --role buyer|seller --mint <mint>\n  gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n  gyblos config validate [--config <path>] [--json]\n  gyblos tokenizer [--model <id>] [--json]\n\nRun:\n  gyblos seller start   (runs the seller daemon)\n  gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n  gyblos seller service uninstall [--dry-run] [--json]\n  gyblos seller service stop [--dry-run] [--json]   (it starts again at your next login or at boot)\n  gyblos seller service start [--dry-run] [--json]\n  gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n  gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n\nCheck:\n  gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n  gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n  gyblos logs [--role buyer|seller|lab] [--follow] [--json] [--level debug|info|warn|error] [--component <name>] [--operation <name>] [--correlation-id <id>] [--limit <1..1000>]\n  gyblos --version\n\nPublic listing:\n  gyblos seller register [--json]\n  gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n  gyblos seller verify github --status | --cancel [--json]\n  gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n\nPromo codes:\n  gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n\nBuyer:\n  gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
+export const USAGE = `Usage: gyblos <command> [options]\n\nSet up:\n  gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--thinking <switch>] [--max-concurrent-requests <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--transport ${Object.values(SELLER_TRANSPORT_MODES).join('|')}] [--https-origin <origin>] [--https-bind <ip:port>] [--network mainnet|devnet] [--publish|--no-publish] [--force] [--json]\n  gyblos setup --role buyer|seller --mint <mint>\n  gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n  gyblos config validate [--config <path>] [--json]\n  gyblos tokenizer [--model <id>] [--json]\n\nRun:\n  gyblos seller start   (runs the seller daemon)\n  gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n  gyblos seller service uninstall [--dry-run] [--json]\n  gyblos seller service stop [--dry-run] [--json]   (it starts again at your next login or at boot)\n  gyblos seller service start [--dry-run] [--json]\n  gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n  gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n\nCheck:\n  gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n  gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n  gyblos logs [--role buyer|seller|lab] [--follow] [--json] [--level debug|info|warn|error] [--component <name>] [--operation <name>] [--correlation-id <id>] [--limit <1..1000>]\n  gyblos --version\n\nPublic listing:\n  gyblos seller register [--json]\n  gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n  gyblos seller verify github --status | --cancel [--json]\n  gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n\nPromo codes:\n  gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n\nBuyer:\n  gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n`;
 
 const INIT_OPTIONS = {
   engine: { type: 'string' },
@@ -29,9 +31,14 @@ const INIT_OPTIONS = {
   model: { type: 'string' },
   'upstream-model': { type: 'string' },
   'context-tokens': { type: 'string' },
+  thinking: { type: 'string' },
+  'max-concurrent-requests': { type: 'string' },
   'api-key-env': { type: 'string' },
   'daily-cap': { type: 'string' },
   'per-buyer-cap': { type: 'string' },
+  transport: { type: 'string' },
+  'https-origin': { type: 'string' },
+  'https-bind': { type: 'string' },
   network: { type: 'string' },
   publish: { type: 'boolean' },
   'no-publish': { type: 'boolean' },
@@ -80,9 +87,14 @@ async function runInit(values: CommandValues, context: CliContext) {
       model: values.model,
       upstreamModel: values['upstream-model'],
       contextTokens: values['context-tokens'],
+      thinking: values.thinking,
+      maxConcurrentRequests: values['max-concurrent-requests'],
       apiKeyEnv: values['api-key-env'],
       dailyCap: values['daily-cap'],
       perBuyerCap: values['per-buyer-cap'],
+      transport: values.transport,
+      httpsOrigin: values['https-origin'],
+      httpsBind: values['https-bind'],
       network: values.network,
       publish: values.publish ?? (values['no-publish'] ? false : undefined),
       force: values.force === true,

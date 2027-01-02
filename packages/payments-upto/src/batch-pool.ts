@@ -120,23 +120,29 @@ async function changeTerms(
   context: PoolContext,
   row: PoolRow,
   checked: PaymentSessionTerms,
+  maxInFlight: number,
 ) {
   const old = await poolChild(context.options.paths, row);
   if (
     replaceableOpening(old) ||
     !(returnedRow(row, context.live) || emptyPreparation(old))
   )
-    return replacePoolEntry(context, row, checked);
+    return replacePoolEntry(context, row, checked, maxInFlight);
   await renewPoolEntry(
     context,
     checked.sellerNodeId,
     old.channelId,
     checked,
     false,
+    maxInFlight,
   );
   return context.rowFor(checked.sellerNodeId);
 }
-async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
+async function allocate(
+  context: PoolContext,
+  terms: PaymentSessionTerms,
+  window?: number,
+) {
   const { options, store, total, rowFor } = context;
   const checked = termsFor(terms);
   const find = () =>
@@ -151,7 +157,8 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
     row = await readoptRow(context, checked);
   }
   if (row && canonicalJson(row.terms) !== canonicalJson(checked)) {
-    row = await changeTerms(context, row, checked);
+    const width = window ?? options.maxInFlight ?? 1;
+    row = await changeTerms(context, row, checked, width);
   } else if (row && context.live.unfunded.has(checked.sellerNodeId)) {
     if (
       !covers(
@@ -183,7 +190,7 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
     };
     await addRow(context, row, freed);
   }
-  await store.prepare(row);
+  await store.prepare(row, window);
   await refreshLive(context, checked.sellerNodeId);
   const stored = await inspectBatchSession(poolPaths(options.paths, row));
   if (!stored) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -283,7 +290,8 @@ export async function openBatchBuyerPool(
   options: BatchPoolOptions,
 ): Promise<BatchBuyerPool> {
   const total = poolTotal(options);
-  const store = await openPoolStore(options.paths, options.now);
+  const { paths, now, maxInFlight } = options;
+  const store = await openPoolStore(paths, now, undefined, maxInFlight);
   const exclusive = serial();
   const backends = new Map<string, ReturnType<BatchPoolOptions['backend']>>();
   const rowFor = (id: string) => {
@@ -315,7 +323,8 @@ export async function openBatchBuyerPool(
           }),
         );
       }),
-    allocate: (terms) => exclusive(() => allocate(context, terms)),
+    allocate: (terms, window) =>
+      exclusive(() => allocate(context, terms, window)),
     renew: (...args) => exclusive(() => renewPoolEntry(context, ...args)),
     admitRenewal: (...args) => exclusive(() => admitRenewal(context, ...args)),
     begin: (id, requestId) =>

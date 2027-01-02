@@ -3,7 +3,7 @@ import { ROLE_FILES } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { loadJson, saveJson } from '@gyblos/runtime';
 
-import { SELLER_DAEMON_STATES } from './constants';
+import { SELLER_DAEMON_STATES, type SellerTransportMode } from './constants';
 import { startupErrorCode, type StartupErrorCode } from './errors';
 import { rolePath } from './roles';
 
@@ -39,7 +39,9 @@ interface ReadySeller {
     listed: boolean;
   }[];
   maxConcurrentRequests: number | undefined;
-  offerTicket: string;
+  offerTicket?: string;
+  transportMode?: SellerTransportMode;
+  configuredTransportMode?: SellerTransportMode;
   publication?: { lastError: string | null };
 }
 
@@ -77,11 +79,11 @@ export function openSellerStatus() {
         ...seller,
       });
     },
-    async failed(error: unknown) {
-      if (phase === undefined) return;
+    async failed(error: unknown, failedPhase = phase) {
+      if (failedPhase === undefined) return;
       await saveJson(path, {
         status: SELLER_DAEMON_STATES.FAILED,
-        phase,
+        phase: failedPhase,
         code: startupErrorCode(error),
         runId: runId(),
       }).catch(() => {});

@@ -105,6 +105,47 @@ index could not be read. `data.sellers` then holds only the configured sellers a
 Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
 NodeId and owner wallet from an independent, trusted source.
 
+The catalog lists input and output rates. The seller can offer a
+[cache read discount](/en/sellers/get-paid#cache-reads) in a signed quote for a
+specific request. Check the amount approved for the request to see its effect.
+
+## Let the buyer choose a connection [#transport]
+
+On compatible builds the default is `GYBLOS_BUYER_TRANSPORT=auto`. Keep using the same model and
+API address. The buyer chooses an eligible route to the seller, who can offer [Iroh, HTTPS or both](/en/sellers/transports).
+The seller appears once. A choice of transport does not change the quote or spending limit.
+
+For a connection test on macOS or Linux, replace `NODE_ID` with the independently verified NodeId of
+a seller offering the same free model on both routes. Sign in and keep the maximum per response at zero.
+Run one command at a time. Each opens a new chat. On Windows, set `$env:GYBLOS_BUYER_TRANSPORT` in
+PowerShell before launching the buyer.
+
+```sh
+GYBLOS_BUYER_TRANSPORT=iroh gyblos buyer chat --seller NODE_ID
+GYBLOS_BUYER_TRANSPORT=https gyblos buyer chat --seller NODE_ID
+```
+
+- `iroh` allows Iroh direct or relay connections. `GYBLOS_BUYER_RELAY_ONLY=1` restricts the buyer to Iroh
+  over a relay, including in `auto`.
+- `https` requires a compatible seller with a verified HTTPS origin. Remove Iroh bind or external address
+  overrides before choosing it. Combining it with relay-only is invalid.
+- `auto` reuses a verified connection. With two new eligible routes it tries Iroh first. It can remember
+  an HTTPS success for the same NodeId and origin while the buyer runs. It can switch routes on a
+  connection failure **only before sending application data**. A busy seller, an identity mismatch or
+  an uncertain outcome never triggers a replay on the other route. Check a stopped stream and its
+  channel state before submitting a new request.
+
+Add `--timing` to `gyblos buyer chat` for a local connection breakdown. When a request opens a
+connection, `connect-iroh` or `connect-https` records each attempt and its outcome. A reused connection
+needs no new step. The execution route can be `https`, `iroh-direct`, `iroh-relay` or `unknown`.
+[Public statistics](/en/reference/data-and-privacy#observations) group HTTPS under `unknown`.
+
+For a manually configured seller, keep its verified `owner`, `node_id` and trust settings in the same
+`[[sellers]]` entry. Add `https_origin = "https://infer.example.com"` only after independently confirming
+the seller's origin. An origin alone selects HTTPS. To allow both routes, keep a `relay_url` or nonempty
+`direct_addresses`, or add `iroh_available = true` for default Iroh settings. An older manual pin
+without an origin stays on Iroh. Keep any private engine URL out of this file.
+
 ## Chat in the terminal [#chat]
 
 ```sh
@@ -123,6 +164,11 @@ You can authorize one pricing option for a `chat` or `start` process.
 - For paid Auto, stop the buyer, set a maximum per answer above 0 with `gyblos buyer max`, then set the maximum input and output rates with `gyblos buyer auto <input> <output>` in USDC per million tokens. Then add `--auto-price-ceilings` without `--seller`. Auto can choose another seller before sending if a price exceeds either limit. Auto checks these limits independently of the seller prices you previously confirmed and leaves them unchanged.
 - For a fixed seller, use `--seller <nodeId> --price-tolerance 5` to allow up to 5% above each previously confirmed rate for that model. A confirmed rate of 1.00 permits 1.05. The next question still has a limit of 1.05. A zero rate must stay zero.
 
+To cap cache reads separately, set `cached_input_usdc_per_mtok` in
+`[request.price_ceilings]` in your buyer configuration. Use a decimal string
+such as `"0.01"`. If the signed quote omits that price, the regular input price
+must fit this limit.
+
 Neither option combines with `--accept-price-change`. Your spending limits still apply, including when a quote expires.
 
 When the seller you chose with `--seller` can't answer, nothing is sent, and the message says why and what to do when the buyer can tell: its price is above your limits, your maximum per answer is too low for it, it doesn't serve the model, no seller with that NodeId was found, or it isn't answering right now.
@@ -132,6 +178,8 @@ By default, every paid question is checked against a confirmed price for its sel
 When using a confirmed price, the buyer reads it again after the channel check. If another operation changed either rate, the buyer stops before sending and returns `PAYMENT_SESSION_PRICE_CHANGED`. Review the new price before asking again.
 
 If your question has to wait because the seller is answering someone else, the chat prints `The seller is busy with other requests.` once on stderr, also with `--json`, and then the answer.
+
+If you switch to a free model while the same seller is still answering a paid question, the buyer may wait for the paid calls to finish. It checks the free price again before sending. By default it stops if the refreshed offer costs money. You can cancel the waiting question without interrupting the paid calls.
 
 While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr when the opening starts and then about every five seconds, with the phase and the elapsed time. The wait for a channel to open is bounded: about four and a half minutes at most, after which the chat returns an error. Your question is sent when the channel is ready, while the price quote is still valid. If you stop the chat while a channel opens and start it again, your next question to that seller waits for the same deposit instead of opening another channel, and other sellers keep answering. If the quote expires, or has less than 10 seconds left, before the deposit is signed, the chat asks the same seller for a new quote, at most three times. If the last one also expires, or the seller gives no new quote, the chat asks another seller within your price limits, which may need a new deposit. If there is no other seller, or you chose this one, the question is not sent and the chat returns an `EXPIRED_PAID_EXECUTION_QUOTE` error. If the quote expires while the channel opens and the deposit is then confirmed, the chat asks the same seller for one new quote and sends the question on the channel that is already funded. It does the same when the quote expires as the question goes out. If another payment of this buyer is still unresolved when the new quote is due, the question is not sent and the chat returns a `PAID_BUYER_UNRESOLVED_PAYMENT` error. The new quote never opens another deposit: if the funded channel does not cover it, the question is not sent and the chat returns an error, in any channel mode. If the quote expires while the chat is still waiting to see the deposit on chain, the question is not sent, the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error, and no new quote is asked. By default the input and output prices cannot rise above the first quote, or above the price the seller lists if a promo code lowered that quote. With `--auto-price-ceilings` or `--price-tolerance 5`, each rate must stay within both the authorized limits and any tighter route limits. If either rate exceeds its limit or the maximum amount increases, the question is not sent and the chat returns a `PAYMENT_SESSION_PRICE_CHANGED` error. If the seller gives no new quote after the deposit (or is busy), or that quote also expires, the question is not sent; a second expired quote returns `EXPIRED_PAID_EXECUTION_QUOTE`. If the seller had already received the question when a quote expired, the chat returns `PAYMENT_SESSION_REQUEST_DECLINED` instead: the question was not answered, nothing was charged, and you can ask again. If the wallet cannot cover the new quote, the chat prints the shortfall and the wallet's deposit address, exits with code 3, and does not move the question to another seller. If the seller is stopped for this channel in the meantime, the question is not sent and the request is not moved to another seller. When the deposit is confirmed but the question is not sent, the deposit stays in the channel, unused for that question. If the chain shows that the deposit did not land, the chat returns a `PAYMENT_SESSION_OPENING_ABSENT` error and the question is not sent. If the deposit lands and the chain finalizes it as failed, for example because the seller's fee payer cannot pay the rent of the channel, the chat waits for that finalized failure, then returns a `PAYMENT_SESSION_FEE_PAYER_RENT` error: no funds moved, the question is not sent, and you should choose another seller. If the deposit is still not seen in time and its absence is not proven, the question is not sent either, and the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error. The line also prints with `--json`; stdout and the result documents do not change.
 
@@ -150,6 +198,10 @@ whose `detail` carries `gyblos_never_sent`, `required_atomic`, `balance_atomic`,
 When a seller declines a question and the buyer has checked that nothing was charged, the chat prints `The seller declined this question and charged nothing. Ask again.` Without that check it says that the request may have been sent. When the seller can't serve the question, or its engine keeps failing after the buyer asked again, and nothing was charged, it prints `The seller can't serve this request. You were not charged.`
 
 Press Ctrl+C during an answer to stop it and leave the chat. You pay for your question and the text you received, and the chat prints `Stopped. You pay for the text you received.` with the amount; before any text, it prints `Stopped. Nothing was charged.` Stopping can take up to a few seconds while the payment is signed. Press Ctrl+C again to leave at once: nothing is lost, and your next chat uses the same channel.
+
+### Optional chat timings [#local-timing]
+
+Set `GYBLOS_CLI_ANALYTICS=1` before starting `gyblos buyer chat` to save a local summary of the last 256 turns of the process. The file is `analytics/cli.json` under your Gyblos home, normally `~/.gyblos`. It counts outcomes and measures first text and total time for completed streams. JSON output stays out of the first-text percentiles. This option defaults off. [Storage and deletion](/en/reference/data-and-privacy#local-timing).
 
 ## Machine-readable output [#json-output]
 
@@ -171,6 +223,11 @@ and carries `gyblos_never_sent`, the wallet shortfall fields when there are any,
 seller reported one. Before `gyblos buyer init`, every command that needs a buyer answers with the same sentence, exits 1 and, with `--json`, writes `code` `CLI_CONFIG_MISSING`; `doctor` reports it in its own document. An unknown or missing buyer command with `--json` writes one failure document, with
 `code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
 usage prints as text.
+
+When the engine reports cache use, the chat shows the count and `buyer chat --json` includes
+`data.usage.cachedInputTokens` in the result. These tokens already count toward total input. Zero means
+no reads. If the field is missing, the count is unknown. This works even on free offers. See
+[Read cache usage](/en/buyers/use-from-code#cache-usage).
 
 `--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
 without asking anything, and on mainnet `buyer withdraw --json` needs `--yes` to sign; `channels close --json`

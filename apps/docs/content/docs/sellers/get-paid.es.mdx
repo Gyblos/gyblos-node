@@ -58,26 +58,63 @@ gratis o con precio, nunca las dos cosas. Tú fijas el precio neto; los comprado
 
 ### Cobra menos por las lecturas de caché [#cache-reads]
 
-Si tu motor [informa las lecturas de caché](/es/sellers/requests-at-once#cache-de-prefijo), puedes reemplazar la línea de precio anterior por esta.
+Si tu motor [informa las lecturas de caché](/es/sellers/requests-at-once#cache-de-prefijo),
+reemplaza la línea `price = {...}` por esta tabla al final de la misma oferta.
 
 ```toml
-price = { input_per_mtok = "0.05", cached_input_per_mtok = "0.01", output_per_mtok = "0.20", currency = "USDC" }
+[offers.price]
+input_per_mtok = "0.05"
+cached_input_per_mtok = "0.01"
+output_per_mtok = "0.20"
+currency = "USDC"
 ```
 
-De 1.000 tokens de entrada con 600 leídos de la caché, cobras 600 a la tarifa reducida y 400 a la normal.
-Escribir tokens en la caché cuenta como entrada normal. Usa `cached_input_per_mtok = "0"` para que las lecturas
-medidas sean gratis. Si omites el campo, toda la entrada se cobra a la tarifa normal. Una tarifa superior a
-`input_per_mtok` falla la validación.
+El catálogo público muestra las tarifas normales de entrada y salida. La tarifa de caché aparece en
+la cotización firmada cuando el comprador solicita el conteo y el vendedor acepta. Sin ese acuerdo,
+o si la respuesta termina sin una medición válida, se cobra la entrada a la tarifa normal. Las
+escrituras en caché también cuentan como entrada normal. Una oferta gratuita sigue siendo gratuita.
 
-El catálogo público sigue mostrando las tarifas normales de entrada y salida. Tu vendedor incluye la tarifa de caché
-en la cotización firmada cuando el comprador solicita el conteo de lecturas y el vendedor acepta. Sin ese acuerdo,
-o si una respuesta terminada no tiene una medición válida, se aplica la tarifa normal de entrada. Una respuesta
-cortada antes de que tu motor informe sus lecturas cobra toda la entrada a la tarifa de caché. Una oferta gratuita
-sigue siendo gratuita.
+Por ejemplo, de 5.000 tokens de entrada, el motor lee 4.000 de la caché. Con 500 tokens de salida,
+las tarifas anteriores y la comisión del 4 %, el comprador paga **198 millonésimas de USDC**.
+Sin lecturas pagaría **364**. Un texto repetido por sí solo no garantiza el descuento.
+Si omites `cached_input_per_mtok` se aplica la tarifa normal. Usa `"0"` para que las lecturas
+medidas sean gratis. Una tarifa superior a `input_per_mtok` falla la validación.
 
-Hasta que el comprador aprueba la parte final de una respuesta, la diferencia entre el precio normal y el precio en
-caché de la entrada también queda sin pagar. Un precio en caché más bajo, y sobre todo `"0"`, aumenta lo que puedes
-dejar de cobrar. Una respuesta detenida antes de su medición ya puede contener el texto completo.
+Cuando cobras por partes, las aprobaciones intermedias usan la tarifa reducida para toda la entrada.
+El importe se ajusta con la medición final. Si el comprador se detiene antes de aprobarla, solo puedes
+cobrar lo que ya aprobó, aunque haya recibido todo el texto. Una tarifa de caché más baja, sobre todo
+`"0"`, aumenta lo que puedes dejar de cobrar.
+
+### Estima el margen de un modelo [#margen-por-modelo]
+
+Si pagas a un proveedor, comprueba que permita la reventa. Añade esta tabla opcional después de
+`[offers.price]`. Sustituye los valores por tus costes en USD por millón de tokens. El cálculo
+supone que 1 USDC equivale a 1 USD. Actualiza los costes cuando cambien las tarifas del proveedor.
+
+```toml
+[offers.cost]
+input_per_mtok = "0.04"
+cached_input_per_mtok = "0.004"
+cache_write_per_mtok = "0.05"
+output_per_mtok = "0.12"
+target_margin_bps = 2000
+```
+
+Omite `target_margin_bps` para estimar los costes sin cambiar tus precios. También puedes hacerlo
+con una oferta gratuita. Si solicitas [caché a Anthropic](/es/sellers/requests-at-once#cache-del-proveedor),
+debes indicar el coste de escritura en la tabla.
+
+En una oferta de pago, 2.000 puntos básicos fijan un margen objetivo del 20 % de los ingresos.
+El vendedor divide cada coste por 0,8, redondea hacia arriba a seis decimales y conserva el mayor
+entre ese mínimo y tu tarifa. La entrada normal debe cubrir también las escrituras y las lecturas.
+Aquí el coste de escritura eleva el precio neto de entrada de `0.05` a `0.0625`. La lectura se
+mantiene en `0.01` y la salida en `0.20`. Después se aplica la comisión. El vendedor rechaza
+un código de descuento que reduzca una tarifa por debajo de su mínimo.
+
+Los costes y el margen objetivo quedan en tu equipo. Compara la [estimación del vendedor](/es/reference/cli#estado-y-registro)
+con la factura de tu proveedor y los pagos liquidados. Las solicitudes gratuitas o con crédito de
+bienvenida pueden generar costes sin ingresos por el canal. Una estimación puede incluir una respuesta
+pendiente de aprobación o carecer de datos de uso.
 
 ## 2. Carga el pagador de comisiones [#carga-el-pagador-de-comisiones]
 
@@ -105,7 +142,7 @@ Aplica el cambio como se explica en
 [Opera y actualiza](/es/sellers/operate#aplica-cambios-de-configuración-o-entorno). Antes de reiniciar,
 `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
 `gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) muestra el precio en la línea de la oferta.
-Con la tarifa de caché anterior, busca `0.05 in / 0.01 cached in / 0.2 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
+Con la tarifa de caché anterior y sin margen objetivo, busca `0.05 in / 0.01 cached in / 0.2 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
 `offer[1] paid qwen3:0.6b`, y `gyblos seller status` indica `RUNNING`.
 
 ## Cómo te paga un comprador [#como-funciona-el-pago]
@@ -114,8 +151,10 @@ El comprador abre un canal con tu vendedor. Cada respuesta se cobra según el us
 
 ## Mira lo que ganaste [#mira-lo-que-ganaste]
 
-Tus ganancias son el saldo de USDC de la dirección del **dueño**. Busca esa dirección en
+Para comprobar un pago liquidado, busca la dirección del **dueño** en
 [Solana Explorer](https://explorer.solana.com). Un pago puede tardar unos minutos en aparecer.
+Para saber si un modelo cubre sus costes, compara los pagos y la factura del proveedor con
+[la estimación local del margen](#margen-por-modelo).
 
 <span id="piloto-de-canal-reutilizable" aria-hidden="true" />
 
@@ -123,8 +162,10 @@ Tus ganancias son el saldo de USDC de la dirección del **dueño**. Busca esa di
 
 Abrir un canal nuevo requiere un depósito de al menos 0,01 USDC. Cada respuesta se cobra por su uso medido, incluso cuando cuesta menos de 0,01 USDC.
 
-Un canal reutilizable permite que un solo depósito pague muchas respuestas, con herramientas. Se liquida cuando
-el comprador lo pide, se acaba el depósito y el comprador no lo recarga, vencen los términos o el canal queda inactivo. Los compradores pueden abrir un canal en Windows, macOS y Linux.
+Un canal reutilizable permite pagar muchas respuestas con un solo depósito. Para usar herramientas
+ejecutables, usa un canal secuencial. Consulta [cuándo puedes negociar una ventana](/es/sellers/requests-at-once#ventana-del-canal).
+
+El canal se liquida cuando el comprador lo pide, se acaba el depósito y el comprador no lo recarga, vencen los términos o el canal queda inactivo. Los compradores pueden abrir un canal en Windows, macOS y Linux.
 
 `max_sessions` en `config.toml` fija cuántas sesiones reutilizables mantiene abiertas tu vendedor a la vez, de 1
 a 16 (16 por defecto). Cuenta sesiones de pago abiertas, no conexiones:
@@ -155,16 +196,17 @@ parte antes de que tu vendedor la envíe solo cuando el aumento declarado sobre 
 dentro del límite del protocolo; un final no certificado mayor falla antes del pago. Dentro de ese límite, el
 comprador paga según el conteo que declara tu vendedor y después revisa ese conteo.
 
-Una solicitud que ofrece herramientas ejecutables no usa esas partes: tu vendedor genera la respuesta antes de
-cualquier aprobación, y el comprador firma solo después de verificar el resultado completo. Tu vendedor no inicia
-la siguiente solicitud de ese comprador en el canal mientras la respuesta espera aprobación. Si una solicitud
-de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
-`none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
-responde de una sola vez y se cobra al final. Qwen3.6, Qwen4 y DeepSeek V4.1 todavía no tienen límites de salida
-certificados, así que sus respuestas recontadas también usan ese camino de respuesta completa. Sus recuentos
-fijados son nuevos en esta versión, así que un comprador y un vendedor con versiones distintas rechazan una
-solicitud pagada de cualquiera de esos modelos en lugar de cambiar el modo de medición; actualiza ambos lados
-a la vez.
+Con herramientas ejecutables, el vendedor genera la respuesta completa antes de la aprobación.
+El comprador verifica el resultado y firma. La solicitud siguiente en ese canal espera la aprobación.
+El tiempo sin pagar cuenta para el límite por comprador descrito abajo. La opción de herramientas
+`none` todavía permite el pago por partes. Un modelo cuyo uso informa su proveedor, como una API
+alojada, se cobra al final.
+
+Qwen3.6 puede transmitir texto provisional mientras genera una respuesta de pago. El comprador recuenta
+los tokens del resultado completo y firma al final. Este modelo no usa bloques de pago intermedios.
+Qwen4 y DeepSeek V4.1 también se verifican al final porque carecen de límites de salida certificados.
+Actualiza ambos lados juntos. Las versiones incompatibles pueden rechazar solicitudes de pago para
+estos modelos en lugar de cambiar el modo de medición.
 
 Los compradores deben actualizar e iniciar sesión con GitHub primero: un vendedor actualizado rechaza a los que no
 iniciaron sesión.
@@ -204,10 +246,15 @@ Actualiza primero y agrega la tabla enseguida: la 0.1.0-beta.20 rechaza un archi
 antes de volver a esa versión. `gyblos doctor` avisa con `CREDITS_NOT_ACCEPTED` mientras ningún modelo autorizado
 la tenga.
 
-Este modelo puede gastar hasta 20 USD por día UTC. Antes de cada respuesta, el vendedor cuenta lo máximo que esa
-solicitud puede costar a tus precios, y después devuelve la parte que no se usó. Si el servicio de créditos rechaza
-la solicitud, vuelve todo el importe. Si el vendedor no puede confirmar el resultado, el importe sigue contado
-hasta el siguiente día UTC. El total se conserva al reiniciar. Cuando se agota el presupuesto, las solicitudes de pago normales pueden continuar.
+Tu vendedor guarda el presupuesto y el consumo diario de este modelo en tu equipo. El servicio de créditos
+no recibe el presupuesto. Quienes solicitan la política firmada pueden ver si el modelo acepta créditos.
+Cada solicitud usa el crédito del comprador sin generar un pago en USDC para ti.
+
+En este ejemplo, todos los compradores del modelo comparten un límite de 20 USD por día UTC.
+Por cada solicitud, el vendedor reserva el coste de la entrada y de la salida máxima solicitada.
+Libera la parte no usada cuando el servicio acepta el informe de consumo. Si el servicio rechaza la
+solicitud, libera la reserva completa. Si el resultado es incierto, mantiene la reserva para ese día UTC.
+El total se conserva al reiniciar. Aunque se agote, el modelo puede seguir aceptando solicitudes de pago.
 Omite esta tabla para mantener los créditos desactivados. Quítala antes de pasar el modelo a gratuito.
 
 ## Vuelve a gratis [#volver-a-gratis]
@@ -216,7 +263,9 @@ Un vendedor solo gratuito no ejecuta la recuperación ni la limpieza de pagos. A
 precio a gratis, deja que se liquiden los pagos pendientes y cierra los canales reutilizables. Conserva tus datos de
 pago y tus llaves, y contacta con Gyblos si algo queda sin resolver.
 
-Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
+Elimina la tabla `[offers.promotions]` y quita `target_margin_bps` de `[offers.cost]` si los usas.
+Reemplaza la línea `price` o la tabla `[offers.price]` completa por `free = {...}` bajo `[[offers]]`,
+antes de cualquier tabla anidada. Aplica el cambio.
 
 <span id="piloto-de-mainnet" aria-hidden="true" />
 

@@ -17,6 +17,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
+import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 
 import type { OfferModel, OfferPricing } from './node-config';
 import type { OfferPolicy } from './node-config-offer-policy';
@@ -75,6 +76,7 @@ export const servesOptions = (
   signed.options?.every(
     (name) =>
       name === CACHE_USAGE_OPTION ||
+      name === SESSION_BLOCKS.windowOption ||
       servedOptions(offer).some((option) => option === name),
   ) ?? true;
 

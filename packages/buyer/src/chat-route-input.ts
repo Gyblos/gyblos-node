@@ -29,6 +29,7 @@ function routesForBody(
 export interface ChatSettings extends ModelListSettings {
   sellerChoice?: boolean;
   parallel?: number;
+  windowSize?: () => number;
   paidAuto?: true;
   tools?: boolean;
   freeOnlyCaller?: boolean;

@@ -15,7 +15,16 @@ import {
   type BuyerKeyCharge,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
+import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 
+import { BUYER_API_KEY_STORAGE } from './constants';
+import {
+  readManagedRecords,
+  withManagedReceipt,
+  type ManagedOutcome,
+  type ManagedReceipt,
+  type ManagedRelease,
+} from './managed-receipt';
 import { bounded } from './operation';
 
 export interface BuyerApiKeyFiles {
@@ -34,6 +43,7 @@ interface BuyerKeyReservation {
   requestDigest: string;
   sellerNodeId: string;
   executionDigest?: string;
+  managedRequestId?: string;
 }
 export interface FollowedKeys {
   reviewable(): readonly Readonly<BuyerKeyReservation>[];
@@ -48,6 +58,8 @@ export interface BuyerKeyState {
   scope: BuyerKeyScope;
   keys: BuyerKeyRecord[];
   pending: BuyerKeyReservation[];
+  managedReceipts?: ManagedReceipt[];
+  managedReleases?: ManagedRelease[];
 }
 function parseKey(value: unknown): BuyerKeyRecord {
   const row = keyObject(value, [
@@ -79,11 +91,19 @@ function reservation(value: unknown): BuyerKeyReservation {
     'sellerNodeId',
     ...(value &&
     typeof value === 'object' &&
+    Object.hasOwn(value, 'managedRequestId')
+      ? ['managedRequestId']
+      : []),
+    ...(value &&
+    typeof value === 'object' &&
     Object.hasOwn(value, 'executionDigest')
       ? ['executionDigest']
       : []),
   ]);
   if (
+    (row.managedRequestId !== undefined &&
+      (typeof row.managedRequestId !== 'string' ||
+        !BUYER_API.POLICY_PATTERN.test(row.managedRequestId))) ||
     (row.executionDigest !== undefined &&
       (typeof row.executionDigest !== 'string' ||
         !BUYER_API_KEYS.DIGEST_PATTERN.test(row.executionDigest))) ||
@@ -108,11 +128,37 @@ function reservation(value: unknown): BuyerKeyReservation {
     requestId: row.requestId,
     requestDigest: row.requestDigest,
     sellerNodeId: row.sellerNodeId,
+    ...(typeof row.managedRequestId === 'string' && {
+      managedRequestId: row.managedRequestId,
+    }),
     ...(typeof row.executionDigest === 'string' && {
       executionDigest: row.executionDigest,
     }),
   };
 }
+const pendingLimit = SESSION_BLOCKS.maxWindow + BUYER_API_KEYS.MAX_KEYS;
+const managedReceiptReserveBytes = 1024;
+
+export function buyerKeyText(before: BuyerKeyState, next: BuyerKeyState) {
+  const text = JSON.stringify(next);
+  let remaining = BUYER_API_KEY_STORAGE.MAX_BYTES - Buffer.byteLength(text);
+  if (
+    next.keys.length > before.keys.length ||
+    next.pending.length > before.pending.length
+  ) {
+    const unbound = next.pending.filter((item) => !item.executionDigest);
+    if (unbound.length)
+      remaining -=
+        (JSON.stringify({ executionDigest: unbound[0]!.requestDigest }).length -
+          1) *
+        unbound.length;
+    const managed = next.pending.filter((item) => item.managedRequestId);
+    remaining -= managed.length * managedReceiptReserveBytes;
+  }
+  if (remaining < 0) buyerKeyFail(BUYER_KEY_CODES.CAPACITY);
+  return text;
+}
+
 export function buyerKeyState(
   text: string | undefined,
   scope: BuyerKeyScope,
@@ -121,7 +167,16 @@ export function buyerKeyState(
     return { version: BUYER_API_KEYS.VERSION, scope, keys: [], pending: [] };
   try {
     const value: unknown = JSON.parse(text);
-    const row = keyObject(value, ['version', 'scope', 'keys', 'pending']);
+    const row = keyObject(value, [
+      'version',
+      'scope',
+      'keys',
+      'pending',
+      ...['managedReceipts', 'managedReleases'].filter(
+        (key) =>
+          value && typeof value === 'object' && Object.hasOwn(value, key),
+      ),
+    ]);
     const savedScope = parseBuyerKeyScope(row.scope);
     if (
       row.version !== BUYER_API_KEYS.VERSION ||
@@ -131,7 +186,7 @@ export function buyerKeyState(
       !Array.isArray(row.keys) ||
       row.keys.length > BUYER_API_KEYS.MAX_KEYS ||
       !Array.isArray(row.pending) ||
-      row.pending.length > BUYER_API_KEYS.MAX_KEYS
+      row.pending.length > pendingLimit
     )
       return buyerKeyFail();
     const keys = row.keys.map(parseKey);
@@ -143,15 +198,22 @@ export function buyerKeyState(
       pending.some((item) => !keys.some((key) => key.id === item.keyId))
     )
       return buyerKeyFail();
-    for (const key of keys)
+    for (const key of keys) {
+      const held = pending.filter((item) => item.keyId === key.id);
       if (
-        pending
-          .filter((item) => item.keyId === key.id)
-          .reduce((sum, item) => sum + BigInt(item.maxAtomic), 0n) !==
-        BigInt(key.reservedAtomic)
+        held.length > SESSION_BLOCKS.maxWindow ||
+        held.reduce((sum, item) => sum + BigInt(item.maxAtomic), 0n) !==
+          BigInt(key.reservedAtomic)
       )
         return buyerKeyFail();
-    return { version: row.version, scope: savedScope, keys, pending };
+    }
+    return {
+      version: row.version,
+      scope: savedScope,
+      keys,
+      pending,
+      ...readManagedRecords(row, keys, pending),
+    };
   } catch {
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   }
@@ -176,10 +238,33 @@ export function withReservation(
   };
 }
 export function keyReservation(
+  state: BuyerKeyState,
   value: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
   id: string,
   keyId: string,
 ) {
+  if (
+    state.managedReceipts?.some(
+      (row) => row.keyId === keyId && row.requestId === value.managedRequestId,
+    ) ||
+    state.managedReleases?.some(
+      (row) => row.keyId === keyId && row.requestId === value.managedRequestId,
+    ) ||
+    state.pending.some(
+      (item) =>
+        item.id === id ||
+        (value.managedRequestId !== undefined &&
+          item.keyId === keyId &&
+          item.managedRequestId === value.managedRequestId),
+    )
+  )
+    return buyerKeyFail();
+  if (
+    state.pending.length >= pendingLimit ||
+    state.pending.filter((row) => row.keyId === keyId).length >=
+      SESSION_BLOCKS.maxWindow
+  )
+    return buyerKeyFail(BUYER_KEY_CODES.CAPACITY);
   return reservation({ ...value, id, keyId });
 }
 
@@ -221,11 +306,37 @@ export function bindKeyExecution(
     signal.aborted
   )
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-  const bound = keyReservation({ ...current, executionDigest }, id, keyId);
+  const bound = reservation({ ...current, executionDigest });
   return pending.map((item) => (item.id === id ? bound : item));
 }
 
-export function parseCompletedKey(
+export function withCompletedKey(
+  state: BuyerKeyState,
+  id: string,
+  charge: string,
+  kind: BuyerKeyCharge,
+  evidence?: ManagedOutcome,
+): BuyerKeyState {
+  const pending = state.pending.find((entry) => entry.id === id);
+  if (
+    !pending ||
+    !buyerAtomic(charge) ||
+    BigInt(charge) > BigInt(pending.maxAtomic) ||
+    !Object.values(BUYER_KEY_CHARGE).includes(kind)
+  )
+    return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
+  return {
+    ...state,
+    keys: state.keys.map((key) =>
+      key.id === pending.keyId
+        ? parseCompletedKey(key, pending.maxAtomic, charge, kind)
+        : key,
+    ),
+    pending: state.pending.filter((entry) => entry.id !== id),
+    ...withManagedReceipt(state, pending, charge, kind, evidence),
+  };
+}
+function parseCompletedKey(
   key: BuyerKeyState['keys'][number],
   reserved: string,
   charge: string,
@@ -351,4 +462,31 @@ export class ActiveKeyQuestions extends Map<string, AbortController> {
       ? this.next.sent
       : undefined;
   }
+}
+
+export type KeyExecutionRelease = Required<
+  Pick<
+    BuyerKeyState['pending'][number],
+    'executionDigest' | 'requestId' | 'sellerNodeId' | 'keyId' | 'maxAtomic'
+  >
+>;
+
+export function checkKeyRelease(
+  state: BuyerKeyState,
+  id: string,
+  expected: KeyExecutionRelease | undefined,
+  active: boolean,
+) {
+  if (!active) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
+  if (!expected) return;
+  const row = state.pending.find((item) => item.id === id);
+  if (
+    !row?.executionDigest ||
+    row.executionDigest !== expected.executionDigest ||
+    row.requestId !== expected.requestId ||
+    row.sellerNodeId !== expected.sellerNodeId ||
+    row.keyId !== expected.keyId ||
+    row.maxAtomic !== expected.maxAtomic
+  )
+    return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
 }

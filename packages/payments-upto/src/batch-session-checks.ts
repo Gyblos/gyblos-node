@@ -42,6 +42,7 @@ import {
 } from './batch-session-opening-release';
 import { requestsField, requestsKey } from './batch-session-released-requests';
 import type { BatchRecord } from './batch-session-types';
+import { windowField } from './batch-session-window';
 import {
   BATCH_BLOCK_STATE,
   BATCH_RENEWAL_STATE,
@@ -200,16 +201,12 @@ export function openingFor(input: unknown, terms: PaymentSessionTerms) {
   return value;
 }
 function recordFields(value: unknown) {
-  const renewalVersion =
-    !!value &&
-    typeof value === 'object' &&
-    'version' in value &&
-    value.version === BATCH_RENEWAL_STATE.version;
-  const blockVersion =
-    !!value &&
-    typeof value === 'object' &&
-    'version' in value &&
-    value.version === BATCH_BLOCK_STATE.version;
+  const version =
+    value && typeof value === 'object' && 'version' in value
+      ? value.version
+      : undefined;
+  const renewalVersion = version === BATCH_RENEWAL_STATE.version;
+  const blockVersion = version === BATCH_BLOCK_STATE.version;
   const row = controlObject(value, [
     'version',
     'terms',
@@ -225,6 +222,7 @@ function recordFields(value: unknown) {
     'closing',
     'settlement',
     'pending',
+    ...(Object.hasOwn(value ?? {}, 'maxInFlight') ? ['maxInFlight'] : []),
     ...(blockVersion || (renewalVersion && Object.hasOwn(value!, 'blocks'))
       ? ['blocks']
       : []),
@@ -236,22 +234,23 @@ function recordFields(value: unknown) {
 export function parseRecord(
   value: unknown,
   terms: PaymentSessionTerms,
+  previous?: BatchRecord,
 ): BatchRecord {
   const { row, blockVersion, renewalVersion } = recordFields(value);
+  const state = Object.values(SESSION_STATES).find(
+    (candidate) => candidate === row.state,
+  );
   if (
     (row.version !== PAYMENT_SESSION.version &&
       !blockVersion &&
       !renewalVersion) ||
     canonicalJson(termsFor(row.terms)) !== canonicalJson(terms) ||
-    !Object.values(SESSION_STATES).some((state) => state === row.state)
+    !state
   )
     sessionFail(SESSION_CODES.BINDING);
-  const parsed = parseRequests(row.requests);
+  const { window, limit } = windowField(row);
+  const parsed = parseRequests(row.requests, limit, previous?.requests);
   // These SDK values are revalidated against signatures/terms when used, never used to infer success.
-  const state = Object.values(SESSION_STATES).find(
-    (state) => state === row.state,
-  );
-  if (!state) sessionFail();
   if (typeof row.channelId !== 'string') sessionFail();
   const channelId = row.channelId === '' ? '' : controlAddress(row.channelId);
   const cumulativeAtomic = atomic(row.cumulativeAtomic);
@@ -263,8 +262,7 @@ export function parseRecord(
   if (
     !row.pending ||
     typeof row.pending !== 'object' ||
-    Array.isArray(row.pending) ||
-    Object.values(row.pending).some((entry) => typeof entry !== 'string')
+    Array.isArray(row.pending)
   )
     sessionFail();
   const pending: Record<string, string> = {};
@@ -289,12 +287,15 @@ export function parseRecord(
     cumulativeAtomic,
     voucher,
     requests: parsed,
+    ...window,
     lastActivity,
     closing,
     settlement,
     pending,
     ...(blockVersion || (renewalVersion && Object.hasOwn(row, 'blocks'))
-      ? { blocks: parseBlocks(row.blocks, parsed, voucherFor) }
+      ? {
+          blocks: parseBlocks(row.blocks, parsed, voucherFor, previous?.blocks),
+        }
       : {}),
     ...(renewalVersion
       ? {
@@ -303,7 +304,7 @@ export function parseRecord(
           ),
         }
       : {}),
-    ...requestsField(row, parsed),
+    ...requestsField(row, parsed, limit),
     ...releasedField(row),
     ...topUpsField(row, terms, cumulativeAtomic),
   };
@@ -312,16 +313,25 @@ export function parseRecord(
   return record;
 }
 
-function parseRequests(requests: unknown): BatchRecord['requests'] {
+function parseRequests(
+  requests: unknown,
+  limit: number,
+  previous?: BatchRecord['requests'],
+) {
   if (
     !requests ||
     typeof requests !== 'object' ||
     Array.isArray(requests) ||
-    Object.keys(requests).length > BATCH_SESSION_DEFAULTS.maxRequests
+    Object.keys(requests).length > limit
   )
     sessionFail();
   const parsed: BatchRecord['requests'] = {};
   for (const [key, raw] of Object.entries(requests)) {
+    const existing = previous?.[key];
+    if (existing && raw === existing && Object.isFrozen(existing)) {
+      parsed[key] = existing;
+      continue;
+    }
     const request = controlObject(raw, [
       'requestId',
       'requestDigest',
@@ -329,11 +339,8 @@ function parseRequests(requests: unknown): BatchRecord['requests'] {
       'bill',
       'accepted',
     ]);
-    const checked = requestFor({
-      requestId: request.requestId,
-      requestDigest: request.requestDigest,
-      maxAtomic: request.maxAtomic,
-    });
+    const { requestId, requestDigest, maxAtomic } = request;
+    const checked = requestFor({ requestId, requestDigest, maxAtomic });
     if (key !== checked.requestId || typeof request.accepted !== 'boolean')
       sessionFail();
     parsed[key] = {
@@ -347,35 +354,27 @@ function parseRequests(requests: unknown): BatchRecord['requests'] {
 }
 
 function parseHints(value: unknown): BatchRecord['hints'] {
-  let hints: BatchRecord['hints'] = null;
-  if (value !== null) {
-    const hint = controlObject(value, [
-      'blockhash',
-      'lastValidBlockHeight',
-      'slot',
-    ]);
-    hints = {
-      blockhash: controlAddress(hint.blockhash),
-      lastValidBlockHeight: atomic(hint.lastValidBlockHeight),
-      slot: atomic(hint.slot),
-    };
-  }
-
-  return hints;
+  if (value === null) return null;
+  const hint = controlObject(value, [
+    'blockhash',
+    'lastValidBlockHeight',
+    'slot',
+  ]);
+  return {
+    blockhash: controlAddress(hint.blockhash),
+    lastValidBlockHeight: atomic(hint.lastValidBlockHeight),
+    slot: atomic(hint.slot),
+  };
 }
 
 function parseClosing(value: unknown): BatchRecord['closing'] {
-  let closing: BatchRecord['closing'] = null;
-  if (value !== null) {
-    if (
-      !isBatchFacilitatorPayload(value) ||
-      (value.type !== 'refund' && value.type !== 'seal')
-    )
-      sessionFail();
-    closing = value;
-  }
-
-  return closing;
+  if (value === null) return null;
+  if (
+    !isBatchFacilitatorPayload(value) ||
+    (value.type !== 'refund' && value.type !== 'seal')
+  )
+    sessionFail();
+  return value;
 }
 
 function parseSettlement(value: unknown): BatchRecord['settlement'] {

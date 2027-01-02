@@ -1,5 +1,6 @@
 import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { PoolQuestion } from '@gyblos/node/idle-deposit-release';
 import { bounded } from '@gyblos/node/operation';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -27,6 +28,7 @@ import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat-error';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
+import { recordChosenListing } from './listing-record';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
@@ -154,6 +156,7 @@ async function prepareQuotedChannel(
       chosen?.prepared ?? prepared,
       {
         endpoint,
+        channelWidth: manager.channelWidth,
         buyer: role.buyer,
         relayOnly,
         promoCode: prepared.config.promoCode,
@@ -176,7 +179,7 @@ async function prepareQuotedChannel(
   return prepareWinner(
     manager,
     state,
-    { ...winner, question, ...(chosen && { seller: chosen.seller }) },
+    { ...(chosen?.attach(winner) ?? winner), question },
     { request: prepared.config.request, role },
     signal,
     check,
@@ -228,6 +231,59 @@ export async function prepareWinner(
   }
 }
 
+function ownerChannelActions(
+  manager: ReturnType<typeof makeManager>,
+  options: BuyerStartupOptions,
+  run: (target: ChannelTarget) => void,
+) {
+  const closing = new Map<string, Promise<boolean>>();
+  const choosing = new Map<string, Set<AbortSignal>>();
+  return {
+    async closeChannel(nodeId: string, signal: AbortSignal) {
+      if (closing.has(nodeId) || choosing.has(nodeId))
+        return sessionFail(SESSION_CODES.BUSY);
+      const close = manager.closeChannel(nodeId, signal);
+      closing.set(
+        nodeId,
+        close.then(
+          ({ settlement }) =>
+            settlement?.refundedAtomic != null && !settlement.refundLost,
+          () => false,
+        ),
+      );
+      try {
+        return await close;
+      } finally {
+        closing.delete(nodeId);
+      }
+    },
+    prepareChannel(choice: BuyerSellerChoice) {
+      if (!closing.has(choice.nodeId)) run({ nodeId: choice.nodeId, choice });
+    },
+    beginChoice(choice: BuyerSellerChoice, ended: AbortSignal) {
+      const { nodeId } = choice;
+      const pending = closing.get(nodeId);
+      const questions = choosing.get(nodeId) ?? new Set<AbortSignal>();
+      choosing.set(nodeId, questions);
+      questions.add(ended);
+      ended.addEventListener(
+        'abort',
+        () => {
+          questions.delete(ended);
+          if (!questions.size) choosing.delete(nodeId);
+        },
+        { once: true },
+      );
+      return async (signal: AbortSignal) => {
+        if (pending && !(await bounded(pending, signal)))
+          throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, nodeId);
+        await manager.prepareChoice(signal, choice.modelId);
+        recordChosenListing(options.recordListing, choice);
+      };
+    },
+  };
+}
+
 export function startChannelPreparation(
   context: Context,
   options: BuyerStartupOptions,
@@ -267,8 +323,7 @@ export function startChannelPreparation(
   if (options.prepareChannel === true && pinned !== undefined)
     run({ nodeId: pinned });
   return {
-    prepareChannel: (choice: BuyerSellerChoice) =>
-      run({ nodeId: choice.nodeId, choice }),
+    ...ownerChannelActions(manager, options, run),
     stop: () => lifetime.abort(),
   };
 }

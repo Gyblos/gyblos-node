@@ -18,4 +18,5 @@ export interface BatchBlockClient {
 export type BatchBlockExchange = (
   checkpoint: SessionCheckpoint,
   accept: (voucher: SessionVoucher) => Promise<void>,
+  acknowledged?: () => void,
 ) => Promise<void>;

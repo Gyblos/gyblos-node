@@ -1,6 +1,8 @@
 // Fixed public artifacts copied into the desktop package.
 import { DESKTOP_X402 } from '../src/x402/constants';
 
+export const DESKTOP_CJS_DEFINE = { 'import.meta.url': '__filename' } as const;
+
 export const DESKTOP_ASSETS = [
   'main.cjs',
   'preload.cjs',
