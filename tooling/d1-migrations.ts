@@ -16,6 +16,11 @@ const D1_APPS = [
   'apps/gateway',
 ] as const;
 
+const DISCOVERY_0017 = {
+  renewals: '0017_catalog_renewals.sql',
+  routes: '0017_seller_https_routes.sql',
+} as const;
+
 function record(appDir: string) {
   for (const file of recordMigrationHashes(appDir))
     console.log(`Recorded ${file}.`);
@@ -52,6 +57,13 @@ function preflight(requested: string | undefined) {
   const files = readdirSync(join(ROOT, app, 'migrations'))
     .filter((file) => file.endsWith('.sql'))
     .sort();
+  const shared = files.indexOf(DISCOVERY_0017.renewals);
+  if (
+    app === 'apps/discovery-index' &&
+    Array.isArray(applied) &&
+    applied[shared] === DISCOVERY_0017.routes
+  )
+    files.splice(shared, 2, DISCOVERY_0017.routes, DISCOVERY_0017.renewals);
   if (
     !Array.isArray(applied) ||
     applied.some((name: unknown, i) => name !== files[i])

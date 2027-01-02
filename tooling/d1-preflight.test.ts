@@ -129,3 +129,37 @@ void test('Discovery requires coordinated upgrades through open registrations fo
     assert.equal(result.stdout.trim(), files.slice(end).join('\n'));
   }
 });
+
+void test('Discovery accepts its two 0017 migrations in either applied order', () => {
+  const files = history('discovery-index');
+  const routes = '0017_seller_https_routes.sql';
+  const renewals = '0017_catalog_renewals.sql';
+  const earlier = files.slice(0, files.indexOf(renewals));
+  const later = files.filter((file) => file > routes);
+  for (const [first, second] of [
+    [routes, renewals],
+    [renewals, routes],
+  ] as const)
+    for (const [applied, pending] of [
+      [[first], [second, ...later]],
+      [[first, second], later],
+    ] as const) {
+      const result = check(
+        'discovery-index',
+        JSON.stringify([...earlier, ...applied]),
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.trim(), pending.join('\n'));
+    }
+  for (const applied of [
+    [routes, routes],
+    [routes, '0018_catalog_renewals.sql'],
+  ]) {
+    const result = check(
+      'discovery-index',
+      JSON.stringify([...earlier, ...applied]),
+    );
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+  }
+});

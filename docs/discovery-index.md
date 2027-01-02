@@ -1042,7 +1042,14 @@ Migrations, applied in order:
 | `0015_open-registrations.sql`  | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
 | `0016_seller_policy.sql`       | Optional catalog-bound policy proof. Apply before deploying the updated index.                             |
 | `0017_seller_https_routes.sql` | Seller HTTPS routes. Apply before deploying the updated index.                                             |
-| `0018_catalog_renewals.sql`    | Catalogs that wait for their presence. Apply before deploying the updated index, or every publish fails.   |
+| `0017_catalog_renewals.sql`    | Catalogs that wait for their presence. Apply before deploying the updated index, or every publish fails.   |
+
+Two migrations share the prefix `0017` because each was applied to a remote
+database under that name before the branches met. They touch different tables
+and can run in either order. Do not rename either file: D1 tracks migrations by
+file name, so a renamed one would run again and fail. The next one is `0019`.
+The [D1 upgrade check](gateway.md#d1-upgrade-checks) accepts them in either
+order.
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
