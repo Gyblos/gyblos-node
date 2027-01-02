@@ -149,11 +149,6 @@ function GroupTable({ rows, keys }: { rows: Group[]; keys: boolean }) {
         tableClass="@max-xl/table:block @max-xl/table:[&_tbody]:block @max-xl/table:[&_td]:px-0! @max-xl/table:[&_td]:py-1 @max-xl/table:[&_td]:text-left @max-xl/table:[&_td]:whitespace-normal @max-xl/table:[&_thead]:block @max-xl/table:[&_thead_tr]:flex @max-xl/table:[&_thead_tr]:flex-wrap @max-xl/table:[&_th]:h-8 @max-xl/table:[&_th]:content-center @max-xl/table:[&_thead_tr]:bg-muted"
         rowClass="@max-xl/table:grid @max-xl/table:grid-cols-2 @max-xl/table:gap-x-2 @max-xl/table:px-4 @max-xl/table:py-3"
       />
-      <p className="border-t px-5 py-3 text-xs max-sm:px-3.5">
-        Cached input is the share of input tokens read from cache across
-        requests that reported cache usage. Timing averages include successful
-        requests only.
-      </p>
     </>
   );
 }
@@ -165,7 +160,7 @@ export function Breakdown({ account }: { account: Summary }) {
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <CardTitle>Usage breakdown</CardTitle>
-            <CardDescription>Last {LIMITS.month} days in UTC</CardDescription>
+            <CardDescription>Last {LIMITS.month} days</CardDescription>
           </div>
           <TabsList aria-label="Group usage">
             <TabsTrigger value="models">Models</TabsTrigger>

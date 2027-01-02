@@ -57,7 +57,10 @@ export function TopBar({
   status: Status;
 }) {
   return (
-    <div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-6">
+    <div
+      data-slot="top-bar"
+      className="flex h-15 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-6"
+    >
       <div className="flex min-w-0 items-center gap-3">
         <SidebarTrigger />
         <Separator

@@ -11,7 +11,7 @@ import {
   ServerIcon,
   Wallet01Icon,
 } from '@hugeicons/core-free-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { PATHS } from '../constants';
 import { Activity } from './Activity';
@@ -44,7 +44,7 @@ import {
   useSidebar,
 } from './components/ui/sidebar';
 import { BRAND, PAGES, type Page } from './constants';
-import { Credits } from './Credits';
+import { Credits, useBalance } from './Credits';
 import type { Catalog, Summary, Trial } from './data';
 import { Interactions } from './interactions';
 import { Keys } from './Keys';
@@ -53,6 +53,7 @@ import { Playground } from './Playground';
 import { usePrivacy } from './Privacy';
 import { PrivacyMenu } from './PrivacyMenu';
 import { Providers } from './Providers';
+import { SidebarCredits } from './SidebarCredits';
 import { TopBar } from './TopBar';
 import { visibleCatalog, workspacePage } from './view';
 
@@ -189,7 +190,9 @@ function Navigation({
   page,
   account,
   signout,
+  credits,
 }: Pick<Shell, 'account' | 'signout'> & {
+  credits: ReactNode;
   page: Page;
   privacy: ReturnType<typeof usePrivacy>;
 }) {
@@ -223,6 +226,7 @@ function Navigation({
         </nav>
       </SidebarContent>
       <SidebarFooter className="gap-3 p-3">
+        {credits}
         <SidebarMenu>
           {account.analytics && <PrivacyMenu value={privacy} />}
           {resources.map(({ href, label, icon }) => (
@@ -263,17 +267,16 @@ function Navigation({
 function Panel({
   page,
   adding,
+  funds,
   ...props
-}: Props & { page: Page; adding: boolean }) {
+}: Props & {
+  page: Page;
+  adding: boolean;
+  funds: ReturnType<typeof useBalance>;
+}) {
   switch (page) {
     case 'credits':
-      return (
-        <Credits
-          account={props.account}
-          refresh={props.refresh}
-          adding={adding}
-        />
-      );
+      return <Credits {...funds} refresh={props.refresh} adding={adding} />;
     case 'keys':
       return <Keys {...props} />;
     case 'providers':
@@ -301,8 +304,14 @@ export function Workspace(props: Shell) {
     document.title = PAGES[page] + ' | Gyblos Gateway';
   }, [page]);
   const { models, account, loading, refresh, error, signout } = props;
+  const funds = useBalance(
+    account.workspace,
+    account.now,
+    account.creditsEnabled === true,
+  );
   const privacy = usePrivacy(account.analytics, account.workspace);
   const gatewayOnly = account.buyer === false || models?.buyer === false;
+  const credit = gatewayOnly ? undefined : props.credit;
   const available =
     models &&
     visibleCatalog(
@@ -320,7 +329,16 @@ export function Workspace(props: Shell) {
   return (
     <Interactions value={privacy.client}>
       <SidebarProvider>
-        <Navigation {...{ privacy, account, page, signout }} />
+        <Navigation
+          {...{ privacy, account, page, signout }}
+          credits={
+            <SidebarCredits
+              credit={credit}
+              enabled={account.creditsEnabled === true}
+              available={funds.balance?.availableMicros}
+            />
+          }
+        />
         <SidebarInset className={page === 'playground' ? 'h-dvh' : undefined}>
           <TopBar {...{ page, account, loading, refresh, status }} />
           <div className="page-main">
@@ -328,9 +346,10 @@ export function Workspace(props: Shell) {
             <Panel
               page={page}
               adding={hash === '#credits/add'}
+              funds={funds}
               {...props}
               models={available}
-              credit={gatewayOnly ? undefined : props.credit}
+              credit={credit}
             />
           </div>
         </SidebarInset>

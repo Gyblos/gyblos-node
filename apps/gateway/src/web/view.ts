@@ -30,6 +30,7 @@ import {
 export { readChat, observedChat } from './chat-stream';
 export { tablePage } from './table-page';
 export {
+  creditLines,
   firstScope,
   githubStart,
   loginOptions,

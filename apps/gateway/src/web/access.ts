@@ -57,6 +57,31 @@ export function canClaim(credit?: Trial) {
   return credit?.state === WELCOME_STATUS.ELIGIBLE && !!credit.models?.length;
 }
 
+export function creditLines({
+  welcome,
+  enabled,
+  available,
+}: {
+  welcome?: Trial;
+  enabled: boolean;
+  available?: number;
+}) {
+  return [
+    ...(welcome?.state === WELCOME_STATUS.GRANTED
+      ? [
+          {
+            label: 'Welcome credit',
+            href: '#providers',
+            micros: welcome.remaining,
+          },
+        ]
+      : []),
+    ...(enabled
+      ? [{ label: 'Account credits', href: '#credits', micros: available }]
+      : []),
+  ];
+}
+
 export async function loadSessionModels(
   account: Pick<Summary, 'workspace' | 'buyer' | 'shared' | 'promotions'>,
   signal: AbortSignal,

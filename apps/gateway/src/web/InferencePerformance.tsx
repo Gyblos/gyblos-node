@@ -1,9 +1,8 @@
-import { Activity01Icon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
-import { OBSERVATION } from '../constants';
+import { LIMITS } from '../constants';
 import type { Breakdown, PerformanceReport } from '../performance';
-import { Icon } from './common';
+import { amount, duration } from './common';
 import {
   Card,
   CardContent,
@@ -19,102 +18,116 @@ import {
   SelectTrigger,
   SelectValue,
 } from './components/ui/select';
+import { UI } from './constants';
 import { DataTable, type Column } from './DataTable';
 
 const ranks = ['p50', 'p90', 'p95', 'p99'] as const;
-type Row = readonly [name: string, metric: Breakdown['first']];
+interface Row {
+  name: string;
+  metric: Breakdown['first'];
+  format: (value: number | null) => string;
+}
+function speed(value: number | null) {
+  return value === null ? '—' : amount(value) + ' tokens/s';
+}
 const columns: Column<Row>[] = [
   {
-    label: 'Metric (ms unless stated)',
-    value: ([name]) => name,
-    cell: ([name]) => name,
+    label: 'Metric',
+    value: (row) => row.name,
+    cell: (row) => row.name,
   },
   ...ranks.map((rank) => ({
     label: rank,
     className: 'text-right tabular-nums',
-    value: ([, metric]: Row) => metric[rank],
-    cell: ([, metric]: Row) => metric[rank]?.toLocaleString() ?? '—',
+    cell: ({ metric, format }: Row) => format(metric[rank]),
   })),
   {
-    label: 'Samples / eligible',
+    label: 'Samples',
     className: 'text-right tabular-nums',
-    value: ([, metric]) => metric.samples,
-    cell: ([, metric]) =>
-      `${metric.samples} / ${metric.eligible}` +
-      (metric.low && metric.samples > 0 ? ' *' : ''),
+    value: (row) => row.metric.samples,
+    cell: ({ metric }) => (
+      <>
+        {amount(metric.samples)}
+        {metric.samples < metric.eligible && ' of ' + amount(metric.eligible)}
+        {metric.low && <span className="data-sub">Few samples</span>}
+      </>
+    ),
   },
 ];
 function Totals({ data }: { data: Breakdown }) {
   const totals = [
-    ['Requests', data.total],
-    ['Confirmed successes', data.success],
-    ['Errors', data.errors],
-    ['Interrupted', data.interrupted],
-    ['Cancelled', data.cancelled],
-    ['Cancelled before output', data.beforeOutput],
-    ['Missing observations', data.missing],
-    ['Pending or incomplete', data.incomplete],
-    ['Under review', data.review],
-    ['Cached input tokens', data.cached],
-    ['Reasoning tokens', data.reasoningTokens],
-  ] as const;
+    {
+      name: 'Success rate',
+      value: data.total
+        ? ((UI.pct * data.success) / data.total).toFixed(1) + '%'
+        : '—',
+      detail: amount(data.success) + ' of ' + amount(data.total),
+    },
+    {
+      name: 'Not completed',
+      value: amount(data.errors + data.interrupted + data.cancelled),
+      detail:
+        amount(data.errors) +
+        ' failed, ' +
+        amount(data.interrupted + data.cancelled) +
+        ' stopped',
+    },
+    {
+      name: 'First output',
+      value: duration(data.first.p50),
+      detail: 'p95 ' + duration(data.first.p95),
+    },
+    {
+      name: 'Speed',
+      value: speed(data.tps.p50),
+      detail: 'Median',
+    },
+  ];
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 sm:grid-cols-3 lg:grid-cols-4">
-      {totals.map(([name, value]) => (
-        <div key={name} className="flex items-baseline justify-between gap-3">
-          <dt className="text-[13px] text-muted-foreground">{name}</dt>
-          <dd className="shrink-0 font-medium tabular-nums">
-            {value?.toLocaleString() ?? '—'}
-          </dd>
+    <div className="grid grid-cols-1 divide-y border-t min-[30rem]:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      {totals.map(({ name, value, detail }) => (
+        <div key={name} className="summary-cell">
+          <span>{name}</span>
+          <strong>{value}</strong>
+          <small>{detail}</small>
         </div>
       ))}
-    </dl>
+    </div>
   );
 }
 function Timings({ data }: { data: Breakdown }) {
   const rows: Row[] = [
-    ['First output', data.first],
-    ['First answer text', data.text],
-    ['First reasoning', data.reasoning],
-    ['First tool', data.tool],
-    ['Total duration', data.duration],
-    ['Decode (tokens/s)', data.tps],
-    ['First output, interrupted', data.interruptedFirst],
-    ['First output, cancelled', data.cancelledFirst],
+    { name: 'First output', metric: data.first, format: duration },
+    { name: 'First answer text', metric: data.text, format: duration },
+    { name: 'First reasoning', metric: data.reasoning, format: duration },
+    { name: 'First tool call', metric: data.tool, format: duration },
+    { name: 'Total duration', metric: data.duration, format: duration },
+    { name: 'Speed', metric: data.tps, format: speed },
+    {
+      name: 'First output, interrupted',
+      metric: data.interruptedFirst,
+      format: duration,
+    },
+    {
+      name: 'First output, cancelled',
+      metric: data.cancelledFirst,
+      format: duration,
+    },
   ];
   return (
-    <div>
-      <DataTable
-        label="Inference timings"
-        noun="metrics"
-        rows={rows}
-        columns={columns}
-        rowKey={([name]) => name}
-        text={([name]) => name}
-      />
-      <p className="border-t px-5 py-3 text-xs">
-        * Fewer than {OBSERVATION.small} samples. Tail estimates can vary
-        widely. A dash indicates unavailable data.
-      </p>
-    </div>
-  );
-}
-function Access({ rows }: { rows: PerformanceReport['access'] }) {
-  if (!rows.length) return null;
-  return (
-    <dl className="flex flex-wrap gap-x-6 gap-y-2 px-5 text-[13px]">
-      {rows.map((row) => (
-        <div key={row.kind + row.code} className="flex gap-2">
-          <dt className="text-muted-foreground">
-            {row.kind === OBSERVATION.models
-              ? 'Model list'
-              : 'Before admission'}
-            , HTTP {row.code}
-          </dt>
-          <dd className="font-medium tabular-nums">{row.total}</dd>
-        </div>
-      ))}
-    </dl>
+    <DataTable
+      label="Inference timings"
+      noun="metrics"
+      title="Timings"
+      rows={rows.filter(({ metric }) => metric.eligible > 0)}
+      columns={columns}
+      pageSize={UI.spark}
+      rowKey={(row) => row.name}
+      text={(row) => row.name}
+      empty={
+        <p className="px-5 pb-5 text-[13px] max-sm:px-3.5">No timings yet.</p>
+      }
+    />
   );
 }
 function segmentName(label: string) {
@@ -146,15 +159,9 @@ export function InferencePerformance({
   return (
     <Card className="pb-0">
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-80">
-          <CardTitle className="flex items-center gap-2">
-            <Icon icon={Activity01Icon} />
-            Inference performance
-          </CardTitle>
-          <CardDescription>
-            Gateway entry to observed output over 30 UTC days. Successful
-            streams only, except total duration and the two partial stream rows.
-          </CardDescription>
+        <div className="min-w-0 flex-1 basis-40">
+          <CardTitle>Inference performance</CardTitle>
+          <CardDescription>Last {LIMITS.month} days</CardDescription>
         </div>
         <Select
           items={items}
@@ -178,15 +185,11 @@ export function InferencePerformance({
           </SelectContent>
         </Select>
       </CardHeader>
-      <CardContent className="grid gap-4 px-0">
-        {report.truncated && (
-          <p className="px-5">
-            Showing the {OBSERVATION.groups} largest segments.
-          </p>
-        )}
+      <CardContent className="px-0">
         <Totals data={group?.metrics ?? report.overall} />
-        {!group && <Access rows={report.access} />}
-        <Timings data={group?.metrics ?? report.overall} />
+        <div className="border-t">
+          <Timings data={group?.metrics ?? report.overall} />
+        </div>
       </CardContent>
     </Card>
   );

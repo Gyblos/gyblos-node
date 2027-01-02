@@ -30,7 +30,6 @@ import {
 import { DataTable, type Column } from './DataTable';
 import { TopupDialog } from './TopupDialog';
 import { creditAmount } from './view';
-import type { Props } from './Workspace';
 
 function Funds({ balance }: { balance: Balance }) {
   return (
@@ -233,10 +232,11 @@ function Transactions({ entries }: { entries: Balance['entries'] }) {
   );
 }
 
-function useBalance(workspace: string, now: number) {
+export function useBalance(workspace: string, now: number, enabled: boolean) {
   const [balance, set] = useState<Balance>();
   const [error, warn] = useState('');
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
     void consoleClient(workspace)
@@ -254,16 +254,15 @@ function useBalance(workspace: string, now: number) {
         }
       });
     return () => controller.abort();
-  }, [workspace, now]);
+  }, [workspace, now, enabled]);
   return { balance, error };
 }
 
-export function Credits({
-  account,
-  refresh,
-  adding,
-}: Pick<Props, 'account' | 'refresh'> & { adding: boolean }) {
-  const { balance, error } = useBalance(account.workspace, account.now);
+interface CreditsProps extends ReturnType<typeof useBalance> {
+  refresh: () => void;
+  adding: boolean;
+}
+export function Credits({ balance, error, refresh, adding }: CreditsProps) {
   const [selected, show] = useState<Topup>();
   const [receipt, setReceipt] = useState('');
   function open(order: Topup) {

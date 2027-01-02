@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { markFamily, tablePage } from '@gyblos/gateway/view';
+import { creditLines, markFamily, tablePage } from '@gyblos/gateway/view';
 import { MODEL_FAMILIES } from '@gyblos/protocol/model-family';
 
 const WEB = new URL('../apps/gateway/src/web/', import.meta.url);
@@ -104,4 +104,25 @@ void test('console text never separates values with middle dots', async () => {
     .filter(({ text }) => text.includes('·'))
     .map(({ file }) => file);
   assert.deepEqual(dotted, []);
+});
+
+void test('the sidebar lists welcome and purchased credit separately and never invents a balance', () => {
+  const granted = { state: 'granted', remaining: 3_184_200 } as const;
+  assert.deepEqual(creditLines({ welcome: granted, enabled: false }), [
+    { label: 'Welcome credit', href: '#providers', micros: 3_184_200 },
+  ]);
+  assert.deepEqual(
+    creditLines({ welcome: granted, enabled: true, available: 18_420_000 }),
+    [
+      { label: 'Welcome credit', href: '#providers', micros: 3_184_200 },
+      { label: 'Account credits', href: '#credits', micros: 18_420_000 },
+    ],
+  );
+  assert.deepEqual(
+    creditLines({ enabled: true }),
+    [{ label: 'Account credits', href: '#credits', micros: undefined }],
+    'an unread balance is unknown, not zero',
+  );
+  for (const state of ['expired', 'eligible', 'disabled'] as const)
+    assert.deepEqual(creditLines({ welcome: { state }, enabled: false }), []);
 });

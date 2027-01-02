@@ -237,6 +237,11 @@ export function History({
         label="Recent requests"
         noun="requests"
         title="Recent requests"
+        description={
+          preview
+            ? undefined
+            : `Latest ${LIMITS.history}, last ${LIMITS.month} days`
+        }
         rows={recent}
         rowKey={(hit) => hit.id}
         text={(hit) =>
@@ -301,14 +306,8 @@ export function Activity({ account }: { account: Summary }) {
         description="Inspect recent requests without storing prompts or responses."
       />
       <InferencePerformance report={account.performance} />
+      <History recent={account.recent} />
       <Breakdown account={account} />
-      <section className="grid min-w-0 gap-3" aria-label="Request history">
-        <History recent={account.recent} />
-        <p className="text-xs">
-          Search covers the latest {LIMITS.history} requests within{' '}
-          {LIMITS.month} days. Times use your local time zone.
-        </p>
-      </section>
     </>
   );
 }
