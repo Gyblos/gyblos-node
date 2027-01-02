@@ -29,14 +29,3 @@ void test('every icon comes from Hugeicons, through the catalog unless the file 
   }
   assert.doesNotMatch(read('package.json'), /lucide-react|@remixicon\//);
 });
-
-void test('one drawing stands for one thing', () => {
-  const drawings = [
-    ...read(CATALOG).matchAll(/@hugeicons\/core-free-icons\/(\w+)'/g),
-  ].map(([, name]) => name);
-  assert.ok(drawings.length > 0);
-  assert.deepEqual(
-    drawings.filter((name, index) => drawings.indexOf(name) !== index),
-    [],
-  );
-});

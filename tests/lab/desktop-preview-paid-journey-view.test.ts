@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -7,11 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import { testPages } from '../../lab/tools/desktop-preview/test-pages';
-import { previewStyles } from '../support/desktop-preview-styles';
 import { DEEPSEEK, LLAMA } from './paid-journey-fixtures';
-
-const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
-const source = (path: string) => readFile(new URL(path, preview), 'utf8');
 
 const WIDE = 1200;
 const DRAFT = 'Draft a release note for the desktop update.';
@@ -229,62 +225,6 @@ void test('the chat states show one visible progress or price message each', asy
   assert.doesNotMatch(free, /preview-journey-failure/);
 });
 
-void test('journey navigation changes only the query of the current page', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  assert.doesNotMatch(kit, /location\.pathname/);
-  assert.match(
-    kit,
-    /window\.location\.search = journeyQuery\(route, new URLSearchParams\(location\.search\)\)/,
-  );
-});
-
-void test('the journey models come from the desktop catalog, so DeepSeek keeps its catalog price', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  assert.match(
-    kit,
-    /journeyCatalogModel\(MODEL_IDS\.DEEPSEEK_V4_1_FLASH_1214\)/,
-  );
-  assert.match(
-    kit,
-    /input: Math\.round\(JOURNEY_DEEPSEEK\.input \* PREVIEW_FUNDING\.ATOMIC_PER_USDC\)/,
-  );
-});
-
-void test('journey screens use the shared dropdown and copy the funding address', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  const start = kit.indexOf('const JOURNEY_QUESTION = {');
-  assert.ok(start > 0, 'journey block exists');
-  const block = kit.slice(start, kit.indexOf('export const PREVIEW_CATALOG'));
-  for (const copy of [
-    'Top up',
-    'Preparing payment…',
-    'formatApproximateAnswers(',
-    'per Mtok',
-    'Placeholder QR',
-  ])
-    assert.ok(block.includes(copy), copy);
-  assert.ok(
-    block.includes('<ModelDropdown'),
-    'the composer uses the shared dropdown',
-  );
-  assert.match(
-    block,
-    /function copyJourneyAddress\(\) \{\s*return navigator\.clipboard\.writeText\(PREVIEW_ONBOARDING\.ADDRESS\)/,
-  );
-});
-
-void test('the journey uses theme tokens for the QR and top-up dialog', async () => {
-  const css = await previewStyles();
-  assert.match(
-    css,
-    /\.desktop-frame \.preview-qr \{[^}]*color: var\(--ink\);[^}]*background: var\(--raised\);/,
-  );
-  assert.doesNotMatch(
-    css,
-    /\.desktop-frame \.preview-(qr|topup|price)[^{]*\{[^}]*#[0-9a-fA-F]{3,6}\b/,
-  );
-});
-
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -317,34 +257,4 @@ void test('every model name in the journey is printed right after its lab mark',
       `every ${name} text for ${search} has its mark`,
     );
   }
-});
-
-void test('conversation details and paid-model dialogs name each model with its mark', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  const funds = await source('funds-build.ts');
-  assert.match(
-    kit,
-    /<Pair label="Model" value=\{last \? <PreviewModelName model=\{last\.model\} \/> : '—'\} \/>/,
-  );
-  assert.match(
-    kit,
-    /<strong><PreviewModelName model=\{funds\.model\} \/><\/strong>/,
-  );
-  assert.match(
-    funds,
-    /lead=\{<ModelMark family=\{chatModelFamily\(paidModel\)\} name=\{paidModel\.name\} \/>\}/,
-  );
-  assert.match(
-    funds,
-    /<p className="modal-note"><PreviewModelName model=\{model\} \/> stays selected/,
-  );
-  assert.match(funds, /<PreviewModelName model=\{alternative\} \/> for free/);
-  assert.match(
-    funds,
-    /<strong><PreviewModelName model=\{paidModel\} \/><\/strong>/,
-  );
-  assert.doesNotMatch(
-    funds,
-    /\{model\.name\} stays selected|\{alternative\.name\} for free/,
-  );
 });

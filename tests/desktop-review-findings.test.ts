@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
@@ -32,16 +32,6 @@ const offer = (
   free: input === 0,
   source: MODEL_SOURCE.ANNOUNCED,
   ...extra,
-});
-
-void test('the app draws no window buttons of its own, because macOS already shows the real ones', async () => {
-  const sheets = (await readdir(ui)).filter((name) => name.endsWith('.css'));
-  assert.ok(sheets.length > 0);
-  for (const name of sheets) {
-    const css = await source(name);
-    assert.doesNotMatch(css, /native-controls-space::(?:before|after)/, name);
-    assert.doesNotMatch(css, /data-fullscreen/, name);
-  }
 });
 
 void test('quick actions choose only free offers and show the lowest price of a paid model', async () => {
@@ -146,11 +136,4 @@ void test('Enter in the model search opens the highlighted row, not the first on
   };
   assert.deepEqual(press(true), ['highlighted']);
   assert.deepEqual(press(false), ['first']);
-});
-
-void test('the wallet address keeps its copy button as an icon', async () => {
-  assert.match(
-    await source('Form.tsx'),
-    /<CopyAction [^>]*iconOnly=\{iconOnly\}/,
-  );
 });

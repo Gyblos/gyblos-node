@@ -28,21 +28,3 @@ void test('the error page asks the server again instead of drawing the same fail
   assert.match(source, /onClick=\{retry\}/);
   assert.doesNotMatch(source, /\breset\b/);
 });
-
-void test('old content dims while a query change loads, and never moves with reduced motion', () => {
-  const read = (path: string) =>
-    readFileSync(
-      resolve(import.meta.dirname, '../apps/explorer', path),
-      'utf8',
-    );
-  assert.match(read('components/query-region.tsx'), /aria-busy=\{pending\}/);
-  const css = read('app/globals.css');
-  assert.match(
-    css,
-    /\[data-query-region\]\[aria-busy='true'\] \[data-surface\] \{\s*opacity:/,
-  );
-  assert.match(
-    css,
-    /prefers-reduced-motion: reduce\) \{[\s\S]*animation: none !important;\s*transition: none !important;/,
-  );
-});

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
@@ -9,8 +8,13 @@ import {
   restoreChatArchive,
 } from '@gyblos/desktop/chat-archive-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
-import { responseDetailsAvailable } from '@gyblos/desktop/chat-state';
-import { CHAT_FAILURE } from '@gyblos/desktop/constants';
+import {
+  MESSAGE_STATE,
+  responseDetailsAvailable,
+} from '@gyblos/desktop/chat-state';
+import { CHAT_FAILURE, PAYMENT_METHOD } from '@gyblos/desktop/constants';
+import { FailedTurn } from '@gyblos/desktop/failed-turn';
+import { CHAT_ROLE } from '@gyblos/desktop/ui-constants';
 import {
   continueLimitDraft,
   continueLimitError,
@@ -21,9 +25,11 @@ import {
   replacementResendable,
   whenExhaustedSummary,
 } from '@gyblos/desktop/when-exhausted';
+import { emptyX402 } from '@gyblos/desktop/x402-model';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
 import { model as archiveModel } from './support/chat-archive-fixture';
+import { renderedText } from './support/desktop-markup';
 import { ASK, CONTINUE, STOP } from './support/desktop-when-exhausted';
 
 void test('Limits summarizes the choice read-only and points to Settings', () => {
@@ -242,15 +248,45 @@ void test('Open a channel resends only the latest refused question to the same m
   );
 });
 
-void test('a refusal without a continue limit offers the channels instead of raising it', async () => {
-  const read = (file: string) =>
-    readFile('apps/desktop/src/ui/' + file, 'utf8');
-  assert.match(
-    await read('ExhaustedTurn.tsx'),
-    /\{view\.limited \? \([\s\S]*?Raise limit[\s\S]*?\) : \([\s\S]*?onClick=\{onCheckChannels\}>\s*Check channels/,
-  );
-  assert.match(
-    await read('FailedTurn.tsx'),
-    /<ExhaustedTurn[\s\S]*?onCheckChannels=\{props\.onCheckChannels\}/,
-  );
+void test('a refused channel offers to raise the continue limit only when there is one', () => {
+  const ignore = () => {};
+  const shown = (continueBudgetAtomic: string) =>
+    renderedText(FailedTurn, {
+      message: {
+        id: 'answer',
+        role: CHAT_ROLE.ASSISTANT,
+        text: '',
+        tools: [],
+        model: { id: 'm', name: 'm', free: false },
+        state: MESSAGE_STATE.FAILED,
+        paymentMethod: PAYMENT_METHOD.USDC,
+        sentAt: null,
+        failureReason: CHAT_FAILURE.CONTINUE_LIMIT,
+      },
+      buyer: {
+        state: {
+          summary: emptyX402(),
+          policy: null,
+          channels: { ...CONTINUE, continueBudgetAtomic },
+        },
+        busy: false,
+        settled: true,
+        run: () => Promise.reject(new Error('unused')),
+        stop: () => Promise.reject(new Error('unused')),
+        flush: ignore,
+        refresh: () => Promise.resolve(true),
+      },
+      separateDraft: false,
+      onCheckChannels: ignore,
+      onConnections: ignore,
+      onSellers: ignore,
+      onEdit: ignore,
+      onSettings: ignore,
+    });
+  const limited = shown('5000000');
+  assert.ok(limited.includes('Raise limit'));
+  assert.ok(!limited.includes('Check channels'));
+  const unlimited = shown(NO_SPENDING_CAP_ATOMIC);
+  assert.ok(unlimited.includes('Check channels'));
+  assert.ok(!unlimited.includes('Raise limit'));
 });

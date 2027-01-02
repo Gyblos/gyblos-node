@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -345,20 +344,4 @@ void test('a pick only idle channels can fund waits for the question, so picking
   assert.equal(waits('600', '500000'), false);
   assert.equal(waits(null), false);
   assert.equal(paidPickWaitsForQuestion(null, '1000000'), false);
-});
-
-void test('every way to finish a paid pick tells the app whether the channel waits for the question', async () => {
-  const dialog = await readFile(
-    'apps/desktop/src/ui/PaidSellerDialog.tsx',
-    'utf8',
-  );
-  assert.match(
-    dialog,
-    /picked\.confirm\(\s*policyId,\s*paidPickWaitsForQuestion\(check\.funding, policy\?\.depositAtomic\),?\s*\)/,
-  );
-  const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
-  assert.match(
-    app,
-    /preparation\.select\(waits \? undefined : paidModel\.offerId\)/,
-  );
 });

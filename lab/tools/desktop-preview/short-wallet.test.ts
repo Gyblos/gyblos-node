@@ -215,17 +215,6 @@ document.startViewTransition = (update) =>
   assert.match(held, /id="channel-deposit"[^>]*aria-invalid="true"/);
 });
 
-void test('the design-system screen shows the short-wallet turn component', async () => {
-  const html = await rawPage({ screen: 'design-system' }, 1280);
-  assert.match(html, /Short-wallet failed turn/);
-  assert.match(
-    html,
-    /Not enough USDC to open a channel: need 1\.00, you have 0\.20 \(mainnet\)\./,
-  );
-  assert.match(html, /Copy wallet address/);
-  assert.match(html, /Refresh balance/);
-});
-
 void test('the configured deposit drives the shortfall message', async () => {
   const html = await page({ ...SHORT, [PREVIEW_CHANNELS.DEPOSIT]: '0.50' });
   const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];

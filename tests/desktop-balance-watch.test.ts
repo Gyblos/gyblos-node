@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
 import { MAINNET_RPC_URL } from '@gyblos/config';
@@ -267,17 +266,4 @@ void test('work waits for the window to be visible and can be cancelled', () => 
   page.show(false);
   page.show(true);
   assert.equal(runs, 2);
-});
-
-void test('the app keeps one watch and only the Add funds dialog speeds it up', async () => {
-  const read = (file: string) =>
-    readFile(new URL('../apps/desktop/src/' + file, import.meta.url), 'utf8');
-  assert.equal(
-    (await read('desktop-app.tsx')).split('useBalanceWatch(').length,
-    2,
-  );
-  assert.match(
-    await read('ui/BuyerFunding.tsx'),
-    /export function AddFundsDialog\([\s\S]{0,200}useEffect\(\(\) => addingFunds\(\), \[\]\)/,
-  );
 });

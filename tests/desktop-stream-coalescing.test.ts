@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { ChatController } from '@gyblos/desktop/chat-controller';
@@ -240,14 +239,6 @@ void test('the renderer stream feeds the coalescer and ignores other runs', () =
   assert.deepEqual(rendered, ['AB']);
   assert.equal(unsubscribed, 1);
   assert.equal(frames.pending, 0);
-});
-void test('the buyer stream hook follows progress through the coalescer', async () => {
-  const source = await readFile('apps/desktop/src/ui/useX402.ts', 'utf8');
-  assert.match(source, /followStream\(/);
-  assert.doesNotMatch(source, /onDelta\(progress\.text\)/);
-  assert.match(source, /follow\?\.coalescer\.flush\(\)/);
-  const chat = await readFile('apps/desktop/src/ui/useChatStop.ts', 'utf8');
-  assert.match(chat, /stopBuyer\(current\.id, id, \(\) => x402\.flush\(id\)\)/);
 });
 void test('only pending answers with text render as streaming', () => {
   assert.equal(

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { DEVNET } from '@gyblos/config/network';
@@ -101,47 +100,5 @@ void test('an answer shows the model that answered with its lab mark', () => {
   assert.match(
     html,
     /^<span class="pk-answer-model"><span class="model-mark" data-family="qwen" data-model="qwen3-0\.6b" aria-hidden="true">[\s\S]*?<\/span><span class="pk-answer-model-name" title="qwen3-0\.6b">Qwen3 0\.6B<\/span><\/span>$/,
-  );
-});
-
-void test('the answer actions row starts with the model label for answers with text and uses 16 px light icons', async () => {
-  const source = await readFile('apps/desktop/src/ui/ChatAnswer.tsx', 'utf8');
-  assert.match(
-    source,
-    /<div className="answer-actions">\s*\{message\.text && <AnswerModel model=\{message\.model\} \/>\}/,
-  );
-  assert.equal(source.match(/size=\{16\} weight="light" \/>/g)?.length, 4);
-  assert.doesNotMatch(source, /size=\{14\}/);
-});
-
-void test('wide hover layouts reveal answer actions on hover or focus, keep the latest visible and dim disabled ones', async () => {
-  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
-  const at = css.indexOf('@media (hover: hover) and (min-width: 900px)');
-  assert.ok(at >= 0);
-  const block = css.slice(at, css.indexOf('\n}\n', at));
-  assert.match(block, /\.answer-actions\s+\.ui-icon-button \{\s*opacity: 0;/);
-  assert.match(
-    block,
-    /\.chat-answer:is\(:hover, :focus-within\)\s+\.answer-actions\s+\.ui-icon-button,/,
-  );
-  assert.match(
-    block,
-    /\.chat-turn:has\(> \.chat-answer\):not\(:has\(~ \.chat-turn > \.chat-answer\)\)\s+\.answer-actions\s+\.ui-icon-button \{\s*opacity: 1;/,
-  );
-  assert.match(block, /\.ui-icon-button:disabled \{\s*opacity: 0\.4;/);
-  assert.match(css, /\.pk-value-placeholder \{[^}]*animation: pk-value-pulse/);
-  assert.match(
-    css,
-    /@media \(prefers-reduced-motion: reduce\) \{\s*html \.app\.desktop-frame \.pk-value-placeholder \{\s*animation: none;/,
-  );
-});
-
-void test('the buyer view reports when its first balance read has settled', async () => {
-  const source = await readFile('apps/desktop/src/ui/useX402.ts', 'utf8');
-  assert.match(source, /const \[settled, setSettled\] = useState\(false\);/);
-  assert.match(source, /turns\.leave\(\);\s*setSettled\(true\);/);
-  assert.match(
-    source,
-    /return \{ state, busy, settled, run, stop, flush, refresh \};/,
   );
 });

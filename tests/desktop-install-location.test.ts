@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { INSTALL_LOCATION } from '@gyblos/desktop/constants';
@@ -323,16 +322,6 @@ void test('a move or an open that throws resolves to false, so no error text cro
     await runInstallLocation(failingOpen.deps, INSTALL_ACTION.OPEN_INSTALLED),
     false,
   );
-});
-
-void test('the install prompt cannot be submitted twice and re-reads the prompt after a refusal', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/InstallLocationPrompt.tsx',
-    'utf8',
-  );
-  assert.match(source, /submitting\.current/);
-  assert.match(source, /disabled=\{pending\}/);
-  assert.match(source, /desktopInstall\s*\?\.prompt\(\)/);
 });
 
 void test('the renderer prompt is exactly the four fields the host sends', () => {

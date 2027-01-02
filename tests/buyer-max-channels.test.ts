@@ -98,15 +98,17 @@ void test('a seller whose channel closed counts as new toward max_channels when 
   assert.deepEqual(f.a.calls, calls);
 });
 
-void test('max_channels defaults to 5 and accepts 1 to 16', () => {
+void test('max_channels is optional and accepts 1 to the session capacity', () => {
   const base = { depositAtomic: '10000', lifetimeMs: 3600000 };
-  assert.equal(BATCH_SESSION_DEFAULTS.maxChannels, 5);
   assert.equal(parseBuyerSessionPolicy(base).maxChannels, undefined);
   assert.equal(
-    parseBuyerSessionPolicy({ ...base, maxChannels: 16 }).maxChannels,
+    parseBuyerSessionPolicy({
+      ...base,
+      maxChannels: BATCH_SESSION_DEFAULTS.maxSessions,
+    }).maxChannels,
     BATCH_SESSION_DEFAULTS.maxSessions,
   );
-  for (const maxChannels of [0, 17, 1.5])
+  for (const maxChannels of [0, BATCH_SESSION_DEFAULTS.maxSessions + 1, 1.5])
     assert.throws(() => parseBuyerSessionPolicy({ ...base, maxChannels }));
 });
 

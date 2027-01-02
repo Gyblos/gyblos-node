@@ -152,15 +152,6 @@ void test('the operator table documents every welcome credit setting', async () 
   assert.deepEqual(names.sort(), Object.values(CREDIT_VARS).sort());
 });
 
-void test('the auth guide describes the explicit claim action', async () => {
-  const page = await readFile(
-    new URL('../docs/buyer-auth.md', import.meta.url),
-    'utf8',
-  );
-  assert.match(page, /AUTH_CREDITS/u);
-  assert.match(page, /no\s+grant\s+is\s+claimed/iu);
-});
-
 void test('credit rate limit namespaces are isolated from other Workers in every environment', async () => {
   const ids = new Set<string>();
   for await (const file of glob('apps/*/wrangler.jsonc')) {

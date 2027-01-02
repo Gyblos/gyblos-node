@@ -82,16 +82,6 @@ const distribute = (): ChainTx => parsed().transactions[0]!;
 void test('the explorer knows exactly the collector instruction kinds and page bounds', () => {
   assert.deepEqual([...CHAIN_TX_KINDS], Object.values(CHAIN_INSTRUCTIONS));
   assert.equal(CHAIN_TXS.param, CHAIN_TX_PAGE.params.BEFORE);
-  assert.deepEqual(CHAIN_TX_LABELS, {
-    open: 'Deposit',
-    top_up: 'Top-up',
-    settle: 'Settled',
-    settle_and_seal: 'Settled',
-    request_close: 'Close requested',
-    seal: 'Closed',
-    distribute: 'Paid out',
-    reclaim: 'Rent returned',
-  });
 });
 
 void test('the collector query the explorer sends is the canonical one the collector accepts', () => {

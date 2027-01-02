@@ -1,34 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { mock, test } from 'node:test';
 
-const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
-
-async function transformed(file: string) {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const source = await readFile(file, 'utf8');
-  return transformBrand(source, file, 'apps/desktop') ?? source;
-}
-
-async function view(name: string) {
-  return transformed('apps/desktop/src/ui/' + name + '.tsx');
-}
-
-void test('the answer shows a thinking section between Activity and the answer text', async () => {
-  const answer = await view('ChatAnswer');
-  const activity = answer.indexOf('<TurnActivity');
-  const thinking = answer.indexOf('<PreviewThinking');
-  const text = answer.indexOf('<MessageText');
-  assert.ok(activity > 0, 'Activity stays in place');
-  assert.ok(thinking > activity, 'thinking follows Activity');
-  assert.ok(text > thinking, 'thinking precedes the answer text');
-});
-
-void test('the composer thinking menu offers the declared levels, names them and states the cost', async () => {
-  const menu = await view('ReasoningDropdown');
-  assert.match(menu, /Thinking costs more output tokens\./);
-  assert.match(menu, /support\.levels\.map\(/);
+void test('the composer names each thinking level', async () => {
   const { previewReasoningName } =
     await import('../../lab/tools/desktop-preview/thinking');
   const { REASONING_LEVELS } = await import('@gyblos/protocol/constants');
@@ -36,14 +9,6 @@ void test('the composer thinking menu offers the declared levels, names them and
   assert.equal(previewReasoningName(REASONING_LEVELS.LOW), 'Low');
   assert.equal(previewReasoningName(REASONING_LEVELS.MEDIUM), 'Medium');
   assert.equal(previewReasoningName(REASONING_LEVELS.HIGH), 'High');
-});
-
-void test('the thinking control is off and explained for a model that cannot think', async () => {
-  const menu = await view('ReasoningDropdown');
-  assert.match(
-    menu,
-    /if \(!only\)\s+return \([^;]*aria-disabled="true"[^;]*This model cannot think/,
-  );
 });
 
 void test('thinking is off by default wherever a catalog model can turn it off', async () => {
@@ -59,18 +24,6 @@ void test('thinking is off by default wherever a catalog model can turn it off',
       REASONING_LEVELS.OFF,
       model.id,
     );
-});
-
-void test('the thinking disclosure is a kit component listed in the design catalog', async () => {
-  const kit = await readFile(
-    new URL('views/PreviewKit.tsx.preview', preview),
-    'utf8',
-  );
-  const design = await readFile(new URL('DESIGN.md', preview), 'utf8');
-  for (const name of ['PreviewDisclosure', 'PreviewThinking']) {
-    assert.match(kit, new RegExp('export function ' + name + '\\b'), name);
-    assert.match(design, new RegExp('\\| [^\\n]*`' + name + '`'), name);
-  }
 });
 
 void test('the thinking clock counts whole seconds while live and reports the duration when finished', async () => {
@@ -119,52 +72,11 @@ void test('output tokens split into thinking and answer only when the provider r
   assert.equal(previewOutputSplit(10, 20), null);
 });
 
-void test('response details present output through the shared summary with the split', async () => {
-  const metrics = await view('ResponseMetrics');
-  assert.match(metrics, /DetailSummary/);
-  assert.match(metrics, /previewOutputSplit/);
-  assert.match(metrics, /Billed as output/);
-});
-
-void test('the preview answers include streaming, finished and long thinking examples', async () => {
-  const { PREVIEW_ANSWER } =
-    await import('../../lab/tools/desktop-preview/markdown-sample');
-  assert.equal(PREVIEW_ANSWER.THINKING_STREAMING, 'thinking-streaming');
-  assert.equal(PREVIEW_ANSWER.THINKING_DONE, 'thinking-done');
-  assert.equal(PREVIEW_ANSWER.THINKING_LONG, 'thinking-long');
-});
-
-void test('announced network models carry their catalog id, so the composer thinking menu follows the catalog', async () => {
-  const announced = await transformed(
-    'apps/desktop/src/ui/announced-models.ts',
-  );
-  assert.match(announced, /catalogId: previewCatalogId\(item\.modelId\)/);
+void test('only a catalog model gets a catalog id, so the composer thinking menu follows the catalog', async () => {
   const { previewCatalogId } =
     await import('../../lab/tools/desktop-preview/thinking');
   assert.equal(previewCatalogId('qwen3-0.6b'), 'qwen3-0.6b');
   assert.equal(previewCatalogId('not-a-catalog-model'), undefined);
-});
-
-void test('the composer takes its model and thinking level from the thinking choice on every path, paid included', async () => {
-  const sendState = await transformed('apps/desktop/src/ui/chat-send-state.ts');
-  assert.match(
-    sendState,
-    /const shown = previewThinkingChoice\(composerModel, props\.reasoning, window\.location\.search\);/,
-  );
-  assert.match(
-    sendState,
-    /composerModel: shown\.model,\s*thinking: chatReasoningChoice\(shown\.model, shown\.selection\),/,
-  );
-  assert.doesNotMatch(sendState, /thinking: usingX402/);
-});
-
-void test('the menu reads the preview support table, so the demo levels reach the composer', async () => {
-  const reasoning = await transformed('apps/desktop/src/ui/chat-reasoning.ts');
-  assert.match(
-    reasoning,
-    /const support = previewReasoningSupport\(model\.catalogId\);/,
-  );
-  assert.doesNotMatch(reasoning, /MODEL_CATALOG\.find/);
 });
 
 void test('during a thinking answer the composer shows the level that request uses until the user changes it', async () => {
@@ -263,19 +175,4 @@ void test('thinking turns carry a settled, non-zero cost in USDC', async () => {
     assert.match(amount, /^(0|[1-9][0-9]*)\.[0-9]{1,6}$/);
     assert.ok(Number(amount) > 0, amount);
   }
-  const seeds = await readFile(
-    new URL('../../lab/tools/desktop-preview/chat-seed.ts', import.meta.url),
-    'utf8',
-  );
-  assert.match(
-    seeds,
-    /export function seedThinkingAnswer\(\s*chat: ChatController,\s*sessionId: string,/,
-  );
-  assert.match(seeds, /amount: PREVIEW_THINKING_COST\.SHORT/);
-  assert.match(seeds, /amount: PREVIEW_THINKING_COST\.LONG/);
-  const host = await readFile(
-    new URL('../../lab/tools/desktop-preview/host.ts', import.meta.url),
-    'utf8',
-  );
-  assert.match(host, /seedThinkingAnswer\(\s*conversations,\s*sessionId,/);
 });

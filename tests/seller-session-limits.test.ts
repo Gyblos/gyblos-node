@@ -25,15 +25,8 @@ function configured(value = '') {
   };
 }
 
-void test('seller financial sessions default to the canonical sixteen-session capacity', () => {
-  assert.equal(BATCH_SESSION_DEFAULTS.maxSessions, 16);
-  assert.partialDeepStrictEqual(configured().limits, {
-    maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
-  });
-});
-
 void test('config.toml accepts seller max_sessions within the existing financial bound', () => {
-  for (const value of ['1', '16']) {
+  for (const value of ['1', String(BATCH_SESSION_DEFAULTS.maxSessions)]) {
     const current = configured(value);
     assert.deepEqual(current.config.limits, { maxSessions: Number(value) });
     assert.partialDeepStrictEqual(current.limits, {

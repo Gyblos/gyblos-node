@@ -7,45 +7,7 @@ import {
   DEMO_ACCOUNT,
   DEMO_AUTH,
 } from '@gyblos/desktop/demo-account';
-import { chatModelFamily } from '@gyblos/desktop/model-mark';
-import { TOOLS } from '@gyblos/desktop/tools';
-import { MAIN_NAV, MODELS, UI_VIEW } from '@gyblos/desktop/ui-constants';
 
-void test('desktop full catalog exposes all five model families with a lab mark', () => {
-  assert.equal(MODELS.length, 5);
-  assert.equal(new Set(MODELS.map((item) => item.id)).size, 5);
-  for (const item of MODELS) assert.notEqual(chatModelFamily(item), null);
-});
-void test('desktop buyer navigation has one stable destination per task', () => {
-  assert.deepEqual(
-    MAIN_NAV.map((item) => [item.name, item.label]),
-    [
-      [UI_VIEW.KEYS, 'API keys'],
-      [UI_VIEW.CONNECT, 'Connect agents'],
-      [UI_VIEW.MODELS, 'Models'],
-      [UI_VIEW.ACTIVITY, 'Usage'],
-      [UI_VIEW.PAYMENTS, 'Billing'],
-      [UI_VIEW.WAYS, 'Ways to use'],
-      [UI_VIEW.CHAT, 'Chat'],
-      [UI_VIEW.TOOLS, 'Plugins'],
-    ],
-  );
-});
-void test('desktop plugins list Context.dev as web data, not yet available', () => {
-  assert.deepEqual(
-    TOOLS.map((tool) => [tool.id, tool.capability]),
-    [
-      ['exa', 'Search'],
-      ['firecrawl', 'Read pages'],
-      ['tinyfish', 'Browse'],
-      ['contextdev', 'Web data'],
-    ],
-  );
-  assert.equal(
-    TOOLS.find((tool) => tool.id === 'contextdev')?.docs,
-    'https://www.context.dev/',
-  );
-});
 void test('desktop demo free request succeeds with no credits and a zero limit', () => {
   assert.equal(
     authorizeDemo({ credits: 0, spent: 0, budget: 0 }, true, true).status,

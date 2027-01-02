@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { buildPreview } from './build';
+import { PREVIEW_ONBOARDING } from './constants';
 import { probePreview } from './probe-preview';
 
 const WIDE = 1200;
@@ -29,7 +30,11 @@ after(async () => {
   if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-async function probe(file: string, invoke: string) {
+async function probe(
+  file: string,
+  invoke: string,
+  extra: Record<string, string> = {},
+) {
   const result = await probePreview({
     root,
     dist,
@@ -40,6 +45,7 @@ async function probe(file: string, invoke: string) {
       'connection-state': 'ready',
       funding: 'ready',
       'seller-budget': 'ready',
+      ...extra,
     },
     width: WIDE,
   });
@@ -60,3 +66,27 @@ void test('the sellers window never comes back with a paid offer in place of the
 
 void test('Quick actions opens with the cursor in its search box', () =>
   probe('./check-quick-actions.ts', 'checkQuickActions()'));
+
+const bridges = (invoke: string, extra?: Record<string, string>) =>
+  probe('./check-app-bridges.ts', invoke, extra);
+
+void test('the install prompt submits once, stays open while the move runs and reads the prompt again after a refusal', () =>
+  bridges('checkInstallPrompt()'));
+
+void test('Not now closes the install prompt and tells the host', () =>
+  bridges('checkInstallNotNow()'));
+
+void test('the install prompt also opens during the first-run wallet setup', () =>
+  bridges('checkInstallNotNow()', {
+    [PREVIEW_ONBOARDING.QUERY]: PREVIEW_ONBOARDING.NEW,
+  }));
+
+void test('the window reads the buyer status again when the host reports a new payer', () =>
+  bridges('checkPayerNotice()'));
+
+void test('Escape closes the conversation search without stopping the running answer', () =>
+  bridges('checkHistorySearch()'));
+
+for (const works of [true, false])
+  void test(`copying the wallet address reports ${works ? 'success' : 'a refused clipboard'}`, () =>
+    bridges(`checkCopyFeedback(${works})`));

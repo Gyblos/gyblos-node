@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
@@ -10,25 +9,7 @@ import { ResponseSummary } from '@gyblos/desktop/response-summary';
 
 import { renderMarkup } from './support/desktop-markup';
 
-const root = 'apps/desktop/src';
 const { DEVNET, MAINNET } = SOLANA_NETWORKS;
-
-void test('no text of the app separates values with a middle dot', async () => {
-  const names = await readdir(root, { recursive: true });
-  const found = await Promise.all(
-    names
-      .filter((name) => /\.(tsx?|css|html)$/.test(name))
-      .map(async (name) => {
-        const lines = (await readFile(root + '/' + name, 'utf8')).split('\n');
-        return lines.flatMap((line, index) =>
-          line.includes('\u00b7') || line.includes('\\u00b7')
-            ? [`${name}:${index + 1}`]
-            : [],
-        );
-      }),
-  );
-  assert.deepEqual(found.flat(), []);
-});
 
 void test('the network selector shows in Developer mode, or while the app is on Testnet', () => {
   assert.equal(networkSelectorVisible(false, MAINNET), false);
