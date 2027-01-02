@@ -73,6 +73,9 @@ export async function checkout(
           allowed_payment_method_types: [METHODS.CARD],
           adaptive_pricing: { enabled: false },
           client_reference_id: order.id,
+          expires_at: Math.floor(
+            (order.created + CREDITS.checkoutLife) / CREDITS.millis,
+          ),
           line_items: [
             {
               quantity: 1,

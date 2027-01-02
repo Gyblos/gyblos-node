@@ -251,7 +251,7 @@ Sigue estos pasos solo si aparece **Credits** en tu consola. Los créditos sirve
 
 Si el pago sigue pendiente, vuelve a consultar la misma orden en **Recent top-ups**. **No envíes una segunda transferencia.** Si la transacción ya es definitiva y los créditos siguen sin aparecer, comunícale al operador el identificador de la orden en privado. Nunca compartas una clave privada ni una frase de recuperación.
 
-Si la consola también ofrece **Card**, **Continue to Stripe** abre la página de pago de Stripe. Vuelve a **Credits** para revisar la orden. Los pagos con tarjeta están desactivados de forma predeterminada.
+Si la consola también ofrece **Card**, **Continue to Stripe** abre la página de pago de Stripe. Vuelve a **Credits** para revisar la orden. La página de pago se cierra después de una hora. Durante los primeros 30 días de una cuenta, sus órdenes con tarjeta pueden sumar hasta 20 USD al día, incluidas las que no pagaste. Este límite no se aplica a USDC. Los pagos con tarjeta están desactivados de forma predeterminada.
 
 ### Autoriza una solicitud [#spending]
 
@@ -321,6 +321,7 @@ Con `429`, consulta `error.code`.
 | Código                  | Qué revisar                                                                                                                                         |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `limit_reached`         | Comprueba los límites de la clave y la cuenta. Espera a que terminen las solicitudes en curso.                                                      |
+| `card_limit_reached`    | El importe supera el límite diario con tarjeta de una cuenta nueva. Ingresa un importe menor, espera un día o usa USDC.                             |
 | `seller_token_limit`    | Los tokens solicitados superan el cupo gratuito disponible del vendedor. Acorta la conversación, reduce `max_tokens` o espera al siguiente día UTC. |
 | `provider_rate_limited` | Revisa los límites de la cuenta externa que conectaste.                                                                                             |
 

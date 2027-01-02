@@ -1,7 +1,7 @@
 import { Wallet01Icon } from '@hugeicons/core-free-icons';
 import { useRef, useState } from 'react';
 
-import { CREDITS, type Method } from '../constants';
+import { CREDITS, METHODS, type Method } from '../constants';
 import { Icon, Notice } from './common';
 import { Button } from './components/ui/button';
 import { DialogFooter } from './components/ui/dialog';
@@ -66,16 +66,24 @@ function Methods({
     </Field>
   );
 }
+function dollars(cents: number) {
+  return creditAmount(cents * CREDITS.microsPerCent);
+}
+function withinLimit(cents: number | null, left: number | null) {
+  return cents !== null && (left === null || cents <= left);
+}
 function AmountInput({
   text,
   change,
   busy,
+  left,
 }: {
   text: string;
   change: (text: string) => void;
   busy: boolean;
+  left: number | null;
 }) {
-  const invalid = !!text && topupCents(text) === null;
+  const invalid = !!text && !withinLimit(topupCents(text), left);
   return (
     <Field data-invalid={invalid} data-disabled={busy}>
       <FieldLabel htmlFor="topup-amount">Amount (USD)</FieldLabel>
@@ -98,21 +106,29 @@ function AmountInput({
         </InputGroupAddon>
       </InputGroup>
       <FieldDescription id="amount-hint">
-        Enter {creditAmount(CREDITS.minCents * CREDITS.microsPerCent)} to{' '}
-        {creditAmount(CREDITS.maxCents * CREDITS.microsPerCent)} with up to two
-        decimal places.
+        Enter {dollars(CREDITS.minCents)} to {dollars(CREDITS.maxCents)} with up
+        to two decimal places.
+        {left !== null && (
+          <>
+            {' '}
+            New accounts can add up to {dollars(CREDITS.newCardCents)} a day by
+            card for {CREDITS.newDays} days. You can add {dollars(left)} now.
+          </>
+        )}
       </FieldDescription>
     </Field>
   );
 }
 export function TopupForm({
   methods,
+  cardCents,
   busy,
   send,
   dismiss,
   error,
 }: {
   methods: Method[];
+  cardCents: number | null;
   busy: boolean;
   send: (value: PaymentOrder) => void;
   dismiss: () => void;
@@ -121,7 +137,9 @@ export function TopupForm({
   const [amount, setAmount] = useState('');
   const [selected, select] = useState<Method>();
   const method = topupMethod(methods, selected);
-  const cents = topupCents(amount);
+  const left = method === METHODS.CARD ? cardCents : null;
+  const entered = topupCents(amount);
+  const cents = withinLimit(entered, left) ? entered : null;
   const activity = useInteractions();
   const previous = useRef<PaymentOrder>(undefined);
   function submit() {
@@ -147,7 +165,7 @@ export function TopupForm({
           select={select}
           disabled={busy}
         />
-        <AmountInput text={amount} change={setAmount} busy={busy} />
+        <AmountInput text={amount} change={setAmount} busy={busy} left={left} />
       </FieldGroup>
       <Notice text={error} />
       <DialogFooter>

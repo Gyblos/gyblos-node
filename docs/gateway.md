@@ -1105,8 +1105,12 @@ The installer sets `STRIPE_ENABLED` to `0`. The Worker requires
 secrets to be present. A missing or disabled switch prevents new card orders,
 webhook processing, manual card checks and scheduled card reconciliation.
 Credential provisioning alone cannot enable cards. New card orders also need
-`TOPUPS_ENABLED=1`. Disabling only Stripe keeps separately configured USDC
-available.
+`TOPUPS_ENABLED=1`. During the first 30 days of an account, its card orders are
+limited to 20 USD in a rolling day, paid or not. A larger order returns
+`429 card_limit_reached`. Each Checkout session closes one hour after its order,
+so a late payment cannot exceed the limit. `GET /api/console/credits` returns
+the amount left as `cardCents`, or `null` without a limit. Disabling only Stripe
+keeps separately configured USDC available.
 
 After explicit approval for live payments, register a Stripe HTTPS endpoint at
 `https://<console-host>/webhooks/stripe`. Subscribe to

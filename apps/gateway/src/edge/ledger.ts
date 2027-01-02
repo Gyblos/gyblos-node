@@ -75,6 +75,27 @@ export async function findOrder(db: D1Database, id: string, owner?: string) {
   ).results[0];
   return row ? decodeOrder(row) : undefined;
 }
+const cardSpent =
+  "(SELECT COALESCE(sum(cents),0) FROM credit_orders WHERE owner=? AND method='card' AND created>?)";
+const settled = '(SELECT created_at FROM user WHERE id=?)<=?';
+function cardWindow(owner: string, now: number) {
+  return {
+    spent: [owner, now - LIMITS.day - CREDITS.checkoutLife],
+    settled: [owner, now - CREDITS.newDays * LIMITS.day],
+  };
+}
+function cardAllowance(db: D1Database, owner: string, now: number) {
+  const window = cardWindow(owner, now);
+  return db
+    .prepare(
+      'SELECT CASE WHEN ' +
+        settled +
+        ' THEN NULL ELSE max(0,?-' +
+        cardSpent +
+        ') END AS cents',
+    )
+    .bind(...window.settled, CREDITS.newCardCents, ...window.spent);
+}
 export async function openOrder(
   db: D1Database,
   input: Pick<
@@ -84,9 +105,14 @@ export async function openOrder(
 ) {
   const { id, owner, method, cents, reference, recipient } = input;
   const now = Date.now();
+  const window = cardWindow(owner, now);
   await db
     .prepare(
-      'INSERT INTO credit_orders (id,owner,method,cents,created,reference,recipient) SELECT ?,?,?,?,?,?,? WHERE (SELECT count(*) FROM credit_orders WHERE owner=? AND created>?)<? AND NOT EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) ON CONFLICT(id) DO NOTHING',
+      'INSERT INTO credit_orders (id,owner,method,cents,created,reference,recipient) SELECT ?,?,?,?,?,?,? WHERE (SELECT count(*) FROM credit_orders WHERE owner=? AND created>?)<? AND NOT EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AND (?<>? OR ' +
+        settled +
+        ' OR ?+' +
+        cardSpent +
+        '<=?) ON CONFLICT(id) DO NOTHING',
     )
     .bind(
       id,
@@ -100,12 +126,24 @@ export async function openOrder(
       now - LIMITS.day,
       CREDITS.ordersPerDay,
       owner,
+      method,
+      METHODS.CARD,
+      ...window.settled,
+      cents,
+      ...window.spent,
+      CREDITS.newCardCents,
     )
     .run();
   const row = await findOrder(db, id);
   if (!row) {
     if (await frozen(db, owner)) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
-    return reject(ERRORS.RATE, STATUS.BUSY);
+    const left = (await cardAllowance(db, owner, now).all()).results[0]?.cents;
+    return reject(
+      method === METHODS.CARD && typeof left === 'number' && cents > left
+        ? ERRORS.CARD_LIMIT
+        : ERRORS.RATE,
+      STATUS.BUSY,
+    );
   }
   if (
     row.owner !== owner ||
@@ -179,7 +217,7 @@ async function frozen(db: D1Database, owner: string) {
   ).results.length;
 }
 export async function creditSummary({ DB }: GatewayEnv, owner: string) {
-  const [balances, issues, orders, entries] = await DB.batch([
+  const [balances, issues, orders, entries, card] = await DB.batch([
     DB.prepare(latestBalance).bind(owner, owner),
     DB.prepare('SELECT 1 FROM credit_reviews WHERE owner=? LIMIT 1').bind(
       owner,
@@ -192,6 +230,7 @@ export async function creditSummary({ DB }: GatewayEnv, owner: string) {
     DB.prepare(
       'SELECT kind,ref,amount AS amountMicros,available AS availableMicros,held AS heldMicros,created FROM credit_ledger WHERE owner=? ORDER BY seq DESC LIMIT ?',
     ).bind(owner, CREDITS.history),
+    cardAllowance(DB, owner, Date.now()),
   ]);
   const balance = balances?.results?.[0];
   if (!balance) throw Error(ERRORS.FAILED);
@@ -199,6 +238,7 @@ export async function creditSummary({ DB }: GatewayEnv, owner: string) {
     availableMicros: balance.available,
     heldMicros: balance.held,
     frozen: !!issues?.results?.length,
+    cardCents: card?.results?.[0]?.cents ?? null,
     orders: (orders?.results ?? []).map((row) => ({
       ...row,
       credited: row.credited === 1,

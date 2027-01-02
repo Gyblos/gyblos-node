@@ -240,6 +240,7 @@ export function TopupDialog(props: PaymentProps) {
       ) : canPay ? (
         <TopupForm
           methods={balance.methods}
+          cardCents={balance.cardCents}
           send={(item) => void perform(item, false)}
           busy={busy}
           dismiss={dismiss}

@@ -52,6 +52,7 @@ export const creditBalance = z.object({
   availableMicros: micros,
   heldMicros: micros,
   frozen: z.boolean(),
+  cardCents: z.nullable(micros),
   orders: z.array(topup),
   entries: z.array(movement),
 });
@@ -194,6 +195,8 @@ const messages: Partial<Record<(typeof ERRORS)[keyof typeof ERRORS], string>> =
       'Payment is under review. Check Activity before sending another request.',
     [ERRORS.LIMIT]:
       'The price changed or exceeds your spending limit. Refresh and review the price.',
+    [ERRORS.CARD_LIMIT]:
+      'This amount is over the daily card limit for new accounts. Enter a smaller amount, wait a day or use another payment method.',
     [ERRORS.DUPLICATE]:
       'This request already exists. Check Activity for the result.',
     [ERRORS.BAD]: 'Check the request, model name and token limit.',
