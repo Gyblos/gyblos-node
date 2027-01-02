@@ -19,7 +19,7 @@ void test('DESIGN.md: only the icon catalog imports Hugeicons', () => {
   );
 });
 
-void test('DESIGN.md: no screen hides content in an accordion, except the activity of an answer', () => {
+void test('only the activity of an answer may fold; every other screen keeps its content visible', () => {
   assert.deepEqual(
     sources
       .filter(({ text }) => /<(?:details|summary)\b/.test(text))

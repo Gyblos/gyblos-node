@@ -106,7 +106,7 @@ void test('funds recovery starts only after the wallet is unlocked, and pays fro
 
 void test('Billing adds funds without a balance, finishes an external session and drops an edit when the policy changes', () => {
   assert.deepEqual(result.billing, {
-    addFunds: 1,
+    addFunds: 2,
     actions: [{ action: X402_ACTION.FINISH }],
     editKeptForNewPolicy: false,
   });

@@ -111,7 +111,10 @@ void test('manual baseline accepts one unit and defaults to a bounded number of 
     'utf8',
   );
   assert.match(content, /\n {6}unit:\n {8}description: /);
-  assert.match(content, /max_calls:\n(?: {8}.+\n)*? {8}default: '[1-9]\d*'\n/);
+  const calls = /max_calls:\n(?: {8}.+\n)*? {8}default: '(\d+)'\n/.exec(
+    content,
+  )?.[1];
+  assert.ok(Number(calls) > 0 && Number(calls) <= 100, String(calls));
   assert.match(content, /REVIEW_UNIT: \$\{\{ inputs\.unit \}\}/);
   assert.match(content, /\$\{REVIEW_UNIT:\+--unit "\$REVIEW_UNIT"\}/);
 });

@@ -299,7 +299,18 @@ async function billing(react: ReactPorts) {
     });
   const unsaved = () => document.body.innerText.includes('Unsaved changes');
   return mounted(react, page(external), async (render) => {
-    await click('Add funds');
+    for (const section of ['Balance', 'Payment methods']) {
+      const add = await until(
+        () =>
+          [
+            ...document.querySelectorAll<HTMLButtonElement>(
+              `section[aria-label="${section}"] button`,
+            ),
+          ].find((found) => found.textContent.trim() === 'Add funds'),
+        'Missing Add funds in ' + section,
+      );
+      add.click();
+    }
     await click('Finish session');
     render(page(managed(singleChannel().policyId)));
     await until(
