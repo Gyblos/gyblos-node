@@ -313,10 +313,9 @@ void test('merchant engine returns only requested tool calls and validates strea
   ).text();
   assert.match(answerText, /call_abc/);
   assert.doesNotMatch(answerText, /hidden-canary/);
-  assert.equal(
-    (await once.execute(randomUUID(), question, signal)).status,
-    502,
-  );
+  const uninvited = await once.execute(randomUUID(), question, signal);
+  assert.equal(uninvited.status, 200);
+  assert.doesNotMatch(await uninvited.text(), /call_abc|tool_calls/);
   const toolDelta = (data: unknown) =>
     event({ choices: [{ delta: { tool_calls: [data] }, index: 0 }] });
   const chunks =
@@ -347,7 +346,7 @@ void test('merchant engine returns only requested tool calls and validates strea
   assert.doesNotMatch(text, /hidden-canary/);
   const unsolicited = await stream.execute(randomUUID(), streamChat, signal);
   assert.equal(unsolicited.status, 200);
-  await assert.rejects(unsolicited.text(), /upstream_interrupted/);
+  assert.doesNotMatch(await unsolicited.text(), /call_abc|tool_calls/);
 });
 
 void test('usage can be reported during generation and repeated exactly at the end', async () => {
