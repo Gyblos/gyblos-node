@@ -131,9 +131,7 @@ export function manager<Remote extends BatchDestination>(
         signal.throwIfAborted();
         const pool = await bounded(catalog(state), signal);
         signal.throwIfAborted();
-        return (await bounded(pool.list(), signal)).find(
-          (entry) => entry.terms.sellerNodeId === id,
-        )?.stored;
+        return (await bounded(pool.get(id), signal))?.stored;
       },
       backend: async () =>
         poolChannelBackend(

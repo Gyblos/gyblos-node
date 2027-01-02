@@ -138,7 +138,7 @@ for (const phase of ['genesis', 'bound'] as const) {
 }
 
 for (const action of ['OBSERVE', 'RECOVER']) {
-  for (const phase of ['catalog', 'list']) {
+  for (const phase of ['catalog', 'seller lookup']) {
     void test(`OPEN ${action} releases its turn, pass and shutdown during suspended ${phase}`, async (t) => {
       const f = await multisellerLoopback(null);
       t.after(f.close);
@@ -152,10 +152,15 @@ for (const action of ['OBSERVE', 'RECOVER']) {
         started.resolve();
         await resume.promise;
       };
-      const list = t.mock.method(catalog, 'list', async () => {
-        if (phase === 'list') await stall();
-        return [entry];
-      });
+      const get = t.mock.method(
+        catalog,
+        'get',
+        async (sellerNodeId: string) => {
+          assert.equal(sellerNodeId, entry.terms.sellerNodeId);
+          if (phase === 'seller lookup') await stall();
+          return entry;
+        },
+      );
       const resolve = t.mock.method(catalog, 'resolve', async () => true);
       const withdraw = t.mock.fn(async () => undefined);
       const inspect = t.mock.fn(async () => [entry]);
@@ -191,7 +196,7 @@ for (const action of ['OBSERVE', 'RECOVER']) {
       assert.equal(released, true);
       assert.ok(inspect.mock.callCount() >= calls + 2);
       assert.equal(closed, true);
-      assert.equal(list.mock.callCount(), phase === 'catalog' ? 0 : 2);
+      assert.equal(get.mock.callCount(), phase === 'catalog' ? 0 : 2);
       assert.equal(resolve.mock.callCount(), 0);
       assert.equal(withdraw.mock.callCount(), 0);
     });

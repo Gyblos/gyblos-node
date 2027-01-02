@@ -83,9 +83,7 @@ export async function summarizePool(
     const sellerNodeId = entry.terms.sellerNodeId;
     const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
     const visit = async () => {
-      const current = (await pool.list()).find(
-        (row) => row.terms.sellerNodeId === sellerNodeId,
-      );
+      const current = await pool.get(sellerNodeId);
       if (!current) return;
       if (current.stored?.notCreated) {
         await pool.resolve(sellerNodeId);

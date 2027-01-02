@@ -228,6 +228,7 @@ function quoteStartup(desktop: boolean) {
           finishedChain();
           return {
             list: async () => [],
+            get: unexpected,
             allocate: async () => {
               financialCreations++;
               return unexpected();
