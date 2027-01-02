@@ -1,12 +1,36 @@
 import { serverSentData } from '@gyblos/core/engine-http';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
-import { ERRORS, LIMITS } from '../constants';
-import { parseJson } from '../contract';
+import { ERRORS, LIMITS, STATUS } from '../constants';
+import { parseJson, record } from '../contract';
 import type { EngineCompletion } from './engine-response';
 
+export const ENGINE_REJECTIONS = new Set<number>([
+  STATUS.BAD,
+  STATUS.SIZE,
+  STATUS.UNPROCESSABLE,
+  STATUS.BUSY,
+]);
 function frame(data: unknown) {
   return 'data: ' + JSON.stringify(data) + '\n\n';
+}
+const ENGINE_REFUSED = { error: { [BUYER_API.NEVER_SENT_FIELD]: true } };
+export function engineRefused(value: unknown) {
+  return (
+    record(value) &&
+    record(value.error) &&
+    value.error[BUYER_API.NEVER_SENT_FIELD] === true
+  );
+}
+function refused(event: string) {
+  if (event === AGENT_CHAT.STREAM_DONE) return false;
+  const value = parseJson(event);
+  return (
+    record(value) &&
+    record(value.error) &&
+    ENGINE_REJECTIONS.has(Number(value.error.code))
+  );
 }
 export function engineStream(
   body: ReadableStream<Uint8Array>,
@@ -30,6 +54,7 @@ export function engineStream(
     stop.abort();
     await events.return(undefined).catch(() => {});
   }
+  let first = true;
   return new ReadableStream<Uint8Array>({
     async pull(out) {
       try {
@@ -37,6 +62,12 @@ export function engineStream(
           const event = await events.next();
           if (signal.aborted || event.done) throw Error(ERRORS.UPSTREAM);
           const value = event.value.trim();
+          if (first && refused(value)) {
+            out.enqueue(bytes(frame(ENGINE_REFUSED)));
+            out.close();
+            return await cancel();
+          }
+          first = false;
           if (value === AGENT_CHAT.STREAM_DONE) {
             const final =
               frame({ ...answer.confirmed(), choices: [] }) +

@@ -20,11 +20,13 @@ import { usage, type Counts } from '../usage';
 function invalid(): never {
   throw Error(ERRORS.UPSTREAM);
 }
-function part(value: unknown) {
+const UNPAIRED = /[\uD800-\uDFFF]/gu;
+function part(value: unknown, repair = false) {
   if (value === undefined || value === null) return '';
-  if (typeof value !== 'string' || /[\uD800-\uDFFF]/u.test(value))
-    return invalid();
-  return value;
+  if (typeof value !== 'string') return invalid();
+  const text = value.replace(UNPAIRED, '\uFFFD');
+  if (text !== value && !repair) return invalid();
+  return text;
 }
 function readCalls(parts: ToolCall[], value: unknown, stream: boolean) {
   if (value === undefined || value === null) return;
@@ -135,13 +137,19 @@ export class EngineCompletion {
   private final?: Counts;
   private finished = false;
   private malformed = false;
+  private generated = false;
   private id?: string;
   private readonly created = Math.floor(Date.now() / LIMITS.second);
   constructor(
     private readonly requestId: string,
     private readonly chat: Chat,
     private readonly upstream: string,
+    private readonly fromEngine = false,
   ) {}
+  private limit() {
+    const maximum = this.chat.max_tokens ?? this.chat.max_completion_tokens;
+    return typeof maximum === 'number' ? maximum : invalid();
+  }
   private header() {
     return {
       id: COMPLETION_PREFIX + this.requestId,
@@ -173,10 +181,15 @@ export class EngineCompletion {
       (chunk.role !== undefined && chunk.role !== FREE_CHAT_ROLES.ASSISTANT)
     )
       return invalid();
-    const content = part(chunk.content);
-    const reasoning = part(chunk.reasoning_content ?? chunk.reasoning);
+    const content = part(chunk.content, this.fromEngine);
+    const reasoning = part(
+      chunk.reasoning_content ?? chunk.reasoning,
+      this.fromEngine,
+    );
     const reason = finishReason(value.finish_reason);
     this.collect(chunk.tool_calls, stream);
+    this.generated ||=
+      !!(content || reasoning) || this.malformed || this.calls.length > 0;
     const calls =
       reason && reason !== ENGINE_DONE_REASONS.LENGTH && !this.malformed
         ? completeCalls(this.chat, this.calls, stream)
@@ -221,8 +234,7 @@ export class EngineCompletion {
     if (!choices.length && (!this.finished || value.usage == null))
       return invalid();
     if (value.usage != null) {
-      const maximum = this.chat.max_tokens ?? this.chat.max_completion_tokens;
-      if (typeof maximum !== 'number') return invalid();
+      const maximum = this.fromEngine ? Number.MAX_SAFE_INTEGER : this.limit();
       this.previous = countsFor(value, maximum, this.previous);
       if (this.final && this.previous.output !== this.final.output)
         return invalid();
@@ -232,7 +244,9 @@ export class EngineCompletion {
   }
   confirmed() {
     if (!this.finished || !this.final) return invalid();
-    const { input, output, cachedInputTokens } = this.final;
+    const { input, cachedInputTokens } = this.final;
+    const output = Math.min(this.final.output, this.limit());
+    if (!output && this.generated) return invalid();
     return {
       ...this.header(),
       usage: {

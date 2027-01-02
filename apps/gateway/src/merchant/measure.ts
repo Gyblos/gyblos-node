@@ -14,6 +14,7 @@ import { limitedText, parseJson, record } from '../contract';
 import { channelCost } from '../managed-pricing';
 import type { Delivery } from './delivery';
 import { EngineCompletion } from './engine-response';
+import { engineRefused } from './engine-stream';
 import type { JournalResult } from './journal';
 import type { MerchantOffer, Purchase } from './purchase';
 import { contentType } from './transport-constants';
@@ -36,19 +37,24 @@ async function readStream(
   answer: EngineCompletion,
   purchase: Purchase,
   delivery: Delivery,
+  fromSeller: boolean,
 ) {
   const events = serverSentData(body, {
     eventCharacters: LIMITS.fragment,
     streamCharacters: LIMITS.answer,
   });
   let terminal: Frame | undefined;
+  let first = !fromSeller;
   for await (const raw of events) {
     const data = raw.trim();
     if (data === AGENT_CHAT.STREAM_DONE) {
       if (!terminal) throw Error(ERRORS.UPSTREAM);
       return { ...terminal, ...answer.confirmed() };
     }
-    const next = answer.frame(checkId(parseJson(data), purchase));
+    const value = parseJson(data);
+    if (first && engineRefused(value)) return;
+    first = false;
+    const next = answer.frame(checkId(value, purchase));
     if (!next.choices.length) continue;
     if (next.choices[0]?.finish_reason) terminal = next;
     else delivery.frame(next);
@@ -59,6 +65,7 @@ async function measured(
   response: Response,
   purchase: Purchase,
   delivery: Delivery,
+  fromSeller: boolean,
 ) {
   const { requestId, chat } = purchase;
   const answer = new EngineCompletion(requestId, chat, chat.model);
@@ -70,7 +77,8 @@ async function measured(
     await response.body?.cancel().catch(() => {});
     throw Error(ERRORS.UPSTREAM);
   }
-  if (chat.stream) return readStream(response.body, answer, purchase, delivery);
+  if (chat.stream)
+    return readStream(response.body, answer, purchase, delivery, fromSeller);
   const raw = parseJson(await limitedText(response, LIMITS.answer));
   const frame = answer.frame(checkId(raw, purchase));
   return { ...frame, ...answer.confirmed() };
@@ -93,6 +101,10 @@ function limited(terminal: Terminal, { maxInputTokens }: MerchantOffer) {
     },
   };
 }
+function unsent(requestId: string): Measurement {
+  const result = { requestId, input: 0, output: 0, chargedAtomic: '0' };
+  return { result: { ...result, unsent: true } };
+}
 export async function measure(
   response: Response,
   purchase: Purchase,
@@ -111,17 +123,10 @@ export async function measure(
         (raw.lineId !== requestId || response.status !== STATUS.UNPROCESSABLE))
     )
       throw Error(ERRORS.UPSTREAM);
-    return {
-      result: {
-        requestId,
-        input: 0,
-        output: 0,
-        chargedAtomic: '0',
-        unsent: true,
-      },
-    };
+    return unsent(requestId);
   }
-  const answer = await measured(response, purchase, delivery);
+  const answer = await measured(response, purchase, delivery, fromSeller);
+  if (!answer) return unsent(requestId);
   const terminal = fromSeller ? answer : limited(answer, offer);
   const { prompt_tokens: input, completion_tokens: output } = terminal.usage;
   const finishReason = terminal.choices[0]?.finish_reason;
