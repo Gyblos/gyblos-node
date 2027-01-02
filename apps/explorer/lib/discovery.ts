@@ -10,6 +10,8 @@
 // as all of it.
 // Uptimes change slowly and are read in turns, with a share of each run kept for them.
 
+import { SELLER_POLICY } from '@gyblos/protocol/constants';
+
 import { type ExplorerNetwork } from './config';
 import { DISCOVERY } from './constants';
 import {
@@ -164,12 +166,13 @@ async function sellersOf(run: Run, modelId: string): Promise<Listed[] | null> {
     const query = new URLSearchParams({
       model: modelId,
       limit: String(DISCOVERY.sellersPerPage),
+      [SELLER_POLICY.query]: SELLER_POLICY.requested,
     });
     if (cursor) query.set('cursor', cursor);
     const page = record(await run.read(`/sellers?${query}`), 'sellers page');
     for (const entry of list(page.sellers, 'sellers'))
       try {
-        sellers.push(listedSeller(entry));
+        sellers.push(await listedSeller(entry));
       } catch {
         run.problems.add('seller-record');
       }

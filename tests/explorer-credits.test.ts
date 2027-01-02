@@ -78,6 +78,7 @@ void test('each offer carries what its seller signed about credits, and no valid
     [
       ['m0', 1],
       ['m1', 0],
+      ['m0', 0],
     ],
   );
   assert.ok(

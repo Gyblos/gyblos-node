@@ -60,11 +60,23 @@ Un vendedor cuenta como en línea cuando aparece en el índice de descubrimiento
 
 Cada modelo muestra su laboratorio y el logo de su familia. Un modelo que Gyblos clasificó también tiene categorías, como `coding` o `reasoning`; describen el modelo, no la oferta de un vendedor. En `/models`, el selector de categoría muestra solo los modelos de una categoría y aparece solo cuando un modelo de la lista tiene alguna. La elección queda en la dirección como `?category=coding`, así que un enlace abre la misma tabla. Las categorías vienen del catálogo actual, así que un modelo con actividad pero sin oferta vigente solo aparece en **All**.
 
+**Accept credits** muestra solo los modelos para los que al menos un vendedor en línea acepta [créditos de Gyblos](#creditos). Aparece solo cuando hay alguno, y la elección queda en la dirección como `?credits=1`.
+
 **Asked for, no seller online** lista los modelos que los compradores pidieron sin que un vendedor en línea los ofreciera.
 
 La página de un modelo muestra los precios de pago más bajos que se ofrecen ahora, con "from" cuando otro vendedor cobra más, cuánto costarían tus propias solicitudes con el vendedor más barato para ellas, su uso en el rango y cada vendedor que lo ofrece ahora. **Same price since** es el día en que empezó el precio actual del vendedor; "or before" significa que puede ser más antiguo que el historial de precios que leyó el explorador, que abarca hasta 92 días. El gráfico de solicitudes aparece solo cuando los vendedores de la página explican todas las solicitudes del modelo. El recolector publica los 100 modelos más usados, así que un modelo fuera de ellos no tiene cifras de uso.
 
 Una dirección cuyo modelo exacto no está en oferta, ni en el catálogo, ni en la actividad publicada muestra una página neutra de no-listado sin el texto de la dirección.
+
+## Créditos [#creditos]
+
+**Credits** junto a un modelo o un vendedor significa que el vendedor dice que acepta créditos de Gyblos, como el
+[crédito de bienvenida](/es/buyers/desktop-app#welcome-credit), para ese modelo. En la lista de Models, significa que al
+menos un vendedor en línea los acepta; abre el modelo para ver cuál. En `/sellers`, **Accepts credits** muestra solo esas
+ofertas, y la elección queda en la dirección como `?credits=1`.
+
+El vendedor firma esta declaración y puede cambiarla en cualquier momento. Un vendedor que no publica una declaración
+válida no lleva marca: el explorador no sabe si acepta créditos. La marca no garantiza que tu crédito cubra una solicitud.
 
 ## Marca de verificación y nombres [#verificado]
 

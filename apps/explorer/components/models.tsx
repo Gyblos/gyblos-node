@@ -27,6 +27,7 @@ import {
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
+import { SELLERS_EMPTY } from '../lib/seller-identity';
 import { summarizeUsage } from '../lib/usage';
 import { requestsMeasured } from './activity-report';
 import { Flow } from './board/animated-number';
@@ -34,6 +35,8 @@ import type { SidesFigure } from './board/constants';
 import { Sides } from './board/figure-strip';
 import { RankList, type RankRow } from './board/rank-list';
 import { CategoryControl } from './category-control';
+import { CreditsControl } from './credits-control';
+import { CREDITS_DETAIL, WithCredits } from './credits-mark';
 import { DataTable, type Column, type EntryRow } from './data-table';
 import { ModelLogo } from './model-logo';
 import {
@@ -69,6 +72,13 @@ export const sellersText = (sellers: number) =>
 const freeText = ({ free, sellers }: ModelOffers) =>
   free && free < sellers ? `, ${count(free)} free` : '';
 
+const creditsText = ({ credits, sellers }: ModelOffers) =>
+  !credits
+    ? ''
+    : credits < sellers
+      ? `, ${count(credits)} with credits`
+      : CREDITS_DETAIL;
+
 const fullName = (model: ModelRow) =>
   [model.modelId, model.variant, model.quantization].filter(Boolean).join(' ');
 
@@ -85,7 +95,14 @@ function modelEntry(
     key: modelKey(row),
     href: modelHref(row, query.days),
     cells: [
-      <ModelName key="model" {...row} days={query.days} models={models} />,
+      <WithCredits
+        key="model"
+        accepted={Boolean(now?.credits)}
+        shorten
+        title={`${count(now?.credits ?? 0)} of ${sellersText(now?.sellers ?? 0)} accept Gyblos credits`}
+      >
+        <ModelName {...row} days={query.days} models={models} />
+      </WithCredits>,
       now ? count(now.sellers) + freeText(now) : known.offers ? 0 : NONE,
       ...priceCells(prices),
       now ? count(now.context) : NONE,
@@ -107,7 +124,7 @@ function modelEntry(
       ),
       title: fullName(row),
       detail: now
-        ? `${sellersText(now.sellers)}${freeText(now)}, ${contextText(now.context)}`
+        ? `${sellersText(now.sellers)}${freeText(now)}${creditsText(now)}, ${contextText(now.context)}`
         : known.offers
           ? 'No seller online'
           : 'Offers unknown',
@@ -138,31 +155,43 @@ const readModels = async (query: ExplorerQuery) => {
   return { snapshot, stats, measured };
 };
 
-export async function ModelCategoryFilter({ query }: { query: ExplorerQuery }) {
+export async function ModelFilters({ query }: { query: ExplorerQuery }) {
   const { snapshot, stats } = await readModels(query);
-  const { choices } = categoryFilter(
-    snapshot.models,
-    listedModels(snapshot, stats),
-    query.category,
+  const listed = listedModels(snapshot, stats);
+  const { choices } = categoryFilter(snapshot.models, listed, query.category);
+  const credits = Boolean(query.credits);
+  return (
+    <>
+      {credits || listed.some((row) => row.now?.credits) ? (
+        <CreditsControl selected={credits} />
+      ) : null}
+      <CategoryControl {...choices} />
+    </>
   );
-  return <CategoryControl {...choices} />;
 }
 
 export async function ModelTable({ query }: { query: ExplorerQuery }) {
   const { snapshot, stats, measured } = await readModels(query);
-  if (snapshot.error && stats.error) return <Unavailable />;
+  if (snapshot.error && (stats.error || query.credits)) return <Unavailable />;
   const offersKnown = !snapshot.error;
-  const { rows, choices } = categoryFilter(
+  const { rows: inCategory, choices } = categoryFilter(
     snapshot.models,
     listedModels(snapshot, stats),
     query.category,
   );
+  const rows = query.credits
+    ? inCategory.filter((row) => row.now?.credits)
+    : inCategory;
   if (!rows.length)
     return (
       <EmptyPanel>
-        {choices.selected
-          ? 'No models in this category.'
-          : 'No models on offer, and no requests recorded in this range.'}
+        {query.credits
+          ? choices.selected
+            ? 'No models in this category accept credits right now.'
+            : SELLERS_EMPTY.noCredits
+          : choices.selected
+            ? 'No models in this category.'
+            : 'No models on offer, and no requests recorded in this range.'}
       </EmptyPanel>
     );
   const page = pagedRows(

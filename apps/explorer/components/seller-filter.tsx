@@ -13,6 +13,7 @@ const LABELS: Record<SellerFilter, string> = {
   all: 'All',
   verified: 'Verified',
   free: 'Free',
+  credits: 'Accepts credits',
 };
 const ICONS: Partial<Record<SellerFilter, Drawing>> = {
   verified: VerifiedIcon,

@@ -24,6 +24,7 @@ import { getSellerStats } from '../lib/seller-stats';
 import { readPeriod } from './activity-report';
 import { Flow } from './board/animated-number';
 import { FigureStrip, Sides } from './board/figure-strip';
+import { CREDITS_DETAIL, WithCredits } from './credits-mark';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
 import { FACTS } from './facts';
@@ -185,12 +186,17 @@ export async function SellerOffersSection({
               key: modelKey(offer),
               href: modelHref(offer, query.days),
               cells: [
-                <ModelName
+                <WithCredits
                   key="model"
-                  {...{ modelId, variant, quantization }}
-                  days={query.days}
-                  models={snapshot.models}
-                />,
+                  accepted={offer.acceptsCredits}
+                  shorten
+                >
+                  <ModelName
+                    {...{ modelId, variant, quantization }}
+                    days={query.days}
+                    models={snapshot.models}
+                  />
+                </WithCredits>,
                 ...priceCells(prices),
                 count(offer.contextTokens),
                 <PriceSince
@@ -210,7 +216,9 @@ export async function SellerOffersSection({
                 title: [modelId, variant, quantization]
                   .filter(Boolean)
                   .join(' '),
-                detail: contextText(offer.contextTokens),
+                detail:
+                  contextText(offer.contextTokens) +
+                  (offer.acceptsCredits ? CREDITS_DETAIL : ''),
                 ...priceItem(prices),
               },
             };

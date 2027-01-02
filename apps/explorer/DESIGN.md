@@ -213,6 +213,10 @@ a page never restates them with its own markup.
 - Tables are `DataTable` with 20 rows per page. A table with no rows is
   `EmptyPanel`: one sentence, without header or pager. A table that fits one
   page has no pager.
+- "Credits" in a small neutral chip (`WithCredits`) after the name marks an offer
+  whose seller signed that it accepts Gyblos credits, or a model with at least one.
+  Without a valid declaration nothing is shown, because unknown is not a refusal.
+  On phones the row's detail line says it instead.
 - An offer price is a value and the day it started ("Same price since"), not a
   chart.
 - No help buttons and no explaining paragraphs: a figure that needs a paragraph

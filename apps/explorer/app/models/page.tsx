@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
 import {
-  ModelCategoryFilter,
+  ModelFilters,
   ModelTable,
   OutputPrices,
   UnservedModels,
@@ -56,7 +56,7 @@ export default async function ModelsPage({
       actions={
         <>
           <Suspense fallback={null}>
-            <ModelCategoryFilter query={query} />
+            <ModelFilters query={query} />
           </Suspense>
           <RangeControl days={query.days} />
         </>

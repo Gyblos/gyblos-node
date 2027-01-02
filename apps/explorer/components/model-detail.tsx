@@ -16,6 +16,7 @@ import { readPeriod, requestsMeasured } from './activity-report';
 import { FigureStrip, Sides } from './board/figure-strip';
 import { TextLink } from './board/text-link';
 import { CostCalculator } from './cost-calculator';
+import { CREDITS_DETAIL, WithCredits } from './credits-mark';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
 import { FACTS } from './facts';
@@ -195,14 +196,15 @@ export async function ModelSellers({
               key: nodeId + modelKey(offer),
               href,
               cells: [
-                <SellerCell
-                  key="seller"
-                  nodeId={nodeId}
-                  github={github}
-                  name={names.get(nodeId) ?? null}
-                  online
-                  href={href}
-                />,
+                <WithCredits key="seller" accepted={offer.acceptsCredits}>
+                  <SellerCell
+                    nodeId={nodeId}
+                    github={github}
+                    name={names.get(nodeId) ?? null}
+                    online
+                    href={href}
+                  />
+                </WithCredits>,
                 ...priceCells(prices),
                 count(offer.contextTokens),
                 <PriceSince
@@ -220,9 +222,10 @@ export async function ModelSellers({
                   </span>
                 ),
                 detail:
-                  uptime === null
+                  (uptime === null
                     ? 'Uptime unknown'
-                    : `${uptimeText(uptime)} uptime, 7 days`,
+                    : `${uptimeText(uptime)} uptime, 7 days`) +
+                  (offer.acceptsCredits ? CREDITS_DETAIL : ''),
                 ...priceItem(prices),
               },
             };
