@@ -51,6 +51,7 @@ void test('the lowest paid prices skip offers free on both sides and may come fr
     quantization: null,
     sellers: 3,
     free: 1,
+    credits: 0,
     input: { lowest: 26000n, above: true },
     output: { lowest: 90000n, above: true },
     context: 32768,

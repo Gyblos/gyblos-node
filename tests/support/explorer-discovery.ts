@@ -23,6 +23,7 @@ export interface IndexShape {
   // Node ids whose seller entry is malformed.
   malformed?: Set<string>;
   failUptime?: Set<string>;
+  listings?: Record<string, { catalog: unknown; policy?: string }>;
   perPage?: number;
   // Uptime answers wait this long, so reads overlap.
   uptimeDelayMs?: number;
@@ -92,13 +93,16 @@ export function fakeIndex(shape: IndexShape) {
       const start = Number(url.searchParams.get('cursor') ?? 0);
       const end = Math.min(start + perPage, listed.length);
       return json({
-        sellers: listed.slice(start, end).map((nodeId) => ({
-          catalog: {
-            record: shape.malformed?.has(nodeId)
-              ? { nodeId }
-              : { nodeId, owner: 'o', models: [offer(model)] },
-          },
-        })),
+        sellers: listed.slice(start, end).map(
+          (nodeId) =>
+            shape.listings?.[nodeId] ?? {
+              catalog: {
+                record: shape.malformed?.has(nodeId)
+                  ? { nodeId }
+                  : { nodeId, owner: 'o', models: [offer(model)] },
+              },
+            },
+        ),
         next: end < listed.length ? String(end) : null,
       });
     }
