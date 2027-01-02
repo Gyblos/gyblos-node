@@ -36,5 +36,6 @@ separate decision.
 An operator can stop growth or sales without holding customer funds. An unpaid
 order also keeps the public workspace, because its payment may still arrive.
 Removing a web invitation still closes that workspace and any credit in it, so
-an operator must settle the balance first. Existing installations that sell
-credit must set `TOPUPS_ENABLED=1` when they upgrade.
+an operator must settle the balance first. If that person later orders credit in
+a public account, a new invitation opens the public one. Existing installations
+that sell credit must set `TOPUPS_ENABLED=1` when they upgrade.

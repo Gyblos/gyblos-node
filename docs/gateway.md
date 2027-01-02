@@ -157,10 +157,11 @@ Existing device invitations still require their device flow. Web invitees retain
 their account and gain shared free models when open access is enabled. Public
 and invited accounts have separate ownership records. Changing a public user's
 ID to an invitation isolates the old keys and history. Removing the invitation
-restores the public workspace if registration is still open. An account with a
-credit order is the exception. It stays on its public workspace so an invitation
-cannot hide its balance. See [ADR 0113](adr/0113-open-gateway-free-buyers.md)
-and [ADR 0117](adr/0117-purchased-credit-keeps-its-account.md).
+restores the public workspace while `OPEN_SIGNUP` is `1` or `existing`. An
+account with a credit order is the exception. It stays on its public workspace
+so an invitation cannot hide its balance. See
+[ADR 0113](adr/0113-open-gateway-free-buyers.md) and
+[ADR 0117](adr/0117-purchased-credit-keeps-its-account.md).
 
 #### Close signup
 
@@ -171,9 +172,9 @@ and [ADR 0117](adr/0117-purchased-credit-keeps-its-account.md).
 | `invited`     | Refused             | Lose access until it reopens    |
 | `0`           | Refused             | Lose access, keys and API calls |
 
-Use `existing` to stop growth. Use `0` only as an emergency stop, because it
-also blocks customers who hold purchased credit. No value erases data or
-permanently revokes keys.
+Use `existing` to stop growth. Both `invited` and `0` also block customers who
+hold purchased credit, so keep `0` for an emergency stop. No value erases data
+or permanently revokes keys.
 
 ### Shared welcome credit
 
@@ -1077,11 +1078,12 @@ the current workspace are required for the following credit calls.
   same payment cannot create a second credit. The scheduled Worker also checks a
   bounded set of pending orders.
 
-To pause sales, set `TOPUPS_ENABLED=0`. Customers keep their balance, can spend
-it and see their orders. The Worker still credits payments for orders created
-earlier, including through webhooks and scheduled checks. Setting
-`CREDITS_ENABLED=0` also stops spending, those credits and the recovery of held
-amounts, so keep it for emergencies.
+An installation that already sells credit must set `TOPUPS_ENABLED=1` when it
+upgrades, or sales stop. To pause sales, set `TOPUPS_ENABLED=0`. Customers keep
+their balance, can spend it and see their orders. The Worker still credits
+payments for orders created earlier, including through webhooks and scheduled
+checks. Setting `CREDITS_ENABLED=0` also stops spending, those credits and the
+recovery of held amounts, so keep it for emergencies.
 
 If a top-up stays pending, investigate the original order. Keep access to the
 receiving account and payment records. Reconcile outstanding orders before
@@ -1091,11 +1093,13 @@ authorizing additional spending.
 
 ### Optional Stripe Checkout
 
-The installer sets `STRIPE_ENABLED` to `0`. The Worker requires both switches to
-equal the string `1` and both Stripe secrets to be present. A missing or
-disabled switch prevents new card orders, webhook processing, manual card checks
-and scheduled card reconciliation. Credential provisioning alone cannot enable
-cards. Disabling only Stripe keeps separately configured USDC available.
+The installer sets `STRIPE_ENABLED` to `0`. The Worker requires
+`CREDITS_ENABLED` and `STRIPE_ENABLED` to equal the string `1` and both Stripe
+secrets to be present. A missing or disabled switch prevents new card orders,
+webhook processing, manual card checks and scheduled card reconciliation.
+Credential provisioning alone cannot enable cards. New card orders also need
+`TOPUPS_ENABLED=1`. Disabling only Stripe keeps separately configured USDC
+available.
 
 After explicit approval for live payments, register a Stripe HTTPS endpoint at
 `https://<console-host>/webhooks/stripe`. Subscribe to

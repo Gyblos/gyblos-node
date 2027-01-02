@@ -83,7 +83,9 @@ void test('pausing top-ups refuses new orders while paid ones are credited and t
   assert.equal((await f.request(topupPath, card, f.cookie)).status, 200);
   for (const value of [undefined, '0', 'true']) {
     Object.assign(f.env, { TOPUPS_ENABLED: value });
-    assert.deepEqual((await f.balance()).methods, []);
+    const paused = await f.balance();
+    assert.deepEqual(paused.methods, []);
+    assert.deepEqual(paused.checks, ['card']);
     assert.equal((await f.request(topupPath, order(), f.cookie)).status, 400);
     assert.equal((await f.request(topupPath, card, f.cookie)).status, 400);
   }

@@ -25,10 +25,14 @@ function purchasable(bindings: GatewayEnv, method: unknown): method is Method {
 export async function credits(context: Scope) {
   enabled(context.env);
   const { owner } = await browser(context);
-  const methods = Object.values(METHODS).filter((method) =>
-    purchasable(context.env, method),
+  const checks = Object.values(METHODS).filter((method) =>
+    available(context.env, method),
   );
-  return context.json(await creditSummary(context.env, owner, methods));
+  return context.json({
+    ...(await creditSummary(context.env, owner)),
+    methods: checks.filter((method) => purchasable(context.env, method)),
+    checks,
+  });
 }
 export async function createOrder(context: Scope, ports: GatewayPorts) {
   const bindings = context.env;
