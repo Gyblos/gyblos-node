@@ -12,6 +12,7 @@ checks, not gates.
 | `lab/tools/agent-replay`     | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                                                       |
 | `lab/tools/scenario`         | `pnpm lab:scenario`: deterministic payment-session transcripts over the offline CLI rig ([docs](../docs/lab-scenario.md)).                                         |
 | `lab/tools/concurrency-load` | `pnpm lab:concurrency`: several simultaneous buyers against one real seller process and one engine ([docs](../docs/lab-concurrency.md)).                           |
+| `lab/tools/request-baseline` | `pnpm lab:baseline`: repeated free, newly opened and reused-channel requests on one clock, with their charges ([docs](../docs/lab-request-baseline.md)).           |
 | `lab/tools/answer-speed`     | `measure.py`: time to first token, tokens per second and token counts of one fixed prompt against any OpenAI-compatible address. Python 3.8 or later, no packages. |
 | `lab/tools/desktop-preview`  | `pnpm lab:screenshots`: headless screenshots of every preview screen at two viewports and both themes ([docs](../docs/lab-scenario.md)).                           |
 | `tests/support`              | The authorized-only `pnpm lab:devnet-cli` devnet seller and buyer run (see below), built on the CLI end-to-end support.                                            |
