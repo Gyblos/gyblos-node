@@ -78,7 +78,7 @@ async function claim(
         backed +
         'AND (m.review<=? OR EXISTS (SELECT 1 FROM requests r WHERE r.id=m.id AND r.owner=m.owner AND r.status=?)) AND (m.checked IS NULL OR m.checked<=?) ' +
         "AND (m.seller,m.transport) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)) " +
-        'ORDER BY m.checked,m.review,m.id LIMIT ?) ' +
+        'ORDER BY m.review>?,m.checked,m.review,m.id LIMIT ?) ' +
         'RETURNING ' +
         columns,
     )
@@ -90,6 +90,7 @@ async function claim(
       RESULT.CANCELLED,
       before,
       JSON.stringify(eligible),
+      before,
       MANAGED_POLICY.recoverPerSweep,
     )
     .all();

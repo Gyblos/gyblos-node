@@ -149,7 +149,9 @@ export function bridgePort(
         headers: {
           ...upgrade.headers,
           [BUS.BINDING]: binding,
-          ...(shared && { [BUS.COMMAND]: command }),
+          ...((shared || command === COMMANDS.RECEIPT) && {
+            [BUS.COMMAND]: command,
+          }),
         },
       });
       socket = response.webSocket;

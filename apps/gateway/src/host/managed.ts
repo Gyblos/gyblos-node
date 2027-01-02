@@ -25,6 +25,7 @@ import { limitedText, parseJson, record, selectModel } from '../contract';
 import { managedChat } from '../managed-chat';
 import { nativeReceipt, nativeRelease } from '../managed-pricing';
 import { fault } from '../native-log';
+import { provenReleases } from '../proven-release';
 import { nativeCapacity, responseCode, uuid } from '../wire';
 
 type Send = (request: Request) => Promise<Response>;
@@ -171,10 +172,24 @@ async function lookupReceipt(
   body: unknown,
   signal: AbortSignal,
   send: Send,
+  releases: ReturnType<typeof provenReleases>,
 ) {
   try {
     const input = controlObject(body, [...required, 'model']);
     const lookup = binding(endpoint, input, input.model);
+    const { requestId, seller, model, prices, maxAtomic } = lookup;
+    if (releases.has(requestId, JSON.stringify(lookup.headers)))
+      return Response.json(
+        {
+          lineId: requestId,
+          seller,
+          model,
+          prices,
+          maxAtomic,
+          error: { [BUYER_API.UNCHARGED_FIELD]: true },
+        },
+        { status: STATUS.UNPROCESSABLE },
+      );
     const result = await send(
       new Request(endpoint.url, {
         headers: { ...lookup.headers, [fields.receipt]: '1' },
@@ -305,6 +320,7 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
   } catch {
     throw Error(ERRORS.CONFIG);
   }
+  const releases = provenReleases();
   return {
     nativeCapacity: nativeCapacity(settings.GATEWAY_MANAGED_CAPACITY),
     async run(
@@ -314,7 +330,7 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
       maskScope?: string,
     ) {
       if (command === COMMANDS.RECEIPT)
-        return lookupReceipt(endpoint, body, signal, send);
+        return lookupReceipt(endpoint, body, signal, send, releases);
       if (command !== COMMANDS.CHAT) return unsent(STATUS.MISSING);
       let data: ReturnType<typeof prepare>;
       try {
@@ -322,7 +338,11 @@ export function managedBuyer(settings: NodeJS.ProcessEnv, send: Send = fetch) {
       } catch {
         return unsent(STATUS.BAD);
       }
-      return forward(endpoint, data, signal, send, maskScope);
+      return releases.watch(
+        data.requestId,
+        () => forward(endpoint, data, signal, send, maskScope),
+        JSON.stringify(data.headers),
+      );
     },
     close: async () => {},
   };

@@ -1,4 +1,3 @@
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type { D1Database } from '@gyblos/worker/d1';
 
 import {
@@ -38,49 +37,11 @@ import { completion, type Observation } from './observation';
 import { promotionChat } from './promotions';
 import { openSecret, providerRequest } from './providers';
 import { recheckSoon } from './recheck';
+import { failure, refusal } from './refusals';
 import { sharedChat } from './shared';
 import { byokRequest, requestSlot, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
 
-function failure(status: number, internal: boolean) {
-  switch (status) {
-    case STATUS.AUTH:
-      return internal
-        ? problem(ERRORS.LOGIN, STATUS.DOWN)
-        : problem(ERRORS.PROVIDER, STATUS.PROVIDER);
-    case STATUS.BAD:
-    case STATUS.UNPROCESSABLE:
-      return problem(ERRORS.BAD, status);
-    case STATUS.MISSING:
-      return problem(ERRORS.MODEL, status);
-    case STATUS.BUSY:
-      return problem(internal ? ERRORS.RATE : ERRORS.PROVIDER_RATE, status);
-    case STATUS.FUNDS:
-      return problem(internal ? ERRORS.CREDIT : ERRORS.PROVIDER, status);
-    case STATUS.TIMEOUT:
-      return problem(ERRORS.UNAVAILABLE, status);
-    default:
-      return problem(
-        internal ? ERRORS.UNAVAILABLE : ERRORS.PROVIDER,
-        internal ? STATUS.DOWN : STATUS.PROVIDER,
-      );
-  }
-}
-async function refusal(reply: Response, internal: boolean) {
-  if (internal && reply.status === STATUS.DOWN) {
-    const detail = parseJson(await limitedText(reply, LIMITS.console));
-    const code =
-      record(detail) && record(detail.error) ? detail.error.code : undefined;
-    if (
-      code === FREE_EXECUTION_CODES.DAILY_CAP ||
-      code === FREE_EXECUTION_CODES.BUYER_CAP
-    )
-      return problem(ERRORS.SELLER_LIMIT, STATUS.BUSY);
-  } else {
-    await reply.body?.cancel().catch(() => {});
-  }
-  return failure(reply.status, internal);
-}
 async function route(
   context: Scope,
   actor: Principal,
@@ -315,6 +276,67 @@ async function admit(
   if (typeof original === 'string') return duplicateRequest(original);
   return reject(ERRORS.RATE, STATUS.BUSY);
 }
+type Fail = (
+  reply: Response,
+  sent?: boolean,
+  tokens?: Counts | null,
+) => Promise<Response>;
+async function execute(
+  context: Scope,
+  actor: Principal,
+  destination: Awaited<ReturnType<typeof route>>,
+  delivery: Delivery,
+  { signal, stream }: { signal: AbortSignal; stream: boolean },
+  fail: Fail,
+) {
+  const internal = destination.provider === PROVIDERS.GYBLOS;
+  const denied = await admit(
+    context.env.DB,
+    actor,
+    delivery.entry,
+    destination,
+  );
+  if (denied)
+    return denied.status === STATUS.CONFLICT
+      ? clientFailure(context.req.path, denied)
+      : fail(denied, false);
+  if (delivery.observation) delivery.observation.admitted = true;
+  const free = 'funding' in destination && destination.funding === FUNDING.FREE;
+  try {
+    const response = await destination.send();
+    if (!response.ok)
+      return await fail(
+        delivery.payment ? response : await refusal(response, internal),
+      );
+    if (
+      response.headers.get('content-type')?.startsWith(SSE) &&
+      response.body &&
+      stream
+    )
+      return relay(context, response.body, delivery, free);
+    const { body, tokens } = await buffered(response, delivery);
+    if (signal.aborted)
+      return fail(problem(ERRORS.UPSTREAM, STATUS.PROVIDER), true, tokens);
+    if (body === null)
+      return fail(failure(STATUS.PROVIDER, internal), true, tokens);
+    await delivery.complete(RESULT.OK, STATUS.OK, tokens);
+    return new Response(body, {
+      headers: metadata(delivery.entry, !!delivery.client?.stream),
+    });
+  } catch (error) {
+    if (delivery.payment) {
+      const cut =
+        context.req.raw.signal.aborted &&
+        error instanceof Error &&
+        error.message === ERRORS.UPSTREAM;
+      if (!cut) await delivery.payment.uncertain().catch(() => {});
+      return fail(problem(ERRORS.REVIEW, STATUS.PROVIDER));
+    }
+    return fail(
+      failure(signal.aborted ? STATUS.TIMEOUT : STATUS.PROVIDER, internal),
+    );
+  }
+}
 export async function chat(
   context: Scope,
   actor: Principal,
@@ -335,7 +357,6 @@ export async function chat(
   const { owner } = actor;
   const entry = { id: crypto.randomUUID(), owner, started: Date.now() };
   const complete = completion(db, entry, observation, !!input.stream);
-  const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment = 'payment' in destination ? destination.payment : undefined;
   const recheck = () => payment && recheckSoon(context.env, ports, entry.id);
   async function fail(
@@ -358,38 +379,15 @@ export async function chat(
       response.headers.set('x-request-id', entry.id);
     return response;
   }
-  const denied = await admit(db, actor, entry, destination);
-  if (denied)
-    return denied.status === STATUS.CONFLICT
-      ? clientFailure(context.req.path, denied)
-      : fail(denied, false);
-  if (observation) observation.admitted = true;
-  const free = 'funding' in destination && destination.funding === FUNDING.FREE;
   const delivery = { entry, payment, recheck, observation, client, complete };
-  try {
-    const response = await destination.send();
-    if (!response.ok)
-      return await fail(payment ? response : await refusal(response, internal));
-    if (
-      response.headers.get('content-type')?.startsWith(SSE) &&
-      response.body &&
-      input.stream
-    )
-      return relay(context, response.body, delivery, free);
-    const { body, tokens } = await buffered(response, delivery);
-    if (signal.aborted)
-      return fail(problem(ERRORS.UPSTREAM, STATUS.PROVIDER), true, tokens);
-    if (body === null)
-      return fail(failure(STATUS.PROVIDER, internal), true, tokens);
-    await complete(RESULT.OK, STATUS.OK, tokens);
-    return new Response(body, { headers: metadata(entry, !!client?.stream) });
-  } catch {
-    if (payment) {
-      await payment.uncertain().catch(() => {});
-      return fail(problem(ERRORS.REVIEW, STATUS.PROVIDER));
-    }
-    return fail(
-      failure(signal.aborted ? STATUS.TIMEOUT : STATUS.PROVIDER, internal),
-    );
-  }
+  const work = execute(
+    context,
+    actor,
+    destination,
+    delivery,
+    { signal, stream: !!input.stream },
+    fail,
+  );
+  if (payment) ports.waitUntil?.(work.catch(() => undefined));
+  return work;
 }

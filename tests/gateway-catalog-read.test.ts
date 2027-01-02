@@ -163,3 +163,32 @@ void test('bounded listing readers and a stalled host release only the catalog l
   assert.equal((await next).status, 200);
   assert.equal(chat.readyState, 1);
 });
+
+void test('a receipt lookup uses its own places on a paid route and cannot carry a chat', () => {
+  const seller = 'a'.repeat(64);
+  const { link, attach } = pool('managed-' + seller);
+  const buyer = attach(link.connect('managed-' + seller, 'native:2', binding));
+  const call = (receipt: boolean) =>
+    link.call(randomUUID(), binding, {
+      catalog: false,
+      receipt,
+      busy: () => {},
+    });
+  const lookup = attach(call(true));
+  attach(call(false));
+  attach(call(false));
+  assert.equal(call(false), undefined);
+  for (let i = 1; i < 12; i++) attach(call(true));
+  assert.equal(call(true), undefined);
+  link.message(
+    lookup,
+    JSON.stringify({
+      id: lookup.tag,
+      type: 'request',
+      command: 'chat',
+      body: { requestId: randomUUID(), seller },
+    }),
+  );
+  assert.equal(lookup.readyState, 3);
+  assert.equal(buyer.sent.length, 0);
+});

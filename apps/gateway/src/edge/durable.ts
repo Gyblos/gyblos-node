@@ -48,6 +48,7 @@ export class BuyerBridge {
           )
         : this.connections.call(id, binding, {
             catalog: request.headers.get(BUS.COMMAND) === COMMANDS.MODELS,
+            receipt: request.headers.get(BUS.COMMAND) === COMMANDS.RECEIPT,
             busy: () => {
               busy = true;
             },

@@ -2,19 +2,21 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
-import { managedBuyer } from '@gyblos/gateway/host';
+import { managedBuyer, receiver } from '@gyblos/gateway/host';
 
 import { batchDeferred } from './support/batch-deferred';
 import { asMap } from './support/gateway';
 import {
   chatPath,
   guestAccount,
+  listing,
   managedGateway,
   merchantModel,
   paidInput,
   paidReply,
 } from './support/gateway-managed';
 import { ask, fixture } from './support/gateway-managed-buyer';
+import { merchantFlow } from './support/gateway-merchant-flow';
 import { connect } from './support/gateway-recheck';
 
 const first = 'data: {"choices":[{"delta":{"content":"kept"}}]}\n\n';
@@ -179,4 +181,150 @@ void test('the real buyer finishes a cancelled answer and keeps its receipt', as
   assert.equal(receipt?.status, 200);
   assert.equal((await asMap(receipt)).lineId, job.requestId);
   assert.equal(f.accepted.length, 1);
+});
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+void test('a cancel before the buyer accepts the request keeps proof that nothing was sent', async (t) => {
+  const f = await fixture(t);
+  for (const late of [false, true]) {
+    const caller = new AbortController();
+    const service = managedBuyer(f.settingsHost, async (request) => {
+      const { method } = request;
+      if (method === 'GET' && !request.headers.has('gyblos-managed-receipt'))
+        if (!late) caller.abort();
+      const response = await fetch(request);
+      if (method === 'POST') caller.abort();
+      return response;
+    });
+    const { chat, ...line } = { ...ask(), maxAtomic: '50' };
+    if (late) Object.assign(f.changed, { maxAtomic: '99' });
+    await service.run('chat', { ...line, chat }, caller.signal);
+    const lookup = { ...line, model: chat.model };
+    const proof = await service.run('receipt', lookup, t.signal);
+    assert.equal(proof.status, 422);
+    const data = await asMap(proof);
+    assert.deepEqual(data.error, { gyblos_uncharged: true });
+    assert.equal(data.lineId, line.requestId);
+    const other = { ...lookup, maxAtomic: '49' };
+    assert.equal((await service.run('receipt', other, t.signal)).status, 503);
+  }
+  assert.equal(f.accepted.length, 0);
+});
+
+void test('a merchant request cancelled while it waits keeps proof that it never ran', async (t) => {
+  const started = batchDeferred<void>();
+  const resume = batchDeferred<void>();
+  t.after(() => resume.resolve());
+  const f = await merchantFlow(t, {
+    send: async () => {
+      started.resolve();
+      await resume.promise;
+      return Response.json({}, { status: 500 });
+    },
+  });
+  const running = f.run(f.input());
+  await started.promise;
+  const caller = new AbortController();
+  const waiting = f.input();
+  const answer = f.run(waiting, caller.signal);
+  await pause();
+  caller.abort();
+  resume.resolve();
+  await Promise.all([running, answer]);
+  const { requestId, seller } = waiting;
+  const proof = await f
+    .service()
+    .operator.run('receipt', { requestId, seller }, t.signal);
+  assert.equal(proof.status, 422);
+  const data = await asMap(proof);
+  assert.equal(data.lineId, requestId);
+  assert.equal(f.calls.includes(requestId), false);
+});
+
+void test('receipt lookups and cancelled answers never take the place of a paid call in the connector', async () => {
+  const seller = 'a'.repeat(64);
+  const sent: Record<string, unknown>[] = [];
+  const started: string[] = [];
+  const pipe = receiver(
+    {
+      readyState: 1,
+      bufferedAmount: 0,
+      terminate: () => assert.fail('terminated'),
+      send: (raw) => void sent.push(JSON.parse(raw)),
+    },
+    async (command) => {
+      started.push(command);
+      return new Promise<Response>(() => {});
+    },
+    { account: 'managed-' + seller, nativeCapacity: 2 },
+  );
+  const call = (command: 'chat' | 'receipt') => {
+    const id = crypto.randomUUID();
+    const { chat, ...line } = ask();
+    pipe.receive(
+      JSON.stringify({
+        id,
+        type: 'request',
+        command,
+        body:
+          command === 'chat'
+            ? { ...line, chat }
+            : { ...line, model: chat.model },
+      }),
+    );
+    return id;
+  };
+  pipe.receive(JSON.stringify({ id: call('chat'), type: 'cancel' }));
+  call('receipt');
+  call('chat');
+  call('chat');
+  assert.deepEqual(started, ['chat', 'receipt', 'chat', 'chat']);
+  const refused = call('chat');
+  await pause();
+  assert.deepEqual(
+    sent.filter((frame) => frame.id === refused),
+    [
+      { id: refused, type: 'head', status: 503, sse: false },
+      {
+        id: refused,
+        type: 'chunk',
+        data: '{"error":{"gyblos_never_sent":true}}',
+      },
+      { id: refused, type: 'end' },
+    ],
+  );
+  pipe.cancel();
+});
+
+void test('cancelled answers never delay the check of a payment that blocks its seller', async (t) => {
+  const f = await managedGateway(t, async () =>
+    Response.json({}, { status: 502 }),
+  );
+  const offers = Array.from({ length: 13 }, (_, i) =>
+    listing('queue' + i, i.toString(16).padStart(64, '0')),
+  );
+  f.configure(offers);
+  await f.fund(1000);
+  const key = await f.spend();
+  const ids: string[] = [];
+  for (const offer of offers) {
+    const model = 'managed/' + offer.models[0]?.alias;
+    const answer = await f.post(key, { ...paidInput, model });
+    ids.push(answer.headers.get('x-request-id') ?? '');
+  }
+  f.db.raw
+    .prepare('UPDATE managed_calls SET review=?')
+    .run(Date.now() + 225000);
+  f.db.raw.exec("UPDATE requests SET status='cancelled'");
+  f.db.raw
+    .prepare('UPDATE managed_calls SET review=0,checked=1 WHERE id=?')
+    .run(ids[0]!);
+  const bridge = connect(f, () => ({ status: 503, data: {} }));
+  await bridge.run();
+  const checked = bridge.calls.map(
+    ({ body }) => record(body) && body.requestId,
+  );
+  assert.equal(checked.length, 12);
+  assert.ok(checked.includes(ids[0]!));
 });

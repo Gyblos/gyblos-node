@@ -1,7 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { COMMANDS, DIAGNOSTICS, STATUS, type Command } from '../constants';
+import { record } from '../contract';
 import { fault } from '../native-log';
+import { provenReleases } from '../proven-release';
+import { uuid } from '../wire';
 import { MERCHANT_BATCH } from './batch-constants';
 import { Delivery } from './delivery';
 import { executor, type Job } from './execute';
@@ -76,6 +79,7 @@ function admission(service: Operator) {
 export function createMerchantOperator(options: Operator) {
   const service = { ...options, offer: merchantOffer(options.offer) };
   const queue = admission(service);
+  const releases = provenReleases();
   let recovering: Promise<void> | undefined;
   async function resume() {
     try {
@@ -105,11 +109,15 @@ export function createMerchantOperator(options: Operator) {
     try {
       if (command === COMMANDS.RECEIPT) {
         await recover();
-        return readReceipt(service, body);
+        return readReceipt(service, body, releases.has);
       }
       if (command !== COMMANDS.CHAT) return refusal(STATUS.BAD, true);
-      if (recovering) return refusal(STATUS.BUSY, true);
-      return await queue.admit(body, signal);
+      const admit = async () =>
+        recovering
+          ? refusal(STATUS.BUSY, true)
+          : await queue.admit(body, signal);
+      const id = record(body) && body.requestId;
+      return await (uuid(id) ? releases.watch(id, admit) : admit());
     } catch {
       fault(DIAGNOSTICS.phase.REQUEST);
       return refusal(STATUS.BAD, command === COMMANDS.CHAT);

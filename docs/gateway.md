@@ -551,13 +551,14 @@ journey for each enabled funding mode before announcing signup.
 - When the Worker observes a disconnected stream, it cancels the reader and
   records the delivery outcome even if the client never reads the next chunk. A
   managed charge already being recorded can still complete once. A paid answer
-  finishes on the buyer and is charged in full. The Worker asks for its receipt
-  during the next 15 seconds and the sweep continues after that. The seller
-  stays open to other customers until the 225-second deadline. Without a
-  verified outcome by then the reservation stays in review and blocks the
-  seller. An account can have two unresolved paid requests before their
-  deadline. See [ADR 0118](adr/0118-cancelled-paid-answers-finish.md). Look up
-  the original request before choosing whether to submit a new one.
+  that reached the buyer finishes there and is charged in full. One cancelled
+  earlier is released without charge. The Worker asks for its receipt during the
+  next 15 seconds and the sweep continues after that. The seller stays open to
+  other customers until the 225-second deadline. Without a verified outcome by
+  then the reservation stays in review and blocks the seller. An account can
+  have two unresolved paid requests before their deadline. See
+  [ADR 0118](adr/0118-cancelled-paid-answers-finish.md). Look up the original
+  request before choosing whether to submit a new one.
 - The Worker stores no conversation content in D1. It stores Better Auth session
   data, key records, encrypted connections, key and model usage, request IDs,
   HTTP outcomes, duration and time to first token. Unknown counts stay null. The

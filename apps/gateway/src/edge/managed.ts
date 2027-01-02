@@ -170,7 +170,7 @@ export async function managedPlan(
       active = undefined;
       return rejected(reply.status);
     }
-    await uncertain();
+    if (!body.signal.aborted) await uncertain();
     return problem(ERRORS.REVIEW, STATUS.PROVIDER);
   }
   function filter(frame: Record<string, unknown>) {
@@ -184,7 +184,7 @@ export async function managedPlan(
     active = undefined;
   }
   async function uncertain() {
-    if (active && !body.signal.aborted) await markReview(db, active.entry);
+    if (active) await markReview(db, active.entry);
     active = undefined;
   }
   return {

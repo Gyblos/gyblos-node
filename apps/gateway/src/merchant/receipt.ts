@@ -71,12 +71,19 @@ export function receipt(
     },
   };
 }
-export function readReceipt(service: Service, body: unknown) {
+export function readReceipt(
+  service: Service,
+  body: unknown,
+  released: (id: string) => boolean = () => false,
+) {
   const { requestId, seller } = controlObject(body, ['requestId', 'seller']);
   if (!uuid(requestId) || seller !== service.runtime.terms.sellerNodeId)
     return refusal(STATUS.BAD);
   const entry = service.journal.findRequest(requestId);
-  if (!entry) return refusal(STATUS.MISSING);
+  if (!entry)
+    return released(requestId)
+      ? refusal(STATUS.UNPROCESSABLE, true, requestId)
+      : refusal(STATUS.MISSING);
   if (
     entry.phase === PHASE.DECLINED ||
     (entry.phase === PHASE.ACKNOWLEDGED &&
