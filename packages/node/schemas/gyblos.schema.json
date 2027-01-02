@@ -376,9 +376,10 @@
             }
           },
           "then": {
-            "not": {
-              "required": ["thinking"]
-            }
+            "allOf": [
+              { "not": { "required": ["thinking"] } },
+              { "not": { "required": ["prompt_cache_key"] } }
+            ]
           }
         }
       ],
@@ -415,6 +416,10 @@
         "thinking": {
           "enum": ["enable_thinking", "chat_template"],
           "description": "Only for kind openai: how requests switch the model's thinking. enable_thinking sends enable_thinking and thinking_budget to a hosted provider that accepts them; chat_template sends chat_template_kwargs and reasoning.effort to a local server. Required for any non-off reasoning level on the offer; a recounted local model always uses chat_template."
+        },
+        "prompt_cache_key": {
+          "type": "boolean",
+          "description": "Only for kind openai: send a prompt_cache_key made from the first user message, so that an API that supports the field finds its prompt cache more often. Off by default; a server that does not know the field may refuse the request."
         }
       }
     },

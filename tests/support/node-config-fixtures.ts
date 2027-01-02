@@ -59,6 +59,17 @@ export const VALID_FIXTURES: readonly { name: string; toml: string }[] = [
       }),
   },
   {
+    name: 'hosted openai prompt cache key',
+    toml:
+      BASE +
+      offer({
+        model: 'acme/chat-small',
+        extra: 'custom = true',
+        engine:
+          '{ kind = "openai", url = "https://api.example.com/v1", upstream_model = "acme-chat-small-2026", context_tokens = 131072, prompt_cache_key = true }',
+      }),
+  },
+  {
     name: 'custom model',
     toml:
       BASE +

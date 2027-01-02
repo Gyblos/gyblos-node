@@ -164,6 +164,13 @@ Los [recibos](/es/reference/data-and-privacy#recibos) pueden incluir el conteo d
 
 Un motor que no la informa muestra `not reported by the engine`.
 
+**Ayuda a una API alojada a encontrar su caché.** Si la documentación de tu proveedor menciona `prompt_cache_key`, agrega
+`prompt_cache_key = true` dentro de las llaves de la línea `engine` de la oferta, que debe tener `kind = "openai"`. Tu
+vendedor envía entonces la misma clave en cada turno de una conversación mientras su primer mensaje del usuario no cambie. Así el acierto es más probable, pero no está
+garantizado. La clave es un código hecho con el primer mensaje del usuario, que el proveedor ya recibe, y un valor
+aleatorio que cambia al reiniciar el vendedor. No dice quién es el comprador ni relaciona dos conversaciones cuyos
+primeros mensajes son distintos. No la pongas con otro servidor: si no conoce el campo, puede rechazar las solicitudes.
+
 ## Compruébalo [#compruebalo]
 
 - `gyblos doctor` muestra tu número en la línea `at once`. Si un servidor de llama.cpp o SGLang en esta

@@ -10,6 +10,7 @@ import {
   type RequestOptions,
 } from '@gyblos/protocol/request-options';
 
+import { conversationCacheKey } from './cache-key';
 import {
   OPENAI_HOST,
   OPENAI_NO_REASONING_EFFORT,
@@ -79,6 +80,9 @@ export const completionRequest = (
   ...formatFields(input.options?.response_format),
   [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
     input.maxTokens,
+  ...(settings.promptCacheKey
+    ? { prompt_cache_key: conversationCacheKey(messages) }
+    : {}),
   stream: true,
   stream_options: {
     include_usage: true,

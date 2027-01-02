@@ -64,7 +64,7 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
   refuse,
   create: (offer, { fetch, environment }) => {
     const url = providerEngineUrl(offer.engine.url);
-    const { contextTokens, apiKeyEnv } = offer.engine;
+    const { contextTokens, apiKeyEnv, promptCacheKey } = offer.engine;
     if (!url || contextTokens === undefined)
       throw new Error('OpenAI offer was not checked before creation.');
     const recounted = recountsWithPinnedTokenizer(offer.model);
@@ -82,6 +82,7 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
           recountable: recounted,
           sendsOneToolCall: offer.sendsOneToolCall,
           ...(thinking ? { thinking } : {}),
+          ...(promptCacheKey ? { promptCacheKey } : {}),
           ...(apiKey ? { apiKey } : {}),
         },
         fetch,
