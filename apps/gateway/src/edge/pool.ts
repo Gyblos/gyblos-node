@@ -33,6 +33,7 @@ import {
   ratesFor,
 } from '../managed-pricing';
 import { reject } from './http';
+import { freeBuyers } from './shared';
 import type { GatewayEnv, Principal } from './types';
 
 const rate = z
@@ -74,9 +75,10 @@ function configured(bindings: GatewayEnv): ManagedRoute[] {
     .array(offer)
     .max(MANAGED_POLICY.maxSellers)
     .parse(parseJson(bindings.MANAGED_BUYERS ?? '[]'));
-  const tokens = new Set(
-    parseAccounts(bindings.ACCOUNTS).map((row) => row.secret),
-  );
+  const tokens = new Set([
+    ...parseAccounts(bindings.ACCOUNTS).map((row) => row.secret),
+    ...freeBuyers(bindings).map((row) => row.account.secret),
+  ]);
   const names = new Map<string, string>();
   const sellers = new Set<string>();
   const routes: ManagedRoute[] = [];

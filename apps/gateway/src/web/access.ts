@@ -1,6 +1,6 @@
 import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 
-import { ERRORS, FUNDING, GITHUB_WEB, PATHS, PROVIDERS } from '../constants';
+import { ERRORS, FUNDING, GITHUB_WEB, PATHS, type Funding } from '../constants';
 import { PAGES, type Page } from './constants';
 import {
   catalog,
@@ -102,30 +102,34 @@ export function sharedStatus(models: Catalog['data'], credit?: Trial) {
   const welcome =
     activeWelcome(credit) &&
     models.some((row) => row.funding === FUNDING.WELCOME);
+  const paid = models.some((row) => row.funding === FUNDING.CREDITS);
   const label = free
-    ? 'Free models online'
+    ? paid
+      ? 'Free and paid models online'
+      : 'Free models online'
     : welcome
       ? 'Welcome models online'
-      : canClaim(credit)
-        ? 'Welcome credit available'
-        : 'No Gyblos models available';
-  return { free, welcome, label };
+      : paid
+        ? 'Paid models online'
+        : canClaim(credit)
+          ? 'Welcome credit available'
+          : 'No Gyblos models available';
+  return { free, welcome, paid, label };
 }
 
+const fundingOrder: Funding[] = [
+  FUNDING.FREE,
+  FUNDING.WELCOME,
+  FUNDING.EXTERNAL,
+  FUNDING.CREDITS,
+];
 export function sharedModels(data: Catalog['data'], credit?: Trial) {
   const granted = activeWelcome(credit);
-  const available = data.filter(
-    (model) =>
-      model.owned_by !== PROVIDERS.MANAGED &&
-      (granted || model.funding !== FUNDING.WELCOME),
-  );
-  return granted
-    ? available.sort(
-        (left, right) =>
-          Number(right.funding === FUNDING.FREE) -
-          Number(left.funding === FUNDING.FREE),
-      )
-    : available;
+  const rank = ({ funding }: Catalog['data'][number]) =>
+    funding ? fundingOrder.indexOf(funding) : fundingOrder.length;
+  return data
+    .filter((model) => granted || model.funding !== FUNDING.WELCOME)
+    .sort((left, right) => rank(left) - rank(right));
 }
 
 type Access = Pick<Key, 'managed' | 'external' | 'revoked'>;
@@ -171,6 +175,8 @@ export function keyDescription(
 ) {
   if (shared && promotions)
     return 'After you claim welcome credit, all active keys share that balance on models marked Welcome credit. Free models, when available, use no credit. BYOK is optional.';
+  if (shared && creditsEnabled)
+    return 'New keys can use any available free models. Paid models need a key that can spend credits. BYOK lets a key use your connected providers.';
   if (shared)
     return 'New keys can use any available free models. Enable BYOK only for apps that need your connected providers.';
   if (buyer) return 'Create a separate key for each app or environment.';
@@ -189,11 +195,16 @@ export function keyAccess(
   if (key.revoked !== null) return 'Revoked';
   if (shared) {
     const { free, welcome } = sharedStatus(models, credit);
-    if (free && welcome)
-      return key.external ? 'Free + Welcome + BYOK' : 'Free + Welcome';
-    if (free) return key.external ? 'Free + BYOK' : 'Free models';
-    if (welcome) return key.external ? 'Welcome + BYOK' : 'Welcome credit';
-    return key.external ? 'BYOK' : 'No Gyblos models';
+    const access = [
+      free && 'Free',
+      welcome && 'Welcome',
+      key.managed && 'Credits',
+      key.external && 'BYOK',
+    ].filter(Boolean);
+    if (access.length > 1) return access.join(' + ');
+    if (free) return 'Free models';
+    if (welcome) return 'Welcome credit';
+    return access[0] || 'No Gyblos models';
   }
   if (key.managed) return key.external ? 'Credits + BYOK' : 'Credits';
   if (!buyer) return key.external ? 'BYOK' : 'No chat access';
