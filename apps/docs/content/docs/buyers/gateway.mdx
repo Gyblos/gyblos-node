@@ -248,7 +248,7 @@ Only use these steps if **Credits** appears in your console. Credits pay for man
 
 If a payment stays pending, check the same order again under **Recent top-ups**. **Do not send a second transfer.** If the payment has finalized and the credits are still missing, give the operator the order ID privately. Never share a private key or recovery phrase.
 
-If the console also offers **Card**, **Continue to Stripe** opens a separate checkout. Return to **Credits** to check the order. The checkout closes after one hour. During the first 30 days of an account, its card orders can add up to 20 USD a day, including orders you did not pay. This limit does not apply to USDC. Card payments are disabled by default.
+If the console also offers **Card**, **Continue to Stripe** opens a separate checkout. Return to **Credits** to check the order. The checkout closes after one hour. Until then, open the order in **Recent top-ups** and select **Show payment link** to return to it. During the first 30 days of an account, its card orders can add up to 20 USD a day, including orders you did not pay. An order stops counting after 25 hours. This limit does not apply to USDC. Card payments are disabled by default.
 
 ### Authorize a request [#spending]
 
@@ -317,7 +317,7 @@ For `429`, read `error.code`.
 | Code                    | What to check                                                                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `limit_reached`         | Check the key and account limits. Wait for active calls to finish.                                                                            |
-| `card_limit_reached`    | The amount is over the daily card limit of a new account. Enter a smaller amount, wait a day or use USDC.                                     |
+| `card_limit_reached`    | The amount is over the daily card limit of a new account. Enter a smaller amount, try again after 25 hours or use USDC.                       |
 | `seller_token_limit`    | The requested tokens exceed the seller’s remaining free allowance. Shorten the conversation, lower `max_tokens` or wait for the next UTC day. |
 | `provider_rate_limited` | Check the limits of the external account you connected.                                                                                       |
 

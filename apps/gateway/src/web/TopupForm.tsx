@@ -22,8 +22,9 @@ import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
 import { PAYMENT_NAMES } from './constants';
 import { useInteractions } from './interactions';
 import {
-  creditAmount,
-  topupCents,
+  cardHint,
+  dollars,
+  orderCents,
   topupMethod,
   type PaymentOrder,
 } from './view';
@@ -66,24 +67,19 @@ function Methods({
     </Field>
   );
 }
-function dollars(cents: number) {
-  return creditAmount(cents * CREDITS.microsPerCent);
-}
-function withinLimit(cents: number | null, left: number | null) {
-  return cents !== null && (left === null || cents <= left);
-}
 function AmountInput({
   text,
   change,
   busy,
-  left,
+  invalid,
+  hint,
 }: {
   text: string;
   change: (text: string) => void;
   busy: boolean;
-  left: number | null;
+  invalid: boolean;
+  hint: string | null;
 }) {
-  const invalid = !!text && !withinLimit(topupCents(text), left);
   return (
     <Field data-invalid={invalid} data-disabled={busy}>
       <FieldLabel htmlFor="topup-amount">Amount (USD)</FieldLabel>
@@ -108,13 +104,7 @@ function AmountInput({
       <FieldDescription id="amount-hint">
         Enter {dollars(CREDITS.minCents)} to {dollars(CREDITS.maxCents)} with up
         to two decimal places.
-        {left !== null && (
-          <>
-            {' '}
-            New accounts can add up to {dollars(CREDITS.newCardCents)} a day by
-            card for {CREDITS.newDays} days. You can add {dollars(left)} now.
-          </>
-        )}
+        {hint && ' ' + hint}
       </FieldDescription>
     </Field>
   );
@@ -137,11 +127,9 @@ export function TopupForm({
   const [amount, setAmount] = useState('');
   const [selected, select] = useState<Method>();
   const method = topupMethod(methods, selected);
-  const left = method === METHODS.CARD ? cardCents : null;
-  const entered = topupCents(amount);
-  const cents = withinLimit(entered, left) ? entered : null;
   const activity = useInteractions();
   const previous = useRef<PaymentOrder>(undefined);
+  const cents = orderCents(amount, method, cardCents, previous.current);
   function submit() {
     if (!method || !cents || busy) return;
     activity?.order(method, cents);
@@ -165,7 +153,13 @@ export function TopupForm({
           select={select}
           disabled={busy}
         />
-        <AmountInput text={amount} change={setAmount} busy={busy} left={left} />
+        <AmountInput
+          text={amount}
+          change={setAmount}
+          busy={busy}
+          invalid={!!amount && cents === null}
+          hint={method === METHODS.CARD ? cardHint(cardCents) : null}
+        />
       </FieldGroup>
       <Notice text={error} />
       <DialogFooter>

@@ -196,7 +196,7 @@ const messages: Partial<Record<(typeof ERRORS)[keyof typeof ERRORS], string>> =
     [ERRORS.LIMIT]:
       'The price changed or exceeds your spending limit. Refresh and review the price.',
     [ERRORS.CARD_LIMIT]:
-      'This amount is over the daily card limit for new accounts. Enter a smaller amount, wait a day or use another payment method.',
+      'This amount is over the daily card limit for new accounts. Enter a smaller amount, try again in about a day or use another payment method.',
     [ERRORS.DUPLICATE]:
       'This request already exists. Check Activity for the result.',
     [ERRORS.BAD]: 'Check the request, model name and token limit.',

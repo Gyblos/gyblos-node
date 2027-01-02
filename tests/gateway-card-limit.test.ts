@@ -74,3 +74,19 @@ void test('a card checkout closes one hour after its order', async (t) => {
   const expires = Number(body.get('expires_at'));
   assert.ok(expires >= before + 3600 && expires <= before + 3605);
 });
+
+void test('an order that failed at Stripe can be retried at once but not when its checkout would be too short', async (t) => {
+  const { f, buy, left } = await rig(t);
+  const card = order(2000);
+  f.checkout.url = '';
+  assert.equal((await buy(2000, card))[0], 502);
+  assert.equal(await left(), 0);
+  f.checkout.url = 'https://checkout.stripe.com/c/pay/synthetic';
+  assert.equal((await buy(2000, card))[0], 200);
+  f.db.raw
+    .prepare('UPDATE credit_orders SET checkout=NULL,created=created-?')
+    .run(hour / 2);
+  const calls = f.sent.length;
+  assert.equal((await buy(2000, card))[0], 400);
+  assert.equal(f.sent.length, calls);
+});

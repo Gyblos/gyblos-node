@@ -21,6 +21,7 @@ import {
   creditAmount,
   paymentLink,
   paymentQr,
+  reopenable,
   type PaymentOrder,
 } from './view';
 
@@ -232,7 +233,9 @@ export function TopupDialog(props: PaymentProps) {
           dismiss={dismiss}
           check={() => void perform(order, true)}
           recover={
-            canPay && !paid && order.method === METHODS.USDC
+            canPay &&
+            !paid &&
+            reopenable(order.method, props.existing?.created ?? Date.now())
               ? () => void perform(order, false)
               : undefined
           }

@@ -254,6 +254,7 @@ export const CREDITS = {
   newCardCents: 2000,
   newDays: 30,
   checkoutLife: 3_600_000,
+  checkoutStart: 1_740_000,
   millis: 1000,
   history: 30,
   checkBatch: 4,
