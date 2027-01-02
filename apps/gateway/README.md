@@ -37,6 +37,8 @@ installation before launch.
 | `scripts`      | First-time configuration, client build and connector image build                           |
 | `migrations`   | Generated D1 schema history                                                                |
 
+[DESIGN.md](DESIGN.md) holds the visual and interaction rules of the console.
+
 ## Try the contracts locally
 
 From the repository root with the pinned Node and pnpm versions, run the
