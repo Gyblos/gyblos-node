@@ -19,13 +19,13 @@ import {
 } from '../constants';
 import {
   limitedText,
-  parseAccounts,
   parseInvitations,
   parseJson,
   record,
   selectModel,
   sharedBuyer,
   type Chat,
+  type Invitation,
   type Member,
 } from '../contract';
 import { problem, reject } from './http';
@@ -47,12 +47,28 @@ const slot = z.strictObject({
 });
 const pool = z.array(slot).min(1).max(SHARED.maxSlots);
 
+function unbilled(bindings: GatewayEnv) {
+  return (
+    bindings.CREDITS_ENABLED !== CREDITS.enabled &&
+    bindings.STRIPE_ENABLED !== CREDITS.enabled
+  );
+}
+export function publicAccess(bindings: GatewayEnv) {
+  return (
+    (bindings.OPEN_SIGNUP === SHARED.enabled ||
+      bindings.OPEN_SIGNUP === SHARED.existing) &&
+    unbilled(bindings)
+  );
+}
+export function signupOpen(bindings: GatewayEnv) {
+  return (
+    bindings.OPEN_SIGNUP === SHARED.enabled && freeBuyers(bindings).length > 0
+  );
+}
 export function freeBuyers(bindings: GatewayEnv) {
   if (
-    (bindings.OPEN_SIGNUP !== SHARED.enabled &&
-      bindings.OPEN_SIGNUP !== SHARED.invited) ||
-    bindings.CREDITS_ENABLED === CREDITS.enabled ||
-    bindings.STRIPE_ENABLED === CREDITS.enabled ||
+    (!publicAccess(bindings) &&
+      !(bindings.OPEN_SIGNUP === SHARED.invited && unbilled(bindings))) ||
     !bindings.GITHUB_CLIENT_ID ||
     !/^[A-Za-z0-9_.-]+$/.test(bindings.GITHUB_CLIENT_ID) ||
     !bindings.GITHUB_CLIENT_SECRET ||
@@ -119,39 +135,68 @@ export function promotionSlots(bindings: GatewayEnv) {
     sponsor ? [{ account, ...sponsor }] : [],
   );
 }
-export function webMember(
-  bindings: GatewayEnv,
-  id: unknown,
-): Member | undefined {
-  if (typeof id !== 'string' || !BUYER_ACCOUNT_ID.test(id)) return;
-  const invite = parseInvitations(bindings.ACCOUNTS).find(
-    (row) => row.id === id,
-  );
-  if (invite && 'secret' in invite) return;
-  if (!invite && bindings.OPEN_SIGNUP !== SHARED.enabled) return;
-  if (!freeBuyers(bindings).length) return invite;
+function invitation(bindings: GatewayEnv, id: string) {
+  return parseInvitations(bindings.ACCOUNTS).find((row) => row.id === id);
+}
+function publicMember(id: string): Member {
   return {
     shared: true,
     id,
-    login: invite?.login ?? 'github-' + id,
-    name: invite?.id ?? SHARED.ownerPrefix + id,
+    login: 'github-' + id,
+    name: SHARED.ownerPrefix + id,
   };
+}
+function invitedMember(
+  bindings: GatewayEnv,
+  invite: Invitation | undefined,
+): Member | undefined {
+  if (!invite || 'secret' in invite || !freeBuyers(bindings).length)
+    return invite;
+  return { shared: true, id: invite.id, login: invite.login, name: invite.id };
+}
+async function publicAccount({ DB }: GatewayEnv, id: string) {
+  const { results } = await DB.prepare(
+    'SELECT EXISTS (SELECT 1 FROM credit_orders WHERE owner=user.id) AS ordered FROM user WHERE name=?',
+  )
+    .bind(SHARED.ownerPrefix + id)
+    .all();
+  return results[0];
+}
+export async function webMember(
+  bindings: GatewayEnv,
+  id: unknown,
+): Promise<Member | undefined> {
+  if (typeof id !== 'string' || !BUYER_ACCOUNT_ID.test(id)) return;
+  const invite = invitation(bindings, id);
+  if (publicAccess(bindings)) {
+    const existing = await publicAccount(bindings, id);
+    if (
+      existing?.ordered === 1 ||
+      (!invite && (existing || signupOpen(bindings)))
+    )
+      return publicMember(id);
+  }
+  if (invite && 'secret' in invite) return;
+  return invitedMember(bindings, invite);
 }
 export function accountName(member: Member) {
   return 'shared' in member ? member.name : member.id;
 }
-export function currentMember(
+export async function currentMember(
   bindings: GatewayEnv,
   name: unknown,
-): Member | undefined {
+): Promise<Member | undefined> {
   if (typeof name !== 'string') return;
-  const id = name.startsWith(SHARED.ownerPrefix)
-    ? name.slice(SHARED.ownerPrefix.length)
-    : name;
-  const member =
-    webMember(bindings, id) ??
-    parseAccounts(bindings.ACCOUNTS).find((row) => row.id === id);
-  return member && accountName(member) === name ? member : undefined;
+  if (!name.startsWith(SHARED.ownerPrefix))
+    return invitedMember(bindings, invitation(bindings, name));
+  const id = name.slice(SHARED.ownerPrefix.length);
+  if (!publicAccess(bindings) || !BUYER_ACCOUNT_ID.test(id)) return;
+  if (
+    invitation(bindings, id) &&
+    (await publicAccount(bindings, id))?.ordered !== 1
+  )
+    return;
+  return publicMember(id);
 }
 
 export class NoSlot extends Error {

@@ -70,7 +70,8 @@ operator login, GitHub OAuth bindings and disabled billing switches as open
 registration. The web invitation keeps its workspace and keys. The Worker checks
 membership on every authenticated request. Removing an invitation in this mode
 blocks its sessions and keys. Existing public workspaces also lose access. Set
-`OPEN_SIGNUP=0` to disable shared access entirely.
+`OPEN_SIGNUP=0` to disable shared access entirely. To stop new signups without
+closing existing public accounts, use [`existing`](#close-signup) instead.
 
 A device invitation keeps its dedicated buyer, even with this setting. If there
 is no web OAuth app, retain the device flow. Never repurpose a personal buyer
@@ -148,16 +149,31 @@ IDs). The native connector gets the corresponding `GATEWAY_ACCOUNT`,
 `GATEWAY_TOKEN`, `GATEWAY_OPERATOR_ID`, `GATEWAY_ORIGIN`, `GATEWAY_FREE_NODES`
 and `GATEWAY_WELCOME=0`. Slot IDs use `free-` and 1–24 lowercase letters or
 digits. Never reuse a bridge secret. Open access requires a valid pool and both
-GitHub bindings. Enabling either billing switch disables public access.
+GitHub bindings. Enabling either billing switch disables public access. If the
+pool becomes unusable, new signups stop and existing accounts keep their keys,
+history and other routes.
 
 Existing device invitations still require their device flow. Web invitees retain
 their account and gain shared free models when open access is enabled. Public
 and invited accounts have separate ownership records. Changing a public user's
 ID to an invitation isolates the old keys and history. Removing the invitation
-restores the public workspace if registration is still open. Setting
-`OPEN_SIGNUP=0` closes the public path for new requests, including sessions and
-keys. It does not erase data or permanently revoke keys. See
-[ADR 0113](adr/0113-open-gateway-free-buyers.md).
+restores the public workspace if registration is still open. An account with a
+credit order is the exception. It stays on its public workspace so an invitation
+cannot hide its balance. See [ADR 0113](adr/0113-open-gateway-free-buyers.md)
+and [ADR 0117](adr/0117-purchased-credit-keeps-its-account.md).
+
+#### Close signup
+
+| `OPEN_SIGNUP` | New public accounts | Existing public accounts        |
+| ------------- | ------------------- | ------------------------------- |
+| `1`           | Accepted            | Keep access                     |
+| `existing`    | Refused             | Keep access and can sign in     |
+| `invited`     | Refused             | Lose access until it reopens    |
+| `0`           | Refused             | Lose access, keys and API calls |
+
+Use `existing` to stop growth. Use `0` only as an emergency stop, because it
+also blocks customers who hold purchased credit. No value erases data or
+permanently revokes keys.
 
 ### Shared welcome credit
 
@@ -1040,6 +1056,7 @@ bindings separately from the connector.
 | Binding           | Role                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------ |
 | `CREDITS_ENABLED` | Only the string `1` enables credits and spending. The installer sets `0`.                        |
+| `TOPUPS_ENABLED`  | Only the string `1` accepts new top-up orders. The installer sets `0`.                           |
 | `USDC_RECIPIENT`  | Public Solana wallet address for payments, never a private key or token account address          |
 | `SOLANA_RPC_URL`  | Operator-controlled HTTPS endpoint for independent mainnet reads. Keep any access token private. |
 
@@ -1059,6 +1076,12 @@ the current workspace are required for the following credit calls.
   transfer, mint, destination and exact balance change. Repeated checks of the
   same payment cannot create a second credit. The scheduled Worker also checks a
   bounded set of pending orders.
+
+To pause sales, set `TOPUPS_ENABLED=0`. Customers keep their balance, can spend
+it and see their orders. The Worker still credits payments for orders created
+earlier, including through webhooks and scheduled checks. Setting
+`CREDITS_ENABLED=0` also stops spending, those credits and the recovery of held
+amounts, so keep it for emergencies.
 
 If a top-up stays pending, investigate the original order. Keep access to the
 receiving account and payment records. Reconcile outstanding orders before

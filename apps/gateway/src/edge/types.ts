@@ -42,6 +42,7 @@ export interface GatewayEnv {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   CREDITS_ENABLED?: string;
+  TOPUPS_ENABLED?: string;
   MANAGED_BUYERS?: string;
   STRIPE_ENABLED?: string;
   STRIPE_SECRET_KEY?: string;

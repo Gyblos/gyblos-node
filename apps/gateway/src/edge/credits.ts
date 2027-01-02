@@ -17,11 +17,16 @@ function available(bindings: GatewayEnv, method: unknown): method is Method {
     (method === METHODS.USDC && nativeEnabled(bindings))
   );
 }
+function purchasable(bindings: GatewayEnv, method: unknown): method is Method {
+  return (
+    bindings.TOPUPS_ENABLED === CREDITS.enabled && available(bindings, method)
+  );
+}
 export async function credits(context: Scope) {
   enabled(context.env);
   const { owner } = await browser(context);
   const methods = Object.values(METHODS).filter((method) =>
-    available(context.env, method),
+    purchasable(context.env, method),
   );
   return context.json(await creditSummary(context.env, owner, methods));
 }
@@ -34,7 +39,7 @@ export async function createOrder(context: Scope, ports: GatewayPorts) {
   if (
     !uuid(id) ||
     confirm !== true ||
-    !available(bindings, method) ||
+    !purchasable(bindings, method) ||
     Object.keys(value).some(
       (field) => !['id', 'method', 'cents', 'confirm'].includes(field),
     ) ||

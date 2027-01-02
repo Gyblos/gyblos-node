@@ -252,7 +252,7 @@ export async function browser(context: Scope): Promise<Principal> {
   const session = await auth(context.env).api.getSession({
     headers: context.req.raw.headers,
   });
-  const account = currentMember(context.env, session?.user.name);
+  const account = await currentMember(context.env, session?.user.name);
   if (
     !session ||
     !account ||
@@ -292,7 +292,7 @@ export async function identify(context: Scope): Promise<Principal> {
     .bind(key.id, key.referenceId)
     .all();
   const policy = results[0];
-  const account = currentMember(context.env, policy?.name);
+  const account = await currentMember(context.env, policy?.name);
   if (
     !account ||
     !policy ||
