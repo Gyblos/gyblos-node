@@ -1048,6 +1048,8 @@ Two migrations share the prefix `0017` because each was applied to a remote
 database under that name before the branches met. They touch different tables
 and can run in either order. Do not rename either file: D1 tracks migrations by
 file name, so a renamed one would run again and fail. The next one is `0019`.
+The [D1 upgrade check](gateway.md#d1-upgrade-checks) accepts them in either
+order.
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
