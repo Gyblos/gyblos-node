@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   fetchModels,
@@ -128,6 +129,36 @@ void test('the HTTPS migration preserves populated policy and presence records w
   );
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
+
+eachStorage(
+  'a renewal keeps the seller HTTPS route listed until the next presence replaces it',
+  async ({ call, publish, sellers }) => {
+    const node = indexNode();
+    const online = async (sequence: number) => {
+      const catalog = node.catalog(sequence);
+      const presence = await node.presence(sequence + 1, catalog);
+      const httpsProof = await sellerHttpsProof(presence, origin, node.signer);
+      assert.ok(httpsProof);
+      return { catalog, presence, httpsProof };
+    };
+    const routes = async () => ({
+      https: (await sellers(query)).body.sellers,
+      iroh: (await sellers('model=' + MODEL)).body.sellers,
+      models: (await (await call('/v1/models?transport=https')).json()).models
+        .length,
+    });
+    const first = await online(1);
+    assert.equal((await publish(first.catalog)).status, 201);
+    assert.equal((await publish(first.presence, first)).status, 201);
+    const before = { https: [first], iroh: [], models: 1 };
+    assert.deepEqual(await routes(), before);
+    const next = await online(3);
+    assert.equal((await publish(next.catalog)).status, 201);
+    assert.deepEqual(await routes(), before);
+    assert.equal((await publish(next.presence, next)).status, 201);
+    assert.deepEqual(await routes(), { https: [next], iroh: [], models: 1 });
+  },
+);
 
 eachStorage(
   'auto lists each eligible node once and compatible views paginate dual sellers without changing v2',

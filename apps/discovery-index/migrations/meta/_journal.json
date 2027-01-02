@@ -78,6 +78,13 @@
       "when": 1798615055357,
       "tag": "0017_seller_https_routes",
       "breakpoints": false
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798854536658,
+      "tag": "0018_catalog_renewals",
+      "breakpoints": false
     }
   ]
 }

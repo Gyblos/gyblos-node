@@ -83,9 +83,16 @@ export async function gapIndex(t: TestContext) {
     const node = indexNode();
     nodes.add(node.nodeId);
     let sequence = 0;
+    let listed: ReturnType<typeof node.sign> | undefined;
     const send = (record: ReturnType<typeof node.sign>) =>
       publishRecord({ baseUrl: BASE, record, fetch: globalThis.fetch });
     async function catalog() {
+      if (listed)
+        await send(
+          await node.withdrawal(++sequence, listed, {
+            issuedAt: listed.record.issuedAt,
+          }),
+        );
       const draft = node.catalog(++sequence, {
         models: [modelId],
         issuedAt: Date.now(),
@@ -106,6 +113,7 @@ export async function gapIndex(t: TestContext) {
         })),
       });
       await send(signed);
+      listed = signed;
       return async () =>
         send(await node.presence(++sequence, signed, { issuedAt: Date.now() }));
     }
@@ -113,8 +121,8 @@ export async function gapIndex(t: TestContext) {
       list: async () => void (await (await catalog())()),
       async renew(gapMs = GAP_MS) {
         const presence = await catalog();
-        const listed = delay(gapMs).then(presence);
-        t.after(() => listed);
+        const returned = delay(gapMs).then(presence);
+        t.after(() => returned);
       },
     };
   }
