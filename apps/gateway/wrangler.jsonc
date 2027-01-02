@@ -53,6 +53,7 @@
     "API_ORIGIN": "https://localhost:8787",
     "PRODUCT_ANALYTICS": "0",
     "CREDITS_ENABLED": "0",
+    "TOPUPS_ENABLED": "0",
     "OPEN_SIGNUP": "0",
     "STRIPE_ENABLED": "0",
   },

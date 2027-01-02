@@ -132,6 +132,7 @@ export async function withCard(
   t.after(() => f.db.raw.close());
   Object.assign(f.env, {
     CREDITS_ENABLED: '1',
+    TOPUPS_ENABLED: '1',
     STRIPE_ENABLED: '1',
     STRIPE_SECRET_KEY: secret,
     STRIPE_WEBHOOK_SECRET: hook,

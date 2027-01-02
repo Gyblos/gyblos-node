@@ -77,6 +77,29 @@ void test('disabling Stripe pauses manual checks, webhooks and recovery on exist
   assert.equal((await f.balance()).availableMicros, 5_000_000);
 });
 
+void test('pausing top-ups refuses new orders while paid ones are credited and the balance stays visible', async (t) => {
+  const f = await withCard(t);
+  const card = order();
+  assert.equal((await f.request(topupPath, card, f.cookie)).status, 200);
+  for (const value of [undefined, '0', 'true']) {
+    Object.assign(f.env, { TOPUPS_ENABLED: value });
+    const paused = await f.balance();
+    assert.deepEqual(paused.methods, []);
+    assert.deepEqual(paused.checks, ['card']);
+    assert.equal((await f.request(topupPath, order(), f.cookie)).status, 400);
+    assert.equal((await f.request(topupPath, card, f.cookie)).status, 400);
+  }
+  assert.equal(f.sent.length, 1);
+  f.markPaid();
+  assert.equal((await f.webhook()).status, 200);
+  const check = await f.request(checkPath, { id: card.id }, f.cookie);
+  assert.equal((await asMap(check)).credited, true);
+  const account = await f.balance();
+  assert.equal(account.availableMicros, 5_000_000);
+  assert.ok(Array.isArray(account.orders));
+  assert.equal(account.orders.length, 1);
+});
+
 void test('a confirmed card order fixes the amount and the return destination before checkout', async (t) => {
   const f = await withCard(t);
   const card = order();

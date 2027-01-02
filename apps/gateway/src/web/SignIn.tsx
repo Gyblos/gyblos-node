@@ -244,7 +244,7 @@ function Form({
       {options.open ? (
         web && <p className="help">No card, wallet or device code required.</p>
       ) : (
-        <p className="help">Only invited GitHub accounts can sign in.</p>
+        <p className="help">New accounts need an invitation.</p>
       )}
     </form>
   );

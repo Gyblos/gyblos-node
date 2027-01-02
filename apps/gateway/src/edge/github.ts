@@ -16,7 +16,7 @@ import {
   TOKEN_PREFIX,
 } from '../constants';
 import { limitedText, parseInvitations, parseJson, record } from '../contract';
-import { freeBuyers, promotionSlots, webMember } from './shared';
+import { promotionSlots, publicAccess, webMember } from './shared';
 import type { GatewayEnv, GatewayPorts } from './types';
 
 const parameters = z.strictObject({
@@ -44,7 +44,7 @@ function client(bindings: GatewayEnv) {
     !/^[A-Za-z0-9_.-]+$/.test(clientId) ||
     !origin.startsWith('https://') ||
     new URL(origin).origin !== origin ||
-    (!webInvitations(bindings).length && !freeBuyers(bindings).length)
+    (!webInvitations(bindings).length && !publicAccess(bindings))
   )
     throw Error(ERRORS.CONFIG);
   return { clientId, clientSecret, redirectURI: origin + PATHS.githubCallback };
@@ -112,7 +112,7 @@ async function identity(
     profile.id <= 0
   )
     throw Error(ERRORS.LOGIN);
-  const member = webMember(bindings, String(profile.id));
+  const member = await webMember(bindings, String(profile.id));
   if (!member) throw Error(ERRORS.DENIED);
   if (
     'shared' in member &&

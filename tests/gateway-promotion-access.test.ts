@@ -124,8 +124,8 @@ void test('an unusable campaign signer or service disables campaign-only signup 
     });
     const access = await asMap(await f.request('/api/console/device'));
     assert.equal(access.open, undefined);
-    assert.equal(access.github, undefined);
-    assert.equal((await f.request('/api/console/github', {})).status, 403);
+    assert.equal(access.github, true);
+    assert.equal(await f.signIn(860 + i), undefined);
     f.env.SHARED_BUYERS = JSON.stringify([sponsored]);
     const user = await f.join(760 + i);
     const summary = await asMap(await user.consoleCall('summary'));

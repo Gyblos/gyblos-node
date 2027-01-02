@@ -133,7 +133,7 @@ function Topups({
                       {order.credited ? 'Credited' : 'Pending'}
                     </Badge>
                     {!order.credited &&
-                      balance.methods.includes(order.method) && (
+                      balance.checks.includes(order.method) && (
                         <Button
                           variant="outline"
                           size="sm"

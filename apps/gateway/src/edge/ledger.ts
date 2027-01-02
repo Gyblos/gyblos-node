@@ -178,11 +178,7 @@ async function frozen(db: D1Database, owner: string) {
       .all()
   ).results.length;
 }
-export async function creditSummary(
-  { DB }: GatewayEnv,
-  owner: string,
-  methods: Method[],
-) {
+export async function creditSummary({ DB }: GatewayEnv, owner: string) {
   const [balances, issues, orders, entries] = await DB.batch([
     DB.prepare(latestBalance).bind(owner, owner),
     DB.prepare('SELECT 1 FROM credit_reviews WHERE owner=? LIMIT 1').bind(
@@ -200,7 +196,6 @@ export async function creditSummary(
   const balance = balances?.results?.[0];
   if (!balance) throw Error(ERRORS.FAILED);
   return {
-    methods,
     availableMicros: balance.available,
     heldMicros: balance.held,
     frozen: !!issues?.results?.length,

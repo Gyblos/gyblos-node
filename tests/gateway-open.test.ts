@@ -168,15 +168,6 @@ void test('no signup through disabled or invalid pools, no paid routes or shared
     { OPEN_SIGNUP: '0' },
     { CREDITS_ENABLED: '1' },
     { STRIPE_ENABLED: '1' },
-    { GITHUB_CLIENT_SECRET: '' },
-    ...[
-      [],
-      [f.slot, f.slot],
-      [f.slot, { ...f.slot, id: 'free-b' }],
-      [sharedSlot('318')],
-      [{ ...f.slot, models: ['managed/x'] }],
-      [{ ...f.slot, secret: 'short' }],
-    ].map((items) => ({ SHARED_BUYERS: JSON.stringify(items) })),
   ]) {
     const initial = { ...f.env };
     Object.assign(f.env, config);
@@ -191,6 +182,93 @@ void test('no signup through disabled or invalid pools, no paid routes or shared
   }
   assert.equal(await f.signIn(-1), undefined);
   assert.equal(await f.signIn(1.5), undefined);
+});
+
+void test('an unusable pool or missing OAuth secret stops new accounts without locking out existing ones', async (t) => {
+  const f = await openGateway(t);
+  const a = await f.join(318);
+  for (const items of [
+    [],
+    [f.slot, f.slot],
+    [f.slot, { ...f.slot, id: 'free-b' }],
+    [sharedSlot('318')],
+    [{ ...f.slot, models: ['managed/x'] }],
+    [{ ...f.slot, secret: 'short' }],
+  ]) {
+    f.env.SHARED_BUYERS = JSON.stringify(items);
+    assert.deepEqual(await asMap(await f.request(access)), {
+      multiple: false,
+      github: true,
+      device: false,
+    });
+    assert.equal(await f.signIn(319), undefined);
+    assert.ok(await f.signIn(318));
+    assert.equal((await a.consoleCall('summary')).status, 200);
+    const catalog = await asMap(await a.api('models'));
+    assert.equal(catalog.connected, false);
+    assert.deepEqual(catalog.data, []);
+    assert.equal((await a.chat()).status, 404);
+  }
+  f.env.GITHUB_CLIENT_SECRET = '';
+  assert.deepEqual(await asMap(await f.request(access)), {
+    multiple: false,
+    device: false,
+  });
+  assert.equal((await f.request('/api/console/github', {})).status, 403);
+  assert.equal((await a.consoleCall('summary')).status, 200);
+  assert.equal(f.db.raw.prepare('SELECT count(*) AS n FROM user').get()?.n, 1);
+});
+
+void test('closing signup to new accounts keeps existing accounts, while zero still closes every public account', async (t) => {
+  const f = await openGateway(t);
+  const a = await f.join(521);
+  f.env.OPEN_SIGNUP = 'existing';
+  assert.deepEqual(await asMap(await f.request(access)), {
+    multiple: false,
+    github: true,
+    device: false,
+  });
+  assert.equal(await f.signIn(522), undefined);
+  assert.ok(await f.signIn(521));
+  assert.equal((await a.consoleCall('summary')).status, 200);
+  assert.equal((await a.chat()).status, 200);
+  assert.equal(f.db.raw.prepare('SELECT count(*) AS n FROM user').get()?.n, 1);
+  f.env.OPEN_SIGNUP = '0';
+  assert.equal((await a.consoleCall('summary')).status, 401);
+  assert.equal((await a.chat()).status, 401);
+});
+
+void test('an invitation never hides a public account that has a credit order', async (t) => {
+  const f = await openGateway(t);
+  const a = await f.join(531);
+  const b = await f.join(532);
+  f.db.raw
+    .prepare(
+      "INSERT INTO credit_orders (id,owner,method,cents,created) SELECT 'synthetic',id,'usdc',500,1 FROM user WHERE name='public-531'",
+    )
+    .run();
+  const summary = async (id: number) => {
+    const cookie = await f.signIn(id);
+    assert.ok(cookie);
+    return asMap(await f.request('/api/console/summary', undefined, cookie));
+  };
+  for (const invite of [{ managedOnly: true }, { secret: freshSecret() }]) {
+    f.env.ACCOUNTS = JSON.stringify([
+      { login: 'buyer', id: '531', ...invite },
+      { login: 'other', id: '532', managedOnly: true },
+    ]);
+    assert.equal((await summary(531)).workspace, 'public-531');
+    assert.equal((await a.consoleCall('summary')).status, 200);
+    assert.equal((await a.chat()).status, 200);
+    assert.equal((await summary(532)).workspace, '532');
+    assert.equal((await b.chat()).status, 401);
+  }
+  f.env.OPEN_SIGNUP = 'existing';
+  assert.equal((await a.chat()).status, 200);
+  for (const mode of ['invited', '0']) {
+    f.env.OPEN_SIGNUP = mode;
+    assert.equal((await a.chat()).status, 401);
+  }
 });
 
 void test('only slot credentials can pair a shared bridge, with no merchant capacity', async (t) => {

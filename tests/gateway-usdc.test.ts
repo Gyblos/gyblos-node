@@ -123,6 +123,7 @@ async function nativeFixture(t: TestContext) {
   t.after(() => f.db.raw.close());
   Object.assign(f.env, {
     CREDITS_ENABLED: '1',
+    TOPUPS_ENABLED: '1',
     SOLANA_RPC_URL: url,
     USDC_RECIPIENT: recipient,
   });

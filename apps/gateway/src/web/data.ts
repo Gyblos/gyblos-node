@@ -48,6 +48,7 @@ const movement = z.object({
 });
 export const creditBalance = z.object({
   methods: z.array(method),
+  checks: z.array(method),
   availableMicros: micros,
   heldMicros: micros,
   frozen: z.boolean(),

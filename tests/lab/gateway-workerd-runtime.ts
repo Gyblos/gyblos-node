@@ -35,6 +35,7 @@ async function bundle(root: string) {
   assert.ok(!parsed.error && record(values) && record(values.vars));
   for (const key of [
     'CREDITS_ENABLED',
+    'TOPUPS_ENABLED',
     'OPEN_SIGNUP',
     'STRIPE_ENABLED',
     'PRODUCT_ANALYTICS',

@@ -1,18 +1,17 @@
-import { ERRORS, GITHUB_WEB, LIMITS, SHARED, STATUS } from '../constants';
+import { ERRORS, GITHUB_WEB, LIMITS, STATUS } from '../constants';
 import { limitedText, parseAccounts, parseJson, record } from '../contract';
 import { auth, type Scope } from './auth';
 import { bindAttempt } from './consent-reference';
 import { webInvitations } from './github';
 import { payload, reject } from './http';
-import { freeBuyers, webMember } from './shared';
+import { publicAccess, signupOpen, webMember } from './shared';
 import type { GatewayEnv, GatewayPorts } from './types';
 
 export function accessOptions(bindings: GatewayEnv) {
   const devices = parseAccounts(bindings.ACCOUNTS).length;
-  const open =
-    bindings.OPEN_SIGNUP === SHARED.enabled && freeBuyers(bindings).length > 0;
+  const open = signupOpen(bindings);
   const web =
-    (open || webInvitations(bindings).length > 0) &&
+    (publicAccess(bindings) || webInvitations(bindings).length > 0) &&
     !!bindings.GITHUB_CLIENT_ID &&
     !!bindings.GITHUB_CLIENT_SECRET;
   return {
@@ -65,7 +64,7 @@ export async function finishWeb(context: Scope, ports: GatewayPorts) {
     if (!proof.ok) return failure();
     const data = parseJson(await limitedText(proof, LIMITS.console));
     if (!record(data)) return failure();
-    const invited = webMember(bindings, data.id);
+    const invited = await webMember(bindings, data.id);
     if (!invited) return failure();
     const login = await auth(
       bindings,
