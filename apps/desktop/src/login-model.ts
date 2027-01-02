@@ -51,6 +51,7 @@ declare global {
     desktopLogin?: {
       copyCode(): Promise<boolean>;
       openGitHub(): Promise<boolean>;
+      retryWorkspace(): void;
       read(): Promise<LoginState>;
       send(action: LoginAction): void;
       subscribe(listener: (state: LoginState) => void): () => void;

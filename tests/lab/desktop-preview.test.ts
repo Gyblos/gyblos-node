@@ -1,6 +1,6 @@
 // Validates synthetic browser fixtures against the unchanged desktop's public parsers; no network or keys.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -17,6 +17,7 @@ import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { CATALOG_STATE, parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { object, previewFixture } from '../support/desktop-preview-fixture';
+import { slowStartupPage, startupPage } from '../support/desktop-startup-page';
 import { assertImportsInert } from '../support/inertness';
 
 let output = '';
@@ -205,15 +206,29 @@ void test('preview build retains a desktop baseline and declares its brand propo
   assert.equal(brand.kitVersion, '4.0.0');
   const baseline = object(manifest.baselineAssets);
   const preview = object(manifest.previewAssets);
-  assert.equal(Object.keys(baseline).length, 2);
-  assert.equal(Object.keys(preview).length, 2);
+  for (const [directory, assets] of [
+    [resolve(output, 'desktop'), baseline],
+    [output, preview],
+  ] as const) {
+    const files = (await readdir(resolve(directory, 'assets'))).filter((name) =>
+      /\.(?:css|js)$/.test(name),
+    );
+    assert.ok(files.some((name) => name.startsWith('desktop-app-')));
+    assert.deepEqual(Object.keys(assets).sort(), files.sort());
+  }
   assert.notDeepEqual(baseline, preview);
 });
 void test('preview blocks network access and uses only its synthetic bridge', async () => {
   const html = await readFile(resolve(output, 'index.html'), 'utf8');
   assert.match(html, /connect-src 'none'/);
   assert.match(html, /src="\.\/preview.js"/);
-  assert.doesNotMatch(html, /review-flow|preview-bridge|preload|worker/);
+  const withoutViteHints = html
+    .replaceAll('rel="modulepreload"', '')
+    .replaceAll(/href="\.\/assets\/preload-helper-[\w-]+\.js"/g, '');
+  assert.doesNotMatch(
+    withoutViteHints,
+    /review-flow|preview-bridge|preload|worker/,
+  );
 });
 void test('preview modules are inert until explicitly started', async () => {
   await assertImportsInert(async () => {
@@ -358,4 +373,24 @@ void test('starting an unconfigured preview makes a free chat session available'
   assert.equal(started.summary.active, true);
   assert.equal(started.policy?.maxAtomic, '0');
   assert.equal(started.summary.policy?.policyId, started.policy?.policyId);
+});
+
+void test('signed-in startup keeps content visible until the workspace mounts', async () => {
+  const html = await startupPage(temporary, output, false);
+  assert.ok(html.includes('id="app-workspace"'));
+  assert.ok(
+    !html.includes('data-blank="yes"'),
+    'the signed-in window went blank',
+  );
+});
+
+void test('signed-in startup offers recovery when the workspace is unavailable', async () => {
+  const html = await startupPage(temporary, output, true);
+  assert.ok(html.includes('Retry'));
+  assert.ok(!html.includes('data-blank="yes"'));
+});
+
+void test('a page is read only after a slow workspace has loaded', async () => {
+  const html = await slowStartupPage(temporary, output);
+  assert.ok(html.includes('id="app-workspace"'));
 });

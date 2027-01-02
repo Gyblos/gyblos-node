@@ -298,6 +298,7 @@ export const DESKTOP_LOGIN = {
   ACTION: 'desktop:login-action',
   STATE: 'desktop:login-state',
   READ: 'desktop:login-read',
+  RETRY_WORKSPACE: 'desktop:retry-workspace',
   LOGOUT_MS: 70000,
   REFRESH_RETRY_MS: 10000,
   HELP: 'Recover funds and close channels',

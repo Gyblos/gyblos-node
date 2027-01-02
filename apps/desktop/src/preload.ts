@@ -315,6 +315,7 @@ contextBridge.exposeInMainWorld('desktopInstall', {
 });
 
 contextBridge.exposeInMainWorld('desktopLogin', {
+  retryWorkspace: () => ipcRenderer.send(DESKTOP_LOGIN.RETRY_WORKSPACE),
   copyCode: async () => (await ipcRenderer.invoke(DESKTOP_LOGIN.COPY)) === true,
   openGitHub: async () =>
     (await ipcRenderer.invoke(DESKTOP_LOGIN.OPEN)) === true,

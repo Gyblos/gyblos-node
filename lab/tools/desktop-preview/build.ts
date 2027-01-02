@@ -17,11 +17,15 @@ const repository = resolve(directory, '../../..');
 const desktop = resolve(repository, 'apps/desktop');
 const digest = (bytes: Uint8Array) =>
   createHash('sha256').update(bytes).digest('hex');
-async function assetDigests(folder: string) {
-  const html = await readFile(resolve(folder, 'index.html'), 'utf8');
-  const names = [
-    ...html.matchAll(/(?:src|href)="\.\/assets\/(index-[^"]+\.(?:js|css))"/g),
-  ].flatMap((match) => (match[1] ? [match[1]] : []));
+async function assetDigests(
+  folder: string,
+  result: Awaited<ReturnType<typeof import('vite').build>>,
+) {
+  if (!('output' in result)) throw new Error('Expected one renderer build');
+  const names = result.output
+    .map((item) => item.fileName)
+    .filter((name) => /^assets\/[^/]+\.(js|css)$/.test(name))
+    .map((name) => name.slice('assets/'.length));
   return Object.fromEntries(
     await Promise.all(
       names.map(async (name) => [
@@ -41,8 +45,11 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
     esbuild: { jsx: 'automatic' },
   };
   const baseline = resolve(output, 'desktop');
-  await build({ ...renderer, build: { outDir: baseline, emptyOutDir: false } });
-  await build({
+  const original = await build({
+    ...renderer,
+    build: { outDir: baseline, emptyOutDir: false },
+  });
+  const proposal = await build({
     ...renderer,
     plugins: [reviewBrand(desktop)],
     build: { outDir: output, emptyOutDir: false },
@@ -91,8 +98,8 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
           encoding: 'utf8',
         }).trim(),
         rendererSource: 'apps/desktop',
-        baselineAssets: await assetDigests(baseline),
-        previewAssets: await assetDigests(output),
+        baselineAssets: await assetDigests(baseline, original),
+        previewAssets: await assetDigests(output, proposal),
         brand,
         syntheticData: true,
         nativeServices: false,
