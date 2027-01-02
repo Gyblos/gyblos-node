@@ -93,17 +93,16 @@ void test('the HTTPS migration preserves populated policy and presence records w
   const files = readdirSync(folder)
     .filter((file) => file.endsWith('.sql'))
     .sort();
-  const before = files.indexOf('0016_seller_policy.sql');
+  const migration = '0017_seller_https_routes.sql';
+  const before = files.indexOf(migration);
   assert.ok(before >= 0);
   const apply = (file: string) =>
     db.exec(readFileSync(new URL(file, folder), 'utf8'));
-  files.slice(0, before + 1).forEach(apply);
+  files.slice(0, before).forEach(apply);
   db.exec(`INSERT INTO discovery_catalogs (node_id, owner, sequence, issued_at, expires_at, digest, signed_json, seller_policy)
     VALUES ('node', 'owner', 3, 1, 50, 'digest', 'catalog', 'policy');
     INSERT INTO discovery_presence (node_id, sequence, issued_at, expires_at, catalog_digest, signed_json, release_version, version_sequence)
     VALUES ('node', 4, 2, 40, 'digest', 'presence', 'version', 4)`);
-  const migration = files[before + 1];
-  assert.equal(migration, '0017_seller_https_routes.sql');
   apply(migration);
   assert.deepEqual(
     {
