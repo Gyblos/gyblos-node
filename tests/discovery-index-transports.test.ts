@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import test from 'node:test';
-
 import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
 
 import {
   fetchModels,
