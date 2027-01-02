@@ -78,6 +78,7 @@ export interface OpenAiEngineSettings {
   recountable: boolean;
   thinking?: OpenAiThinkingSwitch;
   sendsOneToolCall?: boolean;
+  promptCacheKey?: boolean;
 }
 
 export interface OpenAiOptions {

@@ -162,6 +162,13 @@ that the engine read from its cache in the last 7 days. That summary stays on yo
 
 An engine that doesn't report it shows `not reported by the engine`.
 
+**Help a hosted API find its cache.** If your provider's documentation mentions `prompt_cache_key`, add
+`prompt_cache_key = true` inside the braces of the offer's `engine` line, which must have `kind = "openai"`. Your seller
+then sends the same key on every turn of a conversation while its first user message stays the same. This makes a hit more likely, but doesn't guarantee it. The key
+is a code made from the first user message, which the provider already receives, and a random value that changes when the
+seller restarts. It doesn't say who the buyer is or link two conversations whose first messages differ. Leave it out for
+any other server: one that doesn't know the field may refuse the requests.
+
 ## Check it [#check]
 
 - `gyblos doctor` shows your number in the `at once` line. If a llama.cpp or SGLang server on this

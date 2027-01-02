@@ -353,6 +353,17 @@ export const INVALID_FIXTURES: readonly InvalidConfigFixture[] = [
     schemaAccepts: true,
   },
   {
+    name: 'prompt cache key on an engine that is not openai',
+    toml:
+      BASE +
+      offer({
+        engine:
+          '{ kind = "anthropic", url = "https://api.example.com", context_tokens = 200000, prompt_cache_key = true }',
+      }),
+    code: 'INVALID_VALUE',
+    path: 'offers[0].engine.prompt_cache_key',
+  },
+  {
     name: 'same model offered twice through an alias',
     toml:
       BASE + offer({ model: 'qwen3-0.6b' }) + offer({ model: 'qwen3:0.6b' }),
