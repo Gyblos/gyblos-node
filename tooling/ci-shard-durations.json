@@ -483,6 +483,7 @@
   "tests/lab/acceptance-review-regressions.test.ts": 30000000000,
   "tests/lab/agent-replay-offer-set.test.ts": 5930829000,
   "tests/lab/agent-replay-report.test.ts": 934265500,
+  "tests/lab/answer-speed.test.ts": 400000000,
   "tests/lab/batch-buyer-recovery.test.ts": 1397682000,
   "tests/lab/batch-iroh-native.test.ts": 7881440000,
   "tests/lab/batch-offer-quote.test.ts": 2064703708,
