@@ -17,7 +17,7 @@ import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { CATALOG_STATE, parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { object, previewFixture } from '../support/desktop-preview-fixture';
-import { startupPage } from '../support/desktop-startup-page';
+import { slowStartupPage, startupPage } from '../support/desktop-startup-page';
 import { assertImportsInert } from '../support/inertness';
 
 let output = '';
@@ -388,4 +388,9 @@ void test('signed-in startup offers recovery when the workspace is unavailable',
   const html = await startupPage(temporary, output, true);
   assert.ok(html.includes('Retry'));
   assert.ok(!html.includes('data-blank="yes"'));
+});
+
+void test('a page is read only after a slow workspace has loaded', async () => {
+  const html = await slowStartupPage(temporary, output);
+  assert.ok(html.includes('id="app-workspace"'));
 });
