@@ -160,6 +160,11 @@ that the engine read from its cache in the last 7 days. That summary stays on yo
 | OpenAI-compatible provider API | Nothing, if the provider reports it                           |
 | Anthropic API                  | It shows 0%: Gyblos doesn't ask Anthropic to use its cache    |
 
+With a base URL on `mistral.ai`, your seller also sends Mistral a `prompt_cache_key`, so that the turns of a
+conversation find the cache more often. Mistral doesn't guarantee a hit. The key is a code made from the start of the
+conversation, which Mistral already receives, and a random value that changes when the seller restarts. It doesn't say
+who the buyer is or link two conversations that start differently.
+
 An engine that doesn't report it shows `not reported by the engine`.
 
 ## Check it [#check]

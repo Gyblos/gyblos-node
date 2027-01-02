@@ -162,6 +162,11 @@ Los [recibos](/es/reference/data-and-privacy#recibos) pueden incluir el conteo d
 | API de un proveedor compatible con OpenAI | Nada, si el proveedor la informa                                 |
 | API de Anthropic                          | Muestra 0%: Gyblos no le pide a Anthropic que use su caché       |
 
+Si la URL base está en `mistral.ai`, tu vendedor también le envía a Mistral una `prompt_cache_key`, para que los turnos de
+una conversación encuentren la caché más a menudo. Mistral no garantiza el acierto. La clave es un código hecho con el
+comienzo de la conversación, que Mistral ya recibe, y un valor aleatorio que cambia al reiniciar el vendedor. No dice
+quién es el comprador ni relaciona dos conversaciones que empiezan distinto.
+
 Un motor que no la informa muestra `not reported by the engine`.
 
 ## Compruébalo [#compruebalo]

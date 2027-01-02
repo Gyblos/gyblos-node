@@ -10,7 +10,9 @@ import {
   type RequestOptions,
 } from '@gyblos/protocol/request-options';
 
+import { conversationCacheKey } from './cache-key';
 import {
+  MISTRAL_HOST,
   OPENAI_HOST,
   OPENAI_NO_REASONING_EFFORT,
   OPENAI_THINKING_SHARES,
@@ -20,9 +22,9 @@ import {
 import type { OpenAiEngineSettings } from './engine';
 import { openAiMessages, openAiTools } from './tools';
 
-const isOpenAi = (base: string) => {
+const servedBy = (provider: string, base: string) => {
   const host = new URL(base).hostname.replace(/\.$/, '');
-  return host === OPENAI_HOST || host.endsWith(`.${OPENAI_HOST}`);
+  return host === provider || host.endsWith(`.${provider}`);
 };
 function thinkingFields(
   thinking: OpenAiThinkingSwitch | undefined,
@@ -77,8 +79,12 @@ export const completionRequest = (
     : {}),
   ...optionValues(input.options),
   ...formatFields(input.options?.response_format),
-  [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
-    input.maxTokens,
+  [servedBy(OPENAI_HOST, settings.base)
+    ? 'max_completion_tokens'
+    : 'max_tokens']: input.maxTokens,
+  ...(servedBy(MISTRAL_HOST, settings.base)
+    ? { prompt_cache_key: conversationCacheKey(messages) }
+    : {}),
   stream: true,
   stream_options: {
     include_usage: true,
