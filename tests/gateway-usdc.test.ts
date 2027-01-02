@@ -263,6 +263,35 @@ void test('a native payment can be recovered after the first day even when no se
   assert.equal(called.filter((x) => x === 'getTransaction').length, 1);
 });
 
+void test('many unpaid orders of one account never delay the automatic check of another', async (t) => {
+  const { f, make, upstream } = await nativeFixture(t);
+  await make();
+  const copy = f.db.raw.prepare(
+    "INSERT INTO credit_orders(id,owner,method,cents,created,reference) SELECT ?,coalesce(?,owner),method,cents,created+?,? FROM credit_orders WHERE id NOT LIKE 'copy-%'",
+  );
+  for (let n = 1; n <= 8; n++) copy.run('copy-' + n, null, n, randomKey());
+  await f.session('guest');
+  const guest = f.db.raw.prepare(
+    'SELECT id FROM user WHERE id NOT IN (SELECT owner FROM credit_orders)',
+  );
+  copy.run('copy-other', String(guest.get()?.id), 9, randomKey());
+  t.mock.method(globalThis, 'fetch', upstream);
+  await worker.scheduled(
+    {},
+    {
+      ...f.env,
+      HOSTS: { getByName: () => assert.fail('unexpected buyer') },
+      ASSETS: { fetch: () => assert.fail('unexpected asset') },
+      LOGIN_LIMITER: { limit: () => assert.fail('unexpected login') },
+    },
+  );
+  const checked = f.db.raw
+    .prepare('SELECT id FROM credit_orders WHERE checked IS NOT NULL')
+    .all();
+  assert.equal(checked.length, 4);
+  assert.ok(checked.some(({ id }) => id === 'copy-other'));
+});
+
 void test('rate-limited RPC checks allow a later retry without retaining or echoing failed request data', async (t) => {
   const { f, state, make, credits, cookie, check } = await nativeFixture(t);
   const id = await make();

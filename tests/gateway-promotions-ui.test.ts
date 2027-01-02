@@ -119,10 +119,13 @@ void test('a live shared grant exposes welcome models and keeps free inference a
 void test('only active keys show the shared welcome allowance, independently of BYOK or paid scopes', () => {
   const key = { external: 0, managed: 1, revoked: null } as const;
   const both = [free, welcome];
-  assert.equal(view.keyAccess(key, true, true, grant, both), 'Free + Welcome');
+  assert.equal(
+    view.keyAccess(key, true, true, grant, both),
+    'Free + Welcome + Credits',
+  );
   assert.equal(
     view.keyAccess({ ...key, external: 1 }, true, true, grant, both),
-    'Free + Welcome + BYOK',
+    'Free + Welcome + Credits + BYOK',
   );
   assert.equal(
     view.keyAccess({ ...key, revoked: 1 }, true, true, grant),
@@ -130,11 +133,11 @@ void test('only active keys show the shared welcome allowance, independently of 
   );
   assert.equal(
     view.keyAccess(key, true, true, { state: 'eligible' }, [free]),
-    'Free models',
+    'Free + Credits',
   );
   assert.equal(
     view.keyAccess(key, true, true, { ...grant, remaining: 0 }, both),
-    'Free models',
+    'Free + Credits',
   );
   assert.equal(view.keyAccess(key, true, false, grant), 'Credits');
   const offered = [free, paid];

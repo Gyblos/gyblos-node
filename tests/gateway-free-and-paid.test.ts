@@ -92,3 +92,14 @@ void test('selling credit never opens registration by itself', async (t) => {
     assert.equal((await user.api('models')).status, 401);
   }
 });
+
+void test('a bridge secret cannot serve both a free buyer and a paid seller', async (t) => {
+  const f = await rig(t);
+  const user = await f.join(45, 10, true);
+  f.fund(5_000_000);
+  const shared = { ...listing(), secret: f.slot.secret };
+  Object.assign(f.env, { MANAGED_BUYERS: JSON.stringify([shared]) });
+  assert.equal((await user.chat(paidInput)).status, 503);
+  assert.equal((await user.chat()).status, 200);
+  assert.deepEqual(f.calls, [f.slot.id]);
+});
