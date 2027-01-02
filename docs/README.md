@@ -123,5 +123,7 @@ is [apps/docs](../apps/docs/README.md).
   client formats, credit recovery and receipt accounting.
 - [Concurrency load](lab-concurrency.md): the `lab:concurrency` driver, which
   runs simultaneous buyers against a real seller process and a real engine.
+- [Request baseline](lab-request-baseline.md): the `lab:baseline` driver, which
+  times free, newly opened and reused-channel answers and checks their charges.
 - [Scenario transcripts](lab-scenario.md): the `lab:scenario` driver, its five
   payment-session transcripts and `lab:screenshots` for the desktop preview.

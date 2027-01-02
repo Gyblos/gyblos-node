@@ -49,8 +49,10 @@ marks its first and last text the same way as a whole-response answer.
    did not arrive within two seconds). A failed turn carries it in
    `detail.timing`. The flag works at any diagnostics level.
 2. To keep the records locally, set `level = "debug"` under `[diagnostics]` in
-   the buyer's `config.toml`. Failed requests are recorded at the default `warn`
-   level with their timing; successful ones need `debug`. Then read them with:
+   the file named by `GYBLOS_CONFIG`, else `./config.toml`. The buyer's own
+   `<GYBLOS_HOME>/buyer/config.toml` refuses that section. Failed requests are
+   recorded at the default `warn` level with their timing; successful ones need
+   `debug`. Then read them with:
 
    ```sh
    gyblos logs --role buyer --json --component buyer-http --operation chat
@@ -127,6 +129,11 @@ are exact: 36 for the cold answer (15 buyer, one of them after the answer, and
 21 seller) and 8 for the warm one (all buyer, none from the seller). The buyer's
 timing counts only its own reads. Seller reads are not on the seller's timing
 yet, so the seller cannot report them as a request timing.
+
+`gyblos buyer chat` is a new process for each answer, so the warm answer here
+also pays for the channel checks a fresh buyer makes. `pnpm lab:baseline`
+measures the same paths through a running `gyblos buyer start`, with the client
+and the engine on one clock ([Request baseline](lab-request-baseline.md)).
 
 ## Privacy and tests
 
