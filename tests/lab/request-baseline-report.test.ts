@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+
+import { BUYER_HTTP_DIAGNOSTICS } from '@gyblos/buyer/constants';
+import {
+  DIAGNOSTIC_FORMAT,
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
+import {
+  createDiagnosticLog,
+  createDiagnostics,
+} from '@gyblos/runtime/diagnostics';
 
 import {
   ANSWER_OUTCOMES,
@@ -8,6 +22,7 @@ import {
   BASELINE_PATHS,
   BASELINE_SEGMENTS,
 } from '../support/request-baseline/constants';
+import { recordedTimings } from '../support/request-baseline/measure';
 import type { ObservedAnswer } from '../support/request-baseline/observe';
 import {
   baselineProblems,
@@ -206,6 +221,43 @@ void test('the overhead is the median of per-pair differences, and a failed half
   ]);
   assert.equal(result.pairs, 3);
   assert.deepEqual([result.onMinusOffMs.n, result.onMinusOffMs.p50], [2, 2]);
+});
+
+void test('an overhead answer that did not finish is a problem, not only a smaller sample', () => {
+  const refused = answer({ outcome: ANSWER_OUTCOMES.REFUSED });
+  const result = pairedOverhead([
+    { off: answer(), on: answer() },
+    { off: refused, on: answer() },
+  ]);
+  assert.deepEqual(result.problems, ['overhead pair 2: refused']);
+});
+
+void test('every recorded timing is read, past the default number of records', async () => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'gyblos-base-'));
+  const directory = join(root, 'diagnostics');
+  const log = createDiagnosticLog(directory);
+  try {
+    const requests = DIAGNOSTIC_FORMAT.defaultRecords + 5;
+    const diagnostics = createDiagnostics({
+      ...BUYER_HTTP_DIAGNOSTICS,
+      phases: Object.values(BUYER_HTTP_DIAGNOSTICS.phases),
+      codes: Object.values(BUYER_HTTP_DIAGNOSTICS.codes),
+      sink: log.write,
+      level: DIAGNOSTIC_LEVELS.DEBUG,
+    });
+    for (let index = 0; index < requests; index++)
+      diagnostics.start().report({
+        level: DIAGNOSTIC_LEVELS.DEBUG,
+        phase: BUYER_HTTP_DIAGNOSTICS.phases.RESPONSE,
+        code: BUYER_HTTP_DIAGNOSTICS.codes.COMPLETE,
+        outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+        timing: { totalMs: index, steps: [] },
+      });
+    await log.close();
+    assert.equal((await recordedTimings(directory)).length, requests);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 void test('the table names unknown values and shows every outcome', () => {

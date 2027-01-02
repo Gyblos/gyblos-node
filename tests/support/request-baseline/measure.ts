@@ -75,17 +75,19 @@ async function within<T>(read: () => Promise<T | undefined>) {
   return null;
 }
 
-const timings = async (buyer: Buyer) =>
+export const recordedTimings = async (directory: string) =>
   (
-    await readDiagnostics(
-      rolePathIn(
-        buyer.home.environment,
-        P2P_ROLES.BUYER,
-        ROLE_FILES.diagnostics,
-      ),
-      { component, operation, level: DIAGNOSTIC_LEVELS.DEBUG },
-    )
+    await readDiagnostics(directory, {
+      component,
+      operation,
+      level: DIAGNOSTIC_LEVELS.DEBUG,
+    })
   ).flatMap((record) => record.timing ?? []);
+
+const timings = (buyer: Buyer) =>
+  recordedTimings(
+    rolePathIn(buyer.home.environment, P2P_ROLES.BUYER, ROLE_FILES.diagnostics),
+  );
 
 const settledAt = (buyer: Buyer) =>
   within(async () => {
