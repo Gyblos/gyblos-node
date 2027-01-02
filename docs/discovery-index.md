@@ -1270,9 +1270,9 @@ slot is free.
 
 Before deploying the updated index, apply the generated `0016_seller_policy.sql`
 migration through the existing D1 procedure with operator approval. Its nullable
-`discovery_catalogs.seller_policy` column follows the latest catalog. Existing
-rows need no backfill. Replacing a catalog without a declaration clears the old
-proof.
+`discovery_catalogs.seller_policy` column follows the listed catalog, so a
+renewal keeps the previous policy until its presence arrives. Existing rows need
+no backfill. Replacing a catalog without a declaration clears the old proof.
 
 ## Seller release declarations
 
