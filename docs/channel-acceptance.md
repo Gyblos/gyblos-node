@@ -1181,9 +1181,12 @@ separately. H88 still applies.
       the native buyer, post one capture from the receipt and block the seller
       only after the original deadline. A request cancelled before the buyer
       accepts it, or while it waits in a merchant queue, returns proof of no
-      charge. If capture has already begun, keep the Worker alive until one
-      approved capture finishes. Never post both a capture and an uncertain hold
-      for the same approval.
+      charge. [Forced failures](../tests/gateway-merchant-forced.test.ts) such
+      as a cut tool call, an empty answer, an engine refusal or an oversized
+      prompt settle or release their line, and the next customer is served. If
+      capture has already begun, keep the Worker alive until one approved
+      capture finishes. Never post both a capture and an uncertain hold for the
+      same approval.
       [Unproven closure](../tests/gateway-merchant-closed.test.ts) leaves
       payment in review. [Rechecks](../tests/gateway-native-recheck.test.ts)
       reject mismatches. The running channel survives the endpoint restart. A

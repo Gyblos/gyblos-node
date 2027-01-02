@@ -131,15 +131,24 @@ running a compatible local server could use the following settings.
 Set `upstreamModel` to the exact ID the server accepts and returns. The engine
 can be vLLM, Ollama's OpenAI-compatible endpoint, llama.cpp or another server
 implementing this response contract. Test the specific model and server version.
-The adapter requires a single completion, assistant content or valid tool calls,
-a supported finish reason and trustworthy final token counts. Streams must
-report usage and end with `[DONE]`. Missing or incompatible evidence can freeze
-the current batch. The adapter cannot verify the identity of a remote model or
-independently prove how many tokens its operator processed. Set conservative
-input limits and test the seller's tokenizer. The gateway validates chat options
-before reserving credit, but it cannot know the exact prompt token count before
-execution. If reported usage exceeds the agreed limit, the payment requires
-review.
+The adapter requires a single completion, a supported finish reason and
+trustworthy final token counts. Streams must report usage and end with `[DONE]`.
+Missing or incompatible evidence can freeze the current batch. The adapter
+cannot verify the identity of a remote model or independently prove how many
+tokens its operator processed. Set conservative input limits and test the
+seller's tokenizer. The gateway validates chat options before reserving credit,
+but it cannot know the exact prompt token count before execution. If the prompt
+is longer than `maxInputTokens`, the customer pays for that limit and no more,
+and the receipt reports the limit as the input count. Set the engine's context
+to `maxInputTokens` plus the output limit to refuse longer prompts instead.
+
+A customer's own request must not freeze a batch. An answer with usage is always
+charged, even if it is empty or its tool calls are cut, invalid or not allowed
+by the request. The seller leaves out those tool calls. If the engine refuses a
+request with `400`, `413` or `422`, the seller releases it without charge. Any
+other engine error still needs review, so check that your engine answers invalid
+input with one of those codes. See
+[ADR 0119](adr/0119-customer-requests-cannot-freeze-a-seller.md).
 
 Serve the merchant process behind a TLS reverse proxy restricted to the
 operator. Forward only authenticated POST requests on the exact routes below.

@@ -77,16 +77,20 @@ function allowed(chat: Chat, name: string) {
   );
 }
 function completeCalls(chat: Chat, calls: ToolCall[], stream: boolean) {
-  if (chat.parallel_tool_calls === false && calls.length > 1) return invalid();
-  return parseToolCalls(calls).map((call, index) => {
-    if (!allowed(chat, call.name)) return invalid();
-    return {
-      ...(stream && { index }),
-      id: call.id,
-      type: 'function',
-      function: { name: call.name, arguments: call.arguments },
-    };
-  });
+  const asked = chat.parallel_tool_calls === false ? calls.slice(0, 1) : calls;
+  try {
+    return parseToolCalls(asked).map((call, index) => {
+      if (!allowed(chat, call.name)) return invalid();
+      return {
+        ...(stream && { index }),
+        id: call.id,
+        type: 'function',
+        function: { name: call.name, arguments: call.arguments },
+      };
+    });
+  } catch {
+    return [];
+  }
 }
 function countsFor(
   value: Record<string, unknown>,
@@ -108,10 +112,15 @@ function countsFor(
     return invalid();
   return next;
 }
-function finishReason(
-  value: unknown,
-): EngineDoneReason | typeof TOOL_CALLS_DONE | null {
+const PROVIDER_REASONS = {
+  FILTER: 'content_filter',
+  CONTEXT: 'model_length',
+} as const;
+type Finish = EngineDoneReason | typeof TOOL_CALLS_DONE | null;
+function finishReason(value: unknown): Finish {
   if (value === undefined || value === null) return null;
+  if (value === PROVIDER_REASONS.FILTER) return ENGINE_DONE_REASONS.STOP;
+  if (value === PROVIDER_REASONS.CONTEXT) return ENGINE_DONE_REASONS.LENGTH;
   if (
     value === ENGINE_DONE_REASONS.STOP ||
     value === ENGINE_DONE_REASONS.LENGTH ||
@@ -125,7 +134,7 @@ export class EngineCompletion {
   private previous?: Counts;
   private final?: Counts;
   private finished = false;
-  private visible = false;
+  private malformed = false;
   private id?: string;
   private readonly created = Math.floor(Date.now() / LIMITS.second);
   constructor(
@@ -140,6 +149,14 @@ export class EngineCompletion {
       model: this.chat.model,
       created: this.created,
     };
+  }
+  private collect(value: unknown, stream: boolean) {
+    if (this.malformed) return;
+    try {
+      readCalls(this.calls, value, stream);
+    } catch {
+      this.malformed = true;
+    }
   }
   private choice(value: unknown) {
     if (
@@ -159,24 +176,29 @@ export class EngineCompletion {
     const content = part(chunk.content);
     const reasoning = part(chunk.reasoning_content ?? chunk.reasoning);
     const reason = finishReason(value.finish_reason);
-    readCalls(this.calls, chunk.tool_calls, stream);
-    this.visible ||= !!(content || reasoning || this.calls.length);
-    if (reason) {
-      if ((reason === TOOL_CALLS_DONE) !== !!this.calls.length || !this.visible)
-        return invalid();
-      this.finished = true;
-    }
+    this.collect(chunk.tool_calls, stream);
+    const calls =
+      reason && reason !== ENGINE_DONE_REASONS.LENGTH && !this.malformed
+        ? completeCalls(this.chat, this.calls, stream)
+        : [];
+    this.finished = !!reason;
     const result = {
       ...((!stream || chunk.role !== undefined) && {
         role: FREE_CHAT_ROLES.ASSISTANT,
       }),
       ...((!stream || content) && { content: content || null }),
       ...(reasoning && { reasoning_content: reasoning }),
-      ...(reason === TOOL_CALLS_DONE && {
-        tool_calls: completeCalls(this.chat, this.calls, stream),
-      }),
+      ...(calls.length && { tool_calls: calls }),
     };
-    return { index: 0, [key]: result, finish_reason: reason };
+    const finish: Finish =
+      reason === ENGINE_DONE_REASONS.LENGTH
+        ? reason
+        : calls.length
+          ? TOOL_CALLS_DONE
+          : reason
+            ? ENGINE_DONE_REASONS.STOP
+            : null;
+    return { index: 0, [key]: result, finish_reason: finish };
   }
   frame(value: unknown) {
     if (
@@ -209,7 +231,7 @@ export class EngineCompletion {
     return { ...this.header(), choices };
   }
   confirmed() {
-    if (!this.finished || !this.final || !this.final.output) return invalid();
+    if (!this.finished || !this.final) return invalid();
     const { input, output, cachedInputTokens } = this.final;
     return {
       ...this.header(),

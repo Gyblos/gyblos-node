@@ -75,6 +75,24 @@ async function measured(
   const frame = answer.frame(checkId(raw, purchase));
   return { ...frame, ...answer.confirmed() };
 }
+function limited(terminal: Terminal, { maxInputTokens }: MerchantOffer) {
+  const { usage } = terminal;
+  if (usage.prompt_tokens <= maxInputTokens) return terminal;
+  const cached = usage.prompt_tokens_details?.cached_tokens;
+  return {
+    ...terminal,
+    usage: {
+      prompt_tokens: maxInputTokens,
+      ...(cached !== undefined && {
+        prompt_tokens_details: {
+          cached_tokens: Math.min(cached, maxInputTokens),
+        },
+      }),
+      completion_tokens: usage.completion_tokens,
+      total_tokens: maxInputTokens + usage.completion_tokens,
+    },
+  };
+}
 export async function measure(
   response: Response,
   purchase: Purchase,
@@ -103,7 +121,8 @@ export async function measure(
       },
     };
   }
-  const terminal = await measured(response, purchase, delivery);
+  const answer = await measured(response, purchase, delivery);
+  const terminal = fromSeller ? answer : limited(answer, offer);
   const { prompt_tokens: input, completion_tokens: output } = terminal.usage;
   const finishReason = terminal.choices[0]?.finish_reason;
   if (!finishReason) throw Error(ERRORS.REVIEW);

@@ -24,6 +24,11 @@ export interface MerchantEngineSettings {
   apiKey?: string;
   timeoutMs?: number;
 }
+const rejections = new Set<number>([
+  STATUS.BAD,
+  STATUS.SIZE,
+  STATUS.UNPROCESSABLE,
+]);
 type Transport = (request: Request) => Promise<Response>;
 
 function validate(settings: MerchantEngineSettings) {
@@ -147,6 +152,8 @@ async function deliver(attempt: Attempt, send: Transport): Promise<Response> {
       mime !== (chat.stream ? SSE : JSON_TYPE)
     ) {
       await response.body?.cancel().catch(() => {});
+      if (!request.signal.aborted && rejections.has(response.status))
+        return refusal(response.status, ERRORS.BAD, true);
       return response.status === STATUS.BUSY
         ? refusal(STATUS.BUSY, ERRORS.PROVIDER_RATE)
         : refusal(STATUS.PROVIDER, ERRORS.PROVIDER);
