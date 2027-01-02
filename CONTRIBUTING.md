@@ -12,7 +12,8 @@ vault and without any AI tool. The short path:
 
 [AGENTS.md](AGENTS.md) holds the repository rules: package ownership, checks,
 privacy and the PR workflow. [docs/code-standards.md](docs/code-standards.md)
-holds detailed style, and [tests/README.md](tests/README.md) the test policy.
+holds detailed style, [TESTS.md](TESTS.md) says what a test must protect, and
+[tests/README.md](tests/README.md) how the suites are organized.
 For product and technical context, read the
 [public decisions](docs/public-decisions.md). If a decision you need is missing
 or unclear, ask a maintainer instead of inventing a policy.

@@ -76,6 +76,8 @@ None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet
 
 ## Tests
 
+- Read and follow [TESTS.md](TESTS.md) whenever you create, modify, review or remove a test. Every test protects a behavior, an invariant or an explicit contract. Do not assert source text, markup, CSS, copy or configuration literals unless they are themselves a contract, and say in the PR which one.
+- A PR that only reviews tests may remove, merge or rename them under TESTS.md. It lists what it removed and where the remaining coverage is.
 - Every behavior change starts with a failing test (red), then the fix (green); report both runs. TDD is mandatory for confirmed bugs.
 - Report exact passed/failed/cancelled/skipped counts for product, lab and tooling separately. A skipped native case proves nothing.
 - Tests use public package entries and explicit `void test(...)` registration, and run in a temporary directory with a temp `GYBLOS_HOME`/`GYBLOS_LAB_HOME`. Golden vectors protect signing domains, canonical bytes and error codes. See [tests/README.md](tests/README.md).
