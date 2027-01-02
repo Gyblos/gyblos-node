@@ -131,6 +131,7 @@ async function web(t: TestContext, pending?: Promise<unknown>[]) {
     GITHUB_CLIENT_ID: id,
     GITHUB_CLIENT_SECRET: secret,
     CREDITS_ENABLED: '1',
+    TOPUPS_ENABLED: '1',
     MANAGED_BUYERS: JSON.stringify([listing()]),
   });
   if (pending) Object.assign(f.env, webMeasurement());

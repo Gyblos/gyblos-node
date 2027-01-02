@@ -250,6 +250,7 @@ void test(
       ACCOUNTS: JSON.stringify(members),
       SHARED_BUYERS: '[]',
       CREDITS_ENABLED: '1',
+      TOPUPS_ENABLED: '1',
       MANAGED_BUYERS: JSON.stringify([
         {
           seller,

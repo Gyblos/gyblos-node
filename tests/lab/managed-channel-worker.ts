@@ -167,6 +167,7 @@ export async function channelWorker(t: TestContext, peer: Peer) {
   t.after(() => f.db.raw.close());
   Object.assign(f.env, {
     CREDITS_ENABLED: '1',
+    TOPUPS_ENABLED: '1',
     MANAGED_BUYERS: JSON.stringify([
       {
         seller: peer.seller,
