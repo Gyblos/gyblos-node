@@ -5,14 +5,12 @@ import {
   eq,
   exists,
   gt,
-  isNotNull,
   lt,
   lte,
   notExists,
-  notInArray,
   or,
+  type SQL,
 } from 'drizzle-orm';
-import { unionAll } from 'drizzle-orm/sqlite-core';
 
 import {
   CONTROL_LIMITS,
@@ -21,9 +19,14 @@ import {
 
 import { NODE_PUBLISH_QUOTA } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
-import { catalogs, models, nodes, presence, withdrawals } from './schema';
 import {
-  excludedField,
+  catalogs,
+  nodes,
+  presence,
+  waitingCatalogs,
+  withdrawals,
+} from './schema';
+import {
   maximum,
   publicationCount,
   singleRow,
@@ -32,6 +35,12 @@ import {
 import type { StoredEntry } from './storage';
 import { historyQueries } from './storage-history';
 import { withdrawnCatalog } from './storage-queries';
+import {
+  holdQuery,
+  notListed,
+  promoteQueries,
+  waitingFor,
+} from './storage-renewals';
 
 function currentReference(database: DiscoveryDatabase, entry: StoredEntry) {
   return database
@@ -81,7 +90,24 @@ export function admitNodeQuery(
             ),
             entry.kind === PUBLIC_RECORD_KINDS.CATALOG
               ? undefined
-              : exists(currentReference(database, entry)),
+              : or(
+                  exists(
+                    waitingFor(
+                      database,
+                      entry,
+                      eq(waitingCatalogs.digest, entry.digest),
+                      lte(
+                        waitingCatalogs.issuedAt,
+                        entry.admission.now + CONTROL_LIMITS.clockSkewMs,
+                      ),
+                      gt(waitingCatalogs.expiresAt, entry.admission.now),
+                    ),
+                  ),
+                  and(
+                    notExists(waitingFor(database, entry)),
+                    exists(currentReference(database, entry)),
+                  ),
+                ),
           ),
         ),
     )
@@ -130,39 +156,6 @@ const selectedRecord = (entry: StoredEntry) => ({
   json: valueField(entry.json, 'json'),
 });
 
-function catalogModelQueries(database: DiscoveryDatabase, entry: StoredEntry) {
-  const admitted = database.$with('admitted_models').as(
-    database
-      .select({ nodeId: nodes.nodeId })
-      .from(nodes)
-      .where(
-        and(
-          eq(nodes.nodeId, entry.nodeId),
-          eq(nodes.lastSequence, entry.sequence),
-          eq(nodes.lastSignature, entry.signature),
-        ),
-      )
-      // nodeId is unique. LIMIT preserves cardinality and prevents SQLite from inlining this
-      // admission lookup into every UNION branch of a large catalog.
-      .limit(1),
-  );
-  const [first, second, ...rest] = entry.models.map((modelId) =>
-    database
-      .select({
-        nodeId: admitted.nodeId,
-        modelId: valueField(modelId, 'modelId'),
-      })
-      .from(admitted)
-      // An explicit WHERE disambiguates SQLite's INSERT SELECT ON CONFLICT grammar.
-      .where(isNotNull(admitted.nodeId)),
-  );
-  if (!first) return [];
-  const source = second ? unionAll(first, second, ...rest) : first;
-  // Guard, materialization limit and at most 64 models use 68 of D1's 100 bound parameters.
-  return [
-    database.with(admitted).insert(models).select(source).onConflictDoNothing(),
-  ];
-}
 function recordFields(entry: StoredEntry) {
   return {
     sequence: entry.sequence,
@@ -198,9 +191,12 @@ function presenceQuery(database: DiscoveryDatabase, entry: StoredEntry) {
     });
 }
 export function recordQueries(database: DiscoveryDatabase, entry: StoredEntry) {
-  if (entry.kind === PUBLIC_RECORD_KINDS.PRESENCE)
-    return [presenceQuery(database, entry)];
   const won = writeGuard(database, entry);
+  if (entry.kind === PUBLIC_RECORD_KINDS.PRESENCE)
+    return [
+      ...promoteQueries(database, entry, won),
+      presenceQuery(database, entry),
+    ];
   const fields = recordFields(entry);
   const source = database
     .select({
@@ -209,52 +205,25 @@ export function recordQueries(database: DiscoveryDatabase, entry: StoredEntry) {
     })
     .from(nodes)
     .where(and(eq(nodes.nodeId, entry.nodeId), won));
-  const clearPresence = database
-    .delete(presence)
-    .where(and(eq(presence.nodeId, entry.nodeId), won));
+  const clearPresence = (guard: SQL) =>
+    database
+      .delete(presence)
+      .where(and(eq(presence.nodeId, entry.nodeId), guard));
   if (entry.kind === PUBLIC_RECORD_KINDS.WITHDRAWAL)
     return [
+      ...promoteQueries(database, entry, won),
       database
         .insert(withdrawals)
         .select(source)
         .onConflictDoUpdate({ target: withdrawals.nodeId, set: fields }),
-      clearPresence,
+      clearPresence(won),
       ...historyQueries(database, entry, won),
     ];
+  const replaces = and(won, notListed(database, entry))!;
   return [
-    database
-      .insert(catalogs)
-      .select(
-        database
-          .select({
-            nodeId: valueField(entry.nodeId, 'nodeId'),
-            owner: valueField(entry.owner, 'owner'),
-            ...selectedRecord(entry),
-            policy: valueField(entry.policy ?? null, 'policy'),
-          })
-          .from(nodes)
-          .where(and(eq(nodes.nodeId, entry.nodeId), won)),
-      )
-      .onConflictDoUpdate({
-        target: catalogs.nodeId,
-        setWhere: lt(catalogs.sequence, excludedField(catalogs.sequence)),
-        set: {
-          owner: entry.owner,
-          ...fields,
-          policy: excludedField(catalogs.policy),
-        },
-      }),
-    database
-      .delete(models)
-      .where(
-        and(
-          eq(models.nodeId, entry.nodeId),
-          notInArray(models.modelId, entry.models),
-          won,
-        ),
-      ),
-    ...catalogModelQueries(database, entry),
-    clearPresence,
+    holdQuery(database, entry, won),
+    clearPresence(replaces),
+    ...promoteQueries(database, entry, replaces),
     ...historyQueries(database, entry, won),
   ];
 }

@@ -252,9 +252,9 @@ CREATE TEMP TRIGGER withdrawal_deleted AFTER DELETE ON discovery_withdrawals BEG
   await storage.put(
     entry(PUBLIC_RECORD_KINDS.CATALOG, node, 4, { models: ['m'] }),
   );
-  // A catalog legitimately clears the presence, but replaces the catalog in place.
-  assert.deepEqual(deleted(), ['presence']);
+  assert.deepEqual(deleted(), []);
   await storage.put(entry(PUBLIC_RECORD_KINDS.WITHDRAWAL, node, 5));
+  assert.deepEqual(deleted(), ['presence']);
   await storage.put(
     entry(PUBLIC_RECORD_KINDS.CATALOG, node, 6, {
       models: ['m'],
@@ -420,4 +420,36 @@ void test('D1 network sightings read one uptime row per NodeId through the prima
   );
   assert.doesNotMatch(detail, /SCAN discovery_uptime\b(?!_nodes)/);
   assert.doesNotMatch(detail, /TEMP B-TREE/);
+});
+
+void test('D1 ignores a waiting catalog older than the stored one', async (context) => {
+  const made = await recordingD1();
+  if (!made) return context.skip('node:sqlite unavailable');
+  const { db, storage } = made;
+  const node = hex(9);
+  const newest = 'e'.repeat(64);
+  await storage.put(
+    entry(PUBLIC_RECORD_KINDS.CATALOG, node, 1, { models: ['m'] }),
+  );
+  await storage.put(entry(PUBLIC_RECORD_KINDS.PRESENCE, node, 2));
+  await storage.put(
+    entry(PUBLIC_RECORD_KINDS.CATALOG, node, 3, {
+      digest: 'f'.repeat(64),
+      models: ['old'],
+    }),
+  );
+  db.raw.exec(`UPDATE discovery_catalogs SET sequence = 5, digest = '${newest}';
+UPDATE discovery_presence SET sequence = 6, catalog_digest = '${newest}';
+UPDATE discovery_nodes SET last_sequence = 6;`);
+  assert.equal((await storage.state(node))?.catalog?.sequence, 5);
+  assert.equal(
+    await storage.put(
+      entry(PUBLIC_RECORD_KINDS.PRESENCE, node, 7, { digest: newest }),
+    ),
+    true,
+  );
+  assert.equal((await storage.state(node))?.catalog?.sequence, 5);
+  assert.deepEqual(await storage.models(T0, 10), [
+    { modelId: 'm', sellers: 1 },
+  ]);
 });

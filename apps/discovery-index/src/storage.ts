@@ -8,6 +8,7 @@ import {
 
 import { INDEX_ERRORS, NODE_PUBLISH_QUOTA } from './constants';
 import { indexFail } from './errors';
+import { memoryRenewals } from './memory-renewals';
 import {
   memoryOfferHistory,
   type OfferContent,
@@ -164,6 +165,10 @@ function activePresence(
     ? alive
     : undefined;
 }
+const listedNow = (tables: MemoryTables, nodeId: string, now: number) => {
+  const catalog = tables.catalogs.get(nodeId);
+  return !!catalog && !!activePresence(tables, nodeId, catalog, now);
+};
 function versionsMemory(
   tables: MemoryTables,
   now: number,
@@ -326,20 +331,12 @@ export function createMemoryStorage(): DiscoveryStorage {
   const uptime = memoryUptime();
   const history = memoryOfferHistory();
   const tables = { catalogs, presence, withdrawn };
-  function apply(entry: StoredEntry) {
-    const row = memoryRecord(entry);
-    if (entry.kind === PUBLIC_RECORD_KINDS.PRESENCE)
-      return presence.set(entry.nodeId, row);
-    presence.delete(entry.nodeId);
-    if (entry.kind === PUBLIC_RECORD_KINDS.CATALOG)
-      return catalogs.set(entry.nodeId, row);
-    return withdrawals.set(entry.nodeId, row);
-  }
+  const records = memoryRenewals(tables, withdrawals, listedNow);
   return {
     async state(nodeId) {
       const node = nodes.get(nodeId);
       if (!node) return null;
-      const catalog = catalogs.get(nodeId);
+      const catalog = records.current(nodeId);
       return memoryState(
         node,
         catalog,
@@ -350,6 +347,7 @@ export function createMemoryStorage(): DiscoveryStorage {
       history.prune(now);
       dropExpired(presence, now);
       dropExpired(catalogs, now);
+      dropExpired(records.waiting, now);
       dropWithdrawals(withdrawals, catalogs, now);
       for (const [id, node] of nodes)
         if (node.retainUntil <= now) nodes.delete(id);
@@ -358,7 +356,7 @@ export function createMemoryStorage(): DiscoveryStorage {
     async put(entry) {
       const node = nodes.get(entry.nodeId);
       if (node && node.lastSequence >= entry.sequence) return false;
-      const catalog = catalogs.get(entry.nodeId);
+      const catalog = records.current(entry.nodeId);
       if (
         entry.kind !== PUBLIC_RECORD_KINDS.CATALOG &&
         (!catalog ||
@@ -371,7 +369,7 @@ export function createMemoryStorage(): DiscoveryStorage {
         indexFail(INDEX_ERRORS.RATE_LIMITED);
       nodes.set(entry.nodeId, nextMemoryNode(node, entry));
       history.record(entry);
-      apply(entry);
+      records.apply(entry, memoryRecord(entry));
       return true;
     },
     offerHistory: history.offerHistory,

@@ -90,9 +90,10 @@ eachStorage(
     await publish(await seller.presence(2, first));
     const second = seller.catalog(3, { models: ['gpt-oss-20b'] });
     assert.equal((await publish(second)).status, 201);
-    assert.equal((await sellers()).body.sellers.length, 0);
+    assert.equal((await sellers()).body.sellers.length, 1);
     assert.equal((await sellers('model=gpt-oss-20b')).body.sellers.length, 0);
     await publish(await seller.presence(4, second));
+    assert.equal((await sellers()).body.sellers.length, 0);
     assert.deepEqual(
       (await sellers('model=gpt-oss-20b')).body.sellers[0].catalog,
       second,

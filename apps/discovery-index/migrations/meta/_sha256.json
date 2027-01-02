@@ -14,5 +14,6 @@
   "0013_network_hours.sql": "229b7c237c50f19e33264d44a35d258bdaa9c1da75b9b7b395b7c275ac584740",
   "0014_drop_network_days.sql": "71a3e93ad257788a4c63bb32c86e2bbf96affcb6077f4647ecd270d3b20e935d",
   "0015_open-registrations.sql": "41b4cb145e333e9422815527f1db33d9faf8649a9eef796bc49ed45f423f860b",
-  "0016_seller_policy.sql": "23b5f5bcd7bf63ce3682e7e75beca20e1164501a0b0476e7b247e22b14a9881b"
+  "0016_seller_policy.sql": "23b5f5bcd7bf63ce3682e7e75beca20e1164501a0b0476e7b247e22b14a9881b",
+  "0017_catalog_renewals.sql": "dbc837194232e0594182ceae73cc8f0b5c9b70c1c13ca949538c3f610464e73a"
 }

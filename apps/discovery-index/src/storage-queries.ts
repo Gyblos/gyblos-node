@@ -10,16 +10,25 @@ import {
   exists,
   gt,
   inArray,
+  isNotNull,
   lte,
   notExists,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 
 import { DISCOVERY_LISTING_INDEXES } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
-import { catalogs, models, nodes, presence, withdrawals } from './schema';
-import { columnField, coveringIndex } from './sqlite-expressions';
+import {
+  catalogs,
+  models,
+  nodes,
+  presence,
+  waitingCatalogs,
+  withdrawals,
+} from './schema';
+import { columnField, coveringIndex, whenElse } from './sqlite-expressions';
 import type { SellerQuery } from './storage';
 import { historyPruneQueries } from './storage-history';
 
@@ -38,21 +47,47 @@ export function withdrawnCatalog(database: DiscoveryDatabase) {
       ),
     );
 }
+export function newerThanStored(database: DiscoveryDatabase) {
+  const stored = alias(catalogs, 'stored');
+  return notExists(
+    database
+      .select({ nodeId: stored.nodeId })
+      .from(stored)
+      .where(
+        and(
+          eq(stored.nodeId, waitingCatalogs.nodeId),
+          gt(stored.sequence, waitingCatalogs.sequence),
+        ),
+      ),
+  );
+}
 export function nodeStateQuery(database: DiscoveryDatabase, nodeId: string) {
+  const current = (
+    name: 'sequence' | 'digest' | 'issuedAt' | 'expiresAt' | 'json',
+  ) =>
+    whenElse<unknown>(
+      isNotNull(waitingCatalogs.nodeId),
+      waitingCatalogs[name],
+      catalogs[name],
+    ).as(name);
   return database
     .select({
       lastSequence: nodes.lastSequence,
       publishWindow: nodes.publishWindow,
       publishCount: nodes.publishCount,
-      sequence: catalogs.sequence,
-      digest: catalogs.digest,
-      issuedAt: catalogs.issuedAt,
-      expiresAt: catalogs.expiresAt,
-      json: catalogs.json,
+      sequence: current('sequence'),
+      digest: current('digest'),
+      issuedAt: current('issuedAt'),
+      expiresAt: current('expiresAt'),
+      json: current('json'),
       withdrawn: exists(withdrawnCatalog(database)).as('withdrawn'),
     })
     .from(nodes)
     .leftJoin(catalogs, eq(catalogs.nodeId, nodes.nodeId))
+    .leftJoin(
+      waitingCatalogs,
+      and(eq(waitingCatalogs.nodeId, nodes.nodeId), newerThanStored(database)),
+    )
     .where(eq(nodes.nodeId, nodeId));
 }
 export function listingQuery(database: DiscoveryDatabase, query: SellerQuery) {
@@ -204,7 +239,7 @@ export function modelsQuery(
     .limit(limit);
 }
 // A live presence that references the catalog's digest.
-function livePresence(database: DiscoveryDatabase, now: number) {
+export function livePresence(database: DiscoveryDatabase, now: number) {
   return database
     .select({ nodeId: presence.nodeId })
     .from(presence)
@@ -272,6 +307,7 @@ export function pruneQueries(database: DiscoveryDatabase, now: number) {
         ),
       ),
     database.delete(catalogs).where(lte(catalogs.expiresAt, now)),
+    database.delete(waitingCatalogs).where(lte(waitingCatalogs.expiresAt, now)),
     database.delete(withdrawals).where(
       and(
         lte(withdrawals.expiresAt, now),
