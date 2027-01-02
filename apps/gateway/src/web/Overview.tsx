@@ -35,11 +35,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from './components/ui/empty';
-import { Progress } from './components/ui/progress';
 import { Separator } from './components/ui/separator';
 import { Skeleton } from './components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
 import { UI } from './constants';
+import { DailyUses } from './DailyUses';
 import type { Day } from './data';
 import { useInteractions } from './interactions';
 import { UsageChart } from './UsageChart';
@@ -211,15 +211,7 @@ function Allowance({
         <CardDescription>Resets at midnight UTC</CardDescription>
       </CardHeader>
       <CardContent className="grid flex-1 content-start gap-3">
-        <span className="text-sm tabular-nums text-muted-foreground">
-          <strong className="text-2xl text-foreground">{amount(today)}</strong>{' '}
-          / {amount(account.limit)} requests
-        </span>
-        <Progress
-          max={account.limit}
-          value={today}
-          aria-label="Daily requests used"
-        />
+        <DailyUses today={today} account={account} />
         <Separator className="my-2" />
         <WelcomeLink account={account} credit={credit} />
         {account.creditsEnabled && (

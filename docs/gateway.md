@@ -519,11 +519,12 @@ journey for each enabled funding mode before announcing signup.
   Explicit `null` values are invalid. Model, seller and credit constraints may
   lower the limit.
 - There are 16 active keys per account, 100 daily requests by default per key
-  and 250 per account including Playground. An atomic D1 reservation checks
-  ownership, revocation and limits before dispatch. An admitted failed or
-  cancelled request still consumes one slot for the UTC day. Key limits count
-  requests. They do not impose a dollar limit on spending or on a provider
-  invoice.
+  and two separate account allowances of 250 including Playground: one for
+  `managed/` models and one shared by free, welcome and external models. A key
+  limit counts both kinds together. An atomic D1 reservation checks ownership,
+  revocation and limits before dispatch. An admitted failed or cancelled request
+  still consumes one slot for the UTC day. Key limits count requests. They do
+  not impose a dollar limit on spending or on a provider invoice.
 - A gateway error response carries `x-should-retry: false` to discourage
   duplicate submissions. This is a nonstandard SDK hint. It cannot prevent
   retries when a response never arrives. Disable automatic retries in clients

@@ -128,6 +128,7 @@ export const overview = z.object({
   apiOrigin: string,
   now: number,
   limit: number,
+  paid: number,
   keys: z.array(credential),
   connections: z.array(connection),
   recent: z.array(entry),
