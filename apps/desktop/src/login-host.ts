@@ -30,6 +30,7 @@ import { DESKTOP_LOGIN as IPC } from './constants';
 import { desktopDiagnostics } from './desktop-diagnostics';
 import { allowedLoginAction, creditMode, loginSession } from './login-model';
 import { installRecoveryMenu } from './recovery-menu';
+import { rendererUrl } from './renderer-protocol';
 import { prepareWalletProfile } from './wallet/lifecycle';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -149,6 +150,15 @@ function connectLogin(
   ipcMain.handle(IPC.READ, (event) =>
     accepts(event) ? session.read() : { phase: S.FAILED },
   );
+  ipcMain.on(IPC.RETRY_WORKSPACE, (event, ...args: unknown[]) => {
+    if (
+      accepts(event) &&
+      !args.length &&
+      session.authorized() &&
+      window.webContents.getURL() === rendererUrl()
+    )
+      window.webContents.reload();
+  });
   ipcMain.on(IPC.ACTION, (event, action: unknown) => {
     if (!accepts(event) || !allowedLoginAction(session.read(), action)) return;
     if (action === A.LOGOUT || action === A.ALL) logout.begin();
