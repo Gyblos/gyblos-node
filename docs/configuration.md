@@ -552,6 +552,10 @@ OpenAI-compatible APIs):
   `thinking` and `reasoning` as its replacement.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
   `max_completion_tokens`; other servers get `max_tokens`.
+- Mistral's API (hosts on `mistral.ai`) also gets a `prompt_cache_key` made from
+  the first user message, so that it finds its prompt cache more often. No
+  setting turns it off
+  ([ADR 0102](adr/0102-mistral-cache-key-from-the-conversation.md)).
 
 `anthropic` (the Anthropic Messages API or a compatible one):
 

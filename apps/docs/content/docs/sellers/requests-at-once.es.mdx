@@ -164,8 +164,8 @@ Los [recibos](/es/reference/data-and-privacy#recibos) pueden incluir el conteo d
 
 Si la URL base está en `mistral.ai`, tu vendedor también le envía a Mistral una `prompt_cache_key`, para que los turnos de
 una conversación encuentren la caché más a menudo. Mistral no garantiza el acierto. La clave es un código hecho con el
-comienzo de la conversación, que Mistral ya recibe, y un valor aleatorio que cambia al reiniciar el vendedor. No dice
-quién es el comprador ni relaciona dos conversaciones que empiezan distinto.
+primer mensaje del usuario, que Mistral ya recibe, y un valor aleatorio que cambia al reiniciar el vendedor. No dice
+quién es el comprador ni relaciona dos conversaciones cuyos primeros mensajes son distintos.
 
 Un motor que no la informa muestra `not reported by the engine`.
 

@@ -41,13 +41,27 @@ void test('every turn of a conversation sends Mistral the same cache key, and th
   const key = await cacheKey([system, first]);
   assert.match(String(key), /^[0-9a-f]{64}$/);
   assert.equal(await cacheKey([system, first, ...later]), key);
+  const call = { id: 'call-1', name: 'read', arguments: '{}' };
+  const tools: ToolChatMessage[] = [
+    { role: 'assistant', content: '', toolCalls: [call] },
+    { role: 'tool', toolCallId: call.id, content: 'result' },
+  ];
+  assert.equal(await cacheKey([system, first, ...tools, ...later]), key);
+});
+
+void test('system text added later in a conversation keeps its cache key', async () => {
+  const key = await cacheKey([system, first]);
+  const longer: ToolChatMessage = {
+    role: 'system',
+    content: `${system.content}\n\nA late reminder.`,
+  };
+  assert.equal(await cacheKey([longer, first, ...later]), key);
 });
 
 void test('a conversation that starts with other text gets another cache key', async () => {
   const key = await cacheKey([system, first]);
   const other: ToolChatMessage = { role: 'user', content: 'Another start' };
   assert.notEqual(await cacheKey([system, other]), key);
-  assert.notEqual(await cacheKey([first]), key);
 });
 
 void test('only Mistral gets a cache key', async () => {
