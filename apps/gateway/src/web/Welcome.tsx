@@ -65,7 +65,7 @@ export function Welcome({ account, credit, refresh }: Props) {
         <p className="mt-0.5 text-[13px] wrap-anywhere">
           {granted
             ? creditAmount(credit.remaining ?? 0) +
-              ' remaining · Expires ' +
+              ' remaining. Expires ' +
               date(credit.expires ?? null)
             : eligible
               ? 'Available for ' + credit.models?.join(', ') + '.'

@@ -1374,7 +1374,8 @@ separately. H88 still applies.
       [Playground](../tests/gateway-client-timing.test.ts) after duplicate or
       changed totals. Keep the
       [selected request](../tests/lab/gateway-cache-view.ts) current even when a
-      filter hides the row. Check that the
+      filter hides the row. After a claim, the browser rehearsal waits for the
+      remaining welcome balance and its expiry date. Check that the
       [English and Spanish guides](../tests/docs-gateway-channels.test.ts) take
       a new account from the docs home page to a free Playground request and
       Activity before API key setup. For H216, verify that the

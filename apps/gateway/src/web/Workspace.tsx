@@ -8,26 +8,16 @@ import {
   Key01Icon,
   Logout01Icon,
   Plug01Icon,
-  RefreshIcon,
   ServerIcon,
   Wallet01Icon,
 } from '@hugeicons/core-free-icons';
 import { useEffect, useState } from 'react';
 
 import { PATHS } from '../constants';
-import { sharedStatus } from './access';
 import { Activity } from './Activity';
-import { Icon, IconAction, Logo, Notice } from './common';
+import { Icon, Logo, Notice } from './common';
 import { Avatar, AvatarFallback } from './components/ui/avatar';
 import { Badge } from './components/ui/badge';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from './components/ui/breadcrumb';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,7 +41,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger,
   useSidebar,
 } from './components/ui/sidebar';
 import { BRAND, PAGES, type Page } from './constants';
@@ -64,6 +53,7 @@ import { Playground } from './Playground';
 import { usePrivacy } from './Privacy';
 import { PrivacyMenu } from './PrivacyMenu';
 import { Providers } from './Providers';
+import { TopBar } from './TopBar';
 import { visibleCatalog, workspacePage } from './view';
 
 const nav = {
@@ -270,10 +260,20 @@ function Navigation({
   );
 }
 
-function Panel({ page, ...props }: Props & { page: Page }) {
+function Panel({
+  page,
+  adding,
+  ...props
+}: Props & { page: Page; adding: boolean }) {
   switch (page) {
     case 'credits':
-      return <Credits account={props.account} refresh={props.refresh} />;
+      return (
+        <Credits
+          account={props.account}
+          refresh={props.refresh}
+          adding={adding}
+        />
+      );
     case 'keys':
       return <Keys {...props} />;
     case 'providers':
@@ -285,35 +285,6 @@ function Panel({ page, ...props }: Props & { page: Page }) {
     case 'overview':
       return <Overview {...props} />;
   }
-}
-function GatewayStatus({
-  models,
-  credit,
-  gatewayOnly,
-}: {
-  models?: Catalog;
-  credit?: Trial;
-  gatewayOnly: boolean;
-}) {
-  const shared = models?.shared && sharedStatus(models.data, credit);
-  const connected = shared
-    ? shared.free || shared.welcome
-    : gatewayOnly || models?.connected;
-  const status = shared
-    ? shared.label
-    : gatewayOnly
-      ? 'Gateway online'
-      : !models
-        ? 'Checking models'
-        : connected
-          ? 'Buyer connected'
-          : 'Buyer unavailable';
-  return (
-    <Badge variant={connected ? 'success' : models ? 'warning' : 'secondary'}>
-      <span className="size-1.5 rounded-full bg-current" />
-      {status}
-    </Badge>
-  );
 }
 export function Workspace(props: Shell) {
   const [hash, setHash] = useState(window.location.hash);
@@ -327,7 +298,7 @@ export function Workspace(props: Shell) {
     return () => window.removeEventListener('hashchange', update);
   }, []);
   useEffect(() => {
-    document.title = PAGES[page] + ' · Gyblos Gateway';
+    document.title = PAGES[page] + ' | Gyblos Gateway';
   }, [page]);
   const { models, account, loading, refresh, error, signout } = props;
   const privacy = usePrivacy(account.analytics, account.workspace);
@@ -351,39 +322,12 @@ export function Workspace(props: Shell) {
       <SidebarProvider>
         <Navigation {...{ privacy, account, page, signout }} />
         <SidebarInset className={page === 'playground' ? 'h-dvh' : undefined}>
-          <div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <SidebarTrigger />
-              <Separator
-                orientation="vertical"
-                className="hidden data-[orientation=vertical]:h-4 sm:block"
-              />
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem className="hidden sm:inline-flex">
-                    <BreadcrumbLink href="#overview">Gateway</BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator className="hidden sm:inline-flex" />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage>{PAGES[page]}</BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-            </div>
-            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <GatewayStatus {...status} />
-              <IconAction
-                icon={RefreshIcon}
-                label="Refresh data"
-                pending={loading}
-                onClick={refresh}
-              />
-            </div>
-          </div>
+          <TopBar {...{ page, account, loading, refresh, status }} />
           <div className="page-main">
             <Notice text={notice} />
             <Panel
               page={page}
+              adding={hash === '#credits/add'}
               {...props}
               models={available}
               credit={gatewayOnly ? undefined : props.credit}

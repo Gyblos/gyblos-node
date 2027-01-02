@@ -14,9 +14,9 @@ export function Rates({ model }: { model: Model }) {
     return null;
   return (
     <span className="text-xs tabular-nums text-muted-foreground">
-      {creditAmount(model.inputMicrosPerMillion)} input ·{' '}
+      {creditAmount(model.inputMicrosPerMillion)} input,{' '}
       {model.cachedInputMicrosPerMillion !== undefined &&
-        creditAmount(model.cachedInputMicrosPerMillion) + ' cached input · '}
+        creditAmount(model.cachedInputMicrosPerMillion) + ' cached input, '}
       {creditAmount(model.outputMicrosPerMillion)} output per 1M tokens
     </span>
   );
@@ -38,7 +38,7 @@ export function FundingBadge({
           Welcome credit
           {remaining === undefined
             ? ''
-            : ' · ' + creditAmount(remaining) + ' left'}
+            : ': ' + creditAmount(remaining) + ' left'}
         </Badge>
       );
     case FUNDING.FREE:
@@ -81,12 +81,12 @@ export function Review({
           </p>
           <Rates model={offer} />
           <span className="text-xs text-muted-foreground">
+            Up to{' '}
             {offer.maxInputTokens
-              ? 'Up to ' +
-                offer.maxInputTokens.toLocaleString('en-US') +
-                ' input tokens · '
+              ? offer.maxInputTokens.toLocaleString('en-US') +
+                ' input tokens and up to '
               : ''}
-            Up to {outputLimit(offer)} output tokens
+            {outputLimit(offer)} output tokens
           </span>
           <p>
             We’ll reserve up to{' '}

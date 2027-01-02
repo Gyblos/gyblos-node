@@ -19,74 +19,106 @@ import {
   SelectTrigger,
   SelectValue,
 } from './components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from './components/ui/table';
+import { DataTable, type Column } from './DataTable';
 
+const ranks = ['p50', 'p90', 'p95', 'p99'] as const;
+type Row = readonly [name: string, metric: Breakdown['first']];
+const columns: Column<Row>[] = [
+  {
+    label: 'Metric (ms unless stated)',
+    value: ([name]) => name,
+    cell: ([name]) => name,
+  },
+  ...ranks.map((rank) => ({
+    label: rank,
+    className: 'text-right tabular-nums',
+    value: ([, metric]: Row) => metric[rank],
+    cell: ([, metric]: Row) => metric[rank]?.toLocaleString() ?? '—',
+  })),
+  {
+    label: 'Samples / eligible',
+    className: 'text-right tabular-nums',
+    value: ([, metric]) => metric.samples,
+    cell: ([, metric]) =>
+      `${metric.samples} / ${metric.eligible}` +
+      (metric.low && metric.samples > 0 ? ' *' : ''),
+  },
+];
+function Totals({ data }: { data: Breakdown }) {
+  const totals = [
+    ['Requests', data.total],
+    ['Confirmed successes', data.success],
+    ['Errors', data.errors],
+    ['Interrupted', data.interrupted],
+    ['Cancelled', data.cancelled],
+    ['Cancelled before output', data.beforeOutput],
+    ['Missing observations', data.missing],
+    ['Pending or incomplete', data.incomplete],
+    ['Under review', data.review],
+    ['Cached input tokens', data.cached],
+    ['Reasoning tokens', data.reasoningTokens],
+  ] as const;
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 sm:grid-cols-3 lg:grid-cols-4">
+      {totals.map(([name, value]) => (
+        <div key={name} className="flex items-baseline justify-between gap-3">
+          <dt className="text-[13px] text-muted-foreground">{name}</dt>
+          <dd className="shrink-0 font-medium tabular-nums">
+            {value?.toLocaleString() ?? '—'}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 function Timings({ data }: { data: Breakdown }) {
-  const rows = [
+  const rows: Row[] = [
     ['First output', data.first],
     ['First answer text', data.text],
     ['First reasoning', data.reasoning],
     ['First tool', data.tool],
     ['Total duration', data.duration],
     ['Decode (tokens/s)', data.tps],
-    ['Interrupted · first output', data.interruptedFirst],
-    ['Cancelled · first output', data.cancelledFirst],
-  ] as const;
+    ['First output, interrupted', data.interruptedFirst],
+    ['First output, cancelled', data.cancelledFirst],
+  ];
   return (
-    <>
-      <p>
-        {data.total} requests · {data.success} confirmed successes ·{' '}
-        {data.errors} errors · {data.interrupted} interrupted · {data.cancelled}{' '}
-        cancelled ({data.beforeOutput} before output)
-      </p>
-      <p>
-        {data.missing} missing observations · {data.incomplete} pending or
-        incomplete · {data.review} under review
-      </p>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Metric (ms unless stated)</TableHead>
-            <TableHead>Samples / eligible</TableHead>
-            {OBSERVATION.ranks.map((rank) => (
-              <TableHead key={rank}>p{rank}</TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map(([label, metric]) => (
-            <TableRow key={label}>
-              <TableCell>{label}</TableCell>
-              <TableCell>
-                {metric.samples} / {metric.eligible}
-                {metric.low && metric.samples > 0 ? ' *' : ''}
-              </TableCell>
-              {(['p50', 'p90', 'p95', 'p99'] as const).map((key) => (
-                <TableCell key={key}>
-                  {metric[key]?.toLocaleString() ?? '—'}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      <p>
-        Reported subsets · {data.cached ?? '—'} cached input tokens ·{' '}
-        {data.reasoningTokens ?? '—'} reasoning tokens
-      </p>
-      <p className="text-muted-foreground">
+    <div>
+      <DataTable
+        label="Inference timings"
+        noun="metrics"
+        rows={rows}
+        columns={columns}
+        rowKey={([name]) => name}
+        text={([name]) => name}
+      />
+      <p className="border-t px-5 py-3 text-xs">
         * Fewer than {OBSERVATION.small} samples. Tail estimates can vary
         widely. A dash indicates unavailable data.
       </p>
-    </>
+    </div>
   );
+}
+function Access({ rows }: { rows: PerformanceReport['access'] }) {
+  if (!rows.length) return null;
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 px-5 text-[13px]">
+      {rows.map((row) => (
+        <div key={row.kind + row.code} className="flex gap-2">
+          <dt className="text-muted-foreground">
+            {row.kind === OBSERVATION.models
+              ? 'Model list'
+              : 'Before admission'}
+            , HTTP {row.code}
+          </dt>
+          <dd className="font-medium tabular-nums">{row.total}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+function segmentName(label: string) {
+  return label.replace(' \u00b7 ', ': ');
 }
 export function InferencePerformance({
   report,
@@ -106,21 +138,24 @@ export function InferencePerformance({
   const group = report.groups.find((item) => item.label === selected);
   const items = [
     { label: 'All requests', value: '' },
-    ...report.groups.map(({ label }) => ({ label, value: label })),
+    ...report.groups.map(({ label }) => ({
+      label: segmentName(label),
+      value: label,
+    })),
   ];
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Icon icon={Activity01Icon} />
-          Inference performance
-        </CardTitle>
-        <CardDescription>
-          Gateway entry to observed output over 30 UTC days. Successful streams
-          only, except total duration and the two partial stream rows.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <Card className="pb-0">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-80">
+          <CardTitle className="flex items-center gap-2">
+            <Icon icon={Activity01Icon} />
+            Inference performance
+          </CardTitle>
+          <CardDescription>
+            Gateway entry to observed output over 30 UTC days. Successful
+            streams only, except total duration and the two partial stream rows.
+          </CardDescription>
+        </div>
         <Select
           items={items}
           value={group?.label ?? ''}
@@ -142,19 +177,16 @@ export function InferencePerformance({
             </SelectGroup>
           </SelectContent>
         </Select>
+      </CardHeader>
+      <CardContent className="grid gap-4 px-0">
         {report.truncated && (
-          <p>Showing the {OBSERVATION.groups} largest segments.</p>
+          <p className="px-5">
+            Showing the {OBSERVATION.groups} largest segments.
+          </p>
         )}
+        <Totals data={group?.metrics ?? report.overall} />
+        {!group && <Access rows={report.access} />}
         <Timings data={group?.metrics ?? report.overall} />
-        {!group &&
-          report.access.map((row) => (
-            <p key={row.kind + row.code}>
-              {row.kind === OBSERVATION.models
-                ? 'Model list'
-                : 'Before admission'}{' '}
-              · HTTP {row.code} · {row.total}
-            </p>
-          ))}
       </CardContent>
     </Card>
   );

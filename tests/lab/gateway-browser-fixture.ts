@@ -311,7 +311,7 @@ export async function reviewWelcome(
     await page.click('Claim welcome credit');
     await page.target(
       'confirmed welcome grant',
-      `!document.querySelector('[role="alertdialog"]') && document.body.innerText.includes('remaining · Expires')`,
+      `!document.querySelector('[role="alertdialog"]') && document.body.innerText.includes('remaining. Expires')`,
     );
     assert.equal(grants(), before + 1);
     assert.equal(page.seen.authorizations, 1);

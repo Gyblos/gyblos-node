@@ -15,7 +15,6 @@ import { Alert, AlertDescription } from './components/ui/alert';
 import { Button } from './components/ui/button';
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -24,9 +23,13 @@ import {
 import { Skeleton } from './components/ui/skeleton';
 import { BRAND_NAMES, UI } from './constants';
 import type { Connection } from './data';
+import { DataTable, type Column } from './DataTable';
 import { ACTION, useInteractions } from './interactions';
+import { ModelName } from './ModelMark';
 import { FundingBadge, Rates } from './ModelPrice';
 import { ProviderDialog } from './ProviderDialog';
+import type { Model } from './useChat';
+import { creditAmount, fundingLabel } from './view';
 import { Welcome } from './Welcome';
 import type { Props } from './Workspace';
 
@@ -35,29 +38,86 @@ const symbols = {
   [PROVIDERS.OPENROUTER]: Route01Icon,
   [PROVIDERS.ANTHROPIC]: ClaudeIcon,
 };
+const prices = [
+  ['Input', 'inputMicrosPerMillion'],
+  ['Cached input', 'cachedInputMicrosPerMillion'],
+  ['Output', 'outputMicrosPerMillion'],
+] as const;
+const modelColumns: Column<Model>[] = [
+  {
+    label: 'Model',
+    value: (model) => model.id,
+    cell: (model) => (
+      <ModelName model={model.id}>
+        <span className="data-sub">{BRAND_NAMES[model.owned_by]}</span>
+        <span className="block max-w-[31vw] whitespace-normal @2xl/table:hidden">
+          <Rates model={model} />
+        </span>
+      </ModelName>
+    ),
+  },
+  {
+    label: 'Funding',
+    value: (model) => fundingLabel(model.funding),
+    cell: (model) => <FundingBadge model={model} />,
+  },
+];
+function modelPrices(models: Model[]): Column<Model>[] {
+  return prices
+    .filter(([, rate]) => models.some((model) => model[rate] !== undefined))
+    .map(([name, rate]) => ({
+      label: name,
+      className: 'hidden text-right tabular-nums @2xl/table:table-cell',
+      value: (model) => model[rate] ?? null,
+      cell: (model) => {
+        const price = model[rate];
+        return price === undefined ? '—' : creditAmount(price);
+      },
+    }));
+}
 function Network(props: Props) {
   const models = props.models?.data.filter(
     (model) => model.funding !== FUNDING.EXTERNAL,
   );
   return (
-    <Card className="gap-0 pb-0">
-      <CardHeader className="pb-5">
-        <CardTitle>
+    <Card className="gap-0 py-0">
+      <DataTable
+        label="Gyblos models"
+        noun="models"
+        title={
           <span className="flex items-center gap-2">
             <img src="/vortex.png" alt="" className="size-6" />
             Gyblos
           </span>
-        </CardTitle>
-        <CardDescription>
-          {!models
+        }
+        description={
+          !models
             ? 'Checking models…'
             : models.length
               ? models.length +
                 ' available ' +
-                (models.length === 1 ? 'model' : 'models')
-              : 'No models currently available'}
-        </CardDescription>
-        <CardAction>
+                (models.length === 1 ? 'model' : 'models') +
+                (modelPrices(models).length
+                  ? '. Prices in USD per 1M tokens.'
+                  : '')
+              : 'No models currently available'
+        }
+        rows={models ?? []}
+        rowKey={(model) => model.id}
+        text={(model) => model.id + ' ' + fundingLabel(model.funding)}
+        columns={[
+          ...modelColumns,
+          ...modelPrices(models ?? []),
+          {
+            label: 'Copy',
+            hideLabel: true,
+            className: 'w-12 text-right',
+            cell: (model) => (
+              <Copy text={model.id} compact label={'Copy ' + model.id} />
+            ),
+          },
+        ]}
+        action={
           <a
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary hover:underline"
             href="#playground"
@@ -65,29 +125,16 @@ function Network(props: Props) {
             Playground
             <Icon icon={ArrowRight02Icon} data-icon="inline-end" />
           </a>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="px-0">
-        {!models && (
-          <div className="px-5 pb-5">
-            <Skeleton className="h-9" />
-          </div>
-        )}
-        {models?.map((item) => (
-          <div
-            className="flex min-w-0 items-center gap-3 border-t px-5 py-3"
-            key={item.id}
-          >
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <code className="select-all">{item.id}</code>
-              <Rates model={item} />
+        }
+        empty={
+          !models && (
+            <div className="px-5 pb-5">
+              <Skeleton className="h-9" />
             </div>
-            <FundingBadge model={item} />
-            <Copy text={item.id} compact label={'Copy ' + item.id} />
-          </div>
-        ))}
-        <Welcome {...props} />
-      </CardContent>
+          )
+        }
+      />
+      <Welcome {...props} />
     </Card>
   );
 }

@@ -1,27 +1,19 @@
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { LIMITS, PLAYGROUND } from '../constants';
 import { amount, duration } from './common';
-import { Button } from './components/ui/button';
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from './components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from './components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
-import { BRAND_NAMES, UI } from './constants';
+import { BRAND_NAMES } from './constants';
 import type { Summary } from './data';
+import { DataTable, type Column } from './DataTable';
+import { ModelName } from './ModelMark';
 
 type Group = Summary['byModel'][number] | Summary['byKey'][number];
 
@@ -43,109 +35,125 @@ function label(row: Group) {
     sub: row.tail ? '••••' + row.tail : 'Console',
   };
 }
-function GroupRow({ row }: { row: Group }) {
-  const { name, sub } = label(row);
-
-  return (
-    <TableRow className="@max-xl/table:grid @max-xl/table:grid-cols-2 @max-xl/table:gap-x-2 @max-xl/table:px-4 @max-xl/table:py-3">
-      <TableCell className="@max-xl/table:col-span-full @max-xl/table:flex @max-xl/table:items-baseline @max-xl/table:gap-2">
-        <strong
-          className="data-name @max-xl/table:max-w-full @max-xl/table:whitespace-normal"
-          title={name}
-        >
-          {name}
-        </strong>
-        <span className="data-sub">{sub}</span>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        <span
-          className="hidden text-xs text-muted-foreground @max-xl/table:block"
-          aria-hidden="true"
-        >
-          Requests
-        </span>
-        {amount(row.total)}
-        <span className="data-sub">{amount(row.success)} successful</span>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        <span
-          className="hidden text-xs text-muted-foreground @max-xl/table:block"
-          aria-hidden="true"
-        >
-          Tokens in
-        </span>
-        {amount(row.input)}
-        <span className="data-sub">{amount(row.output)} out</span>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        <span
-          className="hidden text-xs text-muted-foreground @max-xl/table:block"
-          aria-hidden="true"
-        >
-          Cached input
-        </span>
-        {row.cachedInputTokens != null && row.cacheReportedInputTokens
-          ? percent.format(row.cachedInputTokens / row.cacheReportedInputTokens)
-          : '—'}
-        {row.cacheReportedRequests != null && (
-          <span className="data-sub">
-            {amount(row.cacheReportedRequests)} of {amount(row.total)} requests
-          </span>
-        )}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        <span
-          className="hidden text-xs text-muted-foreground @max-xl/table:block"
-          aria-hidden="true"
-        >
-          First token
-        </span>
-        {duration(row.ttft)}
-        <span className="data-sub">{duration(row.latency)} total</span>
-      </TableCell>
-    </TableRow>
-  );
-}
-function GroupTable({ rows, keys }: { rows: Group[]; keys: boolean }) {
-  const [all, expand] = useState(false);
+function Metric({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children?: ReactNode;
+}) {
   return (
     <>
-      <Table
-        className="@max-xl/table:block @max-xl/table:[&_td]:px-0 @max-xl/table:[&_td]:py-1 @max-xl/table:[&_td]:text-left @max-xl/table:[&_td]:whitespace-normal"
-        aria-label={keys ? 'Usage by API key' : 'Usage by model'}
+      <span
+        className="hidden text-xs text-muted-foreground @max-xl/table:block"
+        aria-hidden="true"
       >
-        <TableHeader className="@max-xl/table:sr-only">
-          <TableRow>
-            <TableHead>{keys ? 'API key' : 'Model'}</TableHead>
-            <TableHead className="text-right">Requests</TableHead>
-            <TableHead className="text-right">Tokens in</TableHead>
-            <TableHead className="text-right">Cached input</TableHead>
-            <TableHead className="text-right">Avg. first token</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody className="@max-xl/table:block">
-          {rows.slice(0, all ? rows.length : UI.spark).map((row) => (
-            <GroupRow key={label(row).id} row={row} />
-          ))}
-        </TableBody>
-      </Table>
-      <CardFooter className="flex-wrap justify-between gap-2 py-3">
-        <p className="text-xs">
-          Cached input is the share of input tokens read from cache across
-          requests that reported cache usage. Timing averages include successful
-          requests only.
-        </p>
-        {rows.length > UI.spark && (
-          <Button
-            variant="link"
-            size="sm"
-            aria-expanded={all}
-            onClick={() => expand(!all)}
-          >
-            {all ? 'Show less' : 'Show ' + rows.length}
-          </Button>
-        )}
-      </CardFooter>
+        {label}
+      </span>
+      {value}
+      {children && <span className="data-sub">{children}</span>}
+    </>
+  );
+}
+function cacheShare(row: Group) {
+  return row.cachedInputTokens != null && row.cacheReportedInputTokens
+    ? row.cachedInputTokens / row.cacheReportedInputTokens
+    : null;
+}
+const numeric = 'text-right tabular-nums';
+const measures: Column<Group>[] = [
+  {
+    label: 'Requests',
+    className: numeric,
+    value: (row) => row.total,
+    cell: (row) => (
+      <Metric label="Requests" value={amount(row.total)}>
+        {amount(row.success)} successful
+      </Metric>
+    ),
+  },
+  {
+    label: 'Tokens in',
+    className: numeric,
+    value: (row) => row.input,
+    cell: (row) => (
+      <Metric label="Tokens in" value={amount(row.input)}>
+        {amount(row.output)} out
+      </Metric>
+    ),
+  },
+  {
+    label: 'Cached input',
+    className: numeric,
+    value: cacheShare,
+    cell: (row) => {
+      const share = cacheShare(row);
+      return (
+        <Metric
+          label="Cached input"
+          value={share === null ? '—' : percent.format(share)}
+        >
+          {row.cacheReportedRequests != null &&
+            amount(row.cacheReportedRequests) +
+              ' of ' +
+              amount(row.total) +
+              ' requests'}
+        </Metric>
+      );
+    },
+  },
+  {
+    label: 'Avg. first token',
+    className: numeric,
+    value: (row) => row.ttft,
+    cell: (row) => (
+      <Metric label="First token" value={duration(row.ttft)}>
+        {duration(row.latency)} total
+      </Metric>
+    ),
+  },
+];
+function GroupTable({ rows, keys }: { rows: Group[]; keys: boolean }) {
+  return (
+    <>
+      <DataTable
+        label={keys ? 'Usage by API key' : 'Usage by model'}
+        noun={keys ? 'keys' : 'models'}
+        rows={rows}
+        rowKey={(row) => label(row).id}
+        text={(row) => label(row).name + ' ' + label(row).sub}
+        columns={[
+          {
+            label: keys ? 'API key' : 'Model',
+            className: '@max-xl/table:col-span-full',
+            value: (row) => label(row).name,
+            cell: (row) => {
+              const { name, sub } = label(row);
+              const detail = <span className="data-sub">{sub}</span>;
+              return 'model' in row ? (
+                <ModelName model={name}>{detail}</ModelName>
+              ) : (
+                <>
+                  <strong className="data-name" title={name}>
+                    {name}
+                  </strong>
+                  {detail}
+                </>
+              );
+            },
+          },
+          ...measures,
+        ]}
+        tableClass="@max-xl/table:block @max-xl/table:[&_tbody]:block @max-xl/table:[&_td]:px-0! @max-xl/table:[&_td]:py-1 @max-xl/table:[&_td]:text-left @max-xl/table:[&_td]:whitespace-normal @max-xl/table:[&_thead]:block @max-xl/table:[&_thead_tr]:flex @max-xl/table:[&_thead_tr]:flex-wrap @max-xl/table:[&_th]:h-8 @max-xl/table:[&_th]:content-center @max-xl/table:[&_thead_tr]:bg-muted"
+        rowClass="@max-xl/table:grid @max-xl/table:grid-cols-2 @max-xl/table:gap-x-2 @max-xl/table:px-4 @max-xl/table:py-3"
+      />
+      <p className="border-t px-5 py-3 text-xs max-sm:px-3.5">
+        Cached input is the share of input tokens read from cache across
+        requests that reported cache usage. Timing averages include successful
+        requests only.
+      </p>
     </>
   );
 }
@@ -153,11 +161,11 @@ export function Breakdown({ account }: { account: Summary }) {
   if (!account.byModel.length && !account.byKey.length) return null;
   return (
     <Card className="pb-0">
-      <Tabs defaultValue="models" className="gap-4">
+      <Tabs defaultValue="models" className="gap-0">
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <CardTitle>Usage breakdown</CardTitle>
-            <CardDescription>Last {LIMITS.month} days · UTC</CardDescription>
+            <CardDescription>Last {LIMITS.month} days in UTC</CardDescription>
           </div>
           <TabsList aria-label="Group usage">
             <TabsTrigger value="models">Models</TabsTrigger>

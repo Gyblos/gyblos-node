@@ -31,7 +31,7 @@ function summary(counts: Counts | null) {
       ? ''
       : ' (' + counts.cachedInputTokens + ' cached)';
   return (
-    counts.input + ' input' + cached + ' · ' + counts.output + ' output tokens'
+    counts.input + ' input' + cached + ', ' + counts.output + ' output tokens'
   );
 }
 function exchange(

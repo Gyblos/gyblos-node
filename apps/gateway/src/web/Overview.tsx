@@ -151,7 +151,7 @@ function Stats({ days }: { days: Day[] }) {
           <strong>{amount(info.tokens)}</strong>
           <small>
             {coverage
-              ? amount(info.input) + ' in · ' + amount(info.output) + ' out'
+              ? amount(info.input) + ' in, ' + amount(info.output) + ' out'
               : info.metered + ' metered requests'}
           </small>
         </div>
@@ -280,7 +280,7 @@ function Volume({ days }: { days: Day[] }) {
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <CardTitle>Request volume</CardTitle>
-          <CardDescription>Daily requests · UTC</CardDescription>
+          <CardDescription>Daily requests in UTC</CardDescription>
         </div>
         {hasUsage && (
           <CardAction className="flex flex-wrap items-center gap-3 self-center text-xs text-muted-foreground">

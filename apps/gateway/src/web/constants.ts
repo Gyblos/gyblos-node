@@ -42,6 +42,7 @@ export const LANGUAGES = {
   PYTHON: 'Python',
 } as const;
 export type Language = (typeof LANGUAGES)[keyof typeof LANGUAGES];
+export const TABLE_SIZES = [5, 10, 25, 50] as const;
 export const UI = {
   copyTimeout: 2000,
   refreshEvery: 60000,

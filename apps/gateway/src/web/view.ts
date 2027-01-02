@@ -1,6 +1,7 @@
 import { isAddress } from '@solana/kit';
 
 import { MAINNET_USDC } from '@gyblos/config/network';
+import { modelFamily } from '@gyblos/protocol/model-family';
 
 import {
   CREDITS,
@@ -27,6 +28,7 @@ import {
 } from './data';
 
 export { readChat, observedChat } from './chat-stream';
+export { tablePage } from './table-page';
 export {
   firstScope,
   githubStart,
@@ -45,6 +47,15 @@ const fundingNames = {
 };
 export function fundingLabel(funding?: Funding | null) {
   return funding ? fundingNames[funding] : 'Unknown';
+}
+
+export function markFamily(id: string) {
+  const [prefix, ...rest] = id.split('/');
+  return modelFamily(
+    rest.length && (rest.length > 1 || prefix === PROVIDERS.MANAGED)
+      ? rest.join('/')
+      : id,
+  );
 }
 
 export function chatControls({

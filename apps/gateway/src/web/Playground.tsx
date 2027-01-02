@@ -168,7 +168,7 @@ function Composer({ chat }: { chat: ChatState }) {
                 {composerHint(chat)}
                 {allow && (
                   <span className="hidden sm:inline">
-                    · Shift + Enter for a new line
+                    Shift + Enter for a new line
                   </span>
                 )}
               </InputGroupText>

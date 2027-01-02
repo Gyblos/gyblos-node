@@ -60,7 +60,7 @@ export function UsageChart({ days }: { days: Day[] }) {
             const row = series.find((item) => item.date === label);
             return active && row ? (
               <ChartTooltipContent
-                label={row.date + ' · UTC'}
+                label={row.date + ' (UTC)'}
                 values={{ success: row.success, other: row.other }}
               />
             ) : null;

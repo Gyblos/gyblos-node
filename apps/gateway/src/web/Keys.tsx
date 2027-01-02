@@ -1,19 +1,12 @@
-import {
-  Delete02Icon,
-  Key01Icon,
-  PlusSignIcon,
-  ShieldKeyIcon,
-} from '@hugeicons/core-free-icons';
+import { PlusSignIcon, ShieldKeyIcon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
 import { LIMITS, PATHS } from '../constants';
-import { keyAccess, keyDescription } from './access';
+import { keyDescription } from './access';
 import {
   BaseCopy,
   Confirmation,
-  date,
   Icon,
-  IconAction,
   KeyCopy,
   Modal,
   Notice,
@@ -21,24 +14,15 @@ import {
   useClient,
 } from './common';
 import { Alert, AlertDescription } from './components/ui/alert';
-import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import {
   Card,
   CardAction,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from './components/ui/card';
 import { DialogFooter } from './components/ui/dialog';
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from './components/ui/empty';
 import {
   Field,
   FieldDescription,
@@ -46,16 +30,9 @@ import {
   FieldLabel,
 } from './components/ui/field';
 import { Input } from './components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from './components/ui/table';
 import { errorText, newKey, ok, type Key } from './data';
 import { KeyPermissions, type Permissions } from './KeyPermissions';
+import { KeyTable } from './KeyTable';
 import type { Props } from './Workspace';
 
 function Created({ secret, close }: { secret: string; close: () => void }) {
@@ -250,86 +227,6 @@ function Revoke({
     </Confirmation>
   );
 }
-function KeyTable({
-  account,
-  credit,
-  models,
-  buyer,
-  revoke,
-}: Props & {
-  buyer: boolean;
-  revoke: (item: Key) => void;
-}) {
-  const { shared } = account;
-  return (
-    <Table aria-label="API keys">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Key</TableHead>
-          <TableHead className="hidden @lg/table:table-cell">Access</TableHead>
-          <TableHead>Today</TableHead>
-          <TableHead className="hidden @2xl/table:table-cell">
-            Last used
-          </TableHead>
-          <TableHead className="hidden @4xl/table:table-cell">
-            Created
-          </TableHead>
-          <TableHead>
-            <span className="sr-only">Actions</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {account.keys.map((item) => {
-          const access = keyAccess(item, buyer, shared, credit, models?.data);
-          return (
-            <TableRow key={item.id}>
-              <TableCell>
-                <strong className="block max-w-[34cqw] whitespace-normal wrap-anywhere @4xl/table:max-w-xs">
-                  {item.name}
-                </strong>
-                <code className="data-sub">gyb_••••{item.tail}</code>
-                <span className="data-sub @lg/table:hidden">{access}</span>
-              </TableCell>
-              <TableCell className="hidden @lg/table:table-cell">
-                <Badge
-                  variant={
-                    item.revoked
-                      ? 'secondary'
-                      : item.external || item.managed
-                        ? 'warning'
-                        : 'accent'
-                  }
-                >
-                  {access}
-                </Badge>
-              </TableCell>
-              <TableCell className="tabular-nums">
-                {item.used}{' '}
-                <span className="text-muted-foreground">/ {item.daily}</span>
-              </TableCell>
-              <TableCell className="hidden @2xl/table:table-cell">
-                {date(item.lastUsed, true)}
-              </TableCell>
-              <TableCell className="hidden @4xl/table:table-cell">
-                {date(item.created)}
-              </TableCell>
-              <TableCell className="text-right">
-                {!item.revoked && (
-                  <IconAction
-                    icon={Delete02Icon}
-                    label={'Revoke ' + item.name}
-                    onClick={() => revoke(item)}
-                  />
-                )}
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
-  );
-}
 export function Keys(props: Props) {
   const { account, models, refresh } = props;
   const buyer = account.buyer !== false && models?.buyer !== false;
@@ -356,23 +253,7 @@ export function Keys(props: Props) {
         </CardHeader>
       </Card>
       <Card className="gap-0 py-0">
-        <CardContent className="px-0">
-          {account.keys.length ? (
-            <KeyTable {...props} buyer={buyer} revoke={revoke} />
-          ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Icon icon={Key01Icon} />
-                </EmptyMedia>
-                <EmptyTitle>Create your first key</EmptyTitle>
-                <EmptyDescription>
-                  Use it to send requests from your app with the OpenAI SDK.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </CardContent>
+        <KeyTable {...props} buyer={buyer} revoke={revoke} />
       </Card>
       <Alert role="note">
         <Icon icon={ShieldKeyIcon} />
