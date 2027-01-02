@@ -99,10 +99,10 @@ void test('release review caps the Pi calls of each run', async () => {
     '.github/workflows/ai-security-review.yml',
     'utf8',
   );
-  assert.match(
+  const cap = /--output "\$RUNNER_TEMP\/ai-review" --max-calls (\d+)\n/.exec(
     content,
-    /--output "\$RUNNER_TEMP\/ai-review" --max-calls [1-9]\d*\n/,
-  );
+  )?.[1];
+  assert.ok(Number(cap) > 0 && Number(cap) <= 100, String(cap));
 });
 
 void test('manual baseline accepts one unit and defaults to a bounded number of calls', async () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { registerHooks } from 'node:module';
-import { after, before, test } from 'node:test';
+import { after, before, test, type TestContext } from 'node:test';
 
 import { INSTALL_LOCATION } from '@gyblos/desktop/constants';
 import { DESKTOP_X402 } from '@gyblos/desktop/x402-model';
@@ -104,6 +104,31 @@ void test('the install bridge of the window reaches the handlers of the host', a
   await bridge.dismiss();
   closed.abort();
   await assert.rejects(bridge.dismiss(), { message: /^No handler for / });
+});
+
+function runFromDiskImage(t: TestContext) {
+  const { platform, execPath } = process;
+  t.after(() => {
+    electron.app.isPackaged = false;
+    Object.defineProperty(process, 'platform', { value: platform });
+    process.execPath = execPath;
+  });
+  electron.app.isPackaged = true;
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  process.execPath = '/Volumes/Gyblos/Gyblos.app/Contents/MacOS/Gyblos';
+}
+
+void test('a dismissed install prompt stays away until the app starts again', async (t) => {
+  runFromDiskImage(t);
+  const bridge = exposed.get('desktopInstall') as InstallBridge;
+  const first = await registered();
+  assert.notEqual(await bridge.prompt(), null);
+  await bridge.dismiss();
+  assert.equal(await bridge.prompt(), null);
+  first.abort();
+  const restarted = await registered();
+  assert.notEqual(await bridge.prompt(), null);
+  restarted.abort();
 });
 
 void test('the window hears that the payer changed until it stops listening', () => {

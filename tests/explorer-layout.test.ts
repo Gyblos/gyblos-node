@@ -28,3 +28,14 @@ void test('the error page asks the server again instead of drawing the same fail
   assert.match(source, /onClick=\{retry\}/);
   assert.doesNotMatch(source, /\breset\b/);
 });
+
+void test('DESIGN.md: every Explorer animation and transition stops with reduced motion', () => {
+  const css = readFileSync(
+    resolve(import.meta.dirname, '../apps/explorer/app/globals.css'),
+    'utf8',
+  );
+  assert.match(
+    css,
+    /prefers-reduced-motion: reduce\) \{[\s\S]*animation: none !important;\s*transition: none !important;/,
+  );
+});

@@ -1200,7 +1200,6 @@
   "tests/desktop-backup-verification-pkcs8.test.ts": 5,
   "tests/desktop-backup-verification.test.ts": 3,
   "tests/desktop-buyer-funding.test.ts": 1,
-  "tests/desktop-buyer-interface.test.ts": 1,
   "tests/desktop-buyer-port.test.ts": 1,
   "tests/desktop-buyer-progress.test.ts": 2,
   "tests/desktop-buyer-stop-persistence.test.ts": 1,

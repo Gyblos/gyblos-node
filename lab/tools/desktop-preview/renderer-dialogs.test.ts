@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { buildPreview } from './build';
-import { PREVIEW_ONBOARDING } from './constants';
+import { PREVIEW_ONBOARDING, PREVIEW_QUERY } from './constants';
 import { probePreview } from './probe-preview';
 
 const WIDE = 1200;
@@ -34,6 +34,7 @@ async function probe(
   file: string,
   invoke: string,
   extra: Record<string, string> = {},
+  reduceMotion = true,
 ) {
   const result = await probePreview({
     root,
@@ -48,6 +49,7 @@ async function probe(
       ...extra,
     },
     width: WIDE,
+    reduceMotion,
   });
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
@@ -90,3 +92,24 @@ void test('Escape closes the conversation search without stopping the running an
 for (const works of [true, false])
   void test(`copying the wallet address reports ${works ? 'success' : 'a refused clipboard'}`, () =>
     bridges(`checkCopyFeedback(${works})`));
+
+void test('choosing a paid seller prepares its channel', () =>
+  bridges("checkPaidPick('c7d2')"));
+
+void test('choosing a paid seller covered only by idle channels prepares nothing before the question', () =>
+  bridges("checkPaidPick('c7d2', '2000000')"));
+
+void test('the arrows move between networks without switching, and a pending switch is disabled', () =>
+  bridges('checkNetworkSwitch()', {
+    [PREVIEW_QUERY.DEVELOPER]: PREVIEW_QUERY.DEVELOPER_ON,
+    [PREVIEW_QUERY.NETWORK]: PREVIEW_QUERY.NETWORK_TESTNET,
+  }));
+
+for (const reduced of [true, false])
+  void test(`changing page and folding the sidebar ${reduced ? 'stays still with' : 'moves without'} reduced motion`, () =>
+    probe(
+      './check-app-bridges.ts',
+      `checkMotion(${reduced})`,
+      undefined,
+      reduced,
+    ));

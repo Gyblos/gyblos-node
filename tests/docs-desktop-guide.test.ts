@@ -12,7 +12,7 @@ for (const suffix of ['', '.es']) {
       'utf8',
     );
     const named = new Set(
-      text.match(/gyblos-desktop-[\w.-]*\.(?:dmg|deb|zip)/g),
+      text.match(/gyblos-desktop-[\w.-]*\.(?:dmg|deb|zip|exe|msi)/g),
     );
     assert.deepEqual([...named].sort(), [
       'gyblos-desktop-darwin-arm64.dmg',

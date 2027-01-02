@@ -7,6 +7,9 @@ type Prompt = {
 
 const maxAttempts = 200;
 const pollMs = 25;
+const preparationMs = 1500;
+const motionMs = 400;
+const instantMs = 1;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const wait = async (read: () => boolean, reason: string) => {
   for (let i = 0; i < maxAttempts; i++) {
@@ -188,5 +191,125 @@ export async function checkCopyFeedback(works: boolean) {
     'The copy result was not shown',
   );
   expect(copied.length === (works ? 1 : 0), 'The copied text was wrong');
+  passed();
+}
+
+export async function checkPaidPick(offer: string, idleAtomic?: string) {
+  const prepared: string[] = [];
+  const bridge = window.desktopFunding;
+  if (!bridge) throw new Error('Missing funding bridge');
+  window.desktopFunding = {
+    ...bridge,
+    balance: async (offerId) => {
+      const funding = await bridge.balance(offerId);
+      return funding && idleAtomic
+        ? { ...funding, balanceAtomic: '0', idleAtomic }
+        : funding;
+    },
+    prepareChannel: (offerId) => {
+      prepared.push(offerId);
+      return Promise.resolve(false);
+    },
+  };
+  const press = async (selector: string) => {
+    const found = () =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).find(
+        (el) => !el.closest('[inert]') && !el.disabled,
+      );
+    await wait(() => Boolean(found()), 'Missing ' + selector);
+    found()?.click();
+  };
+  await click('Models');
+  await press('.preview-model-head[title="llama-3.2-3b"]');
+  await press(`button[aria-label*="${offer}"]`);
+  await click('Use this model');
+  await wait(
+    () => document.body.innerText.includes('Model selected'),
+    'The paid model was not selected',
+  );
+  if (idleAtomic) await sleep(preparationMs);
+  else await wait(() => prepared.length > 0, 'No channel was prepared');
+  expect(
+    prepared.length === (idleAtomic ? 0 : 1),
+    'A channel was prepared before the question: ' + prepared.join(),
+  );
+  passed();
+}
+
+export async function checkNetworkSwitch() {
+  const selected: string[] = [];
+  let finish: (done: boolean) => void = () => {};
+  const radios = () =>
+    Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Payment network"] [role="radio"]',
+      ),
+    );
+  const bridge = window.desktopNetwork;
+  if (!bridge) throw new Error('Missing network bridge');
+  const select = (network: string) => {
+    selected.push(network);
+    return new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+  };
+  Object.assign(bridge, { select });
+  await wait(
+    () => radios().length === 2 && radios().every((radio) => !radio.disabled),
+    'Missing network switch',
+  );
+  const current = radios().find(
+    (radio) => radio.getAttribute('aria-checked') === 'true',
+  );
+  const next = radios().find((radio) => radio !== current);
+  current?.focus();
+  current?.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+  );
+  expect(document.activeElement === next, 'The arrow did not move the focus');
+  await sleep(pollMs);
+  expect(selected.length === 0, 'The arrow switched the network');
+  next?.click();
+  await wait(
+    () => radios().every((radio) => radio.disabled),
+    'The switch stayed usable while it was pending',
+  );
+  expect(selected.length === 1, 'The click did not switch the network');
+  finish(false);
+  await wait(
+    () => radios().every((radio) => !radio.disabled),
+    'A refused switch left the control disabled',
+  );
+  passed();
+}
+
+export async function checkMotion(reduced: boolean) {
+  const moving = new Set<string>();
+  const sample = () => {
+    for (const animation of document.getAnimations()) {
+      const { duration } = animation.effect?.getComputedTiming() ?? {};
+      if (typeof duration !== 'number' || duration <= instantMs) continue;
+      const target =
+        animation.effect instanceof KeyframeEffect
+          ? animation.effect.target
+          : null;
+      moving.add(target?.className.toString() || 'unnamed');
+    }
+    requestAnimationFrame(sample);
+  };
+  await wait(() => Boolean(button('Billing')), 'The app never opened');
+  sample();
+  for (const label of [
+    'Billing',
+    'Models',
+    'Collapse sidebar',
+    'Expand sidebar',
+  ]) {
+    await click(label);
+    await sleep(motionMs);
+  }
+  const seen = [...moving].join(' | ');
+  if (reduced) expect(moving.size === 0, 'Still moving: ' + seen);
+  else expect(moving.size > 0, 'Nothing moved without reduced motion');
   passed();
 }

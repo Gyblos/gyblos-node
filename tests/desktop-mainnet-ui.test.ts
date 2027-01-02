@@ -200,7 +200,7 @@ void test('Add funds follows the host funding network while the network bridge i
   assert.equal(addFundsTitle(null), 'Add funds');
 });
 
-void test('the network switch is pending until select finishes, and arrows only move focus', async () => {
+void test('the network switch is pending until select finishes, and only plain arrows pick another option', async () => {
   const host = networkBridge(async () => ({
     network: SOLANA_NETWORKS.DEVNET,
   }));

@@ -1,4 +1,3 @@
-// Guards the buyer's no-accordion interaction rule without launching payment services.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
