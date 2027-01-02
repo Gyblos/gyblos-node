@@ -19,6 +19,7 @@ import { LOAD } from '../concurrency-load/constants';
 import {
   BASELINE,
   BASELINE_DEFAULTS,
+  BASELINE_LIMITS,
   BASELINE_PATHS,
   type BaselinePath,
 } from './constants';
@@ -77,11 +78,8 @@ async function measuredBuyer(
 ) {
   const buyer = await rig.host.buyer([seller]);
   await recordTimings(buyer);
-  const cli =
-    paths[0] === BASELINE_PATHS.FREE_FIRST
-      ? await visibleText(rig, buyer, seller)
-      : null;
   const before = await readCounts(rig, buyer);
+  rig.signal.throwIfAborted();
   await buyer.start();
   const ready = await readCounts(rig, buyer);
   const channel = await channelOf(buyer, rig);
@@ -89,6 +87,10 @@ async function measuredBuyer(
   for (const path of paths)
     samples.push(await measured(rig, buyer, round, path, options.tokens));
   await buyer.current().stop();
+  const cli =
+    paths[0] === BASELINE_PATHS.FREE_FIRST
+      ? await visibleText(rig, buyer, seller)
+      : null;
   return {
     samples,
     cli,
@@ -111,18 +113,22 @@ async function measuredOverhead(
   const start = async (debug: boolean) => {
     const buyer = await rig.host.buyer([seller]);
     if (debug) await recordTimings(buyer);
+    rig.signal.throwIfAborted();
     await buyer.start();
-    await ask(buyer, rig.nextTag(), options.tokens);
     return buyer;
   };
   const quiet = await start(false);
   const debug = await start(true);
+  const next = async (buyer: Buyer) => {
+    const answer = await ask(rig, buyer, rig.nextTag(), options.tokens);
+    await delay(rig.requestGapMs, undefined, { signal: rig.signal });
+    return answer;
+  };
+  const warm = pairedOverhead([
+    { off: await next(quiet), on: await next(debug) },
+  ]);
   const pairs = [];
   for (let index = 0; index < options.overhead; index++) {
-    const next = async (buyer: Buyer) => {
-      await delay(BASELINE.overheadGapMs);
-      return ask(buyer, rig.nextTag(), options.tokens);
-    };
     if (index % 2 === 0) {
       const off = await next(quiet);
       pairs.push({ off, on: await next(debug) });
@@ -131,7 +137,14 @@ async function measuredOverhead(
       pairs.push({ off: await next(quiet), on });
     }
   }
-  return pairedOverhead(pairs);
+  const measuredPairs = pairedOverhead(pairs);
+  return {
+    ...measuredPairs,
+    problems: [
+      ...warm.problems.map((problem) => `first answer, ${problem}`),
+      ...measuredPairs.problems,
+    ],
+  };
 }
 
 async function throughRig(rig: Rig, options: BaselineOptions) {
@@ -159,6 +172,7 @@ async function throughRig(rig: Rig, options: BaselineOptions) {
   return {
     problems: [
       ...baselineProblems(samples),
+      ...(overhead?.problems ?? []),
       ...(cli.every((row) => row.answered && row.firstTextMs !== null)
         ? []
         : ['a terminal chat showed no answer']),
@@ -177,7 +191,10 @@ async function throughRig(rig: Rig, options: BaselineOptions) {
   };
 }
 
-export async function runBaseline(options: BaselineOptions) {
+export async function runBaseline(
+  options: BaselineOptions,
+  signal: AbortSignal = new AbortController().signal,
+) {
   const engine = await startBaselineEngine(options);
   const hostLoad = { before: loadavg(), after: [0, 0, 0] };
   const host = await cliE2eHost(
@@ -192,13 +209,15 @@ export async function runBaseline(options: BaselineOptions) {
   );
   try {
     const sellers: Seller[] = [];
-    for (const offer of [CLI_E2E_OFFERS.FREE, CLI_E2E_OFFERS.PAID])
+    for (const offer of [CLI_E2E_OFFERS.FREE, CLI_E2E_OFFERS.PAID]) {
+      signal.throwIfAborted();
       sellers.push(
         await host.seller(offer, undefined, undefined, undefined, {
           engine,
           config: sellerConfig(offer),
         }),
       );
+    }
     const names = new Map<string, string>();
     let tags = 0;
     const result = await throughRig(
@@ -206,6 +225,8 @@ export async function runBaseline(options: BaselineOptions) {
         host,
         engine,
         sellers,
+        signal,
+        requestGapMs: BASELINE.requestGapMs + options.chainReadMs,
         nextTag: () => `[baseline-${++tags}]`,
         channelName(id) {
           const name = names.get(id) ?? `channel-${names.size + 1}`;
@@ -234,10 +255,15 @@ export async function runBaseline(options: BaselineOptions) {
   }
 }
 
-function integer(value: string | undefined, fallback: number, least = 0) {
-  const parsed = Number(value ?? fallback);
-  if (!Number.isSafeInteger(parsed) || parsed < least)
-    throw new Error(`Not a whole number of at least ${least}: ${value}`);
+function integer(
+  value: string | undefined,
+  fallback: number,
+  most: number,
+  least = 0,
+) {
+  const parsed = value === '' ? Number.NaN : Number(value ?? fallback);
+  if (!Number.isSafeInteger(parsed) || parsed < least || parsed > most)
+    throw new Error(`Not a whole number from ${least} to ${most}: ${value}`);
   return parsed;
 }
 
@@ -258,25 +284,49 @@ export function baselineOptions(argv: readonly string[]) {
     },
   });
   const defaults = BASELINE_DEFAULTS;
+  const delayOf = (value: string | undefined, fallback: number) =>
+    integer(value, fallback, BASELINE_LIMITS.delayMs);
   const options: BaselineOptions = {
-    rounds: integer(values.rounds, defaults.rounds, 1),
-    repeats: integer(values.repeats, defaults.repeats, 1),
-    overhead: integer(values.overhead, defaults.overhead),
-    chainReadMs: integer(values['chain-read-ms'], defaults.chainReadMs),
-    sellerMessageMs: integer(
+    rounds: integer(values.rounds, defaults.rounds, BASELINE_LIMITS.rounds, 1),
+    repeats: integer(
+      values.repeats,
+      defaults.repeats,
+      BASELINE_LIMITS.repeats,
+      1,
+    ),
+    overhead: integer(
+      values.overhead,
+      defaults.overhead,
+      BASELINE_LIMITS.overhead,
+    ),
+    chainReadMs: delayOf(values['chain-read-ms'], defaults.chainReadMs),
+    sellerMessageMs: delayOf(
       values['seller-message-ms'],
       defaults.sellerMessageMs,
     ),
-    engineFirstMs: integer(values['engine-first-ms'], defaults.engineFirstMs),
-    engineEveryMs: integer(values['engine-every-ms'], defaults.engineEveryMs),
-    tokens: integer(values.tokens, defaults.tokens, 2),
+    engineFirstMs: delayOf(values['engine-first-ms'], defaults.engineFirstMs),
+    engineEveryMs: delayOf(values['engine-every-ms'], defaults.engineEveryMs),
+    tokens: integer(values.tokens, defaults.tokens, BASELINE_LIMITS.tokens, 2),
   };
   return { options, json: values.json ?? false };
 }
 
-if (isMain(import.meta.url, process.argv[1])) {
+async function main() {
   const { options, json } = baselineOptions(process.argv.slice(2));
-  const result = await runBaseline(options);
+  const stop = new AbortController();
+  for (const name of ['SIGINT', 'SIGTERM'] as const)
+    process.on(name, () => stop.abort());
+  const result = await runBaseline(options, stop.signal).catch(
+    (error: unknown) => {
+      if (!stop.signal.aborted) throw error;
+      return null;
+    },
+  );
+  if (!result) {
+    process.stderr.write('Stopped; no result.\n');
+    process.exitCode = 1;
+    return;
+  }
   const { samples, paths, ...summary } = result;
   process.stdout.write(
     json
@@ -289,3 +339,5 @@ if (isMain(import.meta.url, process.argv[1])) {
   );
   if (result.problems.length) process.exitCode = 1;
 }
+
+if (isMain(import.meta.url, process.argv[1])) await main();

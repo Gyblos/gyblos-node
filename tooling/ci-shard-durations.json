@@ -759,7 +759,7 @@
   "tests/lab/receipt-registry-replay.test.ts": 645841000,
   "tests/lab/request-baseline-observer.test.ts": 2500000000,
   "tests/lab/request-baseline-report.test.ts": 900000000,
-  "tests/lab/request-baseline.test.ts": 45000000000,
+  "tests/lab/request-baseline.test.ts": 95000000000,
   "tests/lab/router-catalog-native.test.ts": 1629355500,
   "tests/lab/scan-checkpoint-upgrade-native.test.ts": 3000000000,
   "tests/lab/seller-channel-stored-twice-native.test.ts": 22000000000,

@@ -282,6 +282,11 @@ export function pairedOverhead(
       ? between(answer.sentMs, answer.firstTextMs)
       : null;
   return {
+    problems: pairs.flatMap(({ off, on }, index) =>
+      [off, on]
+        .filter(({ outcome }) => outcome !== ANSWER_OUTCOMES.COMPLETE)
+        .map(({ outcome }) => `overhead pair ${index + 1}: ${outcome}`),
+    ),
     pairs: pairs.length,
     offMs: spread(pairs.map(({ off }) => first(off))),
     onMs: spread(pairs.map(({ on }) => first(on))),

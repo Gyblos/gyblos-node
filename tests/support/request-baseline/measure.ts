@@ -8,7 +8,10 @@ import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
-import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  DIAGNOSTIC_FORMAT,
+  DIAGNOSTIC_LEVELS,
+} from '@gyblos/runtime/constants';
 import { readDiagnostics } from '@gyblos/runtime/diagnostics';
 
 import { chatQuestions } from '../cli-e2e-chat';
@@ -19,6 +22,7 @@ import { BASELINE, type BaselinePath } from './constants';
 import { startBaselineEngine } from './engine';
 import { observeAnswer } from './observe';
 import { between, type BaselineSample } from './report';
+import { steady } from './steady';
 
 const DEBUG_CONFIG = `version = 1
 [node]
@@ -38,6 +42,8 @@ export interface Rig {
   sellers: readonly Seller[];
   channelName: (id: string) => string;
   nextTag: () => string;
+  signal: AbortSignal;
+  requestGapMs: number;
 }
 
 export const recordTimings = (buyer: Buyer) =>
@@ -45,8 +51,14 @@ export const recordTimings = (buyer: Buyer) =>
     mode: FILE_MODES.privateFile,
   });
 
-export async function ask(buyer: Buyer, tag: string, tokens: number) {
-  return observeAnswer(
+export async function ask(
+  { signal }: Rig,
+  buyer: Buyer,
+  tag: string,
+  tokens: number,
+) {
+  signal.throwIfAborted();
+  const answer = await observeAnswer(
     buyer.url + ROUTES.inference,
     {
       method: 'POST',
@@ -62,7 +74,10 @@ export async function ask(buyer: Buyer, tag: string, tokens: number) {
       }),
     },
     BASELINE.requestMs,
+    signal,
   );
+  signal.throwIfAborted();
+  return answer;
 }
 
 async function within<T>(read: () => Promise<T | undefined>) {
@@ -81,6 +96,7 @@ export const recordedTimings = async (directory: string) =>
       component,
       operation,
       level: DIAGNOSTIC_LEVELS.DEBUG,
+      limit: DIAGNOSTIC_FORMAT.maxRecords,
     })
   ).flatMap((record) => record.timing ?? []);
 
@@ -115,7 +131,7 @@ export async function channelOf(buyer: Buyer, { channelName }: Rig) {
 const linesOf = (text: string) =>
   text.split('\n').filter((line) => line !== '');
 
-export async function readCounts(rig: Rig, buyer: Buyer) {
+async function countsNow(rig: Rig, buyer: Buyer) {
   const buyerLines = linesOf(await buyer.chainLog());
   const sellerLines = await Promise.all(
     rig.sellers.map(async (seller) => linesOf(await seller.chainLog()).length),
@@ -133,6 +149,9 @@ export async function readCounts(rig: Rig, buyer: Buyer) {
   };
 }
 
+export const readCounts = (rig: Rig, buyer: Buyer) =>
+  steady(() => countsNow(rig, buyer), BASELINE.steadyMs, BASELINE.settleMs);
+
 export async function measured(
   rig: Rig,
   buyer: Buyer,
@@ -144,13 +163,14 @@ export async function measured(
   const channelBefore = await channelOf(buyer, rig);
   const recorded = (await timings(buyer)).length;
   const before = await readCounts(rig, buyer);
-  const answer = await ask(buyer, tag, tokens);
+  const answer = await ask(rig, buyer, tag, tokens);
   const settledMs =
     answer.approvedAtomic === null ? null : await settledAt(buyer);
   const added = await within(async () => {
     const found = (await timings(buyer)).slice(recorded);
     return found.length > 0 ? found : undefined;
   });
+  await delay(rig.requestGapMs, undefined, { signal: rig.signal });
   const after = await readCounts(rig, buyer);
   const channelAfter = await channelOf(buyer, rig);
   return {
@@ -174,6 +194,7 @@ export async function measured(
 }
 
 export async function visibleText(rig: Rig, buyer: Buyer, seller: Seller) {
+  rig.signal.throwIfAborted();
   const tag = rig.nextTag();
   const from = performance.now();
   const chat = cliE2eStart(['buyer', 'chat', '--seller', seller.role.nodeId], {

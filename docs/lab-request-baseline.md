@@ -31,8 +31,10 @@ pnpm lab:baseline --rounds 10 --repeats 3 --overhead 30
 | `--json`              | The whole result with every sample, instead of the tables and the summary. |
 
 The command exits with 1 when `problems` is not empty. Results with problems are
-not evidence. Run it alone on a quiet machine, and record the commit: the result
-has the machine, Node version, host load and options, not the commit.
+not evidence. Ctrl+C or SIGTERM closes its processes, removes their homes and
+exits with 1 without a result. Run it alone on a quiet machine, and record the
+commit: the result has the machine, Node version, host load and options, not the
+commit.
 
 The rig needs IPv6 loopback, like every native test.
 
@@ -78,7 +80,8 @@ first text minus the buyer's `firstTextMs`. Both are durations, each from its
 own clock.
 
 `terminal` is a different start: from launching `gyblos buyer chat` from source
-to its first printed text, process start included. The installed package starts
+to its first printed text, process start included. It runs once per round, after
+the free answers and from the same home. The installed package starts
 differently.
 
 These are not measured and have no value in the result: the seller's admission,
@@ -87,8 +90,8 @@ handshake, and CPU time. They are inside `before-engine` and `finish`.
 
 ## The checks
 
-`problems` names every request that did not finish, and every finished request
-where:
+`problems` names every request that did not finish, overhead answers included,
+and every finished request where:
 
 - the path's proof is missing, or the engine was called other than once;
 - the buyer's `rpc-read` count is not the number of reads its process logged
@@ -103,8 +106,15 @@ Answers end as `complete`, `tool-only`, `no-text`, `missing-usage`, `truncated`,
 and the count of every outcome is next to them. A role-only chunk, hidden
 reasoning, a tool call and text have separate marks; only text is first text.
 
-A late read belongs to the request running when it arrives: the buyer makes one
-read after opening a channel, and it can appear in the next request.
+After each answer the tool waits one second plus the chain read delay before it
+counts reads. The buyer makes one read in the background after every paid
+answer, and this wait leaves it with its own request: it is in `Chain reads` and
+not in `Reads inside the request`. The wait also keeps the buyer's own limit on
+messages to one seller from slowing later answers. Requests sent faster than
+this, as an agent can send them, meet that limit and are not measured here.
+
+The seller's 15-second channel poll and the buyer's matching background refresh
+are set past the whole run, so neither adds reads.
 
 ## Read the result
 
@@ -127,7 +137,8 @@ machine.
 
 `overhead` alternates two buyers of the same free seller, one that records each
 request at `debug` and one at the default level, and takes the difference of
-each pair. The timer itself is always on, so its own cost is in both.
+each pair. The timer itself is always on, so its own cost is in both. They are
+two buyers with two homes, so a difference between homes is in the result too.
 
 The local chain confirms a transaction at once, and the engine is synthetic. The
 result says nothing about the speed of mainnet, a real engine or a GPU.
@@ -137,7 +148,8 @@ result says nothing about the speed of mainnet, a real engine or a GPU.
 - `tests/lab/request-baseline-observer.test.ts`: the client's marks and outcomes
   against fixed streams with known delays.
 - `tests/lab/request-baseline-report.test.ts`: segments, proofs, paired
-  differences, small samples and the charge checks.
-- `tests/lab/request-baseline.test.ts`: one round through the real processes.
+  differences, small samples, the charge checks and the option limits.
+- `tests/lab/request-baseline.test.ts`: one round through the real processes,
+  repeated paid answers, and a stopped run.
 - `tests/buyer-http-diagnostics.test.ts` and `tests/request-timing.test.ts`: a
   failing diagnostic sink or clock changes nothing in the request.

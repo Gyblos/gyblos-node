@@ -5,12 +5,12 @@ import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { ACCEPTANCE } from '@gyblos/lab-harness/acceptance/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import {
   BASELINE_PATHS,
@@ -107,7 +107,12 @@ void test(
     );
     const exited = once(command, 'exit');
     try {
-      while ((await homes()).length < HOMES_WITH_A_BUYER) await delay(50);
+      await cliE2eUntil(
+        async () =>
+          (await homes()).length >= HOMES_WITH_A_BUYER ? true : undefined,
+        () => undefined,
+        'request baseline buyer home',
+      );
       command.kill('SIGTERM');
       const [code] = (await exited) as [number | null];
       assert.equal(code, 1);

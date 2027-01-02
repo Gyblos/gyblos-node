@@ -33,6 +33,8 @@ import {
   spread,
   type BaselineSample,
 } from '../support/request-baseline/report';
+import { baselineOptions } from '../support/request-baseline/runner';
+import { steady } from '../support/request-baseline/steady';
 import { baselineTable } from '../support/request-baseline/table';
 
 const SENT = 1_000;
@@ -258,6 +260,29 @@ void test('every recorded timing is read, past the default number of records', a
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+void test('counts are taken once two readings agree, so a read in flight is not split', async () => {
+  const readings = [
+    [0, 1],
+    [1, 1],
+    [1, 1],
+    [9, 9],
+  ];
+  let at = 0;
+  const read = async () => readings[at++];
+  assert.deepEqual(await steady(read, 1, 1_000), [1, 1]);
+  assert.equal(at, 3);
+});
+
+void test('options outside their range are refused', () => {
+  for (const args of [
+    ['--overhead', ''],
+    ['--rounds', '0'],
+    ['--chain-read-ms', '99999999999'],
+    ['--tokens', '100000'],
+  ])
+    assert.throws(() => baselineOptions(args), /Not a whole number/);
 });
 
 void test('the table names unknown values and shows every outcome', () => {

@@ -1,3 +1,4 @@
+import { FREE_BUYER } from '@gyblos/buyer/constants';
 import { isJsonFields, type JsonFields } from '@gyblos/core/engine-provider';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
@@ -56,7 +57,7 @@ function readPayment(event: JsonFields, answer: ObservedAnswer) {
 
 function readEvent(data: string, answer: ObservedAnswer, state: StreamState) {
   const at = performance.now();
-  if (data === '[DONE]') {
+  if (data === FREE_BUYER.streamDone) {
     state.done = true;
     return;
   }

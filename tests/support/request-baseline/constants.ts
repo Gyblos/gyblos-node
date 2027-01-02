@@ -50,11 +50,20 @@ export const BASELINE_DEFAULTS = {
   tokens: 8,
 } as const;
 
+export const BASELINE_LIMITS = {
+  rounds: 1_000,
+  repeats: 400,
+  overhead: 1_000,
+  delayMs: 10_000,
+  tokens: 1_000,
+} as const;
+
 export const BASELINE = {
   requestMs: 60_000,
   settleMs: 10_000,
   pollMs: 2,
-  overheadGapMs: 300,
+  requestGapMs: 1_000,
+  steadyMs: 20,
   clockToleranceMs: 50,
   tailSamples: 100,
   promptTokens: 12,
