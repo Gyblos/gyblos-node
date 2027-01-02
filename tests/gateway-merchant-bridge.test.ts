@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import * as bridge from '@gyblos/gateway/broker';
 import * as host from '@gyblos/gateway/host';
@@ -98,7 +99,7 @@ function local(profile: {
   );
   return { pipe, sent, invocations };
 }
-void test('the operator receiver enforces 200 merchant, 16 free, one default and 16 configured native turns with isolated cancellation', () => {
+void test('the operator receiver enforces 200 merchant, 16 free, one default and 16 configured native turns with isolated cancellation', async () => {
   for (const [profile, limit] of [
     [identity, 200],
     [{ account: '7' }, 16],
@@ -113,7 +114,14 @@ void test('the operator receiver enforces 200 merchant, 16 free, one default and
     const excess = randomUUID();
     pipe.receive(call(excess));
     assert.equal(invocations.length, limit);
-    assert.deepEqual(sent, [JSON.stringify({ id: excess, type: 'fail' })]);
+    await setImmediate();
+    const types = sent.map((raw) => JSON.parse(raw).type);
+    if (profile.account === '7') assert.deepEqual(types, ['fail']);
+    else {
+      assert.deepEqual(types, ['head', 'chunk', 'end']);
+      assert.match(sent[1] ?? '', /gyblos_never_sent/);
+      assert.ok(sent.every((raw) => raw.includes(excess)));
+    }
     pipe.receive(JSON.stringify({ id: first, type: 'cancel' }));
     assert.ok(invocations[0]?.signal.aborted);
     assert.ok(invocations.slice(1).every((entry) => !entry.signal.aborted));
